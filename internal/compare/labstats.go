@@ -35,8 +35,8 @@ const (
 
 // LabMinReplayDays is the fewest days of the 7 the replay must cover for a
 // preview to give a confirm token (#926): PREVIEW_MIN_REPLAY_DAYS in
-// frontend/lib/labpreview.js, the same value (tests/lab_stats_test.go
-// checks both). An assumption the product owner may change.
+// frontend/lib/labpreview.js, the same value (tests/lab_coverage_test.go
+// TestLabCoverage_FloorMatchesPreview checks both). An assumption the product owner may change.
 const LabMinReplayDays = 4
 
 // LabNoRequests is the report of a window without a request.

@@ -684,6 +684,9 @@ It shows each setting with its current value and the proposed one, the account, 
 If the setting is a core policy, the preview says a product owner must approve it.
 If the run is more than seven days old, or the value it started from is no longer the account's, the preview says the run is stale.
 In both cases, or when the run has no numbers for the proposed value, it cannot be confirmed, and the preview says why.
+The preview also shows how many of the run's 7 days the replay on recorded market data covered.
+A run whose replay covered fewer than 4 of the 7 days cannot be confirmed either: the preview says the replay covered too few days and gives no confirm token.
+A run made before the lab counted those days says "coverage unknown" and gives no confirm token; ask for a new comparison run to confirm the change.
 The preview also says whether you may confirm it for this account, before you click: a manager linked only to other accounts sees why not, and gets no confirm token.
 The audit trail records one line with your username, the account, the run and both values.
 The preview changes nothing: no config file or bot setting is touched.
