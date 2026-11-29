@@ -49,7 +49,7 @@ Never reintroduce env-var overrides for logic parameters.
 **Two local environments, sharing nothing** (#129; details, accounts and `deploy.env`: `docs/operations.md` "Environments"):
 - `~/dev/go/optionsBot-env/stable` (a release tag, moved only by `scripts/promote.sh`; the track record, market recorder on) and `~/dev/go/optionsBot-env/mvp` (main, auto-deployed by `deploy.sh`; the agents run from it).
 - Each clone has its own `.env` — **its own Deribit account** (a bot cancels every order of its currency at startup and adopts every short it finds); `env_check` refuses a shared port or account (#538), compose refuses without `OPTIONSBOT_ENV`.
-- mvp runs BTC on `config_btc.mvp.yaml` (`gex_direction: sma`, #168): `config_btc.yaml` with only that line different (`TestConfig_MVPBTCDiffersOnlyInDirection`): change both.
+- mvp runs BTC on `config_btc.mvp.yaml` (#168), identical to `config_btc.yaml` since the bias trial ended (#574, `TestConfig_MVPBTCEqualsStable`): change both.
 - mvp also runs `bot-sol`, `bot-xrp` (#837, `BOT_LINEAR=1`), each on its own account (`SOL_`/`XRP_DERIBIT_CLIENT_ID`).
 - The dev checkout runs nothing; `data/btc` there links to stable's for the research tools.
 - The monitor requires a signed-in session on every page and `/api` route (#170, `frontend/README.md` "Sign-in");

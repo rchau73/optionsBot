@@ -39,7 +39,7 @@ Your development checkout runs neither.
 | Monitor | <http://localhost:3000> | <http://localhost:3100> |
 | Data | its own `data/`: the track record, never reset | its own `data/` |
 | Market recorder | on | off (`BOT_RECORD_MARKET=0`): one dataset, no duplicate mainnet calls |
-| BTC direction source (`gex_direction`) | `bias` (`config_btc.yaml`) | `sma` (`config_btc.mvp.yaml`, `BOT_CONFIG_BTC` in `deploy.env`, #168): the two react to the same BTC moves with different shed rules |
+| BTC direction source (`gex_direction`) | `sma` (`config_btc.yaml`; `bias` from 2026-10-12 to the trial's end, #574) | `sma` (`config_btc.mvp.yaml`, `BOT_CONFIG_BTC` in `deploy.env`, #168; identical to stable's since #574) |
 | Agents | the SME agent judges performance here | the agents run from this clone; the SME agent verifies fixes here |
 | Bots | `bot-btc`, `bot-eth` | also `bot-sol` and `bot-xrp` (#837, `BOT_LINEAR=1` in `deploy.env`), each on its **own** testnet account with 5,000 USDC |
 
@@ -71,7 +71,7 @@ scripts/envctl.sh stable down
 ```
 
 Each clone's `deploy.env` holds `OPTIONSBOT_ENV`, `MONITOR_PORT` and `BOT_RECORD_MARKET`, plus, in mvp, `BOT_CONFIG_BTC=./config_btc.mvp.yaml` and `BOT_LINEAR=1` (`deploy.env.example` shows both).
-`config_btc.mvp.yaml` is `config_btc.yaml` with only `gex_direction` changed, and `TestConfig_MVPBTCDiffersOnlyInDirection` fails on any other difference: when you change `config_btc.yaml`, copy the change there.
+`config_btc.mvp.yaml` is identical to `config_btc.yaml` since the bias trial ended (#574), and `TestConfig_MVPBTCEqualsStable` fails on any difference: when you change `config_btc.yaml`, copy the change there.
 `envctl.sh` also sets `BOT_VERSION` (`git describe`), and the bots report `deployment` and `version` in `/api/status`, which the monitor header shows (**STABLE · v0.3.0**, **MVP · v0.3.0-4-gabc123**).
 
 **The SOL and XRP bots (mvp, #837).**
