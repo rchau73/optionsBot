@@ -58,6 +58,9 @@ func WriteMarkdown(w io.Writer, r Report) error {
 
 	rp := r.Replay
 	p("## Replay of recorded books (%s)\n\n", u)
+	if r.ReplayDays > 0 { // none: the note below already says there is no recorded book
+		p("%s.\n\n", CoverageLine(r.ReplayDays, r.WindowDays))
+	}
 	if !rp.Ran {
 		p("Not run: %s.\n\n", orNote(rp.Note, rp.Base.Error, rp.Proposed.Error))
 	} else {

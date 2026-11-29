@@ -72,6 +72,28 @@ type LabRequest struct {
 	RunID       string       `json:"run_id,omitempty"` // the report folder under data/compare, once done
 	Reason      string       `json:"reason,omitempty"` // why it failed or expired
 	Note        string       `json:"note,omitempty"`   // a done run's status note: why its analysis was not written
+	// A done run's replay coverage, copied from its report.json (#926):
+	// days with a recorded book of the window's days. Counts, never an
+	// amount; nil when the report has none (written before #926).
+	ReplayDays *int `json:"replay_days,omitempty"`
+	WindowDays *int `json:"window_days,omitempty"`
+}
+
+// ReportCoverage reads replay_days and window_days from a report.json; nil
+// for each the file does not hold or cannot be read.
+func ReportCoverage(reportPath string) (replayDays, windowDays *int) {
+	raw, err := os.ReadFile(reportPath)
+	if err != nil {
+		return nil, nil
+	}
+	var c struct {
+		ReplayDays *int `json:"replay_days"`
+		WindowDays *int `json:"window_days"`
+	}
+	if json.Unmarshal(raw, &c) != nil {
+		return nil, nil
+	}
+	return c.ReplayDays, c.WindowDays
 }
 
 // LabSetting is one proposed value of a request.
@@ -312,6 +334,7 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 			continue
 		}
 		sum.Done++
+		next.ReplayDays, next.WindowDays = ReportCoverage(filepath.Join(o.OutDir, id, "report.json"))
 		if err := finish(o.QueueDir, next, now(), StatusDone, id, ""); err != nil {
 			return sum, err
 		}
