@@ -120,6 +120,14 @@ It reads the journal's closes, after fees.
 **Four tiles**: *Last 6 months, after fees*; *Average month* (with how many months were up and down); *Worst month*; *Worst week* (as a share of the account).
 A switch changes the amounts between the coin and USD.
 
+**Each month, the bot beside holding the coin**: one row per month, newest first, to answer "is this better than holding?".
+- *Bot, net of fees*: the month's closes after fees.
+- *Holding the coin*: what you would have if you had just kept the coin and done nothing: the coin's price change in the month.
+Both are a % of the account's balance when the month began, so there are no amounts here.
+A month where holding did better looks the same as a month where the bot did, with its minus sign.
+"Not enough data" means the price or the balance was not recorded; "no closes" means the bot closed nothing that month.
+These are past months, realised on this account (practice money on testnet); they say nothing about later months.
+
 **The table** has one row per UTC month, newest first:
 - *Paid to you*: the premium received when the options were sold.
 - *Paid to buy back*: what it cost to close them.
@@ -148,7 +156,7 @@ The worst week needs 7 days after the start balance; before that it says "not ye
 "Unknown" in *holding alone* means the price for that month was not recorded.
 Testnet income is practice money, not real income.
 
-Learn more: glossary terms *income over months*, *worst month*, *worst week*, *start balance*, *% of start*, *premium*, *exchange fees*; OptionStrategy.md section 4.
+Learn more: glossary terms *income over months*, *holding the coin*, *worst month*, *worst week*, *start balance*, *% of start*, *premium*, *exchange fees*; OptionStrategy.md section 4.
 
 ## Worst case
 
