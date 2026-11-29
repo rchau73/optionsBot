@@ -2,6 +2,8 @@
 
 Index of the education material.
 - `video-storyboards.md`: the how-to videos, one `video.<id>` section each.
+- `recording-kit.md` (#935): the recording sheet of the first three videos (`video.read_summary`, `video.margin_bar`, `video.position_worst_case`): the demo scenario, the shots with seconds and voice-over, the pre-flight list and what not to show.
+  - `tests/videos_coverage_test.go` fails, naming the video id, when a sheet's shots add up to over 90 s, its voice-over differs from its caption file or breaks the plain-words rules; and when `videos.json` says `recorded` with no file URL, no caption text or over 90 s, or `storyboard` with a file URL.
 - `comprehension-test.md`: the protocol that measures whether the tips and videos work.
   - `comprehension-example.csv` is a synthetic results table; `scripts/product/comprehension_score.py` scores a round from one (how: `comprehension-test.md` section 6a, #718).
 - `empty-states.md`: the copy of every monitor panel with no data.

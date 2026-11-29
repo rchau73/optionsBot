@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -82,6 +83,14 @@ func videosCoverage(videos map[string]video, storyboards map[string]bool, tips m
 		}
 		if v.Status == "storyboard" && v.URL != "" {
 			out = append(out, id+": an unrecorded video has no file URL")
+		}
+		if v.Status == "recorded" {
+			if strings.TrimSpace(v.URL) == "" {
+				out = append(out, id+": status recorded needs a file URL or path")
+			}
+			if len(captionText(captions[v.Captions])) == 0 {
+				out = append(out, id+": status recorded needs a caption file with text")
+			}
 		}
 		content, ok := captions[v.Captions]
 		if v.Captions == "" || !ok {
@@ -185,11 +194,100 @@ func TestVideos_CoverageFailuresNameTheCulprit(t *testing.T) {
 		{"tip not listed", run(func(v *video) { v.Tips = nil }, vtt, "video.a", sb), "does not list this tip"},
 		{"long caption sentence", run(func(*video) {}, "WEBVTT\n\n00:00:00.000 --> 00:00:05.000\n"+strings.Repeat("word ", 26)+"end.\n", "video.a", sb), "sentence over 25 words"},
 		{"undefined jargon", run(func(*video) {}, "WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nWatch the vega.\n", "video.a", sb), "uses \"vega\""},
+		{"recorded without a file", run(func(v *video) { v.Status = "recorded" }, vtt, "video.a", sb), "video.a: status recorded needs a file URL"},
+		{"recorded without caption text", run(func(v *video) { v.Status = "recorded"; v.URL = "x.mp4" }, "WEBVTT\n", "video.a", sb), "video.a: status recorded needs a caption file"},
+		{"recorded over 90 s", run(func(v *video) { v.Status = "recorded"; v.URL = "x.mp4"; v.DurationSec = 95 }, vtt, "video.a", sb), "video.a: duration_sec must be 1-90"},
 		{"promised return", run(func(*video) {}, "WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nIt is risk-free.\n", "video.a", sb), "promises or implies a return"},
 	}
 	for _, c := range cases {
 		if !strings.Contains(c.got, c.want) {
 			t.Errorf("%s: want a problem containing %q, got:\n%s", c.name, c.want, c.got)
 		}
+	}
+}
+
+// The recording kit (#935): a sheet per video with a scenario, ordered shots
+// with seconds, voice-over equal to the caption file, and a not-to-show list.
+var kitShot = regexp.MustCompile(`^(\d+)\. \((\d+) s\) .*Say: "([^"]+)"$`)
+
+func kitProblems(kit string, ids []string, captions map[string]string, defined map[string]bool) []string {
+	var out []string
+	sections := map[string][]string{}
+	cur := ""
+	for _, line := range strings.Split(kit, "\n") {
+		if strings.HasPrefix(line, "## ") {
+			cur = strings.TrimPrefix(line, "## ")
+		}
+		sections[cur] = append(sections[cur], line)
+	}
+	for _, id := range ids {
+		lines, ok := sections[id]
+		if !ok {
+			out = append(out, id+": no section in recording-kit.md")
+			continue
+		}
+		body := strings.Join(lines, "\n")
+		for _, need := range []string{"**Scenario:** `go run ./cmd/monitor-demo", "### Shots", "### Not to show"} {
+			if !strings.Contains(body, need) {
+				out = append(out, id+": kit section lacks "+need)
+			}
+		}
+		if !strings.Contains(body, "captions/"+id+".vtt") {
+			out = append(out, id+": kit section does not name its caption file")
+		}
+		total, n := 0, 0
+		var spoken []string
+		for _, line := range lines {
+			m := kitShot.FindStringSubmatch(line)
+			if m == nil {
+				continue
+			}
+			n++
+			if m[1] != strconv.Itoa(n) {
+				out = append(out, id+": shots are not numbered in order at "+m[1])
+			}
+			sec, _ := strconv.Atoi(m[2])
+			total += sec
+			spoken = append(spoken, m[3])
+			out = append(out, tipProblems(id+" kit voice-over", m[3], id, defined)...)
+		}
+		if n == 0 {
+			out = append(out, id+": kit section has no shots")
+		}
+		if total > maxVideoSeconds {
+			out = append(out, id+": shots add up to "+strconv.Itoa(total)+" s, over 90")
+		}
+		if strings.Join(spoken, " ") != strings.Join(captionText(captions[id]), " ") {
+			out = append(out, id+": kit voice-over differs from captions/"+id+".vtt")
+		}
+	}
+	return out
+}
+
+func TestVideos_RecordingKitCoversTheFirstThree(t *testing.T) {
+	ids := []string{"video.margin_bar", "video.position_worst_case", "video.read_summary"}
+	videos := loadVideos(t)
+	caps := map[string]string{}
+	for _, id := range ids {
+		caps[id] = string(readRepoFile(t, videos[id].Captions))
+	}
+	kit := string(readRepoFile(t, "docs/product/education/recording-kit.md"))
+	if p := kitProblems(kit, ids, caps, glossaryIndex(loadGlossaryTips(t))); len(p) > 0 {
+		t.Errorf("recording kit problems:\n%s", strings.Join(p, "\n"))
+	}
+}
+
+func TestVideos_RecordingKitFailuresNameTheVideo(t *testing.T) {
+	good := "## video.a\n- **Scenario:** `go run ./cmd/monitor-demo`\n- captions/video.a.vtt\n### Shots\n1. (50 s) On screen: x. Say: \"A plain line.\"\n### Not to show\n"
+	caps := map[string]string{"video.a": "WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nA plain line.\n"}
+	if p := kitProblems(good, []string{"video.a"}, caps, nil); len(p) > 0 {
+		t.Fatalf("clean kit must pass: %v", p)
+	}
+	over := strings.Replace(good, "50 s", "95 s", 1)
+	if p := strings.Join(kitProblems(over, []string{"video.a"}, caps, nil), "\n"); !strings.Contains(p, "video.a: shots add up to 95 s") {
+		t.Errorf("over 90: %s", p)
+	}
+	if p := strings.Join(kitProblems(good, []string{"video.a", "video.b"}, caps, nil), "\n"); !strings.Contains(p, "video.b: no section") {
+		t.Errorf("missing section: %s", p)
 	}
 }

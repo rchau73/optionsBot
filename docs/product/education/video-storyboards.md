@@ -2,6 +2,8 @@
 
 Scripts, shot lists and captions for the monitor's how-to videos, one task each, 30–90 s (#337, #189). Content only: nothing here is recorded, published or shown in the product yet. **Any public video or text with performance figures needs legal review first** (`docs/legal/`).
 
+To record the first three (`video.read_summary`, `video.margin_bar`, `video.position_worst_case`), use `recording-kit.md`: the demo scenario, the clicks, the seconds per shot and what not to show.
+
 ## Rules for every video
 
 - **Facts only.** No forecast, no promised return, no advice. Losses are shown as large and as clear as gains. `frontend/__tests__/video-storyboards.test.js` runs the glossary's no-promise words, the forecast and advice words of the empty states and the 25-word sentence limit over every spoken line.
