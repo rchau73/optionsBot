@@ -481,6 +481,13 @@
     "source": "frontend/docs/menu-and-pages.md#income-page",
     "labels": ["Holding alone"]
   },
+  "holding the coin": {
+    "short": "What you would have if you had just kept the coin and done nothing.",
+    "long": "Income page, the card that puts each month beside holding. Bot, net of fees is the month's closes after fees. Holding the coin is the coin's price change in the month. Both are a % of the balance when the month began. Not enough data means the price or the balance was not recorded.",
+    "risk_income": "A month where holding did better shows the same way as a month where the bot did. Past months say nothing about later ones.",
+    "source": "frontend/docs/menu-and-pages.md#income-page",
+    "labels": ["Holding the coin", "Bot, net of fees"]
+  },
   "im": {
     "short": "Initial margin: what the exchange holds to cover open positions, as an amount or a % of the margin balance.",
     "long": "Initial margin (IM) is the amount the exchange sets aside for open positions and orders. The monitor shows it in dollars and as a percentage of the margin balance. 'Proj.' is the figure without the nearest expiry. The bot sizes new positions so IM stays under its limit.",

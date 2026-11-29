@@ -5,14 +5,15 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import Badge from "./Badge";
 import IncomeStartView from "./IncomeStartView";
+import IncomeVsHold from "./IncomeVsHold";
 import { useIncome } from "@/hooks/useIncome";
 import { formatDate, formatDateTime, isNumber } from "@/lib/format";
 import { INCOME_UNITS, UNIT_STORAGE_KEY, formatAmount, hasHedgeIncome, incomeTableRows, monthTraded, returnLine, tileAmount, upDownLine, worstMonthMove, worstWeekPct } from "@/lib/income";
 import { monthLabel, toneOf } from "@/lib/summary";
 
 // The income page (#319, prototype screen 3): one bot's income month by month
-// — four tiles and where each month's money came from — in coin, USD or as a
-// % of the start balance (#629).
+// — four tiles, each month beside holding the coin (#923) and where each
+// month's money came from — in coin, USD or as a % of the start balance (#629).
 
 /** The page for ?bot=<name>[&from=<time>]: loads /api/income every minute. */
 export default function IncomePage({ bot, from = null }) {
@@ -97,6 +98,7 @@ export function IncomeView({ bot, income, error, loading, unit = "coin", onUnit 
             ) : (
               <>
                 <Tiles income={income} unit={unit} coin={amountUnit} market={coin} onUnit={onUnit} />
+                <IncomeVsHold income={income} coin={amountUnit} market={coin} />
                 <MonthTable income={income} unit={unit} coin={amountUnit} market={coin} />
               </>
             )}
