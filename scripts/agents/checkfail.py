@@ -78,7 +78,7 @@ GO_READS = (
     "docs/operations.md", "docs/parameters.md", "docs/product/", "docs/usability/",
     "frontend/Dockerfile", "frontend/README.md", "frontend/app/api/", "frontend/content/", "frontend/docs/",
     "frontend/lib/analytics/", "frontend/lib/assistant/", "frontend/lib/audit.js", "frontend/lib/auth/store.js",
-    "frontend/lib/menu.js", "frontend/package.json", "frontend/test/demoScenarios.json",
+    "frontend/lib/labpreview.js", "frontend/lib/menu.js", "frontend/package.json", "frontend/test/demoScenarios.json",
     "scripts/agents/", "scripts/product/README.md", "tests/",
 )  # scripts/agents/: ledger_coverage_test.go reads the folder's scripts (#722)
 # frontend/test/demoScenarios.json: usability_keys_test.go checks the answer keys against it (#743)
