@@ -1,6 +1,6 @@
 // The viewport check (#309, every page since #425): measures every page of the
 // menu (lib/menu.js), the assistant panel opened, the admin pages, Analytics'
-// Delivery topic and, signed out, sign-in (#883) on demo data at 360, 768
+// Delivery topic (on the fixed analytics fixture, #925) and, signed out, sign-in (#883) on demo data at 360, 768
 // and 1280 px, and the overview's dialogs at 360 × 640 / 640 × 360, writes
 // docs/responsive-measured.json and screenshots under test-results/phone/
 // (both git-ignored) and, report-only, e2e/a11y-report.json (small text and
@@ -10,9 +10,10 @@
 // to (recordRefusal, #739) and prints what the baseline could drop.
 import fs from "node:fs";
 import path from "node:path";
+import { ANALYTICS_ROUTES } from "./analyticsFixture.js";
 import { demoLoaded, expect, test } from "./fixtures.js";
 import { measureDialog, measurePage, measureResize } from "./measure.js";
-import { A11Y_WIDTH, DIALOG_VIEWPORTS, RESIZE_PASSES, WIDTHS, a11yOfPage, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, pagePathname, recordRefusal, summariseDialog, summariseResize, summariseWidth, viewportPages } from "./phone.js";
+import { A11Y_WIDTH, ANALYTICS_CARDS, DIALOG_VIEWPORTS, RESIZE_PASSES, WIDTHS, a11yOfPage, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, missingCards, pagePathname, recordRefusal, summariseDialog, summariseResize, summariseWidth, viewportPages } from "./phone.js";
 
 const FRONTEND = process.env.PHONE_FRONTEND_DIR;
 const REPORT = path.join(FRONTEND, "docs", "responsive-measured.json");
@@ -60,6 +61,16 @@ async function enableOrderDialogs(page) {
   await page.route("**/api/bots/*/close", (route) => route.fulfill({ status: 403, json: { error: "phone check: nothing is sent" } }));
 }
 
+// The admin Analytics routes answer the fixed analytics fixture (#925), so the
+// usage cards, the DORA tiles and the release train render and are measured.
+// Only in this browser: the monitor itself keeps analytics off.
+async function serveAnalytics(page) {
+  await page.route(
+    (url) => Object.hasOwn(ANALYTICS_ROUTES, url.pathname),
+    (route) => route.fulfill({ json: ANALYTICS_ROUTES[new URL(route.request().url()).pathname], headers: { "Cache-Control": "no-store" } }),
+  );
+}
+
 const enabled = (page, name) => page.getByRole("button", { name, exact: true }).and(page.locator(":enabled")).first();
 
 // A menu page's path by its key (lib/menu.js), never typed here.
@@ -100,6 +111,15 @@ async function openPage(page, target) {
   await expect(page, `${target.name}: did not stay on ${target.path}`).toHaveURL((url) => url.pathname === pagePathname(target));
   await expect(page.locator("main").first(), `${target.name}: no <main> rendered`).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(2000); // the first poll of both demo bots arrives
+  // The Analytics pages are measured with their cards on screen (#925): fail naming any that is missing.
+  if (ANALYTICS_CARDS[target.name]) {
+    await expect
+      .poll(async () => missingCards(target.name, await page.locator("h1, h2, h3, h4").allTextContents()), {
+        message: `${target.name}: cards missing before measuring (the analytics fixture, e2e/analyticsFixture.js)`,
+        timeout: 30_000,
+      })
+      .toEqual([]);
+  }
   if (target.assistant) {
     await page.getByRole("button", { name: "Ask", exact: true }).click();
     await expect(page.getByLabel("Assistant", { exact: true }).first()).toBeVisible();
@@ -144,6 +164,7 @@ test("resize measure: a clipped label is counted once", async ({ page }) => {
 test("every page a person reaches and the assistant: measured on demo data, no worse than the baseline", async ({ page, browser }) => {
   fs.mkdirSync(SHOTS, { recursive: true });
   await enableOrderDialogs(page);
+  await serveAnalytics(page);
   await demoLoaded(page);
 
   const report = { generated_at: new Date().toISOString(), source: "cmd/monitor-demo (BTC, ETH), simulated data", pages: {}, dialogs: {} };

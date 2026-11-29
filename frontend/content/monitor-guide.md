@@ -719,6 +719,13 @@ The written analysis of a run is not available yet, so the assistant does not qu
 It does not advise whether to apply a change.
 A user who asks gets no run figure.
 
+**Can the assistant tell me what my role lets me do, and why I cannot do something?** Yes: ask it, for example "why can't I close this position?" or "what can I do with my role?".
+It answers from your own role only: what your role may see and do, and, for something it may not do, which roles may and that an admin can give you another role on the Users page.
+A manager linked to some accounts is told that their actions on a bot apply only to the accounts they are linked to, and which ones.
+It reads nothing about anyone else: no other person's name, email or role reaches the answer.
+It never changes a role, a link or a setting, and never says how to get around a refusal.
+A vague message such as "it does not work" gets a question back about what you tried and where.
+
 Each environment has its own people and roles.
 
 Learn more: "Sign-in and password" and "For admins" in this guide.
@@ -859,7 +866,8 @@ On a phone the table scrolls sideways inside its card.
 
 **Activation in the first day** (on Analytics): of the people whose first visit fell in a week, how many opened the Overview and then the worst case, a trade's reason, a tip or the assistant within 24 hours of that first visit.
 It shows "8 of 12", the share and the median minutes to that answer, for the last 12 weeks.
-Under 10 new people it says **too few to judge**, gives no share and raises no alert.
+When the week's share falls 20 points or more under the 3 weeks before, "New people activated in their first day" shows as a DROP under "Needs your attention", with both shares.
+Under 10 new people, in the week or in those 3 weeks, it says **too few to judge**, gives no share and raises no alert.
 A week with no events is named under the table, never counted as zero.
 Only people who said yes to analytics are counted.
 

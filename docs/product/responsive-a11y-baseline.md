@@ -51,13 +51,16 @@ The admin pages (Users, Audit, Analytics) are outside the customer's view and ar
 
 `npm run test:phone` measures them too since #883: `users`, `audit`, `analytics`, `analytics-delivery` (signed in as the throwaway admin) and `sign-in` (signed out), each in `a11y-report.json` at 360 px.
 They enter `ranked` with the menu pages, so a finding shared with the header is counted on them as well; rows found only on these pages are marked **admin** (or **sign-in**) here.
-Measured by the first reviewed run (2026-11-26, `e2e/phone-baseline.json` committed; counts at 360 px against the 44 px and 12 px bars, `resize` from #887):
+Measured by the first reviewed run (2026-11-26, `e2e/phone-baseline.json` committed; counts at 360 px against the 44 px and 12 px bars, `resize` from #887).
+The two Analytics rows are measured with their cards on screen since #925 (run of 2026-11-29): the run answers the Analytics routes with a fixed analytics fixture (`frontend/e2e/analyticsFixture.js`) and fails, naming the card, if `UsageCards`, `DeliveryTiles` or `ReleaseTrain` is missing before measuring.
+The Delivery table's "PR ↕" sort button, shown only with data, entered `e2e/phone-baseline.json` with it; no other page's entry moved.
 
 | Finding | Measured (360 px) | Pages affected | What the fix needs | Owner |
 |---|---|---|---|---|
 | Table actions 22 px high ("Delete" 55×22, "Reset link" 73×22), the role `select` 87×25, "Reset password" and "Sign out everywhere" 38 px, the Add user form's inputs 34 px and button 28 px | 12 controls under 44 px, 3 under 24 px; no overflow, nothing clipped at 200 % or 320 px | admin: Users | the touch size of #1 for table actions and form fields | designer, then developer |
 | Filter fields and buttons 29–30 px (Apply, Clear, Export CSV, From, To, Person, Action) | 8 controls under 44 px, 1 under 24 px; at 200 % text the filter form overflows by 118 px and pushes 2 fields off screen | admin: Audit | as #1, and a filter row that wraps at large text | designer, then developer |
-| Small text in the tiles, release train and usage cards (`DeliveryTiles`, `ReleaseTrain`, `UsageCards`) | not seen: 0 small text, 1 control under 24 px (the shared "← Monitor" link). The phone check has no analytics data, so these cards may not render; re-measure with data before closing this row | admin: Analytics, Analytics · Delivery | as #4 | designer |
+| Small text in the DORA tiles and the release train (`DeliveryTiles`: the week bars' labels "W44", "n/r" and values at 10–11 px; `ReleaseTrain`: the day labels and release tags at 11 px); the table's "PR ↕" sort button 29 × 44 px | 41 texts under 12 px (8 kinds), 2 controls under 44 px, 1 under 24 px (the shared "← Monitor" link, 66 × 20); at 200 % text the page overflows by 8 px and pushes the table's "Search by PR, epic or date" field off screen, nothing at 320 px | admin: Analytics · Delivery | as #4, and the touch size of #1 for the sort button | designer |
+| Small text in the usage cards (`UsageCards`: Q1 "Who is active", the day bars' counts and dates at 10 px) | 14 texts under 12 px (2 kinds), 1 control under 44 px and under 24 px (the "← Monitor" link); the cohort table's caption is clipped and the page overflows by 259 px at 200 % text and by 5 px at 320 px | admin: Analytics | as #4, and a cohort table that scrolls in its own box or wraps at large text | designer |
 | Inputs 34 px (Username, Password), Sign in 38 px; 14 px inputs zoom on iOS | 3 controls under 44 px, none under 24 px; no overflow, nothing clipped at 200 % or 320 px | sign-in | as #1, and 16 px inputs | designer, then developer |
 
 ## Screen-reader structure
