@@ -304,7 +304,8 @@ func (m *Manager) handleNotification(notif gateway.JSONRPCResponse, now time.Tim
 }
 
 // recordDVOL passes a live DVOL reading through the sanity gate (#796) and
-// records it only when accepted; a rejection is logged and queued for the
+// records it only when accepted — or the marks' ATM IV once a marks episode
+// fell back (#932); a rejection or a fallback is logged and queued for the
 // strategy to journal (TakeDVOLRejections).
 func (m *Manager) recordDVOL(now time.Time, value float64) {
 	m.mu.RLock()
@@ -318,13 +319,16 @@ func (m *Manager) recordDVOL(now time.Time, value float64) {
 
 	m.dvolMu.Lock()
 	defer m.dvolMu.Unlock()
-	ok, rej := m.dvolGate.CheckDVOL(DVOLReading{At: now, Value: value, Spot: spot, ATMIV: atm}, m.dvol.Current())
-	if ok {
-		m.dvol.Record(now, value)
-		return
+	use, rej := m.dvolGate.CheckDVOL(DVOLReading{At: now, Value: value, Spot: spot, ATMIV: atm}, m.dvol.Current())
+	if use > 0 {
+		m.dvol.Record(now, use) // the reading, or the marks' ATM IV in a fallback (#932)
 	}
 	if rej != nil {
-		slog.Warn("DVOL reading rejected", "underlying", m.cfg.Underlying, "dvol", rej.Value, "kept", rej.Kept,
+		msg := "DVOL reading rejected"
+		if rej.Reason == DVOLReasonMarksFallback {
+			msg = "DVOL off the option marks too long: using their ATM IV"
+		}
+		slog.Warn(msg, "underlying", m.cfg.Underlying, "dvol", rej.Value, "kept", rej.Kept,
 			"spot", rej.Spot, "atm_mark_iv", rej.ATMIV, "reason", rej.Reason)
 		if len(m.dvolRejected) < maxQueuedDVOLRejections {
 			m.dvolRejected = append(m.dvolRejected, *rej)

@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"optionsbot/internal/gateway"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/strategy"
 )
@@ -219,7 +220,11 @@ var riskWords = map[string]func(l journalLine) string{
 	orders.RiskIMUnderUseDone: func(journalLine) string {
 		return "The unused-margin alert ends: margin in use is back at 60 % of its limit or more, or new trades are no longer allowed."
 	},
-	orders.RiskDVOLRejected: func(journalLine) string {
+	orders.RiskDVOLRejected: func(l journalLine) string {
+		if strings.Contains(l.Detail, marketdata.DVOLFallbackMarker) {
+			return "The volatility index (DVOL) has disagreed with the option prices for hours, so the bot now uses the options' own at-the-money volatility " +
+				"for the margin band and the GEX buffer, until DVOL agrees with them again."
+		}
 		return "A volatility index (DVOL) reading was ignored: it disagreed with the option prices, or jumped while the price stayed flat. " +
 			"The last good reading stays in use for the margin band and the GEX buffer."
 	},
