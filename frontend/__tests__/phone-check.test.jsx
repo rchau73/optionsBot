@@ -7,8 +7,11 @@ import path from "node:path";
 import { render } from "@testing-library/react";
 import Panel from "@/components/Panel";
 import PendingOrders from "@/components/PendingOrders";
+import { DeliveryView } from "@/components/DeliveryAnalytics";
+import { AnalyticsView } from "@/components/UsageAnalytics";
+import { ANALYTICS_ROUTES, DELIVERY_ANSWER, USAGE_ANSWER, fixtureLeaks } from "@/e2e/analyticsFixture";
 import { measureDialog, measurePage } from "@/e2e/measure";
-import { A11Y_WIDTH, a11yOfPage, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, normaliseLabel, pagePathname, recordRefusal, summariseDialog, summariseWidth, viewportPages, WIDTHS } from "@/e2e/phone";
+import { A11Y_WIDTH, ANALYTICS_CARDS, a11yOfPage, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, missingCards, normaliseLabel, pagePathname, recordRefusal, summariseDialog, summariseWidth, viewportPages, WIDTHS } from "@/e2e/phone";
 import { menuItems } from "@/lib/menu";
 import { bot } from "@/test/fixtures";
 
@@ -430,6 +433,65 @@ describe("Scenario: the baseline is never rewritten by CI (#739)", () => {
   });
 });
 
+// #925: the Analytics pages are measured on a fixed analytics fixture, with their cards on screen.
+const headingsOf = (container) => [...container.querySelectorAll("h1, h2, h3, h4")].map((h) => h.textContent);
+
+describe("Scenario: the cards render in the phone run", () => {
+  test("on the phone run's analytics fixture, Analytics shows its usage cards and Delivery its tiles and release train", () => {
+    const usage = render(<AnalyticsView env="stable" data={USAGE_ANSWER} />);
+    expect(missingCards("analytics", headingsOf(usage.container))).toEqual([]);
+    usage.unmount();
+    const delivery = render(<DeliveryView env="stable" data={DELIVERY_ANSWER} />);
+    expect(missingCards("analytics-delivery", headingsOf(delivery.container))).toEqual([]);
+  });
+
+  test("the three cards are waited for on both Analytics pages", () => {
+    const cards = (name) => [...new Set(ANALYTICS_CARDS[name].map((c) => c.card))];
+    expect(cards("analytics")).toEqual(["UsageCards"]);
+    expect(cards("analytics-delivery")).toEqual(["DeliveryTiles", "ReleaseTrain"]);
+    const names = viewportPages().map((p) => p.name);
+    for (const page of Object.keys(ANALYTICS_CARDS)) expect(names).toContain(page);
+  });
+
+  test("a missing card is named: the empty state, or a card dropped from the page", () => {
+    const empty = render(<DeliveryView env="stable" data={{ report: null, file: null, written_at: null }} />);
+    expect(missingCards("analytics-delivery", headingsOf(empty.container))).toEqual(['DeliveryTiles (heading "Deployment frequency")', 'ReleaseTrain (heading "Release train")']);
+    expect(missingCards("analytics", ["Needs your attention", "Data behind this page"])).toEqual(['UsageCards (heading "Q1 · Who is active")']);
+    expect(missingCards("analytics", null)).toHaveLength(3);
+    expect(missingCards("users", [])).toEqual([]); // a page without cards waits for none
+  });
+
+  test("the spec answers the two routes and waits for the cards before measuring", () => {
+    expect(Object.keys(ANALYTICS_ROUTES).sort()).toEqual(["/api/admin/analytics", "/api/admin/analytics/delivery"]);
+    const spec = read("e2e/phone.spec.js");
+    const wait = spec.indexOf("missingCards(target.name");
+    expect(wait).toBeGreaterThan(-1);
+    expect(wait).toBeLessThan(spec.indexOf("page.evaluate(measurePage)"));
+  });
+});
+
+describe("Scenario: no data leaks", () => {
+  test("the analytics fixture holds no name, amount, token or personal data", () => {
+    expect(fixtureLeaks(ANALYTICS_ROUTES)).toEqual([]);
+  });
+
+  test("the check finds each kind of leak, naming where", () => {
+    expect(
+      fixtureLeaks({
+        report: { source: { file: "/home/someone/events.jsonl" }, note: "ask a@b.io or @someone", fee: "$12", size: "0.4 BTC", id: "x".repeat(40), user_name: "x" },
+      }),
+    ).toEqual([
+      "report.source.file: a home folder",
+      "report.note: an email",
+      "report.note: an @mention",
+      "report.fee: a money amount",
+      "report.size: a money amount",
+      "report.id: a token-like string",
+      "report.user_name: a key named like personal or money data",
+    ]);
+  });
+});
+
 describe("Scenario: nothing private", () => {
   const config = read("e2e/playwright.config.mjs");
 
@@ -459,6 +521,13 @@ describe("Scenario: nothing private", () => {
     expect(spec).toMatch(/SHOTS = path\.join\(FRONTEND, "test-results", "phone"\)/);
     expect(spec).toMatch(/REPORT = path\.join\(FRONTEND, "docs", "responsive-measured\.json"\)/);
     expect(spec).not.toMatch(/fullPage[^\n]*path:(?![^\n]*SHOTS)/);
+  });
+
+  test("the analytics fixture is served in the browser only: the monitor keeps analytics off", () => {
+    const spec = read("e2e/phone.spec.js");
+    expect(spec).toMatch(/await serveAnalytics\(page\);/);
+    expect(spec).toMatch(/route\.fulfill\(\{ json: ANALYTICS_ROUTES\[/);
+    expect(config).not.toMatch(/USAGE_REPORTS_DIR|DORA_DIR/);
   });
 
   test("npm test stays Jest only", () => {

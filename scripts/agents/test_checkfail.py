@@ -119,6 +119,15 @@ class Honest(unittest.TestCase):
         self.assertIn("internal/api", checkfail.js_reads(REPO, "frontend/__tests__/role-matrix.test.js"))
         self.assertIn("frontend", checkfail.suites_for("internal/api/api.go"))
 
+    def test_a_local_runs_output_is_not_a_read(self):
+        # After `npm run test:phone` the gitignored screenshots exist; ci_workflow_test.go names
+        # their folder as ci.yml's artifact path, which is not a read (#925).
+        with tempfile.TemporaryDirectory() as root:
+            write(root, "frontend/test-results/phone/account-1280.png")
+            write(root, "frontend/docs/testing.md")
+            src = 'x := "frontend/test-results/phone/"\ny := "frontend/docs/testing.md"\n'
+            self.assertEqual(checkfail.go_reads(root, "tests/ci_workflow_test.go", src), {"frontend/docs/testing.md"})
+
     def test_the_node_pins_run_the_go_tests(self):
         # tests/ci_workflow_test.go keeps the Dockerfile, ci.yml and package.json on one Node major (#522);
         # its package.json read is a local helper the scan does not follow.
