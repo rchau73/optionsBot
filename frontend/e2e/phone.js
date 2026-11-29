@@ -41,6 +41,35 @@ export function viewportPages() {
   return [...pages, ASSISTANT_PAGE, ...admin, DELIVERY_PAGE, SIGN_IN_PAGE];
 }
 
+/**
+ * The cards each Analytics page must show before it is measured (#925), each
+ * found by a heading it always renders on data: the usage cards (UsageCards)
+ * on Analytics, the DORA tiles (DeliveryTiles) and the release train
+ * (ReleaseTrain) on its Delivery topic. Without them the page would be
+ * measured on its loading or empty state.
+ */
+export const ANALYTICS_CARDS = {
+  analytics: [
+    { card: "UsageCards", heading: "Needs your attention" },
+    { card: "UsageCards", heading: "Q1 · Who is active" },
+    { card: "UsageCards", heading: "Data behind this page" },
+  ],
+  "analytics-delivery": [
+    { card: "DeliveryTiles", heading: "Deployment frequency" },
+    { card: "ReleaseTrain", heading: "Release train" },
+  ],
+};
+
+/**
+ * The cards of page `name` (ANALYTICS_CARDS) whose heading is not among
+ * `headings` (the page's heading texts), one line each naming the card; []
+ * when all are there, and for a page with no cards to wait for.
+ */
+export function missingCards(name, headings) {
+  const seen = new Set((headings ?? []).map((h) => String(h).replace(/\s+/g, " ").trim()));
+  return (ANALYTICS_CARDS[name] ?? []).filter((c) => !seen.has(c.heading)).map((c) => `${c.card} (heading "${c.heading}")`);
+}
+
 /** The path part of a page's address ("/admin/analytics?topic=delivery" → "/admin/analytics"): what the browser's URL must stay on. */
 export function pagePathname(target) {
   return new URL(target.path, "http://localhost").pathname;
