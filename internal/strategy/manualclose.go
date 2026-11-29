@@ -20,9 +20,9 @@ import (
 // ManualCloseBlockReason says why a short leg of optType may not be closed by
 // hand now, or "" when it may: only while the regime-side rule blocks new
 // shorts of that type (a confirmed negative gamma regime, puts in a bear
-// trend, calls in a bull trend).
-func ManualCloseBlockReason(optType string, trend int, st risk.Status) string {
-	if RegimeSideBlockReason(optType, trend, st) != "" {
+// trend or a down structure, calls in a bull trend or an up structure).
+func ManualCloseBlockReason(optType string, trend, structure int, st risk.Status) string {
+	if RegimeSideBlockReason(optType, trend, structure, st) != "" {
 		return ""
 	}
 	if !st.RegimeUsed || !st.RegimeNegative {
@@ -85,10 +85,11 @@ func (s *Strategy) manualCloseView(pos *orders.Position, lastLeg bool, pub *publ
 		return ManualCloseView{Reason: "only short legs can be closed by hand"}
 	}
 	trend := trendDirOf(pub.trend)
-	if why := ManualCloseBlockReason(pos.OptionType, trend, pub.risk.Status); why != "" {
+	structure := TrendStructure(pub.levels.Price, pub.levels.SMA9, pub.levels.SMA21)
+	if why := ManualCloseBlockReason(pos.OptionType, trend, structure, pub.risk.Status); why != "" {
 		return ManualCloseView{Reason: why}
 	}
-	v := ManualCloseView{Allowed: true, Reason: RegimeSideBlockReason(pos.OptionType, trend, pub.risk.Status)}
+	v := ManualCloseView{Allowed: true, Reason: RegimeSideBlockReason(pos.OptionType, trend, structure, pub.risk.Status)}
 	if lastLeg {
 		v.Rebuilt = true
 		v.After = "this is the strangle's last leg: its slot becomes vacant and the next cycle enters a new strangle there (the other side only, while the block lasts)"
@@ -172,7 +173,7 @@ func (s *Strategy) runManualClose(ctx context.Context, req manualReq) {
 	}
 	defer s.publish()
 	rs := s.riskView().Status
-	trend := trendDirOf(s.gamma.Trend())
+	trend, structure := trendDirOf(s.gamma.Trend()), s.gamma.Structure()
 	actor := req.by
 	out := make([]ManualCloseResult, 0, len(req.ids))
 	for _, id := range req.ids {
@@ -184,7 +185,7 @@ func (s *Strategy) runManualClose(ctx context.Context, req manualReq) {
 			continue
 		}
 		r.Instrument, r.Qty = pos.Instrument, pos.Qty
-		if why := ManualCloseBlockReason(pos.OptionType, trend, rs); why != "" {
+		if why := ManualCloseBlockReason(pos.OptionType, trend, structure, rs); why != "" {
 			r.Error = why
 			jctx := s.instrumentContext(pos.Instrument, s.slotOf(pos.ID))
 			jctx.Actor = &actor
@@ -192,7 +193,7 @@ func (s *Strategy) runManualClose(ctx context.Context, req manualReq) {
 			out = append(out, r)
 			continue
 		}
-		block := RegimeSideBlockReason(pos.OptionType, trend, rs)
+		block := RegimeSideBlockReason(pos.OptionType, trend, structure, rs)
 		key, inStrangle := s.stopKeyOf(pos)
 		at := time.Now()
 		if inStrangle {

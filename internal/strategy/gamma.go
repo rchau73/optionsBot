@@ -33,6 +33,9 @@ type GammaDecision struct {
 	// GEX bias under gex_direction: bias (bias up → "bull", down → "bear").
 	Trend    string
 	TrendDir int // +1 bull, -1 bear, 0 neutral (Trend as a number)
+	// Structure is the slow SMA structure (TrendStructure at the trend's
+	// price), which the regime-side hold also reads (#550).
+	Structure int
 	// Direction is the source of Trend: DirectionSMA or DirectionBias. Both
 	// are always computed and recorded, so the two can be compared.
 	Direction string
@@ -416,6 +419,7 @@ func (g *GammaMonitor) Evaluate() GammaDecision {
 		dec.Action = ResolveGammaAction(snap.Regime, snap.GammaFlipFound, snap.Spot, snap.GammaFlip, smaDir, dec.FlipBufferPct)
 	}
 	dec.Trend = trendWord(dec.TrendDir)
+	dec.Structure = TrendStructure(levels.Price, levels.SMA9, levels.SMA21)
 	dec.Spot, dec.SnapshotAt = snap.Spot, snap.ComputedAt
 	g.observe(snap, dec.Action)
 	dec.NonNegativeSince = g.nonNegSince
@@ -493,6 +497,13 @@ func (g *GammaMonitor) Trend() string {
 		return trendWord(g.biasNow())
 	}
 	return g.trendLabel()
+}
+
+// Structure is the slow SMA structure now (TrendStructure), which the
+// regime-side hold also reads (#550).
+func (g *GammaMonitor) Structure() int {
+	l := g.SMALevels()
+	return TrendStructure(l.Price, l.SMA9, l.SMA21)
 }
 
 // SMATrend is the SMA trend whatever the direction source (recorded for comparison).
