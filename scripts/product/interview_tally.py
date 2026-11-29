@@ -8,6 +8,9 @@ Reads data/product/interviews/interviews.csv (gitignored), one row per interview
     delegation share among the qualified (survey Q6's three answers) with its n
     pain-code counts and shares (a pain counts only when pain_happened is yes, synthesis.md §2)
     willingness-to-pay bucket shares and testnet-trial shares
+    the four churn-lever answers (#924: pause, downgrade, annual, exit_reason), each a share over one
+    fixed list of categories; informational only. They are optional columns: a sheet without one
+    reports it as missing, never as zero.
 
     python3 scripts/product/interview_tally.py
     python3 scripts/product/interview_tally.py data/product/interviews/interviews.csv -json
@@ -31,6 +34,10 @@ TARGET = 15  # screener.md §1: ~15 qualified people
 
 COLUMNS = ("participant", "date", "qualified", "delegation", "pain_codes", "pain_happened",
            "would_pay_bucket", "trusted_testnet_trial")
+
+# Optional columns (#924): the churn-lever questions of the guide, pricing-proposal.md §4.
+LEVERS = ("pause", "downgrade", "annual", "exit_reason")
+LEVER_CATEGORIES = ("value", "price", "fit", "competitor", "trust", "other")
 
 # The closed sets of the interview guide's coding sheet (a test keeps the guide and these equal).
 YES_NO = ("yes", "no")
@@ -72,7 +79,7 @@ def check_code(line, column, value, allowed, required=False):
 
 def parse_row(line, raw):
     """One validated row: {column: text}, with pain_codes as a list."""
-    row = {c: (raw.get(c) or "").strip() for c in COLUMNS}
+    row = {c: (raw.get(c) or "").strip() for c in COLUMNS + LEVERS}
     for column, value in row.items():
         check_personal(line, column, value)
     if not PARTICIPANT.fullmatch(row["participant"]):
@@ -84,6 +91,8 @@ def parse_row(line, raw):
     check_code(line, "pain_happened", row["pain_happened"], YES_NO)
     check_code(line, "would_pay_bucket", row["would_pay_bucket"], WOULD_PAY)
     check_code(line, "trusted_testnet_trial", row["trusted_testnet_trial"], TRIAL)
+    for lever in LEVERS:
+        check_code(line, lever, row[lever], LEVER_CATEGORIES)
     codes = [c.strip() for c in row["pain_codes"].split(";") if c.strip()]
     for code in codes:
         check_code(line, "pain_codes", code, PAIN_CODES)
@@ -99,9 +108,10 @@ def read_rows(f):
     missing = [c for c in COLUMNS if c not in header]
     if missing:
         raise TallyError(f"missing column {', '.join(missing)}")
-    extra = len([c for c in header if c not in COLUMNS])
+    extra = len([c for c in header if c not in COLUMNS + LEVERS])
     if extra:
-        raise TallyError(f"{extra} column(s) outside the coding sheet — only {', '.join(COLUMNS)} are allowed")
+        raise TallyError(f"{extra} column(s) outside the coding sheet — only {', '.join(COLUMNS + LEVERS)} are allowed")
+    present = [c for c in LEVERS if c in header]
     rows, seen = [], {}
     for line, raw in enumerate(reader, start=2):
         raw = {(k or "").strip(): v for k, v in raw.items()}
@@ -115,6 +125,10 @@ def read_rows(f):
                              f"{seen[row['participant']]}")
         seen[row["participant"]] = line
         rows.append(row)
+    for r in rows:  # a column the sheet does not have is None, so the tally says "missing", not zero
+        for lever in LEVERS:
+            if lever not in present:
+                r[lever] = None
     return rows
 
 
@@ -130,6 +144,14 @@ def shares(values, options):
     return {"n": len(answered),
             "options": {o: {"count": answered.count(o), "share_pct": pct(answered.count(o), len(answered))}
                         for o in options}}
+
+
+def lever_shares(qualified, lever):
+    """One churn lever over the qualified interviews: shares of its answers, or missing when the sheet lacks the column."""
+    if qualified and all(r[lever] is None for r in qualified):
+        return {"missing": True, "n": 0, "small_sample": True, "options": None}
+    s = shares([r[lever] for r in qualified], LEVER_CATEGORIES)
+    return {"missing": False, "n": s["n"], "small_sample": s["n"] < TARGET, "options": s["options"]}
 
 
 def tally(rows):
@@ -153,6 +175,7 @@ def tally(rows):
                             for c in PAIN_CODES}},
         "would_pay": shares([r["would_pay_bucket"] for r in qualified], WOULD_PAY),
         "testnet_trial": shares([r["trusted_testnet_trial"] for r in qualified], TRIAL),
+        "levers": {lever: lever_shares(qualified, lever) for lever in LEVERS},
     }
 
 
@@ -181,6 +204,17 @@ def render_markdown(t):
     for title, key in (("Willingness to pay (no amounts)", "would_pay"), ("Trusted a testnet trial", "testnet_trial")):
         out += ["", f"## {title}", "", f"n = {t[key]['n']}", "", "| Answer | Count | Share |", "|---|---|---|"]
         out += [f"| {a} | {v['count']} | {_p(v['share_pct'])} |" for a, v in t[key]["options"].items()]
+    out += ["", "## Churn levers (informational; qualified interviews, pricing-proposal.md §4)"]
+    for lever, v in t["levers"].items():
+        out += ["", f"### {lever}", ""]
+        if v["missing"]:
+            out += ["Missing: the sheet has no such column (not zero)."]
+            continue
+        out += [f"n = {v['n']}", ""]
+        if v["small_sample"]:
+            out += [f"Small sample: fewer than {t['target']} coded answers — read the counts, not the shares.", ""]
+        out += ["| Category | Count | Share |", "|---|---|---|"]
+        out += [f"| {a} | {c['count']} | {_p(c['share_pct'])} |" for a, c in v["options"].items()]
     return "\n".join(out) + "\n"
 
 

@@ -107,6 +107,44 @@ class TallyTest(unittest.TestCase):
             self.assertEqual(it.main(["/no/such/interviews.csv"]), 2)
 
 
+class LeverTest(unittest.TestCase):
+    def lever_sheet(self, n, answer="value"):
+        head = HEADER + "," + ",".join(it.LEVERS)
+        return "\n".join([head] + [line(i) + "," + ",".join([answer, "price", "fit", "trust"]) for i in range(1, n + 1)]) + "\n"
+
+    def test_levers_are_counted_in_percentages(self):
+        code, out, _ = run(self.lever_sheet(15))
+        t = json.loads(out)
+        self.assertEqual(code, 0)
+        self.assertEqual(t["levers"]["pause"]["options"]["value"], {"count": 15, "share_pct": 100.0})
+        self.assertEqual(t["levers"]["annual"]["options"]["fit"]["count"], 15)
+        self.assertFalse(t["levers"]["pause"]["small_sample"])
+        text = it.render_markdown(t)
+        self.assertIn("### exit_reason", text)
+        self.assertNotIn("Small sample", text)
+
+    def test_an_older_sheet_reports_missing_never_zero(self):
+        code, out, _ = run(sheet(*fifteen()))
+        t = json.loads(out)
+        self.assertEqual(code, 0)
+        for lever in it.LEVERS:
+            self.assertTrue(t["levers"][lever]["missing"])
+            self.assertIsNone(t["levers"][lever]["options"])
+        self.assertIn("Missing: the sheet has no such column", it.render_markdown(t))
+
+    def test_small_sample_is_noted(self):
+        _, out, _ = run(self.lever_sheet(5))
+        t = json.loads(out)
+        self.assertTrue(t["levers"]["pause"]["small_sample"])
+        self.assertIn("Small sample: fewer than 15 coded answers", it.render_markdown(t))
+
+    def test_an_unknown_category_is_refused_without_echo(self):
+        code, _, err = run(self.lever_sheet(1, answer="cheaper"))
+        self.assertEqual(code, 2)
+        self.assertIn("row 2, column pause", err)
+        self.assertNotIn("cheaper", err)
+
+
 class GuideTest(unittest.TestCase):
     def test_the_guide_and_the_script_agree(self):
         with open(GUIDE, encoding="utf-8") as f:
@@ -115,13 +153,30 @@ class GuideTest(unittest.TestCase):
         def cell(column):
             return re.search(rf"^\| `{column}` \| (.*) \|$", coding, re.M).group(1)
 
-        self.assertEqual(set(re.findall(r"^\| `([a-z_]+)` \|", coding, re.M)), set(it.COLUMNS))
+        self.assertEqual(set(re.findall(r"^\| `([a-z_]+)` \|", coding, re.M)), set(it.COLUMNS) | set(it.LEVERS))
+        for lever in it.LEVERS:
+            self.assertEqual(set(re.findall(r"`([a-z_]+)`", cell(lever))), set(it.LEVER_CATEGORIES), lever)
         self.assertEqual(set(re.findall(r"`([a-z_]+)`", cell("pain_codes"))), set(it.PAIN_CODES))
         for column, allowed in (("delegation", it.DELEGATION), ("would_pay_bucket", it.WOULD_PAY),
                                 ("trusted_testnet_trial", it.TRIAL), ("qualified", it.YES_NO),
                                 ("pain_happened", it.YES_NO)):
             self.assertEqual(set(re.findall(r"`([a-z_ ]+)`", cell(column))) - {"screener"} & set(allowed),
                              set(allowed), column)
+
+
+class LeverQuestionsTest(unittest.TestCase):
+    def test_each_lever_names_a_question_and_a_field_and_no_question_prices_or_asks_would_you(self):
+        with open(GUIDE, encoding="utf-8") as f:
+            guide = f.read()
+        with open(os.path.join(REPO, "docs", "product", "pricing-proposal.md"), encoding="utf-8") as f:
+            section = f.read().split("## 4. Churn levers", 1)[1].split("## 5.", 1)[0]
+        for q, field in (("Q-pause", "pause"), ("Q-downgrade", "downgrade"), ("Q-annual", "annual")):
+            self.assertIn(q, section)
+            self.assertIn(f"`{field}`", section)
+        questions = re.findall(r'^\| Q-\w+ \| [^|]+ \| "([^"]+)"', guide, re.M)
+        self.assertEqual(len(questions), 4)
+        for text in questions:
+            self.assertNotRegex(text, r"(?i)would you|return|profit|[$€£]|\d")
 
 
 class ScorecardTest(unittest.TestCase):

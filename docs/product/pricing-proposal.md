@@ -56,9 +56,9 @@ Each lever is checked against the no-dark-patterns rule of `pricing-options.md` 
 
 | Lever | No dark patterns check | Status |
 |---|---|---|
-| **Pause** (no trading, monitor and history kept) | passes: the customer chooses the end date, it cancels with the same one button | **assumption** Verify: interview question on stopping yield products in bull runs |
-| **Downgrade** (move to a lower tier, one step) | passes if it is as easy as upgrading and the new price is shown before it applies | **assumption** Verify: interview question on what made them leave a crypto product before |
-| **Annual plan** (cheaper per month, shown next to monthly, never pre-selected) | passes: reminder with the renewal price a month before; refund rule stated at purchase (counsel: consumer law) | **assumption** Verify: interview question on a year's commitment for a lower monthly price |
+| **Pause** (no trading, monitor and history kept) | passes: the customer chooses the end date, it cancels with the same one button | **assumption** Verify: guide question Q-pause (`interview-guide.md`), tally field `pause` (`interview_tally.py`, #924); stays assumption until 15 qualified answers exist |
+| **Downgrade** (move to a lower tier, one step) | passes if it is as easy as upgrading and the new price is shown before it applies | **assumption** Verify: guide question Q-downgrade, tally field `downgrade` (#924); with Q-exit and field `exit_reason` for why people leave |
+| **Annual plan** (cheaper per month, shown next to monthly, never pre-selected) | passes: reminder with the renewal price a month before; refund rule stated at purchase (counsel: consumer law) | **assumption** Verify: guide question Q-annual, tally field `annual` (#924) |
 | **Dunning** (failed payments: a notice, a retry and a grace period) | passes only if the notice says the amount, the date and how to cancel, and never threatens or hides the cancel button | **assumption** Verify: counsel reads the notice text before first use |
 
 ## 5. Legal flags
