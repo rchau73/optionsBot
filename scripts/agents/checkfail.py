@@ -106,6 +106,9 @@ DOC_TESTS = {
     "tests/docs_line_length_test.go": lambda f: f.endswith(".md"),
 }
 DOC_TESTS_RUN = "^(TestClaudeDocs|TestDocs_)"  # ci.yml runs these when the Go tests are skipped
+# Gitignored output of a local run, never a change a PR carries: a test naming it
+# (ci.yml's artifact path) does not read it, though it exists after `npm run test:phone` (#925).
+LOCAL_OUTPUT = ("frontend/test-results/",)
 
 
 def matches(path, entries):
@@ -201,6 +204,8 @@ def _resolve(repo, bases, literal):
         cand = os.path.normpath(os.path.join(base, p))
         # A top-level folder alone is a helper's base (readFrontend), not a read.
         if cand in (".", "") or cand.startswith("..") or ("/" not in cand and os.path.isdir(os.path.join(repo, cand))):
+            continue
+        if matches(cand + "/", LOCAL_OUTPUT):
             continue
         if os.path.exists(os.path.join(repo, cand)):
             return cand
