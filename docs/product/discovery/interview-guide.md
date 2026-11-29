@@ -10,7 +10,7 @@ No question names a price or promises a return, and none is a hypothetical: if t
 | # | Lever | Question | Coded field |
 |---|---|---|---|
 | Q-pause | Pause | "In the last bull run, what did you do with a yield or options product you were using? Did you keep it running, stop it for a while, or close it?" | `pause` |
-| Q-downgrade | Downgrade | "Think of a crypto product you left before. What made you leave, and what part of it would you have kept?" | `downgrade` |
+| Q-downgrade | Downgrade | "Think of a crypto product you left before. What made you leave, and which part of it did you miss afterwards, or wish you had kept?" | `downgrade` |
 | Q-annual | Annual plan | "Have you ever paid for a year at once to get a lower monthly cost, for any software or service? What happened afterwards?" | `annual` |
 | Q-exit | Exit reason | "Think of the last tool or product you stopped using. Why did you stop?" | `exit_reason` |
 
