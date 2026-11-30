@@ -37,6 +37,8 @@ const report = (over = {}) => ({
   backtest: { ran: true, equity_usd: 100000, base: backtestRun(), proposed: backtestRun({ return_pct: 1.8, fees_usd: 400 }) },
   replay: { ran: true, equity: 2, base: replayRun(), proposed: replayRun({ error: "boom" }) },
   stress: { ran: false },
+  replay_days: 5,
+  window_days: 7,
   ...over,
 });
 const put = (id, content, file = "report.json") => {
@@ -79,6 +81,8 @@ describe("Scenario: list runs", () => {
       underlying: "BTC",
       label: LAB_LABEL,
       changed: [{ key: "slots.0.delta", base: "0.15", proposed: "0.12" }],
+      replay_days: 5,
+      window_days: 7,
       backtest: {
         base: { return_pct: 1.2, worst_week_pct: -0.8, max_drawdown_pct: 1.5, fees_pct: 0.3 },
         proposed: { return_pct: 1.8, worst_week_pct: -0.8, max_drawdown_pct: 1.5, fees_pct: 0.4 },
@@ -90,6 +94,13 @@ describe("Scenario: list runs", () => {
       cliffs: null,
     });
     expect(logs.join("\n")).toContain("lab runs listed");
+  });
+
+  test("a report written before #926 lists its coverage as null, never a guess", async () => {
+    put(A, report({ replay_days: undefined, window_days: undefined }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
+    expect(runs[0]).toMatchObject({ replay_days: null, window_days: null });
   });
 
   test("every run carries the label and the risk fields beside the return", async () => {

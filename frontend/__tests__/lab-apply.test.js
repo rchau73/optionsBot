@@ -29,6 +29,8 @@ const report = (over = {}) => ({
   backtest: { ran: true, equity_usd: 100000, base: figures, proposed: figures },
   replay: { ran: false },
   stress: { ran: true },
+  replay_days: 7,
+  window_days: 7,
   ...over,
 });
 
@@ -298,6 +300,8 @@ describe("the server re-checks what the preview checks", () => {
     ["a value out of range", { diffs: [diff(FILLS, "0.001", "not a number")] }, "this run cannot be confirmed: "],
     ["a run that started from another value", { diffs: [diff(FILLS, "0.005", "0.002")] }, "the run started from 0.005, the account now has 0.001"],
     ["a run with no numbers for the proposal", { backtest: { ran: true, equity_usd: 1, base: figures, proposed: { error: "boom" } } }, "no backtested numbers"],
+    ["a run replayed on 2 of 7 days (#926)", { replay_days: 2 }, "covered only 2 of 7 days"],
+    ["a run with no coverage count (#926)", { replay_days: undefined, window_days: undefined }, "coverage unknown"],
     ["a run that changed nothing", { diffs: [] }, "there is nothing to confirm"],
   ])("%s is refused even with a valid token", async (_, over, reason) => {
     const id = newRun(over);

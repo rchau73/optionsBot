@@ -7,7 +7,7 @@ import path from "node:path";
 import * as previewModule from "@/app/api/lab/runs/[id]/preview/route";
 import { ANALYSIS_WITHHELD, LAB_LABEL, readRun } from "@/lib/lab";
 import { AUDIT_ACTIONS, parseAuditQuery } from "@/lib/audit";
-import { buildPreview, confirmToken, NOTHING_APPLIED, PREVIEW_AUDIT_ACTION, PREVIEW_MAX_AGE_DAYS } from "@/lib/labpreview";
+import { buildPreview, confirmToken, NOTHING_APPLIED, PREVIEW_AUDIT_ACTION, PREVIEW_MAX_AGE_DAYS, PREVIEW_MIN_REPLAY_DAYS } from "@/lib/labpreview";
 import { signedIn, useTestAuth } from "@/test/auth";
 
 // #682: the apply preview, read-only on the configuration.
@@ -28,8 +28,17 @@ const report = (over = {}) => ({
   backtest: { ran: true, equity_usd: 100000, base: figures, proposed: figures },
   replay: { ran: false },
   stress: { ran: true },
+  replay_days: 7,
+  window_days: 7,
   ...over,
 });
+/** A report without the coverage counts (written before #926). */
+const olderReport = () => {
+  const r = report();
+  delete r.replay_days;
+  delete r.window_days;
+  return r;
+};
 
 /** A run id a moment old: a report folder's time. */
 const freshId = () => new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
@@ -189,6 +198,62 @@ describe("Scenario: stale run", () => {
     expect(p.stale).toBe(false);
     expect(p.confirmable).toBe(false);
     expect(p.reasons).toEqual(["the run has no backtested numbers for the proposed value"]);
+  });
+});
+
+describe("#926 replay coverage", () => {
+  test("full coverage: the preview is unchanged and gives a token", async () => {
+    const id = freshId();
+    put(id, report());
+    const { cookie } = await signedIn("mgr", "manager");
+    const body = await (await ask(cookie, id)).json();
+    expect(body).toMatchObject({ confirmable: true, reasons: [] });
+    expect(body.backtested).toMatchObject({ replay_days: 7, window_days: 7 });
+    expect(body.confirm_token).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  test("thin coverage (2 of 7): no token, the reason in plain words, not called stale", async () => {
+    const id = freshId();
+    put(id, report({ replay_days: 2 }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const body = await (await ask(cookie, id)).json();
+    expect(body).toMatchObject({ confirm_token: null, confirmable: false, stale: false });
+    expect(body.reasons).toEqual([
+      `the replay on recorded market data covered only 2 of 7 days, fewer than the ${PREVIEW_MIN_REPLAY_DAYS} needed to confirm`,
+    ]);
+  });
+
+  test.each([
+    [PREVIEW_MIN_REPLAY_DAYS - 1, false],
+    [PREVIEW_MIN_REPLAY_DAYS, true],
+  ])("%i days replayed: confirmable %s", (days, confirmable) => {
+    expect(previewOf({ replay_days: days }).confirmable).toBe(confirmable);
+  });
+
+  test("no replay at all (0 days): no token", () => {
+    const p = previewOf({ replay_days: 0 });
+    expect(p.confirmable).toBe(false);
+    expect(p.reasons.join(" ")).toContain("covered only 0 of 7 days");
+  });
+
+  test("an older report without the counts: coverage unknown, no token", async () => {
+    const id = freshId();
+    put(id, olderReport());
+    const { cookie } = await signedIn("mgr", "manager");
+    const body = await (await ask(cookie, id)).json();
+    expect(body).toMatchObject({ confirm_token: null, confirmable: false });
+    expect(body.reasons).toEqual([expect.stringMatching(/^coverage unknown/)]);
+    expect(body.backtested).toMatchObject({ replay_days: null, window_days: null });
+  });
+
+  test.each([
+    ["a negative count", { replay_days: -1 }],
+    ["a count as text", { replay_days: "7" }],
+    ["a fraction", { replay_days: 6.5 }],
+  ])("%s fails closed", (_, over) => {
+    const p = previewOf(over);
+    expect(p.confirmable).toBe(false);
+    expect(p.reasons.join(" ")).toContain("coverage unknown");
   });
 });
 

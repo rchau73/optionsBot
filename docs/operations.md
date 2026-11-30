@@ -390,6 +390,7 @@ No one runs it by hand: the weekly usage report (`scripts/agents/usage.sh`) appe
 It prints counts, shares and minutes only: a manager is an 8-character hash, never a name, and no setting value, amount or account appears.
 A request file that cannot be read is counted as unreadable; an empty window says "no requests in the window" and exits 0.
 A deliberate drop (#890, `POST /api/lab/runs/<id>/drop`, `dropped/<id>.json`) counts beside the recorded changes, and "Done runs ending in a decision (recorded or dropped)" is the lab's metric; a run with both files counts once, as recorded.
+The replay coverage (#926) counts the done runs replayed on under 4 of their days (no confirm token), those replayed on every day (the share with full coverage, the metric of #926) and those done before the count existed.
 The section ends with one more line, the requests the agents' tick started in the last 28 days (below).
 
 ### Lab runner on the tick
