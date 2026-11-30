@@ -44,8 +44,9 @@
 #     newest mvp build soaked 3 days (first tick of a Monday UTC), or a
 #     `release:hotfix` bug fix live 1 h on mvp (#471; AUTO_RELEASE=0 in
 #     agents.env turns it off), else exits at once.
-# After a usage or rate limit no new Claude run starts for 30 min, then one at a
-# time for an hour (lib.sh parallel_max); the budget in <envs>/agents.env
+# After a usage or rate limit no new Claude run starts until it resets (the
+# time its message gives, #943; else 30 min), then one at a time for an hour
+# (limit_lib.sh parallel_max); the budget in <envs>/agents.env
 # (pause, agent hours, Claude runs per day, parallelism, models: limit_lib.sh)
 # holds every Claude run, so deploys and the PR gate keep running alone.
 # The PR gate runs before the Reviewers start, so a Dev draft whose CI turned
