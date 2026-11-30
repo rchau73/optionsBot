@@ -27,6 +27,7 @@ type ChainResult struct {
 	Checked int // chained lines whose link and seal hold
 	Legacy  int // lines before the first chained one (written before #619): counted, not checked
 	Skipped int // a torn last line of audit.jsonl (the copy raced an append)
+	Known   int // breaks the previous copy already held, at the same place (#942)
 }
 
 // CheckAuditChain checks the audit trail copied into dir — the archives
@@ -37,11 +38,31 @@ type ChainResult struct {
 // the trail) and whose line_hash is the SHA-256 of the line up to it. Blank
 // lines are ignored; a torn last line of audit.jsonl is skipped, as in
 // CheckLines. No trail at all checks nothing.
-func CheckAuditChain(dir string) (ChainResult, error) {
+func CheckAuditChain(dir string) (ChainResult, error) { return CheckAuditChainSince(dir, "") }
+
+// CheckAuditChainSince is CheckAuditChain with the previous night's copy of
+// the trail (prevDir, good or failed; "" or missing: none). A break is known
+// damage, counted in Known and passed over (the chain goes on from that line),
+// when a trail file of the previous copy starts with every byte of the broken
+// file up to and including the broken line — an archive is yesterday's
+// audit.jsonl, so a rotation keeps it known. #942: a rollback deploy on
+// 2026-11-04 ran the pre-chain monitor, which wrote one unchained line, and
+// every night's backup failed on it. A new break still fails, once.
+func CheckAuditChainSince(dir, prevDir string) (ChainResult, error) {
 	var res ChainResult
 	files, err := AuditTrailFiles(dir)
 	if err != nil {
 		return res, err
+	}
+	var prevFiles [][]byte
+	if prevDir != "" {
+		names, err := AuditTrailFiles(prevDir)
+		if err != nil {
+			return res, err
+		}
+		if prevFiles, err = readOptional(names...); err != nil {
+			return res, err
+		}
 	}
 	var prev []byte // the previous line's bytes; nil before the first line
 	started := false
@@ -55,7 +76,9 @@ func CheckAuditChain(dir string) (ChainResult, error) {
 		}
 		torn := i == len(files)-1 && len(b) > 0 && b[len(b)-1] != '\n'
 		lines := bytes.Split(b, []byte{'\n'})
+		end := 0 // the byte after the current line's newline
 		for n, line := range lines {
+			end += len(line) + 1
 			if len(bytes.TrimSpace(line)) == 0 {
 				continue
 			}
@@ -75,6 +98,11 @@ func CheckAuditChain(dir string) (ChainResult, error) {
 			reason := chainBreak(line, isObject, chained, entry["prev"], prev)
 			if reason == "damaged" && torn && n == len(lines)-1 {
 				res.Skipped++
+				continue
+			}
+			if reason != "" && knownDamage(b, end, prevFiles) {
+				res.Known++
+				prev = line
 				continue
 			}
 			if reason != "" {

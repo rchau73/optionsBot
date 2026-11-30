@@ -70,10 +70,16 @@ function windowWins(windows) {
   return { backtest: one(s.backtest), replay: one(s.replay) };
 }
 
+/** A count of days from the report, or null when it has none (a report written before #926). */
+const dayCount = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
+
 /** The headline of one parsed report: what changed and the numbers that decide it. */
 export function headline(report) {
   return {
     changed: (report.diffs ?? []).map((d) => ({ key: d.key, base: d.base, proposed: d.proposed })),
+    // How many of the window's days the replay had recorded books for (#926): counts, never an amount.
+    replay_days: dayCount(report.replay_days),
+    window_days: dayCount(report.window_days),
     backtest: source(report.backtest, backtestFigures, report.backtest?.equity_usd),
     replay: source(report.replay, replayFigures, report.replay?.equity),
     stress_ran: report.stress?.ran === true,

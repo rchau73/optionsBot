@@ -74,6 +74,7 @@ The heart of the page: current against proposed, risk beside return, for each so
 - Return is never a column alone: worst week and drawdown sit right beside it in the same row, same size (the brief's honesty rule).
 - A loss shows its minus sign and is as large and as dark as a gain (#582); the UI story checks each figure's sign in `report.json` and adds a row to `__tests__/loss-visibility.test.jsx`'s `PAGES`.
 - A source that did not run (`backtest` or `replay` null) is a line "Not run for this request", never a row of zeros.
+- The Replay block's heading carries the coverage, "Replay covered {replay_days} of {window_days} days" (#926, from `/api/lab/runs` and the preview's `backtested`; "coverage unknown" when null), and the confirm area shows the preview's reason when it is too thin to confirm.
 - A config whose run failed (`base` or `proposed` null) shows "Did not run" in its row, with the other row still shown.
 - No colour says "better": the proposed row is not green when its return is higher, because a higher return with a deeper drawdown is not better.
   The difference column is left out on purpose; the reader compares the rows.

@@ -26,6 +26,8 @@ const report = (over = {}) => ({
   diffs: [{ key: FILLS, base: "0.001", proposed: "0.002" }],
   backtest: { ran: true, equity_usd: 100000, base: figures, proposed: figures },
   replay: { ran: false },
+  replay_days: 7,
+  window_days: 7,
   ...over,
 });
 // The account registry (#655, #760): account A trades BTC, account B ETH.
@@ -233,6 +235,18 @@ describe("Scenario: a manager drops a proposal", () => {
     expect(files(recordsDir(dir))).toEqual([]);
     expect(configs.map((f) => fs.readFileSync(f, "utf8"))).toEqual(before);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["replayed on 2 of 7 days", { replay_days: 2 }],
+    ["with no coverage count", { replay_days: undefined, window_days: undefined }],
+  ])("a run %s gives no token but can still be dropped (#926)", async (_, over) => {
+    const id = newRun(over);
+    const { cookie } = await person("ana", "manager", ["acct-a"]);
+    const body = await (await preview(cookie, id)).json();
+    expect(body).toMatchObject({ confirmable: false, may_confirm: true, confirm_token: null });
+    expect((await drop(cookie, id)).status).toBe(201);
+    expect(files(droppedDir(dir))).toEqual([`${id}.json`]);
   });
 
   test("the cmd/labstats hash of a person is the same 8 characters", () => {

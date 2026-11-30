@@ -11,6 +11,13 @@ import { catalogueKey, validateProposal } from "@/lib/labvalidate";
 /** A run past this age gives no token: its 7 days of data (cmd/labrun) no longer overlap today's window. */
 export const PREVIEW_MAX_AGE_DAYS = 7;
 
+/**
+ * A run whose replay on recorded books covered fewer of its days than this gives no token (#926):
+ * a change is not confirmed on evidence that is mostly missing. 4 of 7 is an assumption the product
+ * owner may change, like PREVIEW_MAX_AGE_DAYS; compare.LabMinReplayDays (cmd/labstats) holds the same value.
+ */
+export const PREVIEW_MIN_REPLAY_DAYS = 4;
+
 /** The audit action of a preview read (auth.recordAction). */
 export const PREVIEW_AUDIT_ACTION = "parameter_change_previewed";
 
@@ -72,6 +79,18 @@ function tooOld(time, now) {
   return !(age <= PREVIEW_MAX_AGE_DAYS * DAY_MS);
 }
 
+/** Why the replay's coverage is too thin to confirm on, in plain words; null when it is enough. */
+function coverageReason(run) {
+  const { replay_days: days, window_days: of } = run;
+  if (!Number.isInteger(days) || !Number.isInteger(of)) {
+    return "coverage unknown: this run was made before the lab counted the days replayed on recorded market data";
+  }
+  if (days < PREVIEW_MIN_REPLAY_DAYS) {
+    return `the replay on recorded market data covered only ${days} of ${of} days, fewer than the ${PREVIEW_MIN_REPLAY_DAYS} needed to confirm`;
+  }
+  return null;
+}
+
 /** The fragility check of a report: the cliffs flagged, or null cliffs and a note when it was not run. */
 function fragility(report) {
   const n = report.neighbours;
@@ -106,6 +125,8 @@ export function buildPreview(run, person, now) {
   const reasons = [...staleReasons];
   if (coreKeys.length) reasons.push(`${coreKeys.join(", ")}: ${labSettings.policy_note}`);
   if (!hasNumbers) reasons.push("the run has no backtested numbers for the proposed value");
+  const coverage = coverageReason(run);
+  if (coverage) reasons.push(coverage);
 
   const preview = {
     run_id: run.id,
@@ -113,7 +134,15 @@ export function buildPreview(run, person, now) {
     person,
     account: { underlying, config: labSettings.configs[underlying]?.file ?? null },
     changes,
-    backtested: { label: LAB_LABEL, backtest: run.backtest, replay: run.replay, stress_ran: run.stress_ran, windows: run.windows },
+    backtested: {
+      label: LAB_LABEL,
+      backtest: run.backtest,
+      replay: run.replay,
+      replay_days: run.replay_days,
+      window_days: run.window_days,
+      stress_ran: run.stress_ran,
+      windows: run.windows,
+    },
     fragility: fragility(report),
     needs_product_owner: coreKeys.length > 0,
     stale: staleReasons.length > 0,

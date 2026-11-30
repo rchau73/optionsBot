@@ -228,6 +228,8 @@ function labRun() {
     underlying: "BTC",
     diffs: [{ key: "backtest.slippage_pct", base: "0.001", proposed: "0.002" }],
     backtest: { ran: true, equity_usd: 100000, base: figures, proposed: figures },
+    replay_days: 7, // full replay coverage (#926): a thin one gives no token
+    window_days: 7,
   };
   fs.writeFileSync(path.join(process.env.COMPARE_DIR, id, "report.json"), JSON.stringify(report));
   return id;

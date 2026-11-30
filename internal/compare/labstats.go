@@ -33,6 +33,12 @@ const (
 	LabTargetMedianMinutes = 30.0
 )
 
+// LabMinReplayDays is the fewest days of the 7 the replay must cover for a
+// preview to give a confirm token (#926): PREVIEW_MIN_REPLAY_DAYS in
+// frontend/lib/labpreview.js, the same value (tests/lab_coverage_test.go
+// TestLabCoverage_FloorMatchesPreview checks both). An assumption the product owner may change.
+const LabMinReplayDays = 4
+
 // LabNoRequests is the report of a window without a request.
 const LabNoRequests = "no requests in the window"
 
@@ -118,31 +124,37 @@ func refusedForProductOwner(path string) bool {
 
 // LabStats is the report: counts, shares and minutes only.
 type LabStats struct {
-	From              time.Time         `json:"from"`
-	To                time.Time         `json:"to"`
-	Days              int               `json:"days"`
-	Requests          int               `json:"requests"`
-	Done              int               `json:"done"`
-	Failed            int               `json:"failed"`
-	Expired           int               `json:"expired"`
-	Open              int               `json:"open"` // queued or running
-	DonePct           float64           `json:"done_pct"`
-	FailedPct         float64           `json:"failed_pct"`
-	ExpiredPct        float64           `json:"expired_pct"`
-	Unreadable        int               `json:"unreadable"`
-	AppliedUnreadable int               `json:"applied_unreadable"`
-	MedianMinutes     *float64          `json:"median_minutes_to_done"` // nil: no done run
-	Managers          int               `json:"managers"`
-	PerManagerWeek    []LabManagerWeek  `json:"per_manager_week"`
-	Recorded          int               `json:"recorded_changes"`
-	RecordedPctOfDone float64           `json:"recorded_pct_of_done"`
-	Dropped           int               `json:"dropped_proposals"`   // done runs whose proposal was dropped, none recorded (#890)
-	Decided           int               `json:"decided"`             // done runs ending in a decision: recorded or dropped
-	DecidedPctOfDone  float64           `json:"decided_pct_of_done"` // the lab's metric (#890)
-	DroppedUnreadable int               `json:"dropped_unreadable"`
-	CorePolicyRefused int               `json:"core_policy_refused"`
-	AnalysesWritten   int               `json:"analyses_written"`
-	Targets           []LabTargetResult `json:"targets"`
+	From              time.Time        `json:"from"`
+	To                time.Time        `json:"to"`
+	Days              int              `json:"days"`
+	Requests          int              `json:"requests"`
+	Done              int              `json:"done"`
+	Failed            int              `json:"failed"`
+	Expired           int              `json:"expired"`
+	Open              int              `json:"open"` // queued or running
+	DonePct           float64          `json:"done_pct"`
+	FailedPct         float64          `json:"failed_pct"`
+	ExpiredPct        float64          `json:"expired_pct"`
+	Unreadable        int              `json:"unreadable"`
+	AppliedUnreadable int              `json:"applied_unreadable"`
+	MedianMinutes     *float64         `json:"median_minutes_to_done"` // nil: no done run
+	Managers          int              `json:"managers"`
+	PerManagerWeek    []LabManagerWeek `json:"per_manager_week"`
+	Recorded          int              `json:"recorded_changes"`
+	RecordedPctOfDone float64          `json:"recorded_pct_of_done"`
+	Dropped           int              `json:"dropped_proposals"`   // done runs whose proposal was dropped, none recorded (#890)
+	Decided           int              `json:"decided"`             // done runs ending in a decision: recorded or dropped
+	DecidedPctOfDone  float64          `json:"decided_pct_of_done"` // the lab's metric (#890)
+	DroppedUnreadable int              `json:"dropped_unreadable"`
+	CorePolicyRefused int              `json:"core_policy_refused"`
+	AnalysesWritten   int              `json:"analyses_written"`
+	// Replay coverage of the done runs (#926), from the done records.
+	ThinReplay    int               `json:"thin_replay"`             // under LabMinReplayDays: no confirm token
+	ThinReplayPct float64           `json:"thin_replay_pct_of_done"` // of all done runs
+	FullReplay    int               `json:"full_replay"`             // every day of the window replayed
+	FullReplayPct float64           `json:"full_replay_pct_of_done"` // the metric of #926
+	ReplayUnknown int               `json:"replay_unknown"`          // done before #926: no count
+	Targets       []LabTargetResult `json:"targets"`
 }
 
 // LabManagerWeek is one manager's requests in one ISO week, under a short hash.
@@ -199,6 +211,15 @@ func ComputeLabStats(f LabUsageFiles, now time.Time, days int) LabStats {
 			if f.Analysed[r.RunID] && r.Note == "" {
 				s.AnalysesWritten++
 			}
+			switch {
+			case r.ReplayDays == nil || r.WindowDays == nil:
+				s.ReplayUnknown++
+			case *r.ReplayDays < LabMinReplayDays:
+				s.ThinReplay++
+			}
+			if r.ReplayDays != nil && r.WindowDays != nil && *r.WindowDays > 0 && *r.ReplayDays >= *r.WindowDays {
+				s.FullReplay++
+			}
 		case StatusFailed:
 			s.Failed++
 		case StatusExpired:
@@ -230,6 +251,7 @@ func ComputeLabStats(f LabUsageFiles, now time.Time, days int) LabStats {
 	s.RecordedPctOfDone = pctOf(s.Recorded, s.Done)
 	s.Decided = s.Recorded + s.Dropped
 	s.DecidedPctOfDone = pctOf(s.Decided, s.Done)
+	s.ThinReplayPct, s.FullReplayPct = pctOf(s.ThinReplay, s.Done), pctOf(s.FullReplay, s.Done)
 	if len(minutes) > 0 {
 		m := math.Round(median(minutes)*10) / 10
 		s.MedianMinutes = &m
@@ -289,6 +311,9 @@ func LabStatsMarkdown(s LabStats) string {
 	fmt.Fprintf(&b, "| Done runs ending in a decision (recorded or dropped) | %d of %d (%s %%) |\n", s.Decided, s.Done, num(s.DecidedPctOfDone))
 	fmt.Fprintf(&b, "| Recorded changes refused as a core policy | %d |\n", s.CorePolicyRefused)
 	fmt.Fprintf(&b, "| AI analyses written (withheld until L10) | %d |\n", s.AnalysesWritten)
+	fmt.Fprintf(&b, "| Done runs replayed on under %d days (no confirm token) | %d of %d (%s %%) |\n", LabMinReplayDays, s.ThinReplay, s.Done, num(s.ThinReplayPct))
+	fmt.Fprintf(&b, "| Done runs replayed on every day of their window | %d of %d (%s %%) |\n", s.FullReplay, s.Done, num(s.FullReplayPct))
+	fmt.Fprintf(&b, "| Done runs with no replay count (before #926) | %d |\n", s.ReplayUnknown)
 	b.WriteString("\n| Week | Manager | Requests |\n|---|---|---|\n")
 	for _, m := range s.PerManagerWeek {
 		fmt.Fprintf(&b, "| %s | %s | %d |\n", m.Week, m.Manager, m.Requests)

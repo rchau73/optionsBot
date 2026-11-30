@@ -174,7 +174,8 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
     and checks each copy with `cmd/backupcheck` (`internal/backup.Check`: `orders.ReplayFile` decodes it, no fewer events than the previous good copy's `check.json`);
   - each env's monitor files → `<date>/<env>/monitor/` (#650): an allow-list (`MONITOR_FILES`: users `auth.db`, events, assistant log, request queue, audit trail and archives) read from the running monitor's volume (`envctl.sh … cp`, read-only),
     else from the clone's `data/monitor/` (logged), plus the clone's `assistant_reviews/closures.jsonl` (#704); every `.jsonl` must parse (`-lines`) and the audit chain hold (`-audit`, `CheckAuditChain` = the Audit page's `verifyChain`);
-  - a failure notifies, keeps `<date>.failed` and prunes nothing; ledger agent `backup`.
+  - damage the newest copy before today (good or failed) already held at the same place is logged `known=` and passes (#942: two old defects failed every night for weeks); new damage fails;
+  - a failure notifies, files one `bug` `[E6] Backup failed: <date>` in Triage (none while one is open, names only), keeps `<date>.failed` and prunes nothing; ledger agent `backup`.
 - Assistant requests (#410, docs/agents/requests.md "Assistant requests"):
   - `requests.sh` (each tick; exits at once unless a request in some env's `data/monitor/requests.jsonl` has no status line, or a filed one is open
     — that sweep at most hourly; rules in pure `requests.py`, files only)
@@ -201,7 +202,7 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
     (pause, agent hours, Claude runs per day, parallelism 1 each by default, models — `limit_lib.sh` `budget_reason`, AGENTIC.md "Parallel runs and limits"; 2026-10-23: the agents had used the person's whole Claude plan);
   - each claims its card (`lib.sh claim`, pid-held), git in the shared clone goes through `git_locked`;
   - after a usage/rate limit (`note_limit`, `LIMIT_PATTERN` in `limit_lib.sh`; `note_stop` also counts a run that fails in under 60 s with no answer block, so a limit never labels a card `agent:needs-human`)
-    no new Claude run for 30 min, then one at a time for an hour (`parallel_max`);
+    no new Claude run for 30 min — or until the reset its message names (`limit_reset.py`, `limit_hit_until`, #943) — then one at a time for an hour (`parallel_max`);
   - each tick, outside a pause, `requeue.sh` (rules in `requeue.py`) puts back in Ready the Blocked cards whose Dev stop was a limit and nobody answered (#237).
 - Setup: `setup_github.sh`; schedule: `install.sh`.
 - A pipe never hides a failure (#683): a script or CI step that pipes a command into a filter sets `pipefail` or carries `# pipe-ok: <why>` on that line or the one before (`tests/pipe_guard_test.go`).
