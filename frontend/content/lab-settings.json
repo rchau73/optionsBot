@@ -364,7 +364,7 @@
           50
         ],
         "gamma_flip_buffer_sd": 1.5,
-        "gex_direction": "bias",
+        "gex_direction": "sma",
         "iv_margin_bands[].max_im_pct": [
           50,
           35,

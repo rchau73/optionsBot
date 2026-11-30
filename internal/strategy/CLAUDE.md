@@ -76,6 +76,9 @@ Read both before changing a rule.
   - The SMA trend reads the price against SMA9 with a band of `sma9_band_sd` (0.10, fixed) daily σ:
     `SMA9Side` changes side only past SMA9 × (1 ± band), within it the side it was on (`GammaMonitor.sma9Side`, updated in `PushPriceAt`; `SMALevelsBand`; `cmd/stress -sma9band`)
     — #243: spot on SMA9 flipped the trend every cycle and a put repair sent in a one-cycle blip filled 100 lots.
+  - The hold also reads the slow structure (`TrendStructure`, `GammaDecision.Structure`, #550): with the trend neutral, puts stay held while SMA9 < SMA21 and price < SMA21, calls in the mirror case; a bull trend (breakout) still lifts the put hold.
+    It applies under both direction sources: stable BTC on `bias` read neutral inside the flip buffer and never held a put (replay 2026-10-12 → 11-29: 0 side holds); stable ETH repaired a 558-lot put in a 40-second neutral (2026-10-28, −16 ETH).
+    Manual close, top-ups (`complementHold`) and `cancelRegimeBlockedSides` read the same structure; `cmd/stress -replay -regimeholds trend,confirmed` compares it with the rule before (`trend`).
   - Its confirmation lifted the freeze and ETH topped up puts in a bear trend (2026-10-09).
   - Stress: blocking all new risk instead cost ETH 21–27 %; this rule +0.4–1.8 % ETH, +20–24 % BTC.
 - **GEX gating:**
@@ -101,7 +104,7 @@ Read both before changing a rule.
   - Both sources are always computed: journal `portfolio.sma_trend`/`gex_bias`,
     and `data/direction_history.jsonl` (`history.DirectionLog`, one line per change, with `other_action` = what the unused source would shed).
   - Stress 2026-10-12: bias −16…−139 % vs sma (3–5× the sheds); live trial on BTC since 2026-10-12, ETH on sma as the control;
-    since 2026-10-18 only stable's BTC runs bias, mvp's BTC runs sma (#168).
+    since 2026-10-18 only stable's BTC ran bias, mvp's BTC sma (#168); since 2026-11-29 both run sma, the product owner's decision on #574 (replay to 11-29: sma 6–8 pt better on BTC; under bias the regime-side rule never held a put).
 - **Manual rebalance** (`manualrebalance.go`): `RequestRebalance` hands the request to the Run goroutine (`rebalanceCh`), which reads fresh margin and applies `RebalanceBlockReason`
   — the same pure gate `applyMarginPolicy` uses, so the two never drift — then runs `runRebalance`; it skips only "limit unchanged" and `rebalanceRetryAt`.
   - `rebalancePositions(…, dryRun)` reports every decision (`RebalanceReport`/`RebalanceAction`); with `dryRun` it works on copies of the strangles, sends nothing, journals nothing and does not re-arm.
