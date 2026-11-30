@@ -2,8 +2,9 @@
 # limit_lib.sh — usage and rate limits of the agents (sourced by lib.sh, and by
 # test_requeue.py on its own: no side effect when sourced). Bash 3.2-safe.
 #
-# A run that hits the Claude usage limit or GitHub's rate limit records it; for
-# 30 min no new Claude run starts, then one at a time for an hour, then the
+# A run that hits the Claude usage limit or GitHub's rate limit records it; no
+# new Claude run starts until the limit resets when its message says when
+# (#943), else for 30 min, then one at a time for an hour, then the
 # configured parallelism again (tick.sh). The numbers adapt instead of being
 # tuned by hand (product owner, 2026-10-19: "find the optimum value, like 3
 # parallel, 5 or 2").
@@ -15,11 +16,26 @@
 # cards); the generic forms catch the next variant. requeue.py reads this line.
 LIMIT_PATTERN="session limit|usage limit|weekly limit|hit your .*limit|limit · resets|rate limit|secondary rate|HTTP 429|overloaded"
 
+# When the limit's message says when it resets ("resets 11pm (America/Sao_Paulo)",
+# limit_reset.py), that time (epoch) is kept in LIMIT_UNTIL_FILE and no Claude
+# run starts before it, then one at a time for an hour (#943: a ~7 h limit
+# was probed by one Reviewer run every ~34 min, 15 skipped_limit runs).
+LIMIT_UNTIL_FILE="${LIMIT_UNTIL_FILE:-${LIMIT_FILE}_until}"
+LIMIT_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # note_limit <output file> — true (and recorded) when the output shows a limit.
 note_limit() {
   grep -qiE "$LIMIT_PATTERN" "$1" 2>/dev/null || return 1
-  date -u +%s > "$LIMIT_FILE"
-  log "a usage/rate limit was hit: new agent runs pause 30 min, then run one at a time for an hour"
+  local now until
+  now="$(date -u +%s)"
+  echo "$now" > "$LIMIT_FILE"
+  until="$(python3 "$LIMIT_LIB_DIR/limit_reset.py" "$1" 2>/dev/null || true)"
+  if [[ "$until" =~ ^[0-9]+$ && "$until" -gt "$now" ]]; then
+    echo "$until" > "$LIMIT_UNTIL_FILE"
+    log "a usage/rate limit was hit: it resets in $(( (until - now + 59) / 60 )) min — no new agent run until then, then one at a time for an hour"
+  else
+    log "a usage/rate limit was hit: new agent runs pause 30 min, then run one at a time for an hour"
+  fi
 }
 
 # FAST_FAILURE_SEC: a run that fails sooner never did any work.
@@ -106,12 +122,23 @@ budget_take() {
 }
 
 # parallel_max <configured> → how many instances may run now: 0 outside the
-# budget (budget_reason), 0 within 30 min of a limit hit, 1 within 90 min,
-# else <configured>.
+# budget (budget_reason), 0 before a known reset (LIMIT_UNTIL_FILE) or within
+# 30 min of a limit hit, 1 within an hour after that reset or 90 min of the
+# hit, else <configured>.
 parallel_max() {
-  local t age why
+  local t u now age why
   why="$(budget_reason)"
   if [[ -n "$why" ]]; then log "agents: no new Claude run — $why" >&2; echo 0; return; fi
-  t="$(cat "$LIMIT_FILE" 2>/dev/null || echo 0)"; age=$(( $(date -u +%s) - t ))
-  if [[ $age -lt 1800 ]]; then echo 0; elif [[ $age -lt 5400 ]]; then echo 1; else echo "$1"; fi
+  now="$(date -u +%s)"
+  t="$(cat "$LIMIT_FILE" 2>/dev/null || echo 0)"; [[ "$t" =~ ^[0-9]+$ ]] || t=0
+  u="$(cat "$LIMIT_UNTIL_FILE" 2>/dev/null || echo 0)"; [[ "$u" =~ ^[0-9]+$ ]] || u=0
+  # A reset older than the last hit belongs to an earlier limit.
+  [[ $u -ge $t ]] || u=0
+  if [[ $now -lt $u ]]; then
+    log "agents: no new Claude run — the usage limit resets in $(( (u - now + 59) / 60 )) min" >&2; echo 0; return
+  fi
+  age=$(( now - t ))
+  if [[ $age -lt 1800 ]]; then echo 0
+  elif [[ $age -lt 5400 || $now -lt $(( u + 3600 )) ]]; then echo 1
+  else echo "$1"; fi
 }

@@ -202,7 +202,7 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
     (pause, agent hours, Claude runs per day, parallelism 1 each by default, models — `limit_lib.sh` `budget_reason`, AGENTIC.md "Parallel runs and limits"; 2026-10-23: the agents had used the person's whole Claude plan);
   - each claims its card (`lib.sh claim`, pid-held), git in the shared clone goes through `git_locked`;
   - after a usage/rate limit (`note_limit`, `LIMIT_PATTERN` in `limit_lib.sh`; `note_stop` also counts a run that fails in under 60 s with no answer block, so a limit never labels a card `agent:needs-human`)
-    no new Claude run for 30 min, then one at a time for an hour (`parallel_max`);
+    no new Claude run for 30 min — or until the reset its message names (`limit_reset.py`, `limit_hit_until`, #943) — then one at a time for an hour (`parallel_max`);
   - each tick, outside a pause, `requeue.sh` (rules in `requeue.py`) puts back in Ready the Blocked cards whose Dev stop was a limit and nobody answered (#237).
 - Setup: `setup_github.sh`; schedule: `install.sh`.
 - A pipe never hides a failure (#683): a script or CI step that pipes a command into a filter sets `pipefail` or carries `# pipe-ok: <why>` on that line or the one before (`tests/pipe_guard_test.go`).
