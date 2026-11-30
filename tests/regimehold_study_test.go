@@ -73,8 +73,8 @@ func TestRegimeHoldStudy_ReplaysBothRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 2 || rows[0].Hold != replay.RegimeHoldConfirmed || rows[1].Hold != replay.RegimeHoldLive {
-		t.Fatalf("rows = %+v, want confirmed then live", rows)
+	if len(rows) != 3 || rows[0].Hold != replay.RegimeHoldConfirmed || rows[1].Hold != replay.RegimeHoldLive || rows[2].Hold != replay.RegimeHoldTrend {
+		t.Fatalf("rows = %+v, want confirmed, live, trend", rows)
 	}
 	bot, live := rows[0].Result, rows[1].Result
 	for _, d := range bot.Days {
@@ -123,6 +123,10 @@ func TestLiveRegimeSideBlockReason(t *testing.T) {
 	neg := strategy.GammaDecision{Regime: "NEGATIVE/ACCELERATION"}
 	pos := strategy.GammaDecision{Regime: "POSITIVE/PINNING"}
 	withTrend := func(d strategy.GammaDecision, trend int) strategy.GammaDecision { d.TrendDir = trend; return d }
+	withStructure := func(d strategy.GammaDecision, structure int) strategy.GammaDecision {
+		d.Structure = structure
+		return d
+	}
 	cases := []struct {
 		name, hold, typ string
 		dec             strategy.GammaDecision
@@ -138,6 +142,9 @@ func TestLiveRegimeSideBlockReason(t *testing.T) {
 		{"live: unknown regime, bear, put sold", replay.RegimeHoldLive, "put", strategy.GammaDecision{TrendDir: -1}, risk.Status{}, false},
 		{"both: confirmed negative, bear, put held", replay.RegimeHoldConfirmed, "put", withTrend(pos, -1), confirmedNeg, true},
 		{"both: confirmed negative, bear, put held (live)", replay.RegimeHoldLive, "put", withTrend(pos, -1), confirmedNeg, true},
+		{"bot: confirmed negative, neutral in a down structure, put held", replay.RegimeHoldConfirmed, "put", withStructure(pos, -1), confirmedNeg, true},
+		{"trend (the rule before #550): neutral in a down structure, put sold", replay.RegimeHoldTrend, "put", withStructure(pos, -1), confirmedNeg, false},
+		{"trend: confirmed negative, bear, put held", replay.RegimeHoldTrend, "put", withTrend(pos, -1), confirmedNeg, true},
 	}
 	for _, c := range cases {
 		if got := replay.LiveRegimeSideBlockReason(c.hold, c.typ, c.dec, c.st) != ""; got != c.blocked {

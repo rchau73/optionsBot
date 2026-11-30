@@ -76,6 +76,9 @@ Read both before changing a rule.
   - The SMA trend reads the price against SMA9 with a band of `sma9_band_sd` (0.10, fixed) daily σ:
     `SMA9Side` changes side only past SMA9 × (1 ± band), within it the side it was on (`GammaMonitor.sma9Side`, updated in `PushPriceAt`; `SMALevelsBand`; `cmd/stress -sma9band`)
     — #243: spot on SMA9 flipped the trend every cycle and a put repair sent in a one-cycle blip filled 100 lots.
+  - The hold also reads the slow structure (`TrendStructure`, `GammaDecision.Structure`, #550): with the trend neutral, puts stay held while SMA9 < SMA21 and price < SMA21, calls in the mirror case; a bull trend (breakout) still lifts the put hold.
+    It applies under both direction sources: stable BTC on `bias` read neutral inside the flip buffer and never held a put (replay 2026-10-12 → 11-29: 0 side holds); stable ETH repaired a 558-lot put in a 40-second neutral (2026-10-28, −16 ETH).
+    Manual close, top-ups (`complementHold`) and `cancelRegimeBlockedSides` read the same structure; `cmd/stress -replay -regimeholds trend,confirmed` compares it with the rule before (`trend`).
   - Its confirmation lifted the freeze and ETH topped up puts in a bear trend (2026-10-09).
   - Stress: blocking all new risk instead cost ETH 21–27 %; this rule +0.4–1.8 % ETH, +20–24 % BTC.
 - **GEX gating:**

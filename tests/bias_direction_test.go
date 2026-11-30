@@ -80,25 +80,32 @@ func TestConfig_GEXDirection(t *testing.T) {
 	}
 }
 
-// Spot inside the flip's buffer in a confirmed negative regime with a bear
-// SMA trend (BTC on 2026-10-12): the bias is neutral, so the put is repaired
-// — the SMA trend held it.
+// Under a confirmed negative regime with spot falling (SMA bear), the put is
+// held: by the SMA trend under sma, and under bias — whose neutral reading
+// used to re-sell it — by the down SMA structure (#550: stable BTC on bias
+// never held a put in seven weeks). Back over SMA21 the neutral bias repairs it.
 func TestStrategy_BiasNeutralRepairsWhatSMAHeld(t *testing.T) {
-	for _, dir := range []string{"sma", "bias"} {
-		t.Run(dir, func(t *testing.T) {
+	for _, c := range []struct {
+		name, dir, held string
+		price           float64
+	}{
+		{"sma, bear trend", "sma", "put confirmed negative gamma regime in a bear trend", 100000},
+		{"bias neutral, down structure", "bias", "put confirmed negative gamma regime in a downtrend", 100000},
+		{"bias neutral, over SMA21", "bias", "", 112000},
+	} {
+		t.Run(c.name, func(t *testing.T) {
 			f := newStrategyFixture(t)
-			f.cfg.GEXDirection = dir
+			f.cfg.GEXDirection = c.dir
 			f.withLoneCall(0.1)
 			f.withBearTrendAboveFlip()                                                                                              // SMA bear, confirmed negative regime
 			f.gex = fixedGEX{&gex.Snapshot{Regime: "NEGATIVE/ACCELERATION", Spot: 100000, GammaFlip: 100000, GammaFlipFound: true}} // bias neutral
+			f.market.price = c.price
 			f.startRun()
 
-			if dir == "sma" {
-				eventually(t, 2*time.Second, "held by the SMA trend", func() bool {
-					return f.skips(strategy.SkipRepairHeld+": put confirmed negative gamma regime in a bear trend") > 0
-				})
+			if c.held != "" {
+				eventually(t, 2*time.Second, "held: "+c.held, func() bool { return f.skips(strategy.SkipRepairHeld+": "+c.held) > 0 })
 				if n := putSells(f); n != 0 {
-					t.Errorf("sma: put sold %d times", n)
+					t.Errorf("%s: put sold %d times", c.dir, n)
 				}
 				return
 			}
