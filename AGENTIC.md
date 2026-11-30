@@ -166,6 +166,8 @@ Each instance claims its card (`data/agents/claims/<kind>-<n>`, holding its pid 
 Independent cards are built at once; dependent ones wait in Blocked (`pm:waiting`).
 
 **Limits adapt by themselves** (product owner, 2026-10-19: "find the optimum value"): when a run hits the Claude usage limit or GitHub's rate limit (`note_limit`), no new Claude run starts for 30 minutes, then one at a time for an hour, then the configured parallelism again (`parallel_max`).
+When the limit's message says when it resets ("resets 11pm (America/Sao_Paulo)", read by `limit_reset.py`, tested in `test_limit_reset.py`), the pause lasts until then (plus 2 min) and the hour of one-at-a-time starts there.
+On 2026-11-24 (#943) a ~7 h limit on 2026-11-24 was probed by one Reviewer run every ~34 min, 15 `skipped_limit` runs, 33 % of the week's reviews.
 A Dev card that hit a limit goes back to Ready, not Blocked; a PM answer stays due.
 Set the `*_PARALLEL` variables in the launchd plist to change the ceilings.
 
