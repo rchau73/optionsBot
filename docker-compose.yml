@@ -22,7 +22,7 @@ services:
     volumes:
       - ./.env:/app/.env:ro
       # BOT_CONFIG_BTC (an environment's deploy.env) picks another BTC config: mvp
-      # runs config_btc.mvp.yaml (#168: direction sma vs stable's bias).
+      # runs config_btc.mvp.yaml (#168; identical to config_btc.yaml since #574).
       - ${BOT_CONFIG_BTC:-./config_btc.yaml}:/app/config.yaml:ro
       - ./data/btc:/app/run
     environment:

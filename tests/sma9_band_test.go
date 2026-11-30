@@ -147,9 +147,11 @@ func TestStrategy_SMA9BlipDoesNotUnblockPuts(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		bandSD float64
-		leaks  bool
+		flips  bool
 	}{
 		{"with the 0.10 σ band", 0.10, false},
+		// Before #243 the blip turned the trend neutral and a put leaked; since
+		// #550 the down SMA structure holds the put through it anyway.
 		{"without a band (before #243)", 0, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -162,8 +164,12 @@ func TestStrategy_SMA9BlipDoesNotUnblockPuts(t *testing.T) {
 			})
 			sma9 := f.strat.View().SMA.SMA9
 			setPrice(f, sma9*1.0005) // 0.05 % over SMA9 …
-			if c.leaks {
-				eventually(t, 2*time.Second, "put sold in the blip", func() bool { return putSells(f) > 0 })
+			if c.flips {
+				eventually(t, 2*time.Second, "trend neutral in the blip", func() bool { return len(f.journal.trendChanges()) > 0 })
+				time.Sleep(60 * time.Millisecond)
+				if n := putSells(f); n != 0 {
+					t.Errorf("the down structure holds the put through the blip, got %d put sells", n)
+				}
 				return
 			}
 			time.Sleep(60 * time.Millisecond) // … for several 10 ms cycles …
@@ -179,39 +185,50 @@ func TestStrategy_SMA9BlipDoesNotUnblockPuts(t *testing.T) {
 	}
 }
 
-// Scenario: a working order of a newly blocked side is cancelled.
+// Scenario: a working order of a newly blocked side is cancelled — by a bear
+// trend, or (#550) by a neutral trend inside a down SMA structure.
 func TestStrategy_RegimeSideBlockCancelsWorkingPut(t *testing.T) {
-	f := newStrategyFixture(t)
-	withBandedBearRegime(f, 0.10)
-	f.market.price = 106000 // above SMA9 + band, below SMA21: neutral, puts allowed
-	f.startRun()
+	for _, c := range []struct {
+		name  string
+		price float64
+	}{
+		{"bear trend: below SMA9 − band", 100000},
+		{"down structure: over SMA9, under SMA21", 106000},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newStrategyFixture(t)
+			withBandedBearRegime(f, 0.10)
+			f.market.price = 112000 // above SMA21 (≈ 110.9k): neutral trend, no down structure, puts allowed
+			f.startRun()
 
-	eventually(t, 2*time.Second, "put repair working", func() bool { return putSells(f) == 1 })
-	id := f.exch.orderIDFor(f.put, 0)
-	f.exch.partial(id, 0.1, 0.021) // half of it fills
-	setPrice(f, 100000)            // below SMA9 − band: bear, the side is blocked again
+			eventually(t, 2*time.Second, "put repair working", func() bool { return putSells(f) == 1 })
+			id := f.exch.orderIDFor(f.put, 0)
+			f.exch.partial(id, 0.1, 0.021) // half of it fills
+			setPrice(f, c.price)           // the side is blocked again
 
-	var cancel journalEntry
-	eventually(t, 2*time.Second, "put repair cancelled by the regime-side rule", func() bool {
-		for _, e := range f.journal.events(orders.EventCancelled) {
-			if e.instrument == f.put && e.trigger == orders.TriggerRegimeSide {
-				cancel = e
-				return true
+			var cancel journalEntry
+			eventually(t, 2*time.Second, "put repair cancelled by the regime-side rule", func() bool {
+				for _, e := range f.journal.events(orders.EventCancelled) {
+					if e.instrument == f.put && e.trigger == orders.TriggerRegimeSide {
+						cancel = e
+						return true
+					}
+				}
+				return false
+			})
+			if cancel.filledQty != 0.1 {
+				t.Errorf("the cancel reads back the partial fill: filled %v, want 0.1", cancel.filledQty)
 			}
-		}
-		return false
-	})
-	if cancel.filledQty != 0.1 {
-		t.Errorf("the cancel reads back the partial fill: filled %v, want 0.1", cancel.filledQty)
-	}
-	// The cancel is journaled before finalizePending books the fill: wait for it.
-	eventually(t, 2*time.Second, "the partial fill is booked as the put leg", func() bool {
-		p := f.position(f.put)
-		return p != nil && p.Qty == 0.1
-	})
-	time.Sleep(50 * time.Millisecond)
-	if n := putSells(f); n != 1 {
-		t.Errorf("no further put is sold while the side is blocked, got %d sells", n)
+			// The cancel is journaled before finalizePending books the fill: wait for it.
+			eventually(t, 2*time.Second, "the partial fill is booked as the put leg", func() bool {
+				p := f.position(f.put)
+				return p != nil && p.Qty == 0.1
+			})
+			time.Sleep(50 * time.Millisecond)
+			if n := putSells(f); n != 1 {
+				t.Errorf("no further put is sold while the side is blocked, got %d sells", n)
+			}
+		})
 	}
 }
 
@@ -224,7 +241,12 @@ func TestStrategy_SustainedMovePastSMA9BandSellsPuts(t *testing.T) {
 	eventually(t, 2*time.Second, "put repair held", func() bool {
 		return f.skips(strategy.SkipRepairHeld+": put confirmed negative gamma regime in a bear trend") > 0
 	})
-	setPrice(f, 106000) // past SMA9 + band and staying there: neutral
-	eventually(t, 2*time.Second, "put repaired as today", func() bool { return putSells(f) == 1 })
+	setPrice(f, 106000) // past SMA9 + band and staying there: neutral, still under SMA21
 	eventually(t, 2*time.Second, "trend neutral", func() bool { return f.strat.View().SMA.Trend == "neutral" })
+	time.Sleep(60 * time.Millisecond) // several 10 ms cycles
+	if n := putSells(f); n != 0 {
+		t.Errorf("under SMA21 the put stays held (#550), got %d put sells", n)
+	}
+	setPrice(f, 112000) // back over SMA21: no down structure
+	eventually(t, 2*time.Second, "put repaired once the structure is gone", func() bool { return putSells(f) == 1 })
 }

@@ -43,7 +43,7 @@
   "GEXShedConfirmSnapshots": 2,
   "GEXRepairConfirmSnapshots": 2,
   "GEXRepairReleaseHours": 24,
-  "GEXDirection": "bias",
+  "GEXDirection": "sma",
   "GEXBiasRepairCooldownHours": 24,
   "GEXBiasFlipWindowMinutes": 60,
   "GEXStrikeRangePct": 0.15,

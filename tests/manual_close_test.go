@@ -25,20 +25,21 @@ func TestManualCloseBlockReason(t *testing.T) {
 	neg := risk.Status{RegimeUsed: true, RegimeKnown: true, RegimeNegative: true}
 	pos := risk.Status{RegimeUsed: true, RegimeKnown: true}
 	cases := []struct {
-		typ     string
-		trend   int
-		st      risk.Status
-		allowed bool
-		why     string
+		typ              string
+		trend, structure int
+		st               risk.Status
+		allowed          bool
+		why              string
 	}{
-		{"put", -1, neg, true, ""},
-		{"call", 1, neg, true, ""},
-		{"call", -1, neg, false, "trend is bear, so the bot still sells calls"},
-		{"put", 0, neg, false, "trend is neutral"},
-		{"put", -1, pos, false, "regime is not negative"},
+		{"put", -1, 0, neg, true, ""},
+		{"call", 1, 0, neg, true, ""},
+		{"call", -1, 0, neg, false, "trend is bear, so the bot still sells calls"},
+		{"put", 0, 0, neg, false, "trend is neutral"},
+		{"put", -1, 0, pos, false, "regime is not negative"},
+		{"put", 0, -1, neg, true, ""}, // #550: the structure holds the put, so a person may close it
 	}
 	for _, c := range cases {
-		got := strategy.ManualCloseBlockReason(c.typ, c.trend, c.st)
+		got := strategy.ManualCloseBlockReason(c.typ, c.trend, c.structure, c.st)
 		if (got == "") != c.allowed || !strings.Contains(got, c.why) {
 			t.Errorf("%s trend %d negative %v: %q, want allowed=%v containing %q", c.typ, c.trend, c.st.RegimeNegative, got, c.allowed, c.why)
 		}
@@ -97,10 +98,11 @@ func TestStrategy_ManualCloseBuysBackABlockedPutAndHoldsItsRepair(t *testing.T) 
 	if len(closes) == 1 && (closes[0].ctx.Actor == nil || *closes[0].ctx.Actor != testActor) {
 		t.Errorf("the close must name actor bob (manager), got %+v", closes[0].ctx.Actor)
 	}
-	// Held like a stop-out: once the trend leaves bear the regime-side block
-	// lifts (as at 08:39), but the confirmed negative regime still holds it.
+	// Held like a stop-out: once the trend leaves bear and spot is back over
+	// SMA21 the regime-side block lifts, but the confirmed negative regime
+	// still holds it.
 	f.market.mu.Lock()
-	f.market.price = 106000 // above SMA9, below SMA21: neutral
+	f.market.price = 112000 // above SMA21: neutral, no down structure
 	f.market.mu.Unlock()
 	eventually(t, 2*time.Second, "trend neutral", func() bool { return f.strat.View().Trend == "neutral" })
 	eventually(t, 2*time.Second, "repair held by the stop record", func() bool {
