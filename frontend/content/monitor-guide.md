@@ -502,6 +502,10 @@ The answer never includes amounts.
 Account, Privacy has a switch that turns it back on.
 The assistant works the same whether you answer or not.
 
+**Do I have to answer the survey?** No. The survey is optional, and skipping it is one click.
+Answering or skipping changes nothing else in the monitor, and nothing in what the bots do.
+Whether to answer is your choice.
+
 **Is my survey answer in the audit trail?** Only the fact that you answered, and which survey, with your username and the time.
 Your score, reasons and comment are not in it.
 Turning the survey off or back on is recorded the same way.
@@ -633,6 +637,7 @@ Pick a reason, or Other with a few words if you want.
 Skip and delete, or ×, deletes the account at once without an answer; so does Delete my account with nothing picked.
 The answer is kept only if you said yes to usage analytics, and it is deleted with your account.
 Escape or Back returns to the first screen without deleting.
+The question is optional: skipping it is one click and never stops you leaving.
 
 **Why can't I delete my account as an admin?** The monitor always keeps one admin.
 If you are the only admin, make another person an admin on the Users page first, then delete your account.
@@ -754,6 +759,10 @@ If your answer could not be saved, the card says "Not saved" and offers Try agai
 **How to say yes or no**: on that card, or at any time in Account, Privacy, where the usage analytics switch shows your answer (Yes, No or Not asked yet).
 Saying no stops collection at once.
 Every change of your answer is recorded in the audit trail.
+
+**What saying no changes**: no usage events are recorded, and the monthly survey and the four answers questions do not show.
+No feature is hidden: every page, the assistant, the bell and the bots work the same.
+You can change your answer at any time in Account, Privacy.
 
 **What happens to events already stored**: they stay until you ask for their deletion.
 Deleting your account deletes them (Delete my account in the account menu); an admin can also delete them on request.
@@ -887,8 +896,15 @@ On a phone it opens the Notifications page.
 Their buttons open the question or My requests in the assistant.
 The wrong-password item stays until you open Active sessions in the account menu, where you see when you last signed in.
 
+**The number on the bell**: how many items under Needs you you have not read yet.
+Above 9 it shows 9+; with nothing unread there is no number.
+Updates and What's new are never counted.
+
 **Updates** (listed, never counted): what the bot did to your book on the page's bot (a stop-loss, a delta exit, the kill switch, a sell cancelled because new risk is frozen, initial margin over the limit), each with the journal's plain sentence and *Why?*; the status of your requests (accepted as a public issue, declined with its reason, shipped); and one What's new note per release.
 Fills and skips are never notifications.
+
+**What's new**: one short note per release of the monitor, saying what changed.
+It sits under Updates, is never counted on the bell, and can be turned off in the settings.
 
 **Reading**: an unread item has a dot and bold text.
 Following an item marks it read; "Mark all read" marks the whole list.
@@ -897,6 +913,7 @@ Items are kept 90 days.
 
 **Settings**: the Notifications page turns each kind of update off or on.
 What needs you cannot be turned off; the question from the team has its own "Don't ask me again".
-Nothing is sent by e-mail or to your phone.
+**In the monitor only**: notifications are shown only in the monitor, under the bell.
+Nothing is sent by e-mail or to your phone, and nothing is promotional.
 
 **When something looks wrong**: if the bot does not answer, the list says its events could not be read and still shows the rest.
