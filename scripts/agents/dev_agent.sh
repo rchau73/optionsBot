@@ -241,7 +241,7 @@ if [[ $rc -ne 0 || "$result" != "done" ]]; then
       # answer): back to Ready, retried after the pause, never agent:needs-human.
       # One comment per episode: none when the last one (pickups aside) says it.
       if ! python3 "$AGENT_REPO_DIR/scripts/agents/requeue.py" limit-noted "$run_dir/history.json"; then
-        gh issue comment "$issue" -R "$slug" --body "🤖 Dev agent hit a usage/rate limit (exit $rc after ${elapsed}s). The card goes back to **Ready**; the agents pause 30 min and retry." >/dev/null
+        gh issue comment "$issue" -R "$slug" --body "🤖 Dev agent hit a usage/rate limit (exit $rc after ${elapsed}s). The card goes back to **Ready**; the agents pause until the limit resets (30 min when it does not say) and retry." >/dev/null
       fi
       gh issue edit "$issue" -R "$slug" --remove-label agent:needs-human >/dev/null 2>&1 || true
       run_end skipped_limit "exit $rc after ${elapsed}s: back to Ready"
