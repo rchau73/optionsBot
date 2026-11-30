@@ -470,10 +470,11 @@ When the monitor is not running the script reads the clone's `data/monitor/` ins
 Only these files are copied, as they are: the users (`auth.db`: accounts, sign-in lockouts, survey answers; passwords and tokens only as hashes), the analytics events (`events.jsonl`), the request queue (`requests.jsonl`, `requests_status.jsonl`, #409), the assistant's review log, `assistant.jsonl` (#438), and the audit trail, `audit.jsonl` with every archive `audit.<UTC time>.jsonl` (#619).
 Any other file of the volume stays there.
 Every copied `.jsonl` must parse (`go run ./cmd/backupcheck -lines <copy>`) and the audit trail's hash chain must hold on the copy (`go run ./cmd/backupcheck -audit <copy folder>`, the Audit page's "chain intact" check), so a damaged or altered copy fails the backup.
+Damage the newest copy before today (good or `.failed`) already held at the same place is the live file's past, not a new failure (#942): the log line counts it as `known=` and the backup passes (`docs/agents/backup.md`).
 No `.env` or secret is copied.
 Each copy passes a restore check, `go run ./cmd/backupcheck`: the journal must replay with `orders.ReplayFile` and hold no fewer events than the night before (each copy keeps its result in `check.json`).
 The newest 14 days are kept.
-A failed check notifies on the Mac, keeps the copy as `<date>.failed`, leaves every earlier backup in place, and is retried once on a later tick; why it failed is in `data/agents/backup/<date>.log` and the run ledger (`python3 scripts/agents/runs.py --agent backup`).
+A failed check notifies on the Mac, files one `[E6] Backup failed: <date>` bug in Triage (none while one is open), keeps the copy as `<date>.failed`, leaves every earlier backup in place, and is retried once on a later tick; why it failed is in `data/agents/backup/<date>.log` and the run ledger (`python3 scripts/agents/runs.py --agent backup`).
 To run it again today, remove `data/agents/backup/<date>.done` and `<date>.attempts` and wait for the next tick, or run the script by hand.
 
 **Restore** a bot from a backup (the bot must be stopped: it appends to its journal and rewrites nothing else):
@@ -497,6 +498,7 @@ At startup the bot replays the restored journal (realised P&L, trades, stop and 
 ```bash
 b=~/dev/go/optionsBot-env/history/backups/2026-10-24/stable/monitor   # the newest good one
 go run ./cmd/backupcheck -audit "$b"                                  # the copied audit chain still holds
+# a known break (#942): add -previous <the day before>/stable/monitor; known=1 is the break the backup let through
 scripts/envctl.sh stable stop monitor
 # A one-off container on the same volume moves the current files aside.
 scripts/envctl.sh stable run --rm --no-deps --user root --entrypoint sh monitor -c 'cd /app/data/monitor && d="before-restore/$(date -u +%Y%m%dT%H%M%SZ)" && mkdir -p "$d" && for f in auth.db events.jsonl assistant.jsonl requests.jsonl requests_status.jsonl audit*.jsonl; do [ -f "$f" ] && mv "$f" "$d/"; done; true'
