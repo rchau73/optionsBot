@@ -685,6 +685,13 @@
     "source": "frontend/docs/menu-and-pages.md#what-you-see",
     "labels": ["Month"]
   },
+  "needs you": {
+    "short": "Items that wait for you to act. The bell's badge counts only these.",
+    "long": "The first group on the bell and on the Notifications page. It holds a question from the team, a request of yours that needs more, and wrong passwords typed for your username. An item stays until you follow it. These items cannot be turned off.",
+    "risk_income": "None. It does not change what the bot trades.",
+    "source": "frontend/docs/menu-and-pages.md#what-you-see",
+    "labels": ["Needs you"]
+  },
   "nps": {
     "short": "Net Promoter Score: the share of people who would recommend the monitor (9–10) minus the share who would not (0–6).",
     "long": "Analytics page (admins only). Once a month the assistant asks how likely a person is to recommend the monitor, from 0 to 10. Promoters answer 9–10, passives 7–8 and detractors 0–6. The score runs from −100 to +100 and is shown only once enough people have answered.",
@@ -1042,6 +1049,13 @@
     "source": "OptionStrategy.md#3-what-the-bot-does-step-by-step",
     "labels": ["Unrealized P&L", "Open now"]
   },
+  "updates": {
+    "short": "What the bot did and what happened to your requests. They are listed, never counted on the bell.",
+    "long": "The second group on the bell and on the Notifications page. It holds what the bot did to your book, the status of your requests and one note per release. You read them when you like. Each kind can be turned off on the Notifications page.",
+    "risk_income": "None. It only tells you what already happened.",
+    "source": "frontend/docs/menu-and-pages.md#what-you-see",
+    "labels": ["Updates"]
+  },
   "usd": {
     "short": "US dollars, at the coin's price at that moment.",
     "long": "The bot earns in the coin. Dollar figures convert at the coin's price at each close, or today's price for open positions.",
@@ -1076,6 +1090,13 @@
     "risk_income": "A lower ratio needs a higher win rate to break even.",
     "source": "OptionStrategy.md#11-lessons-and-recommendations-from-this-study",
     "labels": ["Win / loss size", "Avg win ÷ avg loss"]
+  },
+  "what's new": {
+    "short": "A short note on what changed in the monitor in a release.",
+    "long": "One note per release, listed under Updates. It says in plain words what changed and why. It is a note about the monitor, never an offer, and it is not counted on the bell.",
+    "risk_income": "None. It describes the monitor, not the bots' results.",
+    "source": "frontend/docs/menu-and-pages.md#what-you-see",
+    "labels": ["What's new in a release"]
   },
   "win rate": {
     "short": "The share of closes that made money.",

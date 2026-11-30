@@ -5,6 +5,7 @@ No screen uses it yet.
 
 How to read it:
 - One `##` section per page of the menu (`frontend/lib/menu.js`), named by the menu item's key, in menu order.
+  Then `bell` and `notifications` (#948): the bell in the menu bar and its page are not menu items, and each has a section.
 - Each row is `| spot | kind | key | video |`, in alphabetical (byte) order of the key.
   - `kind` is `term` (the key is a glossary term in `frontend/content/glossary.json`, which is its own tip) or `setting` (the key is a tip in `tips.json`).
   - `spot` is where the tip sits: a header, a tile, a column, a value, a chart or an empty state.
@@ -236,6 +237,30 @@ Roles: user, manager, admin.
 | card 3, "stop-loss" | setting | stop_loss_multiplier | video.change_setting |
 | card 1, strike | term | strike | - |
 | card 3, "take profit" | term | take-profit | - |
+
+## bell
+
+Roles: user, manager, admin.
+
+The bell in the menu bar (`components/NotificationBell.jsx`, #447). It is not a menu item; its dropdown lists the same items as the page.
+
+| spot | kind | key | video |
+| --- | --- | --- | --- |
+| badge and dropdown, first group | term | needs you | video.notifications |
+| dropdown, second group | term | updates | video.notifications |
+| dropdown, release note | term | what's new | video.notifications |
+
+## notifications
+
+Roles: user, manager, admin.
+
+The Notifications page (`/notifications`, `components/NotificationsPage.jsx`): the bell's list on a phone, and the settings per kind.
+
+| spot | kind | key | video |
+| --- | --- | --- | --- |
+| list, first group | term | needs you | video.notifications |
+| list, second group; settings | term | updates | video.notifications |
+| list, release note | term | what's new | video.notifications |
 
 ## Not on any page
 

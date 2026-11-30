@@ -70,6 +70,15 @@
     ],
     "title": "Read the margin bar"
   },
+  "video.notifications": {
+    "captions": "docs/product/education/captions/video.notifications.vtt",
+    "duration_sec": 60,
+    "id": "video.notifications",
+    "status": "storyboard",
+    "task": "Find what needs you in the bell and clear it.",
+    "tips": [],
+    "title": "Find what needs you"
+  },
   "video.position_worst_case": {
     "captions": "docs/product/education/captions/video.position_worst_case.vtt",
     "duration_sec": 75,
