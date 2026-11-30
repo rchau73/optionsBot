@@ -283,7 +283,7 @@ Every rule that opens, closes or holds a position, by market state.
   The regime is negative, spot is more than 1 daily σ (DVOL ÷ √365) below the gamma flip, and there is a trend: puts are shed in a down-trend, calls in an up-trend.
   The close itself waits for the signal to hold on 2 snapshots in a row.
 - **MM limit:** maintenance margin is at or above 35 % of the margin balance (`max_mm_pct`).
-- **Direction (trend vs bias):** "the trend" above is the SMA trend of daily closes (`gex_direction: sma`, what the bots trade on).
+- **Direction (trend vs bias):** "the trend" above is the SMA trend of daily closes (`gex_direction: sma`, what every bot trades on; stable BTC trialled `bias` from 2026-10-12 to 2026-11-29 and the trial ended in favour of the SMA trend, #574).
   The bot also computes the GEX **bias** — spot more than 1.5σ above the flip in a negative regime is "bias up", more than 1.5σ below is "bias down", otherwise neutral — and records both, with what each would shed, so they can be compared on live data.
   With `gex_direction: bias` the bias replaces the trend in every rule of this table, a rally through the flip sheds calls, and a shed leg is re-sold 24 h after the shed once the bias has left its side.
   The bias counts only when it points the same way against the live flip and against the median flip of the last hour: in the hours before a daily expiry the flip can jump far from spot for a few minutes, and on 2026-10-12 and 10-14 such a jump read as a rally and shed every BTC call while the price stood still.

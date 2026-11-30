@@ -1,5 +1,10 @@
 # Direction trial: decision brief (bias vs sma)
 
+**Decided 2026-11-29 (#574): `sma` is the direction source on both environments; the bias trial ended.**
+The product owner's call, on the replay of stable's recorded books to 2026-11-29 (`docs/studies/regime-hold.md`, follow-up): `sma` beat `bias` by 6–8 pt of the balance on BTC and 9–10 pt on ETH, in every window, with a smaller worst week; live, stable BTC on `bias` lost about 20 % of its balance in coin while mvp BTC on `sma` lost about 0.2 % at a seventh of the size.
+Under `bias` the regime-side rule never held a put (it reads neutral inside the flip buffer), and 19 puts sold under a negative regime with a neutral bias lost about 88 % of stable BTC's result.
+`gex_direction: bias` stays a setting the lab and `cmd/stress -direction bias` can study; the brief below is kept as written.
+
 Written before the result, so the trial ends with a decision and not an opinion (#324, epic E2: "a decision on each running trial"; seed #88). **This brief only proposes.** `gex_direction` is a core strategy policy: at the review date the decision goes to the product owner in a ticket marked `agent:needs-human`. The agents do not change either config, the default or the direction rules in `internal/strategy/gamma.go`.
 
 Every number below carries its source, or the label **assumption** with how to check it.
@@ -12,8 +17,8 @@ In a confirmed negative gamma regime the bot avoids selling one side. The side c
 
 | Setup | Env | Config | Since | Source |
 |---|---|---|---|---|
-| `bias` | stable BTC | `config_btc.yaml` (`gex_direction: bias`) | 2026-10-12 (BTC on bias); alone on bias since 2026-10-18 | CLAUDE.md, #168 |
-| `sma` | mvp BTC | `config_btc.mvp.yaml` (only `gex_direction: sma` differs, `TestConfig_MVPBTCDiffersOnlyInDirection`) | 2026-10-18 | CLAUDE.md, #168 |
+| `bias` | stable BTC | `config_btc.yaml` (`gex_direction: bias`) | 2026-10-12 (BTC on bias); alone on bias since 2026-10-18; ended 2026-11-29 (#574) | CLAUDE.md, #168 |
+| `sma` | mvp BTC | `config_btc.mvp.yaml` (only `gex_direction: sma` differed until #574; identical since) | 2026-10-18 | CLAUDE.md, #168 |
 
 The two environments use different Deribit testnet accounts and different books, so the live rows are **not a controlled test**. The controlled comparison is the replay: both sources on stable's recorded mainnet books, from the same starting book.
 
