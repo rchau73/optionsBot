@@ -632,6 +632,7 @@ The bots keep trading, and deposits and withdrawals stay on the exchange.
 Pick a reason, or Other with a few words if you want.
 Skip and delete, or ×, deletes the account at once without an answer; so does Delete my account with nothing picked.
 The answer is kept only if you said yes to usage analytics, and it is deleted with your account.
+Where the team has switched on the anonymous count of leaving reasons, the reason you picked first adds one to a count per week and reason, with no name, account or text, so the team can see why people leave; with Skip, or without a yes to analytics, nothing is counted.
 Escape or Back returns to the first screen without deleting.
 
 **Why can't I delete my account as an admin?** The monitor always keeps one admin.

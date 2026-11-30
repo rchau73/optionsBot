@@ -53,6 +53,12 @@ type Report struct {
 	// week without events; absent when no running source was given.
 	NorthStar *NorthStar `json:"north_star,omitempty"`
 
+	// ExitsLeft is "Why people left" (#947): the anonymous weekly exit-reason
+	// count of the report's week and the ones before it, read from the
+	// monitor's counter file even in a week without events; absent when no
+	// counter path was given.
+	ExitsLeft *ExitsLeft `json:"why_people_left,omitempty"`
+
 	// Drops is the week's engagement-drop check against the weeks before it
 	// (Drops, #341), written with the report so the monitor's Analytics page
 	// (#445), the E13 post and the drop issue read the same result.

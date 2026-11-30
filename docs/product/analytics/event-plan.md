@@ -138,6 +138,11 @@ Rejected properties and why: instrument name (it carries the strike, a price), q
   - *A request from a person:* `node frontend/scripts/analytics-user.mjs export|delete <username>` (`--row-id <n>` for a user already deleted). It reads `auth.db` without writing to it. It prints counts and the export path only, never an event, and writes an `events_exported`/`events_deleted` audit line. It does not change the person's consent answer: to stop collection, the person says no or the admin deletes the user.
   - *Every rewrite is atomic:* the kept lines go to a temp file (mode 0600, flushed to disk), which is renamed over `events.jsonl`. A crash therefore leaves the old file or the new one whole, never a partial file.
 - **Surveys** (`surveys.md`): the survey events carry codes only. A survey's free text is personal data: it is kept in `auth.db` beside the user (`survey_answers`, #363), deleted with them, and never sent in an event; `cmd/usage` reads events only (`tests/usage_free_text_test.go`). Deleting a user, by an admin or by the person (Account menu › Delete my account, #543), also deletes their exit answer (`surveys.md` §3). *(needs legal review: the survey consent, the free text's retention and an anonymous exit count, questions C1–C6 in `surveys.md` §6.)*
+- **Anonymous exit count** (#947, `surveys.md` §3, off unless `EXIT_REASON_COUNTS=on`, waiting for counsel's C4): not an event.
+  When a person who said yes to analytics deletes their own account after picking an exit reason, the deletion adds 1 to `data/monitor/exit_reasons.json` under (ISO week, `reason_code`) before it deletes their events and answers.
+  The file holds `{"weeks": {"2026-W48": {"price": 2}}}` only: no `user_id`, session, username, free text or time finer than the week; a code outside the exit list is counted as `other`.
+  Weeks older than `EVENT_RETENTION_DAYS` are dropped when it is next written; a count that cannot be written is an ERROR log and never delays or blocks the deletion.
+  `cmd/usage` reads it as "Why people left" (`docs/agents/usage.md`).
 - **Access:** only admins read raw events; managers and users see aggregates at most. *(needs legal review: whether a processing record or a DPIA is required before beta customers, and who is the controller once customers bring their own accounts — E8.)*
 
 ## 6. How this file is kept true
