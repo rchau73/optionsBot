@@ -52,10 +52,10 @@ func TestConfig_EffectiveSettingsUnchanged(t *testing.T) {
 	}
 }
 
-// The mvp environment's BTC config (#168) is config_btc.yaml with one
-// difference — the direction source — so stable and mvp can be compared on the
-// same BTC moves. Any other difference would make that comparison meaningless.
-func TestConfig_MVPBTCDiffersOnlyInDirection(t *testing.T) {
+// The mvp environment's BTC config (#168) is config_btc.yaml: since the bias
+// trial ended (2026-11-29, #574) both run gex_direction: sma, and any
+// difference would make stable and mvp react differently to the same BTC moves.
+func TestConfig_MVPBTCEqualsStable(t *testing.T) {
 	t.Setenv("DERIBIT_ENV", "testnet")
 	base, err := loadWithDummyCreds(t, filepath.Join("..", "config_btc.yaml"))
 	if err != nil {
@@ -65,13 +65,12 @@ func TestConfig_MVPBTCDiffersOnlyInDirection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if base.GEXDirection != "bias" || mvp.GEXDirection != "sma" {
-		t.Fatalf("gex_direction: config_btc.yaml %q (want bias, stable), config_btc.mvp.yaml %q (want sma)", base.GEXDirection, mvp.GEXDirection)
+	if base.GEXDirection != "sma" || mvp.GEXDirection != "sma" {
+		t.Fatalf("gex_direction: config_btc.yaml %q, config_btc.mvp.yaml %q, want sma in both (#574)", base.GEXDirection, mvp.GEXDirection)
 	}
-	mvp.GEXDirection = base.GEXDirection
 	a, _ := json.Marshal(base)
 	b, _ := json.Marshal(mvp)
 	if string(a) != string(b) {
-		t.Errorf("config_btc.mvp.yaml must equal config_btc.yaml except gex_direction:\n base %s\n mvp  %s", a, b)
+		t.Errorf("config_btc.mvp.yaml must equal config_btc.yaml:\n base %s\n mvp  %s", a, b)
 	}
 }

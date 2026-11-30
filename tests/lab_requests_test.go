@@ -264,7 +264,7 @@ func TestCompareSet_ProposedFromBase(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sets []compare.Setting
-	for _, s := range []string{"gamma_flip_buffer_sd=1.2", `gex_direction="sma"`, "dte_delta_matrix[].deltas[0]=0.17"} {
+	for _, s := range []string{"gamma_flip_buffer_sd=1.2", `gex_direction="bias"`, "dte_delta_matrix[].deltas[0]=0.17"} {
 		one, err := compare.ParseSetting(s)
 		if err != nil {
 			t.Fatal(err)
@@ -303,7 +303,7 @@ func TestCompareSet_ProposedFromBase(t *testing.T) {
 	if !bytes.Equal(before, after) {
 		t.Error("the base config must not change")
 	}
-	if got := compare.SettingsLabel("config_btc.yaml", sets[:2]); got != "config_btc.yaml with gamma_flip_buffer_sd=1.2, gex_direction=sma" {
+	if got := compare.SettingsLabel("config_btc.yaml", sets[:2]); got != "config_btc.yaml with gamma_flip_buffer_sd=1.2, gex_direction=bias" {
 		t.Errorf("label %q", got)
 	}
 
