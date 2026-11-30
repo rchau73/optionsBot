@@ -48,7 +48,7 @@ func (s *Strategy) repairGate(st *orders.Strangle, present *orders.Position, mis
 	if reason := s.closeOnlyHold(st, missing); reason != "" {
 		return HoldCloseOnly, reason
 	}
-	if reason := RegimeSideBlockReason(missing, dec.TrendDir, m.status); reason != "" {
+	if reason := RegimeSideBlockReason(missing, dec.TrendDir, dec.Structure, m.status); reason != "" {
 		return HoldRegimeSide, reason
 	}
 	if a, shed := s.shedAnchors[sideKey]; shed {
