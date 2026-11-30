@@ -10,15 +10,21 @@ Each environment's monitor files go to `<date>/<env>/monitor/` (#650), read from
 The monitor's allow-list (`MONITOR_FILES` in the script, pinned by `test_backup.py`): `auth.db` (users), `events.jsonl` (analytics), `assistant.jsonl` (#438), `requests.jsonl` and `requests_status.jsonl` (#409), `audit.jsonl` and its archives `audit.<UTC time>.jsonl` (#619); plain files only, nothing else of the volume.
 The assistant review's `closures.jsonl` (#704) joins them from the clone's `data/monitor/assistant_reviews/`: a person's record, which the weekly job cannot rebuild.
 Every copied `.jsonl` must parse (`backupcheck -lines`; a torn last line is allowed) and the audit trail's hash chain must hold on the copy (`backupcheck -audit`, `internal/backup.CheckAuditChain`: the Audit page's `verifyChain`, both tested on `tests/testdata/audit_chain/`).
+**Damage the live file already held** (#942) is not a new failure: the monitor files are compared with the newest copy before today, good or `.failed` (`backupcheck -lines|-audit … -previous …`, `CheckLinesSince`, `CheckAuditChainSince`).
+A damaged line, or a break in the chain, whose bytes up to and including that line start a file of that copy (an archive counts: after a rotation it is yesterday's `audit.jsonl`) is counted as `known=` in the log line, logged once more as "already in the <date> copy", and passes; the chain goes on from that line.
+New damage fails its night, with the alert below, and is known the next night.
+Why: a torn append of the assistant log on 2026-10-29 and an unchained audit line written by the pre-chain monitor during the 2026-11-04 13:20 rollback deploy were in every later copy, so every night failed from 2026-11-06 and no backup was kept, the bots' journals included.
+The Audit page still shows that break; the backup only stops failing on it.
 Named files only: no `.env`, no secret (an `.env*` found in the archive is dropped).
 It reads the live files and never writes to them or to the volume.
-No Claude call, no git, no order.
+No Claude call, no git, no order; `gh` only to file a failure.
 
 **Restore check:** `go run ./cmd/backupcheck` (`internal/backup.Check`) replays each copied journal, archived ones included, with `orders.ReplayFile`.
 It fails on an unreadable line (a torn last line, a copy racing an append, is allowed) or when the copy holds fewer events than the previous good backup (its `check.json`; an archived journal counts, so `--reset-history` is not a loss).
 A bot folder the previous backup had and that is now gone fails too.
 The copy is built in `.<date>.partial` and becomes `<date>` only when every check passes; then the newest `BACKUP_KEEP_DAYS` (14) are kept.
-A failure keeps the copy as `<date>.failed`, notifies, ends the run `failed`, prunes nothing, and is retried once on a later tick; `data/agents/backup/<date>.done` marks the day done after a success or the second attempt.
+A failure keeps the copy as `<date>.failed`, notifies, files one `bug` `E6` issue `[E6] Backup failed: <date>` in Triage, ends the run `failed`, prunes nothing, and is retried once on a later tick; `data/agents/backup/<date>.done` marks the day done after a success or the second attempt.
+The issue is filed within the failing run (#942: the desktop notification alone went unseen for 24 nights), none while one is open, and holds the date, the attempt and the env/bot names only — never a path, a line of a file or a secret.
 Run ledger: agent `backup`, outcome `backed_up` or `failed`, only when there was something to copy.
 Log: `data/agents/backup/<date>.log`.
 Tests: `test_backup.py` (end to end on throwaway environments) and `tests/backup_check_test.go`.

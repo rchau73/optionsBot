@@ -116,13 +116,23 @@ func endsTorn(path string) (bool, error) {
 // LinesResult is the line check of a copied JSON-lines file.
 type LinesResult struct {
 	Lines   int // lines that parse as JSON
-	Skipped int // unreadable lines (at most a torn last one, else Check fails)
+	Skipped int // a torn last line (the copy raced an append)
+	Known   int // unreadable lines the previous copy already held, at the same place (#942)
 }
 
 // CheckLines checks a copied JSON-lines file (the monitor's assistant.jsonl,
 // #438): every non-empty line must parse as JSON, except a torn last line
 // (the copy raced an append). A missing file has no lines.
-func CheckLines(path string) (LinesResult, error) {
+func CheckLines(path string) (LinesResult, error) { return CheckLinesSince(path, "") }
+
+// CheckLinesSince is CheckLines with the same file of the previous night's
+// copy (good or failed; "" or missing: none). An unreadable line is known
+// damage, counted in Known instead of failing, when the previous copy starts
+// with every byte of this file up to and including that line: the live file
+// held it already, so copying it again is not a new failure (#942: one torn
+// append of 2026-10-29 failed every night's backup for weeks). New damage
+// still fails, once — the next night it is known.
+func CheckLinesSince(path, previous string) (LinesResult, error) {
 	var res LinesResult
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -131,9 +141,15 @@ func CheckLines(path string) (LinesResult, error) {
 	if err != nil {
 		return res, fmt.Errorf("read %s: %w", path, err)
 	}
+	prev, err := readOptional(previous)
+	if err != nil {
+		return res, err
+	}
 	torn := len(b) > 0 && b[len(b)-1] != '\n'
 	lines := bytes.Split(b, []byte{'\n'})
+	end := 0 // the byte after the current line's newline
 	for i, line := range lines {
+		end += len(line) + 1
 		line = bytes.TrimSpace(line)
 		if len(line) == 0 {
 			continue
@@ -142,12 +158,50 @@ func CheckLines(path string) (LinesResult, error) {
 			res.Lines++
 			continue
 		}
-		res.Skipped++
-		if !(torn && i == len(lines)-1) {
-			return res, fmt.Errorf("%s: line %d is not JSON", path, i+1)
+		if torn && i == len(lines)-1 {
+			res.Skipped++
+			continue
 		}
+		if knownDamage(b, end, prev) {
+			res.Known++
+			continue
+		}
+		return res, fmt.Errorf("%s: line %d is not JSON", path, i+1)
 	}
 	return res, nil
+}
+
+// knownDamage is true when one of the previous copy's files starts with b up
+// to end (a whole line, its newline included): the damage was already there.
+func knownDamage(b []byte, end int, prev [][]byte) bool {
+	if end > len(b) {
+		end = len(b)
+	}
+	for _, p := range prev {
+		if bytes.HasPrefix(p, b[:end]) {
+			return true
+		}
+	}
+	return false
+}
+
+// readOptional reads the files named (a missing or empty name is none).
+func readOptional(paths ...string) ([][]byte, error) {
+	var out [][]byte
+	for _, p := range paths {
+		if p == "" {
+			continue
+		}
+		b, err := os.ReadFile(p)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read previous copy %s: %w", p, err)
+		}
+		out = append(out, b)
+	}
+	return out, nil
 }
 
 // ReadResult reads dir/check.json; ok is false when there is none.

@@ -17,6 +17,10 @@
 // Audit page's "chain intact" check.
 //
 //	go run ./cmd/backupcheck -audit <envs>/history/backups/2026-10-24/mvp/monitor
+//
+// With -lines or -audit, -previous names the same file or folder in the
+// previous night's copy (good or failed, #942): damage it already held at the
+// same place is counted as known= and does not fail the check; new damage does.
 package main
 
 import (
@@ -30,26 +34,26 @@ import (
 
 func main() {
 	dir := flag.String("dir", "", "the copied bot folder (orders.log, archive/, …)")
-	prev := flag.String("previous", "", "the previous good copy of the same bot (optional)")
+	prev := flag.String("previous", "", "the previous good copy of the same bot; with -lines/-audit the same file/folder of the previous night's copy (optional)")
 	lines := flag.String("lines", "", "instead: check that every line of this copied JSON-lines file parses (the monitor's assistant.jsonl, #438)")
 	audit := flag.String("audit", "", "instead: check the hash chain of the audit trail copied into this folder (#650)")
 	flag.Parse()
 	if *audit != "" {
-		res, err := backup.CheckAuditChain(*audit)
+		res, err := backup.CheckAuditChainSince(*audit, *prev)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "backupcheck:", err)
 			os.Exit(1)
 		}
-		fmt.Printf("RESULT checked=%d legacy=%d skipped=%d\n", res.Checked, res.Legacy, res.Skipped)
+		fmt.Printf("RESULT checked=%d legacy=%d skipped=%d known=%d\n", res.Checked, res.Legacy, res.Skipped, res.Known)
 		return
 	}
 	if *lines != "" {
-		res, err := backup.CheckLines(*lines)
+		res, err := backup.CheckLinesSince(*lines, *prev)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "backupcheck:", err)
 			os.Exit(1)
 		}
-		fmt.Printf("RESULT lines=%d skipped=%d\n", res.Lines, res.Skipped)
+		fmt.Printf("RESULT lines=%d skipped=%d known=%d\n", res.Lines, res.Skipped, res.Known)
 		return
 	}
 	if *dir == "" {
