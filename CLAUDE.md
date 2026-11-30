@@ -176,7 +176,7 @@ Each rule's history, numbers and mechanics continue in `internal/strategy/CLAUDE
   Rolled (take-profit / delta-drift) legs reopen at once.
   Held repairs are journaled as `repair_held` skips.
 - **Confirmed negative regime, side by trend** (`regimeside.go`, pure `RegimeSideBlockReason`):
-  under a confirmed negative gamma regime, no new puts in a bear trend and no new calls in a bull trend (`GammaDecision.TrendDir`)
+  under a confirmed negative gamma regime, no new puts in a bear trend or a down structure (`TrendStructure`: SMA9 < SMA21, price < SMA21; #550), no calls in the mirror
   — entries open the other leg alone, repairs of that side are held (`repair_held`), and a top-up adds both sides or none (held as `regime_side`, `rearmRebalance` retries it).
 - **GEX gating:** trading decisions use `GammaDecision.Action`, never raw `gamma.Trend()`.
   Entry and repair skip a leg only when the action sheds that leg type.
@@ -184,7 +184,7 @@ Each rule's history, numbers and mechanics continue in `internal/strategy/CLAUDE
   below the flip, in a NEGATIVE regime, with a trend (bull → calls, bear → puts).
   `Action` is the live signal (entry and repair skip that leg type);
   the shed itself uses `Shed`, the same action once it has held on `gex_shed_confirm_snapshots` (2) consecutive GEX snapshots (counted by `ComputedAt`, so cycles on one snapshot count once).
-- **Direction source** (`gex_direction`, `gamma.go`): the side to avoid in a negative regime comes from the SMA trend (`sma`, default and live) or the reference script's ACCELERATION BIAS
+- **Direction source** (`gex_direction`, `gamma.go`): the side to avoid in a negative regime comes from the SMA trend (`sma`, default) or the reference script's ACCELERATION BIAS
   (`bias`: `BiasDir` = spot above flip × (1 + buffer) → up, below flip × (1 − buffer) → down, else neutral; positive regime = neutral).
 - **Manual close** (`manualclose.go`, pure `ManualCloseBlockReason`): the monitor may buy back a short leg at market only while `RegimeSideBlockReason` blocks its side
   (confirmed negative regime; puts in a bear trend, calls in a bull trend) — the leg the bot no longer sells but may still hold (2026-10-09 BTC: puts re-sold during two minutes of neutral trend).
@@ -197,7 +197,7 @@ Each rule's history, numbers and mechanics continue in `internal/strategy/CLAUDE
   A hedge that cannot trade, or a one-sided book, gives the shed back (`hedge_unavailable` #664, `hedge_stood_down` #813).
 - **Startup** (reconcile, regrouping, slot assignment: `internal/strategy/CLAUDE.md`).
   **No new risk without fresh GEX** (`gexready.go`, pure `GEXWaitReason`): with GEX wired, entries (`gex_wait` skip), top-ups and repairs wait until the first snapshot and whenever it is older than `GEXStaleAfter` (5 min)
-  — before it the regime and trend are unknown (2026-10-09: both bots sold puts seconds after a restart into a negative regime with a bear trend).
+  — before it the regime and trend are unknown (2026-10-09: both bots sold puts seconds after a restart into a negative, bear market).
   Exits, balancing and the MM cut do not wait.
 - **Exit thresholds bracket the entry delta:** `delta_drift_threshold` ≤ 75 % of every entry delta (`config.MaxDriftToEntryRatio`) and `delta_exit_threshold` above every entry delta
   — `Validate` rejects anything else, because a leg sold at a threshold is rolled or exited on the next cycle, over and over.

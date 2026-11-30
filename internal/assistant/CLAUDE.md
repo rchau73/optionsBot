@@ -41,4 +41,5 @@ bash scripts/product/assistant_run.sh --env mvp [--accept]   # live golden-set r
   - the golden set `docs/product/assistant/golden.jsonl` (#313, #258: categories with minimum counts, expected sources, `must_say`/`must_not_say`, refuse/dont_know)
     is checked by `tests/assistant_questions_test.go` (sources resolve to OptionStrategy.md headings or index passages, one question per tuned setting and per close reason `PlainReason` explains)
     and graded offline by `scripts/product/assistant_grade.py` (answers JSONL → score per category);
+  - its coverage guard (#936, `tests/assistant_coverage_test.go`): every menu page, hedge term (`hedgeTerms`) and role needs a golden question citing its guide section, glossary tip or the guide's Roles section, or a line with its reason in `coverageAllowList`, which can only shrink;
   - `tests/assistant_guard_test.go` keeps the replies equal in the guard, the contract and the grader and checks every `must_not_say` is rejected.

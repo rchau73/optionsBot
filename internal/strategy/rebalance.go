@@ -252,9 +252,9 @@ func cutKey(key slotKey, optType string) string { return fmt.Sprintf("%v/%s", ke
 // A top-up adds both sides or none: while the confirmed negative regime and
 // the trend block one side, a one-sided top-up would leave the slot uneven and
 // balanceStrangles would buy the excess straight back.
-func (s *Strategy) complementHold(st *orders.Strangle, trendDir int, rs risk.Status) (why, skip string) {
+func (s *Strategy) complementHold(st *orders.Strangle, trendDir, structure int, rs risk.Status) (why, skip string) {
 	for _, typ := range []string{"call", "put"} {
-		if why := RegimeSideBlockReason(typ, trendDir, rs); why != "" {
+		if why := RegimeSideBlockReason(typ, trendDir, structure, rs); why != "" {
 			return why, SkipRegimeSide
 		}
 		// A leg of this slot stopped out (or closed by hand) waits for a calm
@@ -273,7 +273,7 @@ func (s *Strategy) complementHold(st *orders.Strangle, trendDir int, rs risk.Sta
 func (s *Strategy) openComplementStrangle(ctx context.Context, st *orders.Strangle, addQty, targetQty float64, rs risk.Status, dryRun bool) RebalanceAction {
 	act := RebalanceAction{StrangleID: st.ID, Slot: slotLabel(st), Action: ActionTopUp, Qty: addQty, TargetQty: targetQty}
 	gammaDec := s.gamma.Evaluate()
-	if why, skip := s.complementHold(st, gammaDec.TrendDir, rs); why != "" {
+	if why, skip := s.complementHold(st, gammaDec.TrendDir, gammaDec.Structure, rs); why != "" {
 		act.Action, act.Detail = ActionHeld, "top-up held: "+why
 		if !dryRun {
 			s.noteSkip(st.TargetDTE, st.EntryDelta, skip, "top-up held: "+why)
