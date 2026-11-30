@@ -14,6 +14,7 @@ package compare
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"optionsbot/internal/backtest"
@@ -39,6 +40,9 @@ type Inputs struct {
 	From, To               time.Time // first and last UTC day, both included
 
 	CSV string // backtest data (cmd/gendata format); "" = no backtest
+	// BacktestNote says why the backtest does not run although -csv was
+	// given (BacktestRefusal): its data or its pricing is not this coin's.
+	BacktestNote string
 
 	Market       string               // recorded books' folder; "" = no replay
 	Snaps        []recorder.Snapshot  // books up to To's end (earlier ones warm up GEX, DVOL, regime)
@@ -54,18 +58,22 @@ type Inputs struct {
 }
 
 // Report is the comparison. Backtest amounts are USD (the backtest's
-// units); replay and stress amounts are in the coin.
+// units); replay and stress amounts are in Unit, the settlement currency.
 type Report struct {
-	Disclaimer string    `json:"disclaimer"`
-	Underlying string    `json:"underlying"`
-	Base       string    `json:"base"`
-	Proposed   string    `json:"proposed"`
-	From       time.Time `json:"from"`
-	To         time.Time `json:"to"` // last day, included
-	Diffs      []Diff    `json:"diffs"`
-	Backtest   Backtest  `json:"backtest"`
-	Replay     Replay    `json:"replay"`
-	Stress     Stress    `json:"stress"`
+	Disclaimer string `json:"disclaimer"`
+	Underlying string `json:"underlying"`
+	// Unit is the replay's and the stress's money: the coin for BTC and ETH,
+	// USDC for the USDC-settled SOL and XRP (#949). "" in a report written
+	// before it (then the coin).
+	Unit     string    `json:"unit"`
+	Base     string    `json:"base"`
+	Proposed string    `json:"proposed"`
+	From     time.Time `json:"from"`
+	To       time.Time `json:"to"` // last day, included
+	Diffs    []Diff    `json:"diffs"`
+	Backtest Backtest  `json:"backtest"`
+	Replay   Replay    `json:"replay"`
+	Stress   Stress    `json:"stress"`
 	// ReplayDays is how many UTC days of the window hold at least one
 	// recorded book (#926), out of WindowDays (From to To, both included).
 	// Counts, never an amount; a report written before #926 has neither.
@@ -170,6 +178,7 @@ func Run(in Inputs) Report {
 		return r
 	}
 	r.Underlying = in.Base.Underlying
+	r.Unit = strings.ToUpper(config.SettlementCurrency(in.Base.Underlying))
 	r.Diffs = DiffConfigs(in.Base, in.Proposed)
 	r.Backtest = runBacktests(in)
 	r.Replay = runReplays(in)
@@ -180,10 +189,36 @@ func Run(in Inputs) Report {
 
 const noBacktestData = "no backtest data (-csv)"
 
+// backtestNote is why the backtest did not run: Load's refusal, else no data.
+func backtestNote(in Inputs) string {
+	if in.BacktestNote != "" {
+		return in.BacktestNote
+	}
+	return noBacktestData
+}
+
+// BacktestRefusal says why the daily backtest cannot price underlying on
+// data whose options are csvUnderlying's; "" = it can (#949). The engine
+// prices coin-settled (inverse) options only, with their fees, so a
+// USDC-settled coin is refused whatever the data; and a figure computed on
+// another coin's options is never shown under this one (the synthetic data
+// of cmd/gendata is BTC). An unknown csvUnderlying ("") is not refused: the
+// backtest says what is wrong with its file itself.
+func BacktestRefusal(underlying, csvUnderlying string) string {
+	u := strings.ToUpper(underlying)
+	if config.IsLinear(u) {
+		return fmt.Sprintf("the daily backtest prices coin-settled options only, so it cannot price %s's USDC-settled options: no backtest, the replay of recorded books is the run's figures", u)
+	}
+	if c := strings.ToUpper(strings.TrimSpace(csvUnderlying)); c != "" && c != u {
+		return fmt.Sprintf("the backtest data holds %s options, not %s: no backtest, a %s figure from %s prices would be wrong", c, u, u, c)
+	}
+	return ""
+}
+
 func runBacktests(in Inputs) Backtest {
 	b := Backtest{Source: in.CSV, EquityUSD: BacktestEquityUSD}
 	if in.CSV == "" {
-		b.Note = noBacktestData
+		b.Note = backtestNote(in)
 		return b
 	}
 	b.Base, b.Proposed = runBacktest(in.Base, in.CSV, in.From, in.To), runBacktest(in.Proposed, in.CSV, in.From, in.To)
@@ -240,7 +275,10 @@ func replayNote(in Inputs) string {
 
 func runReplay(in Inputs, cfg *config.Config) ReplayRun {
 	res, err := replay.Run(in.Snaps, replay.Settings{Cfg: cfg, From: in.From, To: lastInstant(in.To), Equity: in.Equity,
-		Closes: in.Closes, DVOL: in.DVOL, GEX: in.GEX})
+		Closes: in.Closes, DVOL: in.DVOL, GEX: in.GEX,
+		// The bot's own rule for a coin without DVOL (SOL, XRP: the lowest
+		// band until 90 daily chain-IV closes, #834, #949); ignored for DVOL coins.
+		ChainIVMinDays: config.FixedChainIVMinDays})
 	if err != nil {
 		return ReplayRun{Error: err.Error()}
 	}
