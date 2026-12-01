@@ -39,6 +39,8 @@ Minimum counts: 15 `how_it_works`, 10 `parameter` (one per tuned setting of CLAU
 2. Run `go test ./tests/... -run 'TestAssistant'`. It fails, naming the question, when a source does not resolve (a renamed heading included), an id repeats, a category falls under its minimum, a `must_say` is not in its sources, a `must_not_say` passes the guard, a close reason or a tuned setting has no question.
 3. Run `python3 -m unittest scripts/product/test_assistant_grade.py`: the set's own correct answers must score 100 %.
 
+**Coverage** (`tests/assistant_coverage_test.go`, #936, #950): every menu page, every hedge term, every role and every notification-centre term (`notificationTerms`: the bell, Needs you, Updates, What's new, the survey, the question before you go when deleting an account, analytics) has a question citing its passage; a new one fails the test, named, until it has one.
+
 **No amounts, no account data, no personal data.** The file is public. Facts come from the help and from `PlainReason`'s sentences, never from live numbers; a `why_did_it` fixture names a reason, not a trade; a `request` fixture's figures are invented, never a live account's.
 
 ## The answer guard
