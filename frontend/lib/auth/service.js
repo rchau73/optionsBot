@@ -12,6 +12,7 @@ import { roleAtLeast } from "./roles";
 import { accountLinkProblem, checkLinkRequest, linkChanges } from "./accountLinks";
 import { noticeId } from "../signInSummary";
 import { idleExpiry } from "./idle";
+import { EXIT_ANSWER_FRESH_MS, exitReasonCode } from "../analytics/exitCounter.js";
 
 /** The one answer for a wrong user, a wrong password and a locked username. */
 export const INVALID_LOGIN = "invalid username or password";
@@ -42,9 +43,11 @@ export class AuthService {
   /**
    * store: AuthStore · key: authKey() · now: clock in ms · audit: sink of audit entries (lib/auth/audit.js) ·
    * deleteEvents: removes a user row id's analytics events → { removed }, throws when it cannot
-   * (lib/analytics/retention.js userEventsEraser; none by default).
+   * (lib/analytics/retention.js userEventsEraser; none by default) ·
+   * countExit: (reasonCode, nowMs) adds one to the anonymous weekly exit count, throws when it cannot
+   * (lib/analytics/exitCounter.js, #947; null = off, the default until counsel answers C4).
    */
-  constructor({ store, key, now = () => Date.now(), limiter = new LoginLimiter(store), audit = () => {}, deleteEvents = () => ({ removed: 0 }) }) {
+  constructor({ store, key, now = () => Date.now(), limiter = new LoginLimiter(store), audit = () => {}, deleteEvents = () => ({ removed: 0 }), countExit = null }) {
     this.store = store;
     this.key = key;
     this.now = now;
@@ -53,6 +56,7 @@ export class AuthService {
     this.myDataLimiter = new WindowLimiter(MY_DATA_DOWNLOADS, MY_DATA_WINDOW_MS);
     this.auditSink = audit;
     this.deleteEvents = deleteEvents;
+    this.countExit = countExit;
   }
 
   /** One audit entry: what happened, by whom (username, role), when; never a secret. */
@@ -309,6 +313,9 @@ export class AuthService {
    * sessions, consent, analytics events, survey answers with any free text —
    * for any role except the last admin (409 with the reason). Exchange
    * accounts and funds are not the monitor's and are untouched.
+   * With the exit count on (#947), the person's fresh coded exit answer adds
+   * one to the anonymous weekly count first; a count that fails is an ERROR
+   * log only, never a delay or an error for the person.
    * → { ok: true, events_removed | events_error, survey_answers_removed | survey_answers_error } | { ok: false, status, error }
    */
   deleteOwnAccount(user) {
@@ -318,10 +325,44 @@ export class AuthService {
       authLog("WARN", "account deletion refused: last admin", { username: me.username });
       return { ok: false, status: 409, error: "you are the only admin: make another person an admin on the Users page first, then delete your account" };
     }
+    // Read before the row goes: the consent is a column of it.
+    const reason = this.exitReasonToCount(me.id);
     this.store.deleteUser(me.id);
     authLog("INFO", "account deleted by its owner", { username: me.username, role: me.role });
     this.audit("account_deleted", { username: me.username, role: me.role });
+    if (reason) this.countExitReason(reason);
     return this.eraseUserData(me, me, "account_deleted");
+  }
+
+  /**
+   * The reason code to count for a person deleting their account (#947), or
+   * null: only with the count on, a yes to analytics and an exit answer with a
+   * reason given within EXIT_ANSWER_FRESH_MS (the deletion screen sends it
+   * seconds before; an older one belongs to an earlier, abandoned attempt).
+   * The latest such answer counts; an unknown code counts as other.
+   */
+  exitReasonToCount(userId) {
+    if (!this.countExit) return null;
+    try {
+      if (this.store.analyticsConsent(userId) !== true) return null;
+      const since = this.now() - EXIT_ANSWER_FRESH_MS;
+      const answers = this.store
+        .surveyAnswers(userId)
+        .filter((a) => a.survey_id === "exit" && typeof a.codes?.reason_code === "string" && Date.parse(a.created_at) >= since - 1000);
+      return answers.length > 0 ? exitReasonCode(answers.at(-1).codes.reason_code) : null;
+    } catch (err) {
+      authLog("ERROR", "exit reason not counted", { component: "analytics", error: err.message });
+      return null;
+    }
+  }
+
+  /** Adds one to the anonymous weekly exit count; a failure is logged with no name or reason and goes no further. */
+  countExitReason(reason) {
+    try {
+      this.countExit(reason, this.now());
+    } catch (err) {
+      authLog("ERROR", "exit reason not counted", { component: "analytics", error: err.message });
+    }
   }
 
   /**

@@ -103,6 +103,8 @@ services:
       # Analytics (#193): events.jsonl beside auth.db, only with consent and a
       # salt; the deployment and version tag each event (no account, no amount).
       - ANALYTICS_SALT=${ANALYTICS_SALT:-}
+      # Anonymous weekly count of exit reasons (#947, surveys.md §3): "on" only once counsel answers C4.
+      - EXIT_REASON_COUNTS=${EXIT_REASON_COUNTS:-}
       - MONITOR_DEPLOYMENT=${OPTIONSBOT_ENV}
       - MONITOR_VERSION=${BOT_VERSION:-}
       # Help assistant (#191, frontend/README.md "Assistant"): off while empty;

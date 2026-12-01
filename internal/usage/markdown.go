@@ -36,6 +36,9 @@ func Markdown(w io.Writer, r Report) error {
 	if ns := r.NorthStar; ns != nil {
 		northStarMarkdown(&b, ns, src)
 	}
+	if e := r.ExitsLeft; e != nil {
+		exitsMarkdown(&b, e)
+	}
 
 	if r.EventsInWeek == 0 {
 		b.WriteString("## No events\n\n" + r.NoEvents + "\n\nNothing below is filled in.\n")
