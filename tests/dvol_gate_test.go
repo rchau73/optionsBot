@@ -71,6 +71,65 @@ func TestDVOLGate_LongMarksDisagreementFallsBackToTheMarks(t *testing.T) {
 	}
 }
 
+// Scenario (#957): DVOL hovering at the 1.5× limit is one episode, so the
+// 2-hour fallback applies (mvp BTC 2026-12-01: DVOL 69–71, marks 44–47,
+// 192 episodes and no fallback before the hysteresis).
+func TestDVOLGate_HoveringAtTheLimitIsOneEpisode(t *testing.T) {
+	var g marketdata.DVOLGate
+	check(&g, reading(-1, 60, 91000, 46), 0) // 1.30×: accepted, no episode
+	hold := marketdata.DVOLMarksFallbackAfter.Minutes()
+	var lines []*marketdata.DVOLRejection
+	for m := 0.0; m < hold; m += 2 {
+		v := 70.6 // 1.53×: rejected
+		if int(m)%4 == 2 {
+			v = 68.5 // 1.49×: within the limit, but not enough to end the episode
+		}
+		use, rej := g.CheckDVOL(reading(m, v, 91000, 46), 60)
+		if use != 0 {
+			t.Fatalf("minute %.0f: DVOL %v (%.2f×) inside a running episode must not be used, got %v", m, v, v/46, use)
+		}
+		if rej != nil {
+			lines = append(lines, rej)
+		}
+	}
+	// One line for the episode, then the re-reports at 30, 60 and 90 minutes.
+	if len(lines) != 4 || lines[0].Reason != marketdata.DVOLReasonMarks || strings.Contains(lines[0].Detail, "since") {
+		t.Fatalf("one episode and its three 30-min re-reports expected, got %d: %+v", len(lines), lines)
+	}
+	if !strings.Contains(lines[1].Detail, "limit ×/÷ 1.4") || !strings.Contains(lines[1].Detail, "rejecting since 30m") {
+		t.Errorf("a re-report names the re-accept limit and the age: %q", lines[1].Detail)
+	}
+	use, rej := g.CheckDVOL(reading(hold, 69, 91000, 46), 60)
+	if use != 46 || rej == nil || rej.Reason != marketdata.DVOLReasonMarksFallback {
+		t.Fatalf("after 2 h the marks' 46 is used, reported once: use=%v %+v", use, rej)
+	}
+	// In the fallback a reading at 1.45× does not end it; one at 1.35× does.
+	if use, rej := g.CheckDVOL(reading(hold+5, 66.7, 91000, 46), 46); use != 46 || rej != nil {
+		t.Errorf("1.45× during the fallback: the marks stay, silently, got use=%v rej=%+v", use, rej)
+	}
+	if ok, rej := check(&g, reading(hold+10, 62.1, 91000, 46), 46); !ok || rej != nil {
+		t.Errorf("1.35× ends the fallback: the reading is used, got ok=%v %+v", ok, rej)
+	}
+	// With no episode running, the full 1.5× applies again.
+	if ok, _ := check(&g, reading(hold+11, 68.5, 91000, 46), 62.1); !ok {
+		t.Error("1.49× with no episode running must be accepted")
+	}
+}
+
+// Below the marks the re-accept limit mirrors: ÷ 1.4 ends an episode, ÷ 1.45 does not.
+func TestDVOLGate_ReacceptBelowTheMarks(t *testing.T) {
+	var g marketdata.DVOLGate
+	if _, rej := g.CheckDVOL(reading(0, 30, 91000, 46), 40); rej == nil {
+		t.Fatal("÷ 1.53 is rejected")
+	}
+	if ok, _ := check(&g, reading(1, 31.7, 91000, 46), 40); ok {
+		t.Error("÷ 1.45 inside the episode must stay rejected")
+	}
+	if ok, _ := check(&g, reading(2, 33.5, 91000, 46), 40); !ok {
+		t.Error("÷ 1.37 ends the episode")
+	}
+}
+
 // Without marks for longer than DVOLHoldMax, a fallback hands over to the
 // jump rule, compared with the marks' value it used: the gate never sticks.
 func TestDVOLGate_FallbackWithoutMarksEndsAfterTheHold(t *testing.T) {

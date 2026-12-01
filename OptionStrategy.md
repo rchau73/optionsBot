@@ -248,6 +248,7 @@ On Deribit, BTC options are priced in BTC; dollar figures use the BTC price at t
   Without marks, a new level is taken after 30 minutes.
   When DVOL stays off the marks for 2 hours, the feed itself is off, not one print: the marks' at-the-money IV is used instead until DVOL agrees with them again, journaled once (`dvol_rejected`, "replaces", #932).
   From 2026-11-26 the testnet BTC DVOL read 75–82 for days against marks near 50, and the bot kept a reading days old.
+  Once readings are being ignored, DVOL counts as agreeing again only within 1.4× of the marks, so a DVOL hovering right at 1.5× is one episode that reaches the 2-hour fallback (#957: on 2026-12-01 it opened a new episode every few minutes and never fell back).
 - **No knee-jerk reactions:** a change of volatility band or gamma regime must hold for two daily closes before the bot resizes anything.
   Until then it simply stops opening new positions; if the change reverts (a one-day spike), it carries on as before.
 - **Distance to liquidation:** if maintenance margin reaches 35 % of the account's margin balance (Deribit liquidates at 100 %), positions are bought back at once, whatever else is going on.

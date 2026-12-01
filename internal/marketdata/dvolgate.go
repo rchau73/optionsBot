@@ -17,7 +17,9 @@ import (
 // Two references, the first that applies decides:
 //  1. the option marks: with a fresh ATM mark IV, a reading within
 //     ×/÷ DVOLMarkRatioMax of it is accepted and one beyond is rejected
-//     — a real vol spike moves the marks with it;
+//     — a real vol spike moves the marks with it; once an episode of
+//     rejections runs, only a reading within ×/÷ DVOLMarkRatioReaccept
+//     ends it (#957: a DVOL at the limit opened 192 episodes in a day);
 //  2. without marks, the jump: a reading more than DVOLJumpMaxPct from the
 //     last accepted one while spot moved less than DVOLSpotFlatPct is
 //     rejected, unless the readings have been rejected for DVOLHoldMax
@@ -27,12 +29,17 @@ import (
 // bad print but a feed that is off the market (testnet BTC DVOL 75–82 for
 // days against marks ≈ 50, 2026-11-26 → 29): from then on the marks' ATM IV
 // is the value used, reading after reading, until DVOL agrees with the marks
-// again. The fallback is reported once per episode.
+// again (within ×/÷ DVOLMarkRatioReaccept). The fallback is reported once per episode.
 const (
-	DVOLMarkRatioMax = 1.5              // reading ÷ ATM mark IV (or its inverse) accepted up to this
-	DVOLJumpMaxPct   = 25.0             // % move from the last accepted reading counted as a jump
-	DVOLSpotFlatPct  = 1.0              // % spot move under which a jump has no market behind it
-	DVOLHoldMax      = 30 * time.Minute // longest a jump without marks is held off
+	DVOLMarkRatioMax = 1.5 // reading ÷ ATM mark IV (or its inverse) accepted up to this
+	// DVOLMarkRatioReaccept is the tighter ratio that ends a running episode
+	// (#957, hysteresis): a DVOL hovering at the 1.5× limit (mvp BTC
+	// 2026-12-01, 1.50–1.56×) stays one episode instead of one every few
+	// minutes, so the marks fallback can reach DVOLMarksFallbackAfter.
+	DVOLMarkRatioReaccept = 1.4
+	DVOLJumpMaxPct        = 25.0             // % move from the last accepted reading counted as a jump
+	DVOLSpotFlatPct       = 1.0              // % spot move under which a jump has no market behind it
+	DVOLHoldMax           = 30 * time.Minute // longest a jump without marks is held off
 	// DVOLMarksFallbackAfter is how long the marks may disagree with DVOL
 	// before their ATM IV replaces it (#932): four re-reports of the episode.
 	DVOLMarksFallbackAfter = 4 * DVOLHoldMax
@@ -135,9 +142,13 @@ func (g *DVOLGate) fallBack(r DVOLReading, inUse float64) *DVOLRejection {
 // rejectReason is why r is not used, or "".
 func (g *DVOLGate) rejectReason(r DVOLReading, inUse float64) (reason, detail string) {
 	if r.ATMIV > 0 {
-		if ratio := r.Value / r.ATMIV; ratio > DVOLMarkRatioMax || ratio < 1/DVOLMarkRatioMax {
+		limit := DVOLMarkRatioMax
+		if !g.rejectFrom.IsZero() || g.fallback {
+			limit = DVOLMarkRatioReaccept // an episode ends only well inside the limit (#957)
+		}
+		if ratio := r.Value / r.ATMIV; ratio > limit || ratio < 1/limit {
 			return DVOLReasonMarks, fmt.Sprintf("DVOL %.1f rejected, %.1f kept: the option marks' ATM IV is %.1f (%.2f×, limit ×/÷ %.1f)",
-				r.Value, inUse, r.ATMIV, ratio, DVOLMarkRatioMax)
+				r.Value, inUse, r.ATMIV, ratio, limit)
 		}
 		return "", ""
 	}

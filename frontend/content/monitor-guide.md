@@ -292,6 +292,7 @@ The line gives the reading and the value kept, which stays in use for the margin
 A long episode is written again every 30 minutes; without option prices to compare with, a new level is taken after 30 minutes.
 When DVOL still disagrees with the option prices after 2 hours, the bot stops keeping the old value and uses the options' own at-the-money volatility instead, until DVOL agrees with them again.
 That switch is written once, in the same line, with DVOL, the options' volatility and the value it replaces.
+An episode ends only within 1.4 times, so a DVOL right at the limit is one episode.
 
 **When something looks wrong**: a long run of Waiting entries means a rule is holding the bot back; the sentence names it.
 "Show earlier days" adds three more days.

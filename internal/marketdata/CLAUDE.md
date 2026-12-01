@@ -12,7 +12,8 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   and its daily closes persist in `data/chain_iv_history.jsonl` (`IVHistory`, `UseIVHistory` from `main`), so `DVOL()`, `IVPercentile()` and `DVOLDaily()` carry it to every rule; `IVSource()` names it (`ChainIVSource`), `IVCloses` counts its closes.
   A live DVOL push reaches it only through the sanity gate (`dvolgate.go`, pure `CheckDVOL`/`ATMMarkIV`, #796): more than ×/÷ 1.5 from the fresh ATM mark IV of the expiry nearest 30 DTE, or without marks a jump over 25 % with spot under 1 %, is rejected (≤ 30 min without marks);
   the first of an episode (and one every 30 min) is queued for `TakeDVOLRejections`, which the strategy journals as `dvol_rejected`.
-  A marks episode that lasts `DVOLMarksFallbackAfter` (2 h, #932) falls back: the tracker records the marks' ATM IV, reading after reading, until DVOL is back within ×/÷ 1.5 — one `marks_fallback` line, then silent; marks paused over 30 min hand over to the jump rule.
+  Hysteresis (#957): while an episode runs (or a fallback), only a reading within ×/÷ 1.4 (`DVOLMarkRatioReaccept`) of the marks ends it, so a DVOL hovering at 1.5× is one episode (2026-12-01 mvp BTC: 192 episodes a day, no fallback).
+  A marks episode that lasts `DVOLMarksFallbackAfter` (2 h, #932) falls back: the tracker records the marks' ATM IV, reading after reading, until DVOL is back within ×/÷ 1.4 — one `marks_fallback` line, then silent; marks paused over 30 min hand over to the jump rule.
   The startup history seed is not gated.
   The DVOL feed is the trading connection's, so on testnet it is testnet's own index (the 2026-11-14/15 swings).
   Readers get copies.
