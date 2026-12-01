@@ -256,11 +256,45 @@ type openHedge struct {
 
 func (o *openHedge) HedgeState() strategy.HedgeView { return o.view }
 
+// routeFillTime is when the route test's fills happen: a minute ago, but never
+// before the start of now's UTC month, so both fills are in "this month" as
+// the handler's own clock sees it (#954: issueFills' buy an hour later landed
+// in the next month during the last hour of one).
+func routeFillTime(now time.Time) time.Time {
+	now = now.UTC()
+	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	if at := now.Add(-time.Minute); !at.Before(monthStart) {
+		return at
+	}
+	return monthStart
+}
+
+// The fill time stays in now's month and never in the future, at any time of the month.
+func TestRouteFillTime_StaysInTheMonthAndPast(t *testing.T) {
+	for _, now := range []time.Time{
+		time.Date(2026, 11, 30, 23, 59, 59, 0, time.UTC), // the CI run's failing hour
+		time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(2026, 12, 1, 0, 0, 30, 0, time.UTC),
+		time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC),
+	} {
+		at := routeFillTime(now)
+		if at.After(now) || at.Format("2006-01") != now.Format("2006-01") {
+			t.Errorf("now %v: fills at %v", now, at)
+		}
+	}
+}
+
 // The routes read the journal's fills and the published perpetual.
 func TestAPIRoutes_SummaryAndIncomeCountTheHedge(t *testing.T) {
 	now := time.Now().UTC()
+	if left := time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC).Sub(now); left < 2*time.Second {
+		time.Sleep(left + 10*time.Millisecond) // the handler reads its own clock: not across a month change
+		now = time.Now().UTC()
+	}
+	at := routeFillTime(now)
 	l := orders.NewWriterLogger(io.Discard, 0)
-	for _, f := range issueFills(now.Add(-time.Minute)) {
+	for _, f := range issueFills(at) {
+		f.At = at // both fills in the past and in this month (issueFills' buy is an hour later)
 		l.LogHedge(orders.HedgeRecord{Timestamp: f.At, Change: orders.HedgeFill, Side: f.Side, FilledUSD: f.FilledUSD, Price: f.Price, FeeCoin: f.FeeCoin, FundingCoin: f.FundingCoin})
 	}
 	c := &openHedge{view: strategy.HedgeView{PerpUSD: -22310, PerpAvg: 76650, FundingCoin: -0.0001}}
