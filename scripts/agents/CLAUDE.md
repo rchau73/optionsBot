@@ -76,6 +76,7 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
       keeps the bad commit in `mvp.failed` and files one `bug` issue `[E6] mvp deploy failed: <sha> (<subject>)` in Triage
       (step, last 80 log lines with `.env` secrets redacted, commit range — `deploy_issue.py`; deduplicated by the sha, re-tried each tick until filed)
       and moves every closed issue's card to Done (each tick too, for issues closed by hand: the board's "Item closed" workflow is off);
+    - first it closes, as completed with a comment naming the PR, each open issue In review or In progress whose closing PR merged into main (#958: GitHub missed #620's auto-close for 27 days; `merged_close.py`);
     - a health check whose log shows only Deribit refusing the connect (5xx handshake, refused/timed-out dial; `deploy_issue.py outage`, #631) waits `DEPLOY_OUTAGE_WAIT_SEC` (600) more,
       then, still down, is an exchange outage: no rollback, no `mvp.failed`, no issue, one notify, ledger `exchange_outage`; the next tick redeploys the commit;
     - a healthy deploy prunes untagged images and build cache older than 72 h, never volumes (#548: the Docker disk filled, the monitors' writes failed with ENOSPC),
