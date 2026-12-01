@@ -371,6 +371,7 @@ go run ./cmd/labpr -id 20261104T230000Z -compare data/compare            # branc
 
 - It acts only on a `ready` candidate whose `config.candidate.yaml` still matches the shipped config on `origin/main`; anything else exits 2 with the reasons and starts no git command (run `cmd/labapply` again after the shipped config moved).
 - The branch changes only the recorded values, in the config named by the candidate and in its twin (`config_btc.yaml` ↔ `config_btc.mvp.yaml`, except `gex_direction`); the twin must still hold the value the run started from.
+- The candidates are `compare.CandidateConfigs`: `config_btc.yaml`, `config_btc.mvp.yaml`, `config_eth.yaml`, and mvp's `config_sol.yaml` and `config_xrp.yaml` (#949), these three without a twin.
   `scripts/regen.sh` then rewrites the generated files (the effective-config goldens); any other changed file stops it before the commit.
 - The draft PR's body has the run id, each setting with its old and new value, the headline numbers in percentages ("backtested, not a forecast"), the fragility flags, the risks, the requester as the 8-character hash `cmd/labstats` uses and a line that the merge is the approval.
   It has no name, account or amount (checked: a body naming the person or holding an amount is refused), and the AI analysis stays out while L10 is open.

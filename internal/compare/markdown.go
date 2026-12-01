@@ -15,6 +15,12 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	b := &strings.Builder{}
 	p := func(format string, a ...any) { fmt.Fprintf(b, format, a...) }
 	u := strings.ToUpper(r.Underlying)
+	// cu is the replay's and the stress's money (#949): USDC for SOL and
+	// XRP, the coin otherwise (and in a report written before Unit).
+	cu := u
+	if r.Unit != "" {
+		cu = strings.ToUpper(r.Unit)
+	}
 
 	p("# Settings comparison — %s, %s → %s UTC\n\n", u, r.From.Format(time.DateOnly), r.To.Format(time.DateOnly))
 	p("> **%s**\n\n", r.Disclaimer)
@@ -57,7 +63,7 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	}
 
 	rp := r.Replay
-	p("## Replay of recorded books (%s)\n\n", u)
+	p("## Replay of recorded books (%s)\n\n", cu)
 	if r.ReplayDays > 0 { // none: the note below already says there is no recorded book
 		p("%s.\n\n", CoverageLine(r.ReplayDays, r.WindowDays))
 	}
@@ -65,7 +71,7 @@ func WriteMarkdown(w io.Writer, r Report) error {
 		p("Not run: %s.\n\n", orNote(rp.Note, rp.Base.Error, rp.Proposed.Error))
 	} else {
 		p("Source: %s · the bot's rules on recorded mainnet books, each from a flat book · starting margin balance %.4f %s (%s) · margin and fills modelled; not modelled: %s.\n\n",
-			rp.Source, rp.Equity, u, rp.EquitySource, strings.Join(evidence.Unmodelled, ", "))
+			rp.Source, rp.Equity, cu, rp.EquitySource, strings.Join(evidence.Unmodelled, ", "))
 		t := newTable(b)
 		t.errors(rp.Base.Error, rp.Proposed.Error)
 		t.count("Decisions", rp.Base.Decisions, rp.Proposed.Decisions)
@@ -90,7 +96,7 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	}
 
 	st := r.Stress
-	p("## Stress shocks (%s)\n\n", u)
+	p("## Stress shocks (%s)\n\n", cu)
 	if !st.Ran {
 		p("Not run: %s.\n\n", orNote(st.Note, stressErr(st.Base), stressErr(st.Proposed)))
 	} else {
@@ -122,10 +128,10 @@ func WriteMarkdown(w io.Writer, r Report) error {
 			strings.Join(st.NotModelled, "`, `"))
 	}
 	if r.Windows != nil {
-		writeWindows(b, *r.Windows, u)
+		writeWindows(b, *r.Windows, cu)
 	}
 	if r.Neighbours != nil {
-		writeNeighbours(b, *r.Neighbours, u)
+		writeNeighbours(b, *r.Neighbours, cu)
 	}
 	_, err := io.WriteString(w, b.String())
 	return err

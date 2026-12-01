@@ -5,6 +5,11 @@ A manager's parameter change is studied offline before anyone decides on it:
 1. `cmd/compare` (#186, #301) runs the current and the proposed settings through the backtest, the replay of the recorded books and the stress shocks → `data/compare/<time>/report.md|json`.
    `-neighbours <key>` (#495) adds the fragility check: the proposed config re-run with that setting at −20 %, −10 %, +10 % and +20 % (rounded to the catalogue's step, clipped to its range; a value `Validate` refuses is skipped with the reason) and the return, worst week, drawdown and fees of each.
    A cliff is flagged where the worst week or drawdown moves by more than 1 pp of equity between adjacent values or the return flips sign (`compare.CliffPP`, its reason in `internal/compare/neighbours.go`).
+   **Coins** (#949): BTC, ETH and mvp's USDC-settled SOL and XRP (`config_sol.yaml`, `config_xrp.yaml`).
+   The report's `unit` is the replay's and the stress's money: the coin for BTC and ETH, USDC for SOL and XRP; `report.md` heads those sections with it, so a SOL run shows no figure in SOL or BTC.
+   The daily backtest prices coin-settled options only, and its data (`cmd/gendata`) is BTC: it is not run for SOL or XRP, nor on data of another coin (an ETH run on the BTC data), and the report says why in one sentence (`compare.BacktestRefusal`) instead of a wrong number.
+   The standard stress shocks (`cmd/stress`) model a coin-settled book, so a SOL or XRP run skips them with a note (`compare.StressLinearNote`); its figures are the replay's, priced in USDC with linear fees and whole contracts (#832), and the replay's starting balance is the account's USDC margin balance.
+   With few recorded SOL or XRP books the thin-replay rule below applies: the run says how many days were covered, and gives no confirm token.
    The report counts the replay's coverage (#926): `replay_days`, the UTC days of the window with at least one recorded book, out of `window_days`, and `report.md` says "Replay covered 3 of 7 days"; with no book at all the note "no recorded books" stays as before and no line is added.
 2. `cmd/analyze` (#426) asks the model for a plain-words analysis of that `report.json`, checked number by number against it (`internal/aianalysis`, contract in `docs/ai-analysis.md`, #257) → `analysis.md|json` beside the report, or nothing when the check fails.
 
@@ -70,7 +75,7 @@ A manager's parameter change is studied offline before anyone decides on it:
    Target for the gap: set after the first four recorded changes; only an assumption exists today.
 
 10. `cmd/labpr` (#862) opens the draft pull request of a ready candidate, run by hand only (`docs/operations.md` "Lab candidates").
-   Branch `lab/<run id>` from `origin/main` changes only the recorded values, in the shipped config and its twin (`config_btc.yaml` and `config_btc.mvp.yaml` stay different only in `gex_direction`), and the generated files `scripts/regen.sh` rewrites.
+   Branch `lab/<run id>` from `origin/main` changes only the recorded values, in the shipped config and its twin (`config_btc.yaml` and `config_btc.mvp.yaml` stay different only in `gex_direction`; ETH, SOL and XRP have none, so their PR changes their one file), and the generated files `scripts/regen.sh` rewrites.
    The PR body carries the run id, the old and new values, the headline numbers in percentages labelled "backtested, not a forecast", the fragility flags, the risks, the requester as the 8-character hash and a line that the merge is the approval; no name, account or amount, and not the AI analysis.
    A refused or missing candidate exits 2 and opens nothing, `-dry-run` prints the branch, the diff and the body and touches nothing, and a second run reports the PR already open (one per run id).
    It never merges, pushes to `main`, restarts a bot or sends an order.

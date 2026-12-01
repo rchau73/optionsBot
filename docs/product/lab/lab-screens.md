@@ -71,6 +71,7 @@ The heart of the page: current against proposed, risk beside return, for each so
 
 - Every figure is a percentage exactly as `lib/lab.js` gives it: `formatPct(v, 1, { signed: true })` from `lib/format.js`; worst week, drawdown and fees are % of the run's starting equity.
 - No amount, coin or USD, appears anywhere on the page: `lib/lab.js` serves percentages only.
+  The amounts stay in `report.json`, in the report's `unit` (#949): the coin for BTC and ETH, USDC for SOL and XRP, never mixed; a SOL or XRP run has no Backtest block (the backtest cannot price USDC-settled options: "Not run for this request").
 - Return is never a column alone: worst week and drawdown sit right beside it in the same row, same size (the brief's honesty rule).
 - A loss shows its minus sign and is as large and as dark as a gain (#582); the UI story checks each figure's sign in `report.json` and adds a row to `__tests__/loss-visibility.test.jsx`'s `PAGES`.
 - A source that did not run (`backtest` or `replay` null) is a line "Not run for this request", never a row of zeros.
