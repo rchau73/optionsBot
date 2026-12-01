@@ -290,6 +290,8 @@ A leg the shed would have bought back and the hedge kept has its own line.
 **An ignored volatility reading** has its own line: the bot ignores a DVOL reading that disagrees with the option prices by more than 1.5 times, or that jumps more than 25 % while the price moves less than 1 %.
 The line gives the reading and the value kept, which stays in use for the margin band and the GEX buffer.
 A long episode is written again every 30 minutes; without option prices to compare with, a new level is taken after 30 minutes.
+When DVOL still disagrees with the option prices after 2 hours, the bot stops keeping the old value and uses the options' own at-the-money volatility instead, until DVOL agrees with them again.
+That switch is written once, in the same line, with DVOL, the options' volatility and the value it replaces.
 
 **When something looks wrong**: a long run of Waiting entries means a rule is holding the bot back; the sentence names it.
 "Show earlier days" adds three more days.
