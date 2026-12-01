@@ -260,7 +260,13 @@ func (o *openHedge) HedgeState() strategy.HedgeView { return o.view }
 func TestAPIRoutes_SummaryAndIncomeCountTheHedge(t *testing.T) {
 	now := time.Now().UTC()
 	l := orders.NewWriterLogger(io.Discard, 0)
-	for _, f := range issueFills(now.Add(-time.Minute)) {
+	// Both fills (an hour apart) inside this month, whatever the clock says:
+	// at now − 1 min they straddled a month end in its last hour.
+	at := now.Add(-2 * time.Hour)
+	if start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC); at.Before(start) {
+		at = start
+	}
+	for _, f := range issueFills(at) {
 		l.LogHedge(orders.HedgeRecord{Timestamp: f.At, Change: orders.HedgeFill, Side: f.Side, FilledUSD: f.FilledUSD, Price: f.Price, FeeCoin: f.FeeCoin, FundingCoin: f.FundingCoin})
 	}
 	c := &openHedge{view: strategy.HedgeView{PerpUSD: -22310, PerpAvg: 76650, FundingCoin: -0.0001}}
