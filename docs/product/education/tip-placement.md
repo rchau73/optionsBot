@@ -27,21 +27,21 @@ Roles: user, manager, admin.
 | strangle row, expiry | term | expiry | - |
 | band header, flip band on the chart | term | flip buffer | - |
 | status line, held-back line | term | freeze | video.freeze |
-| hedge line under the tiles | term | futures hedge | - |
+| hedge line under the tiles | term | futures hedge | video.read_hedge |
 | band header, regime chip | term | gamma regime | video.read_summary |
 | band header, "GEX n s ago" | term | gex | - |
 | hedge line, "hedge state unavailable" | term | hedge unavailable | - |
 | tile "Margin used" | term | im limit | video.margin_bar |
 | tile "Margin used", bar | term | margin | video.margin_bar |
-| hedge line | term | perpetual | - |
+| hedge line | term | perpetual | video.read_hedge |
 | strangle row, "x % of the premium kept" | term | premium kept | video.read_summary |
 | tile "Coins earned this month" | term | realized p&l | video.read_summary |
-| strangle row, slot | term | slot | - |
+| strangle row, slot | term | slot | video.read_usdc_bot |
 | band header, trend chip | term | sma trend | - |
 | band header, spot | term | spot | - |
 | strangle row, title | term | strangle | video.read_summary |
 | tile "Open now" | term | unrealized p&l | video.read_summary |
-| tiles, "≈ USD" footer | term | usd | - |
+| tiles, "≈ USD" footer | term | usd | video.read_usdc_bot |
 | tile "Worst case" | term | worst case | video.position_worst_case |
 
 ## details
@@ -68,7 +68,7 @@ Roles: user, manager, admin (the Close… button is for a manager or an admin).
 | Trades log, open chip | term | entry | - |
 | Working orders, time left | term | fill timeout | - |
 | Working orders, state | term | filled | - |
-| Futures hedge section | term | futures hedge | - |
+| Futures hedge section | term | futures hedge | video.read_hedge |
 | Open positions, Γ column | term | gamma | - |
 | Missing legs, "spot vs flip + buffer" | term | gamma flip | - |
 | Missing legs, "spot vs flip + buffer" | setting | gamma_flip_buffer_sd | video.change_setting |

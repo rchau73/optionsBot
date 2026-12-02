@@ -256,3 +256,57 @@ Scripts, shot lists and captions for the monitor's how-to videos, one task each,
 - [00:25-00:37] Read the risk sentence. A setting can raise the income and raise the possible loss in the same step.
 - [00:37-00:50] Change one setting at a time. When the bot starts, it records the settings that changed, so you can see what you changed and when.
 - [00:50-01:00] Then watch the margin bar and the activity feed. If the result is not what you wanted, set the old value back.
+
+---
+
+## video.read_hedge
+
+- **Task:** Read the futures hedge line and know what it does and what it cannot do.
+- **Length:** 60 s
+- **Screen:** the hedge line under the overview tiles and the futures hedge section of the details page (exist: #657, #666, #679). The link from the line to the video waits for the E11 prototype.
+- **Terms:** `futures hedge`, `perpetual`, `coin delta`, `hedge band`, `hedge unavailable`, `shed`, `hedge vs shed`
+- **Risk sentence:** Nothing in this video changes trading. The hedge is a testnet experiment: it pays fees, it can lose money, and it does not stop a large loss in a big move.
+- **Source:** `OptionStrategy.md#9-market-regimes-and-what-the-bot-does`
+
+### Shots
+
+1. On screen: the hedge line under the tiles; the TESTNET badge is highlighted. Say: "The hedge line says whether the futures hedge is on. It is a testnet experiment, with practice money only."
+2. On screen: the perpetual and its size on the line are highlighted. Say: "The options push the book up or down with the coin's price. The hedge trades a perpetual, a future with no expiry, to offset that push."
+3. On screen: the coin delta and the hedge band are highlighted. Say: "That trade is not a new bet. It only offsets the coin delta the options already carry. The hedge band says how far it may drift before the bot trades."
+4. On screen: the line reads unavailable, with its reason. Say: "If the hedge cannot trade, the line says so. Then the shed protects the book again. The shed buys back the threatened side."
+5. On screen: the fees and the hedge orders of the last hour are highlighted. Say: "The hedge cannot stop a loss in a big move. Each trade pays a fee. Read the line as a report, not as protection."
+
+### Captions
+
+- [00:00-00:12] The hedge line says whether the futures hedge is on. It is a testnet experiment, with practice money only.
+- [00:12-00:24] The options push the book up or down with the coin's price. The hedge trades a perpetual, a future with no expiry, to offset that push.
+- [00:24-00:38] That trade is not a new bet. It only offsets the coin delta the options already carry. The hedge band says how far it may drift before the bot trades.
+- [00:38-00:49] If the hedge cannot trade, the line says so. Then the shed protects the book again. The shed buys back the threatened side.
+- [00:49-01:00] The hedge cannot stop a loss in a big move. Each trade pays a fee. Read the line as a report, not as protection.
+
+---
+
+## video.read_usdc_bot
+
+- **Task:** Read a bot that trades in USDC, a SOL or XRP bot, and know why its amounts and slots differ.
+- **Length:** 60 s
+- **Screen:** the overview of a SOL or XRP bot (exists: #837), with its USDC labels and its slots. The link from the page to the video waits for the E11 prototype.
+- **Terms:** `slot`, `usd`, `strangle`, `dte`, `premium`, `margin`
+- **Risk sentence:** Nothing in this video changes trading. These bots can lose money, and their history is too short to show what a normal month looks like.
+- **Source:** `OptionStrategy.md#3-what-the-bot-does-step-by-step`
+
+### Shots
+
+1. On screen: the overview of a SOL bot; the TESTNET badge and the USDC label are highlighted. Say: "This bot trades SOL options. Deribit lists them in USDC, a coin tied to the US dollar. So its amounts are in USDC, not in SOL."
+2. On screen: the premium, fees and margin figures are highlighted, each with its label. Say: "Each figure says USDC beside it. The premium, the fees, the margin and the worst case are all in USDC. Do not read them as SOL."
+3. On screen: the slot rows are highlighted, one at about 30 DTE and one at about 50. Say: "Its slots are about 30 and 50 days to expiry. A slot holds one strangle. The first slot expires sooner than the second."
+4. On screen: the history length of this bot beside the BTC bot's is highlighted. Say: "These bots are newer. Their history is shorter than the BTC bot's, so one month here says little about a normal month."
+5. On screen: two bots side by side, with their own limits highlighted. Say: "Do not compare these bots with BTC by their results. The coins, the sizes and the history differ. Read each bot against its own limits."
+
+### Captions
+
+- [00:00-00:13] This bot trades SOL options. Deribit lists them in USDC, a coin tied to the US dollar. So its amounts are in USDC, not in SOL.
+- [00:13-00:25] Each figure says USDC beside it. The premium, the fees, the margin and the worst case are all in USDC. Do not read them as SOL.
+- [00:25-00:38] Its slots are about 30 and 50 days to expiry. A slot holds one strangle. The first slot expires sooner than the second.
+- [00:38-00:49] These bots are newer. Their history is shorter than the BTC bot's, so one month here says little about a normal month.
+- [00:49-01:00] Do not compare these bots with BTC by their results. The coins, the sizes and the history differ. Read each bot against its own limits.

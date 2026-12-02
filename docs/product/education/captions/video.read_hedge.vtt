@@ -1,0 +1,16 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:12.000
+The hedge line says whether the futures hedge is on. It is a testnet experiment, with practice money only.
+
+00:00:12.000 --> 00:00:24.000
+The options push the book up or down with the coin's price. The hedge trades a perpetual, a future with no expiry, to offset that push.
+
+00:00:24.000 --> 00:00:38.000
+That trade is not a new bet. It only offsets the coin delta the options already carry. The hedge band says how far it may drift before the bot trades.
+
+00:00:38.000 --> 00:00:49.000
+If the hedge cannot trade, the line says so. Then the shed protects the book again. The shed buys back the threatened side.
+
+00:00:49.000 --> 00:01:00.000
+The hedge cannot stop a loss in a big move. Each trade pays a fee. Read the line as a report, not as protection.

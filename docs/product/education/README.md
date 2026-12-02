@@ -1,7 +1,7 @@
 # In-product education (E11)
 
 Index of the education material.
-- `video-storyboards.md`: the how-to videos, one `video.<id>` section each.
+- `video-storyboards.md`: the how-to videos, one `video.<id>` section each. Eleven: the nine of the monitor's pages and settings, then `video.read_hedge` (the futures hedge line) and `video.read_usdc_bot` (a SOL or XRP bot, in USDC; #969). None is recorded yet.
 - `comprehension-test.md`: the protocol that measures whether the tips and videos work.
   - `comprehension-example.csv` is a synthetic results table; `scripts/product/comprehension_score.py` scores a round from one (how: `comprehension-test.md` section 6a, #718).
 - `empty-states.md`: the copy of every monitor panel with no data.

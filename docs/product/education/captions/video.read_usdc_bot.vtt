@@ -1,0 +1,16 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:13.000
+This bot trades SOL options. Deribit lists them in USDC, a coin tied to the US dollar. So its amounts are in USDC, not in SOL.
+
+00:00:13.000 --> 00:00:25.000
+Each figure says USDC beside it. The premium, the fees, the margin and the worst case are all in USDC. Do not read them as SOL.
+
+00:00:25.000 --> 00:00:38.000
+Its slots are about 30 and 50 days to expiry. A slot holds one strangle. The first slot expires sooner than the second.
+
+00:00:38.000 --> 00:00:49.000
+These bots are newer. Their history is shorter than the BTC bot's, so one month here says little about a normal month.
+
+00:00:49.000 --> 00:01:00.000
+Do not compare these bots with BTC by their results. The coins, the sizes and the history differ. Read each bot against its own limits.

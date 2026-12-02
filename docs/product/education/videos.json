@@ -79,6 +79,15 @@
     "tips": [],
     "title": "Open positions and the worst case"
   },
+  "video.read_hedge": {
+    "captions": "docs/product/education/captions/video.read_hedge.vtt",
+    "duration_sec": 60,
+    "id": "video.read_hedge",
+    "status": "storyboard",
+    "task": "Read the futures hedge line and know what it does and what it cannot do.",
+    "tips": [],
+    "title": "Read the hedge line"
+  },
   "video.read_summary": {
     "captions": "docs/product/education/captions/video.read_summary.vtt",
     "duration_sec": 60,
@@ -87,6 +96,15 @@
     "task": "Read the monitor's summary card and know what the bot holds, what it earned and what the worst case is.",
     "tips": [],
     "title": "Read the summary card"
+  },
+  "video.read_usdc_bot": {
+    "captions": "docs/product/education/captions/video.read_usdc_bot.vtt",
+    "duration_sec": 60,
+    "id": "video.read_usdc_bot",
+    "status": "storyboard",
+    "task": "Read a bot that trades in USDC and know why its amounts and slots differ.",
+    "tips": [],
+    "title": "Read a bot that trades in USDC"
   },
   "video.rebalance": {
     "captions": "docs/product/education/captions/video.rebalance.vtt",
