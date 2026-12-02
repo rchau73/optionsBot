@@ -11,7 +11,7 @@ import { DeliveryView } from "@/components/DeliveryAnalytics";
 import { AnalyticsView } from "@/components/UsageAnalytics";
 import { ANALYTICS_ROUTES, DELIVERY_ANSWER, USAGE_ANSWER, fixtureLeaks } from "@/e2e/analyticsFixture";
 import { measureDialog, measurePage } from "@/e2e/measure";
-import { A11Y_WIDTH, ANALYTICS_CARDS, a11yOfPage, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, missingCards, normaliseLabel, pagePathname, recordRefusal, summariseDialog, summariseWidth, viewportPages, WIDTHS } from "@/e2e/phone";
+import { A11Y_WIDTH, ANALYTICS_CARDS, KEYBOARD_REASONS, a11yOfPage, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, cssColor, focusContrast, focusIndicator, keyboardBaseline, keyboardReport, missingCards, normaliseLabel, outOfOrder, pagePathname, rankKeyboard, recordRefusal, summariseDialog, summariseDialogFocus, summariseKeyboard, summariseWidth, viewportPages, visibleShadows, WIDTHS } from "@/e2e/phone";
 import { menuItems } from "@/lib/menu";
 import { bot } from "@/test/fixtures";
 
@@ -489,6 +489,184 @@ describe("Scenario: no data leaks", () => {
       "report.id: a token-like string",
       "report.user_name: a key named like personal or money data",
     ]);
+  });
+});
+
+// --- Keyboard and focus (#963): the summariser on fixtures of focusStep's output ---
+
+const NONE = { outline: { style: "none", width: "0px", color: "rgb(226, 232, 240)" }, boxShadow: "none" };
+const RING = { outline: { style: "solid", width: "2px", color: "rgb(56, 189, 248)" }, boxShadow: "none" }; // sky-400 on slate-900: well over 3:1
+const DIM_RING = { outline: { style: "solid", width: "2px", color: "rgb(51, 65, 85)" }, boxShadow: "none" }; // slate-700 on slate-900: under 3:1
+const PAGE_BG = "rgb(15, 23, 42)";
+const stop = (label, row, col, focused = RING, extra = {}) => ({
+  panel: "Positions",
+  kind: "button",
+  label,
+  selector: `button#${label.toLowerCase().replace(/\W+/g, "-")}`,
+  box: { top: row * 50, bottom: row * 50 + 30, left: col * 100, right: col * 100 + 80 },
+  focused,
+  unfocused: NONE,
+  background: PAGE_BG,
+  ...extra,
+});
+
+describe("Scenario: a control without a visible focus is reported", () => {
+  test("a button whose outline is removed is listed under its page with the reason 'no visible focus'", () => {
+    const page = summariseKeyboard([stop("Filter", 0, 0), stop("Close…", 1, 0, NONE), stop("Close…", 2, 0, NONE)]);
+    expect(page.findings).toEqual([{ reason: "no visible focus", key: 'Positions › button "Close…"', selector: "button#close-", count: 2 }]);
+    expect(page.focus).toEqual({ no_visible_focus: 2, low_contrast: 0, contrast_unknown: 0 });
+    const report = keyboardReport({ positions: page });
+    expect(report.pages.positions.findings[0].reason).toBe(KEYBOARD_REASONS.noFocus);
+    expect(report.ranked).toEqual([{ pass: "tab", kind: "no_visible_focus", pages: ["positions"], page_count: 1 }]);
+  });
+
+  test("focus shows by an outline or a box-shadow that differs from the unfocused control", () => {
+    expect(focusIndicator(RING, NONE)).toMatchObject({ visible: true, by: "outline" });
+    expect(focusIndicator(RING, RING).visible).toBe(false); // the same outline when unfocused: nothing changes on focus
+    const shadow = { outline: NONE.outline, boxShadow: "rgb(56, 189, 248) 0px 0px 0px 2px" };
+    expect(focusIndicator(shadow, NONE)).toMatchObject({ visible: true, by: "box-shadow", color: { r: 56, g: 189, b: 248, a: 1 } });
+    // Tailwind's resting ring: transparent and zero-sized shadows are not a visible change.
+    expect(focusIndicator({ outline: NONE.outline, boxShadow: "rgba(0, 0, 0, 0) 0px 0px 0px 2px, rgb(0, 0, 0) 0px 0px 0px 0px" }, NONE).visible).toBe(false);
+    expect(focusIndicator({ outline: { style: "solid", width: "2px", color: "rgba(0, 0, 0, 0)" }, boxShadow: "none" }, NONE).visible).toBe(false);
+    // The browser's own ring is visible; its two-tone colour is not computed.
+    expect(focusIndicator({ outline: { style: "auto", width: "1px", color: "rgb(16, 16, 16)" }, boxShadow: "none" }, NONE)).toEqual({ visible: true, by: "outline", color: null });
+    // A stop the page re-rendered has no unfocused reading: any outline counts.
+    expect(focusIndicator(RING, null).visible).toBe(true);
+  });
+
+  test("an indicator under 3:1 against its background is listed with its ratio; one that cannot be computed is counted apart", () => {
+    const page = summariseKeyboard([stop("Apply", 0, 0, DIM_RING), stop("Clear", 0, 1, RING, { background: "rgba(15, 23, 42, 0.5)" })]);
+    expect(page.findings).toEqual([{ reason: "focus indicator under 3:1", key: 'Positions › button "Apply"', selector: "button#apply", count: 1, ratio: 1.72, color: "#334155", background: "#0f172a" }]);
+    expect(page.focus).toEqual({ no_visible_focus: 0, low_contrast: 1, contrast_unknown: 1 });
+    expect(focusContrast(cssColor("rgb(56, 189, 248)"), PAGE_BG)).toBeGreaterThan(3);
+    expect(focusContrast(null, PAGE_BG)).toBeNull();
+    expect(focusContrast(cssColor("#fff"), "")).toBeNull();
+  });
+
+  test("computed colours and shadows are read in the browser's forms", () => {
+    expect(cssColor("rgba(1, 2, 3, 0.5)")).toEqual({ r: 1, g: 2, b: 3, a: 0.5 });
+    expect(cssColor("rgb(1 2 3 / 50%)")).toEqual({ r: 1, g: 2, b: 3, a: 0.5 });
+    expect(cssColor("transparent")).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+    expect(cssColor("#ffffff")).toEqual({ r: 255, g: 255, b: 255, a: 1 });
+    expect(cssColor("currentcolor")).toBeNull();
+    expect(cssColor("")).toBeNull();
+    expect(visibleShadows("none")).toEqual([]);
+    expect(visibleShadows("rgb(255, 255, 255) 0px 0px 0px 2px, rgba(0, 0, 0, 0) 0px 0px 0px 4px").map((s) => s.text)).toEqual(["rgb(255, 255, 255) 0px 0px 0px 2px"]);
+  });
+});
+
+describe("Scenario: Tab order", () => {
+  test("a DOM order unlike the visual order flags the page with the first out-of-order control", () => {
+    // Visual order: Filter (row 0), then Apply and Clear side by side (row 1); the DOM puts Clear before Apply, and Export above them last.
+    const page = summariseKeyboard([stop("Filter", 0, 0), stop("Clear", 1, 1), stop("Apply", 1, 0), stop("Export", 0, 1)]);
+    expect(page.tab_order).toEqual({
+      in_order: false,
+      out_of_order: 2,
+      first_out_of_order: { key: 'Positions › button "Apply"', selector: "button#apply", after: 'Positions › button "Clear"' },
+    });
+    expect(page.findings).toContainEqual({ reason: KEYBOARD_REASONS.order, key: 'Positions › button "Apply"', selector: "button#apply", count: 1, after: 'Positions › button "Clear"' });
+    expect(rankKeyboard({ positions: page })).toEqual([{ pass: "tab", kind: "tab_order", pages: ["positions"], page_count: 1 }]);
+  });
+
+  test("top to bottom, left to right is in order, a row that wraps too; a stop with no box is skipped", () => {
+    const wrapped = [stop("A", 0, 0), stop("B", 0, 1), stop("C", 0, 2), stop("D", 1, 0)];
+    expect(summariseKeyboard(wrapped).tab_order).toEqual({ in_order: true, out_of_order: 0, first_out_of_order: null });
+    const hiddenSkip = [stop("A", 1, 0), { ...stop("Skip", 0, 0), box: { top: 0, bottom: 0, left: 0, right: 0 } }, stop("B", 2, 0)];
+    expect(summariseKeyboard(hiddenSkip).tab_order.in_order).toBe(true);
+    // The floating Ask button is fixed to the screen: wherever the scroll left it, it is not out of order.
+    const floating = [stop("A", 5, 0), { ...stop("Ask", 1, 3), fixed: true }];
+    expect(summariseKeyboard(floating).tab_order.in_order).toBe(true);
+    // Small offsets within the tolerance are the same place.
+    expect(outOfOrder({ top: 0, bottom: 30, left: 100, right: 180 }, { top: 2, bottom: 32, left: 98, right: 178 })).toBe(false);
+    expect(outOfOrder({ top: 100, bottom: 130, left: 0, right: 80 }, { top: 0, bottom: 30, left: 0, right: 80 })).toBe(true);
+  });
+
+  test("a page with no Tab stops has no findings; one cut at the cap says so", () => {
+    expect(summariseKeyboard([])).toEqual({ stops: 0, truncated: false, focus: { no_visible_focus: 0, low_contrast: 0, contrast_unknown: 0 }, tab_order: { in_order: true, out_of_order: 0, first_out_of_order: null }, findings: [] });
+    expect(summariseKeyboard([stop("A", 0, 0)], true).truncated).toBe(true);
+  });
+});
+
+describe("Scenario: Dialog focus", () => {
+  test("the Close dialog opened by keyboard: focus moved inside, Tab stays inside, focus returned to the opener", () => {
+    const close = summariseDialogFocus({ opened: true, movedInside: true, tabs: [true, true, true], closedBy: "escape", returned: true, focusAfterOpen: 'button "Cancel"', focusAfterClose: 'button "Close…"' });
+    expect(close).toEqual({
+      opened: true,
+      tab_presses: 3,
+      left_after_tab: null,
+      closed_by: "escape",
+      focus_after_open: 'button "Cancel"',
+      focus_after_close: 'button "Close…"',
+      steps: { focus_moved_inside: "pass", tab_stays_inside: "pass", closes: "pass", focus_returned: "pass" },
+    });
+    expect(rankKeyboard({}, { close })).toEqual([]);
+  });
+
+  test("each failing step is recorded, and ranked by the dialogs it is on", () => {
+    const rebalance = summariseDialogFocus({ opened: true, movedInside: false, tabs: [true, false, false], closedBy: "cancel", returned: false });
+    expect(rebalance).toMatchObject({ left_after_tab: 2, closed_by: "cancel", steps: { focus_moved_inside: "fail", tab_stays_inside: "fail", closes: "pass", focus_returned: "fail" } });
+    const assistant = summariseDialogFocus({ opened: true, movedInside: true, tabs: [true], closedBy: "", returned: false });
+    expect(assistant.steps).toEqual({ focus_moved_inside: "pass", tab_stays_inside: "pass", closes: "fail", focus_returned: "not run" });
+    const never = summariseDialogFocus({ opened: false });
+    expect(never).toEqual({ opened: false, steps: { focus_moved_inside: "not run", tab_stays_inside: "not run", closes: "not run", focus_returned: "not run" } });
+    expect(rankKeyboard({}, { rebalance, assistant, close: never })).toEqual([
+      { pass: "dialog", kind: "focus_not_moved_inside", pages: ["rebalance"], page_count: 1 },
+      { pass: "dialog", kind: "focus_not_returned", pages: ["rebalance"], page_count: 1 },
+      { pass: "dialog", kind: "not_closed", pages: ["assistant"], page_count: 1 },
+      { pass: "dialog", kind: "not_opened", pages: ["close"], page_count: 1 },
+      { pass: "dialog", kind: "tab_leaves_dialog", pages: ["rebalance"], page_count: 1 },
+    ]);
+  });
+
+  test("the spec opens Close, Rebalance and the assistant by keyboard: Enter on the focused opener, then Tab, then Escape or Cancel", () => {
+    const spec = read("e2e/phone.spec.js");
+    const dialogs = spec.slice(spec.indexOf("const KEYBOARD_DIALOGS"), spec.indexOf("// A page is rendered"));
+    for (const name of ["close:", "rebalance:", "assistant:"]) expect(dialogs).toContain(name);
+    const check = spec.slice(spec.indexOf("async function dialogKeyboard"), spec.indexOf("const KEYBOARD_DIALOGS"));
+    expect(check.indexOf(".focus(")).toBeLessThan(check.indexOf('press("Enter")'));
+    expect(check).toMatch(/press\("Tab"\)/);
+    expect(check).toMatch(/press\("Escape"\)/);
+    expect(check).toMatch(/name: "Cancel"/);
+  });
+});
+
+describe("Scenario: Report-only", () => {
+  test("findings go under keyboard in e2e/a11y-report.json, ranked like resize, and nothing asserts on them", () => {
+    const page = summariseKeyboard([stop("Close…", 0, 0, NONE)]);
+    const keyboard = keyboardReport({ details: page }, { close: summariseDialogFocus({ opened: false }) });
+    const report = a11yReport({}, "2026-12-02T00:00:00Z", undefined, keyboard);
+    expect(report.keyboard).toMatchObject({ viewport_px: 360, bar: { focus_contrast: 3 }, report_only: true });
+    expect(report.keyboard.ranked.map((r) => Object.keys(r))).toEqual([
+      ["pass", "kind", "pages", "page_count"],
+      ["pass", "kind", "pages", "page_count"],
+    ]);
+    expect(a11yReport({}, "t").keyboard).toBeUndefined();
+    const spec = read("e2e/phone.spec.js");
+    expect(spec).toMatch(/a11yReport\(a11yPages, report\.generated_at, resizePages, report\.keyboard\)/);
+    expect(spec).not.toMatch(/expect\([^)]*keyboard(Pages|Dialogs|Report)?\b/i);
+    expect(spec).not.toMatch(/expect\([^)]*report\.keyboard/);
+  });
+
+  test("the baseline keeps the keyboard counts, and no keyboard finding makes the comparison fail", () => {
+    const now = report();
+    now.keyboard = keyboardReport({ overview: summariseKeyboard([stop("Close…", 0, 0, NONE)]) }, { close: summariseDialogFocus({ opened: false }) });
+    const baseline = baselineOf(now);
+    expect(baseline.keyboard).toEqual({
+      pages: { overview: { stops: 1, no_visible_focus: 1, low_focus_contrast: 0, out_of_order: 0 } },
+      dialogs: { close: { focus_moved_inside: "not run", tab_stays_inside: "not run", closes: "not run", focus_returned: "not run" } },
+    });
+    expect(keyboardBaseline(now.keyboard)).toEqual(baseline.keyboard);
+    // Worse keyboard results than the baseline's: still no problem.
+    const worse = report();
+    worse.keyboard = keyboardReport({ overview: summariseKeyboard([stop("A", 1, 0, NONE), stop("B", 0, 0, NONE)]) });
+    expect(compareToBaseline(baseline, worse)).toEqual([]);
+    expect(baselineOf(report()).keyboard).toBeUndefined();
+  });
+
+  test("the committed baseline holds the first reviewed keyboard run", () => {
+    const committed = JSON.parse(read("e2e/phone-baseline.json"));
+    expect(Object.keys(committed.keyboard.pages)).toEqual(expect.arrayContaining(viewportPages().filter((p) => !p.assistant).map((p) => p.name)));
+    expect(Object.keys(committed.keyboard.dialogs).sort()).toEqual(["assistant", "close", "rebalance"]);
   });
 });
 

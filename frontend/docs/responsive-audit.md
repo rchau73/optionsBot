@@ -21,6 +21,16 @@ The input for E12's prototype ("every monitor and settings screen works on a pho
 | Header about 400–500 px tall at 360 px (pattern 7) | `widths.<w>.header_height_px` | the top header's box |
 | Dialogs fit portrait, not landscape (pattern 8) | `dialogs.<close\|rebalance\|change_password>.<portrait\|landscape>`: box size, `fits` | the dialog's card inside the viewport. Close and Rebalance are enabled for the browser only (the demo has neither) and their POSTs answered by the test: nothing reaches a bot |
 
+**Keyboard and focus (#963), report-only.** The same run writes a `keyboard` block to `e2e/a11y-report.json`; how to read it:
+- `keyboard.pages.<page>`: `stops` (Tab stops walked from the top at 360 × 800; `truncated` when it reached `max_stops`, 80).
+  `focus`: `no_visible_focus`, `low_contrast` (under `bar.focus_contrast`, 3:1), `contrast_unknown` (the browser's own two-tone ring).
+  `tab_order`: `in_order`, `out_of_order`, and `first_out_of_order` with the control before it (`after`).
+  `findings`, one per kind of control: `reason`, `key`, `selector`, `count`.
+  The reasons: "no visible focus", "focus indicator under 3:1" (with its `ratio`, `color` and `background`), "tab order differs from reading order".
+- `keyboard.dialogs.<close|rebalance|assistant>`: `steps` (`focus_moved_inside`, `tab_stays_inside`, `closes`, `focus_returned`: pass, fail or "not run"), `closed_by` (escape or cancel), `left_after_tab` (the Tab press that took focus out), `focus_after_open` and `focus_after_close` (where focus was, in words).
+- `keyboard.ranked`: `{ pass: "tab" | "dialog", kind, pages, page_count }`, most pages first, as `resize.ranked`; a dialog's name stands in `pages`.
+Its counts are kept under `keyboard` in `e2e/phone-baseline.json`, never compared; the counts of the first reviewed run are in `docs/product/responsive-a11y-baseline.md` "Keyboard and focus".
+
 What counts as worse: a new cause of page overflow or 16 px more of it, a new kind of control under 24 or 44 px (named in the failure), a new hover-only explanation, a header 24 px taller, a dialog that stopped fitting. Counts are reported but not compared: the demo's feed and trades grow at random, so the number of rows (and of their buttons) differs between runs. A fix that makes a number better passes; record it with `UPDATE_PHONE_BASELINE=1 npm run test:phone` and commit the new baseline.
 
 ## What holds across the page
