@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { DataAgeLines } from "./DataAge";
 import Header from "./Header";
 import { HedgeLines } from "./HedgeLine";
 import PhoneOverview from "./PhoneOverview";
@@ -65,7 +66,8 @@ export default function Monitor({ bot = null }) {
             </div>
           ) : null}
           <OverviewStatus bots={bots} />
-          <OverviewTiles bots={bots} loading={!bots.length && !error} />
+          <OverviewTiles bots={bots} loading={!bots.length && !error} now={polledAt || undefined} />
+          <DataAgeLines bots={bots} now={polledAt || undefined} />
           <HedgeLines bots={bots} now={polledAt} />
           <OverviewPnl names={names} units={units} />
           <BotDashboards bots={bots} onOpen={openChart} />

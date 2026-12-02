@@ -4,12 +4,14 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useId, useState } from "react";
 import Badge from "./Badge";
+import DataAge from "./DataAge";
 import FirstDayPanel from "./FirstDayPanel";
 import HedgeLine from "./HedgeLine";
 import IdleNote from "./IdleNote";
 import { Signed } from "./InvestorSummary";
 import MonthBars from "./MonthBars";
 import RegimeChart from "./RegimeChart";
+import { dataAge } from "@/lib/dataAge";
 import { summaryUnit, formatMoney, worstValue } from "@/lib/details";
 import { formatDate, formatUSD, isNumber } from "@/lib/format";
 import { hedgeActionWhat, isHedgeAction } from "@/lib/hedgeWords";
@@ -34,6 +36,9 @@ export default function PhoneOverview({ bots, selected, onSelect, now, children 
   if (!bot) return null;
   const s = bot.summary;
   const failure = bot.summaryError ?? bot.error;
+  // Old figures stay on screen, dimmed, under the warning (#961): never hidden.
+  const at = now || undefined; // 0 before the first poll: no time yet
+  const stale = s ? dataAge(s.as_of, at, coinOf(bot)).stale : false;
   return (
     <div className="space-y-3 pb-3" data-testid="phone-overview">
       <PhoneHeader bots={bots} bot={bot} onSelect={onSelect} />
@@ -43,21 +48,26 @@ export default function PhoneOverview({ bots, selected, onSelect, now, children 
             <FirstDayPanel bot={bot} headingLevel={1} />
           ) : failure ? (
             <p role="alert" className="rounded-lg border border-line bg-panel px-4 py-3 text-base text-warn">
-              Summary unavailable: {failure}. Nothing is shown until the bot answers again.
+              Summary unavailable: {failure}. The {coinOf(bot)} bot is not answering. Nothing is shown until it answers again.
             </p>
           ) : !s ? (
             <p className="text-base text-muted">Loading the summary…</p>
           ) : (
             <>
-              <Headline bot={bot} />
-              <HedgeLine bot={bot} now={now} net />
-              <Card title={`${coinOf(bot)} market regime`}>
-                <RegimeChart status={bot.status} positions={bot.positions} coin={coinOf(bot)} />
-              </Card>
-              <HoldsCard summary={s} bot={bot} />
-              <MakingCard summary={s} bot={bot.name} />
-              <WorstCard summary={s} bot={bot.name} />
-              <LastActionCard summary={s} bot={bot.name} />
+              {/* A warning comes first, where it is seen; the fresh "as of" line sits under the cards. */}
+              {stale ? <DataAge asOf={s.as_of} now={at} coin={coinOf(bot)} /> : null}
+              <div className={clsx("space-y-3", stale && "opacity-60")} data-testid="phone-figures">
+                <Headline bot={bot} />
+                <HedgeLine bot={bot} now={now} net />
+                <Card title={`${coinOf(bot)} market regime`}>
+                  <RegimeChart status={bot.status} positions={bot.positions} coin={coinOf(bot)} />
+                </Card>
+                <HoldsCard summary={s} bot={bot} />
+                <MakingCard summary={s} bot={bot.name} />
+                <WorstCard summary={s} bot={bot.name} />
+                <LastActionCard summary={s} bot={bot.name} />
+              </div>
+              {stale ? null : <DataAge asOf={s.as_of} now={at} coin={coinOf(bot)} />}
             </>
           )}
           <footer className="text-center text-xs text-muted">From the bot&apos;s journal, after fees. Worst case is an estimate. Not investment advice.</footer>
