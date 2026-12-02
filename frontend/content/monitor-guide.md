@@ -708,7 +708,7 @@ A core policy is refused: a new default needs the product owner, not a manager's
 A confirmed change is recorded, and the audit trail records one line with your username, the account, the run, the old and the new value.
 The answer repeats that the result was backtested, not a forecast, and shows the risks next to it: the worst week, the largest drawdown and the fees in percent, and any fragile spots.
 Confirming records the change only: nothing is applied to a running bot, no config file is written and no order is placed.
-How a recorded change will reach the bot is not decided yet.
+A recorded change reaches the bot only through a reviewed pull request: the lab never applies it by itself.
 No screen shows it yet.
 
 <!-- guide: route:POST /api/lab/runs/[id]/apply -->
@@ -740,6 +740,33 @@ A vague message such as "it does not work" gets a question back about what you t
 Each environment has its own people and roles.
 
 Learn more: "Sign-in and password" and "For admins" in this guide.
+
+## The lab follow-up
+
+**What is the lab follow-up?** After a change confirmed from a comparison run reaches the bot, the lab follow-up puts the run's backtested numbers beside what the bot realised in the days after.
+It shows the return, the worst week, the largest drawdown and the fees in percent of equity, labelled "backtested, not a forecast" and "realised, one short window", and the gap between them in percentage points.
+It names the settings that changed, never their values or an amount.
+The window is 7 days from the day the change reached the bot.
+It is read-only: it changes no setting and places no order.
+No screen shows it yet.
+The assistant explains how to read a follow-up; it does not read your follow-up's numbers, which belong to the Lab page.
+
+**Why did my applied change do worse than its backtest?** A backtest replays recorded market history: it is not a forecast.
+The realised window is short, so luck matters: one week of live trading can differ from the backtest by chance alone.
+Fees, fills and the market of that week differ from the replay.
+A gap between the two is a comparison, not a verdict on the change.
+A realised worst week or drawdown deeper than the backtest's is flagged in words.
+Every follow-up ends with the line that a single week is not evidence; the lab is judged after several recorded changes.
+
+**What does "too early to judge" mean?** The window is not over: fewer than 7 whole UTC days have passed since the change reached the bot.
+No gap is shown until it is over.
+
+**What does "no data" mean?** No P&L point exists in the window, so there is nothing to compare.
+No gap is shown either.
+
+**How does a confirmed change reach the bot?** The lab never applies a change by itself.
+A recorded change reaches the bot only through a reviewed pull request that changes the setting in the config files.
+A person's merge is the approval, and the usual deploy restarts the bot with the new setting.
 
 ## Analytics and your consent
 
