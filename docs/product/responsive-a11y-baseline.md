@@ -133,12 +133,12 @@ The assistant's row is measured with the assistant off, as the check runs it (no
 
 Ranked by pages affected, with what each fix needs:
 
-| # | Finding | Pages or dialogs affected | What the fix needs | Owner |
-|---|---|---|---|---|
-| 1 | Focus ring 2.9:1: Chrome's default ring colour (`#005fcc`) on the panel (`#111a2e`), on controls with `focus-visible:outline-2` and no colour of their own — the "Change it in Account" link of "Help us improve the monitor", the phone overview's ☰ Menu, BTC, ETH and its three "→" links, Income's "← Overview", coin, USD and "% of start" | 12: every signed-in page | one focus colour for every control (the controls with `outline-testnet` already pass) | designer (token), then developer |
-| 2 | Close and Rebalance: focus stays on the opener, Tab leaves the dialog for the page behind it, and focus does not come back to the opener | 2 dialogs | which control takes focus when each opens (Cancel, the safe choice, or the title) and the trap the assistant's phone sheet already has | designer, then developer |
-| 3 | Assistant off: nothing inside the sheet takes focus | 1 dialog (only while the assistant is off) | where focus goes when the input is disabled (the close button or the off notice) | designer |
-| 4 | Details has 80 or more Tab stops before its end (each row's controls) | 1: Details | whether rows need a skip link or fewer stops per row | designer |
+| # | Finding | Measured | Pages or dialogs affected | What the fix needs | Owner |
+|---|---|---|---|---|---|
+| 1 | Focus ring 2.9:1: Chrome's default ring colour (`#005fcc`) on the panel (`#111a2e`), on controls with `focus-visible:outline-2` and no colour of their own — the "Change it in Account" link of "Help us improve the monitor", the phone overview's ☰ Menu, BTC, ETH and its three "→" links, Income's "← Overview", coin, USD and "% of start" | focus contrast | 12: every signed-in page | one focus colour for every control (the controls with `outline-testnet` already pass) | designer (token), then developer |
+| 2 | Close and Rebalance: focus stays on the opener, Tab leaves the dialog for the page behind it, and focus does not come back to the opener | dialog steps | 2: Close, Rebalance | which control takes focus when each opens (Cancel, the safe choice, or the title) and the trap the assistant's phone sheet already has | designer, then developer |
+| 3 | Assistant off: nothing inside the sheet takes focus | dialog steps | 1: the assistant (only while it is off) | where focus goes when the input is disabled (the close button or the off notice) | designer |
+| 4 | Details has 80 or more Tab stops before its end (each row's controls) | Tab stops | 1: Details | whether rows need a skip link or fewer stops per row | designer |
 
 No page has a control without a visible focus, and no page's Tab order departs from its reading order; Sign in passes every check.
 
