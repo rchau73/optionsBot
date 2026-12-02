@@ -1,6 +1,6 @@
 # Accessibility baseline of the monitor (E12, #763)
 
-What the monitor misses today on colour contrast, text size, tap targets and screen-reader structure, ranked by the pages affected, and what each fix needs from the designer.
+What the monitor misses today on colour contrast, text size, tap targets, screen-reader structure and keyboard focus, ranked by the pages affected, and what each fix needs from the designer.
 It measures only: no component or colour changes with it.
 The fixes come with the E12 UI stories, once the prototype (#654) is approved.
 For each failing contrast pair, the nearest passing colours and what each does to the same token's other pairs are in [`responsive-a11y-contrast-candidates.md`](responsive-a11y-contrast-candidates.md) (#878), the designer's decision sheet.
@@ -93,6 +93,54 @@ Counts from `resize.ranked` of the run of 2026-11-26 on demo data (pages affecte
 | 1 | Page scrolls sideways (`overflow_px` > 0) | 200 % text, 320 px | 4: account, assistant, details, overview at 200 %; details also at 320 px | the designer decides which tables wrap, stack or scroll inside their own box at these sizes | designer, then developer |
 | 2 | Text clipped by its box (`clipped_text` > 0) | 200 % text, 320 px | 3: assistant, details, overview, at 200 % and at 320 px | boxes that grow with their text (no fixed height) or show the full text another way | designer, then developer |
 | 3 | Controls pushed off screen (`offscreen_controls` > 0) | 200 % text | 3: assistant, details, overview at 200 %; none at 320 px | a header and menu bar that wrap or collapse instead of running past the edge | designer, then developer |
+
+## Keyboard and focus
+
+Whether a person with a keyboard (an external one on a phone, or a screen reader's keys) reaches every action in order and always sees where they are (WCAG 2.1.1, 2.4.3, 2.4.7; the indicator's contrast, 1.4.11).
+Measured by `npm run test:phone` into `keyboard` of `frontend/e2e/a11y-report.json` (#963), at 360 × 800; report-only, no component, colour or layout changed.
+- **Tab pass, every page but the assistant:** from the top of the page, Tab up to 80 stops.
+  At each stop: is a focus indicator visible (an outline or box-shadow that differs from the same control unfocused), its contrast against the colour behind the control (3:1, where it can be computed), and does the stop follow reading order (top to bottom, left to right)?
+  A control fixed to the screen (the floating Ask button) is left out of the order check, and a table that scrolls sideways is measured in its own coordinates.
+- **Dialog pass:** Close (on Details), Rebalance (on Account) and the assistant (on the Overview), each opened with Enter on its focused button.
+  The steps: focus moved inside, Tab stays inside, Escape (or Cancel) closes it, focus back on the button that opened it; each pass or fail.
+
+Counts of the first reviewed run (2026-12-02, demo data), also kept under `keyboard` in `frontend/e2e/phone-baseline.json` (never compared: the run exits 0 whatever it finds).
+"Not computed" is the browser's own two-tone ring (outline style `auto`), visible but not measurable as one colour.
+
+| Page | Tab stops | No visible focus | Indicator under 3:1 | Not computed | Out of reading order |
+|---|---|---|---|---|---|
+| Overview (phone) | 23 | 0 | 7 | 1 | 0 |
+| Details | 80 (the cap) | 0 | 1 | 7 | 0 |
+| Positions | 24 | 0 | 1 | 0 | 0 |
+| Income | 14 | 0 | 5 | 0 | 0 |
+| Worst case | 13 | 0 | 1 | 0 | 0 |
+| Activity | 10 | 0 | 1 | 0 | 0 |
+| Account | 15 | 0 | 1 | 3 | 0 |
+| How it works | 13 | 0 | 1 | 0 | 0 |
+| Users (admin) | 20 | 0 | 1 | 3 | 0 |
+| Audit (admin) | 13 | 0 | 1 | 1 | 0 |
+| Analytics (admin) | 18 | 0 | 1 | 3 | 0 |
+| Analytics · Delivery (admin) | 32 | 0 | 1 | 3 | 0 |
+| Sign in | 3 | 0 | 0 | 0 | 0 |
+
+| Dialog | Focus moved inside | Tab stays inside | Escape closes | Focus returned |
+|---|---|---|---|---|
+| Close | fail: stays on "Close…" | fail: leaves at the first Tab | pass | fail: lands on a page control |
+| Rebalance | fail: stays on "Rebalance" | fail: leaves at the first Tab | pass | fail: lands on a page control |
+| Assistant (phone sheet) | fail: stays on "Ask" | pass | pass | pass |
+
+The assistant's row is measured with the assistant off, as the check runs it (no API key): its input is disabled, so nothing inside takes focus; the panel's code focuses the input when the assistant is on, which this run cannot show.
+
+Ranked by pages affected, with what each fix needs:
+
+| # | Finding | Pages or dialogs affected | What the fix needs | Owner |
+|---|---|---|---|---|
+| 1 | Focus ring 2.9:1: Chrome's default ring colour (`#005fcc`) on the panel (`#111a2e`), on controls with `focus-visible:outline-2` and no colour of their own — the "Change it in Account" link of "Help us improve the monitor", the phone overview's ☰ Menu, BTC, ETH and its three "→" links, Income's "← Overview", coin, USD and "% of start" | 12: every signed-in page | one focus colour for every control (the controls with `outline-testnet` already pass) | designer (token), then developer |
+| 2 | Close and Rebalance: focus stays on the opener, Tab leaves the dialog for the page behind it, and focus does not come back to the opener | 2 dialogs | which control takes focus when each opens (Cancel, the safe choice, or the title) and the trap the assistant's phone sheet already has | designer, then developer |
+| 3 | Assistant off: nothing inside the sheet takes focus | 1 dialog (only while the assistant is off) | where focus goes when the input is disabled (the close button or the off notice) | designer |
+| 4 | Details has 80 or more Tab stops before its end (each row's controls) | 1: Details | whether rows need a skip link or fewer stops per row | designer |
+
+No page has a control without a visible focus, and no page's Tab order departs from its reading order; Sign in passes every check.
 
 ## What passes
 

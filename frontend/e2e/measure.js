@@ -1,7 +1,7 @@
 // Runs inside the page (page.evaluate): every function here must be
 // self-contained — no imports, no module-level helpers. It measures only; the
-// one change it makes (hiding a block to see whether the overflow goes) is
-// undone at once.
+// changes it makes (hiding a block to see whether the overflow goes, marking
+// the keyboard pass's stops, #963) are undone at once.
 
 /**
  * The page as it is now: horizontal overflow and what causes it, every
@@ -179,6 +179,123 @@ export function measureResize() {
     .map((el) => ({ kind: el.tagName.toLowerCase(), label: el.getAttribute("aria-label") || text(el) || el.getAttribute("title") || el.tagName.toLowerCase(), selector: selectorOf(el) }));
 
   return { overflowPx: Math.max(0, root.scrollWidth - root.clientWidth), clipped, offscreen };
+}
+
+/**
+ * The keyboard pass (#963), one Tab stop at a time: the focused element (its
+ * place on the page, in document coordinates, and its outline and box-shadow
+ * while focused) and the colour behind it (the first ancestor with a
+ * background). It marks the element `data-kb-stop=<i>` so unfocusedStops can
+ * read it again once focus has left; a stop already marked (focus wrapped
+ * round) or the body (focus left the page) ends the walk: { end: true }.
+ */
+export function focusStep(i) {
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return { end: true, reason: "left the page" };
+  if (el.hasAttribute("data-kb-stop")) return { end: true, reason: "wrapped" };
+  el.setAttribute("data-kb-stop", String(i));
+  const text = (e) => (e?.innerText ?? e?.textContent ?? "").replace(/\s+/g, " ").trim();
+  const panelOf = (e) => {
+    const aside = e.closest("aside[aria-label]");
+    if (aside) return `Panel: ${aside.getAttribute("aria-label")}`;
+    const dialog = e.closest("[role=dialog]");
+    if (dialog) return `Dialog: ${text(dialog.querySelector("h2")) || "untitled"}`;
+    const section = e.closest("section");
+    if (section) return text(section.querySelector("h2")) || "untitled panel";
+    if (e.closest("header")) return "Header";
+    if (e.closest("nav")) return "Menu bar";
+    return "Page";
+  };
+  const selectorOf = (e0) => {
+    const steps = [];
+    for (let e = e0; e && e !== document.body && steps.length < 4; e = e.parentElement) {
+      const tag = e.tagName.toLowerCase();
+      if (e.id) {
+        steps.unshift(`${tag}#${e.id}`);
+        break;
+      }
+      const same = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e.tagName) : [];
+      steps.unshift(same.length > 1 ? `${tag}:nth-of-type(${same.indexOf(e) + 1})` : tag);
+    }
+    return steps.join(" > ");
+  };
+  const tag = el.tagName.toLowerCase();
+  const field = tag === "select" || tag === "input" || tag === "textarea";
+  const label = el.getAttribute("aria-label") || (field ? el.labels?.[0]?.textContent?.trim() || el.name || el.type : text(el)) || el.getAttribute("title") || tag;
+  const role = el.getAttribute("role");
+  const s = getComputedStyle(el);
+  let background = "";
+  for (let e = el.parentElement; e; e = e.parentElement) {
+    const bg = getComputedStyle(e).backgroundColor;
+    if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)") {
+      background = bg;
+      break;
+    }
+  }
+  // Where the element is on the page, as laid out: a box that scrolls (a wide
+  // table) moves to show the focused cell, so its scroll offset is added back.
+  // A control fixed to the screen (the floating Ask button) has no place in the page's reading order.
+  let dx = window.scrollX;
+  let dy = window.scrollY;
+  let fixed = getComputedStyle(el).position === "fixed";
+  for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+    const o = getComputedStyle(e);
+    if (o.position === "fixed") fixed = true;
+    if (o.overflowX === "auto" || o.overflowX === "scroll") dx += e.scrollLeft;
+    if (o.overflowY === "auto" || o.overflowY === "scroll") dy += e.scrollTop;
+  }
+  const r = el.getBoundingClientRect();
+  return {
+    end: false,
+    panel: panelOf(el),
+    kind: role ? `${tag}[${role}]` : tag,
+    label,
+    selector: selectorOf(el),
+    box: { top: r.top + dy, left: r.left + dx, bottom: r.bottom + dy, right: r.right + dx },
+    fixed,
+    focused: { outline: { style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor }, boxShadow: s.boxShadow },
+    background,
+  };
+}
+
+/**
+ * After the keyboard pass (#963): focus is moved off the page, then each
+ * stop's outline and box-shadow is read unfocused, by its `data-kb-stop`
+ * index, and the marks are removed. A stop the page re-rendered since is null.
+ */
+export function unfocusedStops() {
+  document.activeElement?.blur?.();
+  const out = {};
+  for (const el of document.querySelectorAll("[data-kb-stop]")) {
+    const s = getComputedStyle(el);
+    out[el.getAttribute("data-kb-stop")] = { outline: { style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor }, boxShadow: s.boxShadow };
+    el.removeAttribute("data-kb-stop");
+  }
+  return out;
+}
+
+/**
+ * Where keyboard focus is relative to the open dialog matched by `selector`
+ * (#963): whether the dialog is open, whether focus is inside it, how many
+ * controls it holds, whether focus is on the element marked
+ * `data-kb-opener` (the control that opened it), and where focus is, in words.
+ */
+export function dialogFocus(selector) {
+  const dialog = document.querySelector(selector);
+  const active = document.activeElement;
+  const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex='-1'])";
+  const name = (el) => {
+    if (!el || el === document.body) return "the page (body)";
+    const label = el.getAttribute("aria-label") || (el.innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40) || el.tagName.toLowerCase();
+    return `${el.tagName.toLowerCase()} "${label}"`;
+  };
+  return {
+    open: Boolean(dialog),
+    inside: Boolean(dialog && active && dialog.contains(active)),
+    focusables: dialog ? dialog.querySelectorAll(FOCUSABLE).length : 0,
+    onOpener: Boolean(active?.hasAttribute?.("data-kb-opener")),
+    focusOn: name(active),
+  };
 }
 
 /** The open dialog's box (the card inside the overlay: a div or a form), or null. */

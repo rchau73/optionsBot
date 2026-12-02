@@ -81,3 +81,11 @@ The rules are in `lib/a11y.js` (`contrastRatio`, `meetsAA`, `tapTargetOk`, `MIN_
 **Small text and tap targets (report-only).** `npm run test:phone` also writes `e2e/a11y-report.json`: for each page at 360 px, the texts under 12 px (`small_text`) and the controls under 44 × 44 px (`small_targets`), one entry per kind with a CSS `selector` of the first element, its size and how many there are.
 `ranked` lists every finding by the number of pages it is on, most first — the order of `docs/product/responsive-a11y-baseline.md`.
 It fails nothing yet: the baseline is accepted first, as with the coverage floor; the fixes come with the E12 UI stories.
+
+**Keyboard and focus (report-only, #963).** The same run walks each page with the keyboard at 360 × 800, the assistant aside: from the top, Tab up to 80 stops (`MAX_TAB_STOPS`), reading each stop in the page (`focusStep`, `e2e/measure.js`) and again unfocused (`unfocusedStops`).
+`summariseKeyboard` (`e2e/phone.js`) lists, per page, the controls with no visible focus (no outline or box-shadow change), those whose indicator is under 3:1 against the colour behind them, and the first control reached out of reading order, each with its reason, key and selector.
+It then opens Close (Details), Rebalance (Account) and the assistant (Overview) with Enter on the focused button and records pass or fail for each step: focus moved inside, Tab stays inside, Escape or Cancel closes, focus back on the opener (`dialogKeyboard` in the spec, `summariseDialogFocus`).
+The results go under `keyboard` in `e2e/a11y-report.json` with a `keyboard.ranked` list shaped like `resize.ranked`, and their counts under `keyboard` in `e2e/phone-baseline.json`, which `compareToBaseline` never reads: the run exits 0 whatever it finds.
+Transitions are switched off during the walk, so each stop is read in its final style.
+Fixture pages in the spec (`keyboard measure: …`) check the walk on a button with its outline removed, a DOM order unlike the visual order, a row in a box that scrolls sideways and a dialog with a focus trap; `__tests__/phone-check.test.jsx` covers the summarisers on fixtures.
+The counts and what each fix needs: `docs/product/responsive-a11y-baseline.md` "Keyboard and focus".
