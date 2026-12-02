@@ -53,6 +53,20 @@ It exits 2, naming the row and the column and never the cell, on an unknown code
 `go_no_go.py` shows the delegation share as an informational line (`--interviews`); missing file → `missing`.
 Standard library only; `test_interview_tally.py` uses a fictional fixture.
 
+## Interview progress (`interview_progress.py`, #962)
+
+Counts only, toward the ~15 qualified interviews, from the same sheet (`docs/product/discovery/recruiting.md` §5; the header-only template is `docs/product/discovery/interviews-sheet.csv`):
+invited (the number given with `--invited N`), scheduled (rows dated after today), held (dated today or earlier), and "N of 15 qualified" among the held (under 15 the output says so).
+
+```bash
+python3 scripts/product/interview_progress.py --invited 22
+```
+
+No file prints `missing` (exit 0).
+It reads the sheet with `interview_tally.py`'s reader, so an e-mail-shaped or amount-shaped cell, an unknown code or an extra column exits 2, naming the row and the column and never the cell.
+No name, contact or amount is printed.
+`test_interview_progress.py` uses fake rows.
+
 ## Comprehension scorer (`comprehension_score.py`, #718)
 
 Scores an E11 comprehension round (`docs/product/education/comprehension-test.md`, section 6a): pass or fail per tip against `PASS_BAR_PCT` (80 %, an assumption), `not enough people` under 5, the change since the previous round and the tips to rewrite with their video id.
