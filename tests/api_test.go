@@ -130,6 +130,10 @@ func TestAPI_StatusShowsConnectionDrops(t *testing.T) {
 	if tc["last_drop_at"] != "2026-10-14T11:53:00Z" || tc["last_drop_reason"] == "" {
 		t.Errorf("trading last drop = %v (%v)", tc["last_drop_at"], tc["last_drop_reason"])
 	}
+	// The window the counts cover (#966): a tracker never started covers the UTC day.
+	if tc["counting_since"] != "2026-10-14T00:00:00Z" {
+		t.Errorf("trading counting_since = %v, want the UTC midnight", tc["counting_since"])
+	}
 	if pc := conns["mainnet-public"].(map[string]any); pc["last_drop_at"] != nil || pc["reconnects_today"].(float64) != 0 {
 		t.Errorf("a gateway that never dropped shows null and 0: %v", pc)
 	}

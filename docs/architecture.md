@@ -94,7 +94,8 @@ See [seq_gateway](seq_gateway.png), [rate limiter](gateway_ratelimiter.png), [ci
   A failed subscription restore counts as a failed attempt, and channels still owed from an interrupted restore are carried over.
   When it gives up, `Fatal()` tells `main` to shut down so the supervisor restarts the process and reconcile rebuilds state.
 - **Connection stats** (`connstats.go`, `Gateway.ConnStats`): drops (with the read error), successful reconnects and request timeouts per UTC day, plus the last time of each — served by `/api/status` under `connections.<gateway name>`.
-  In memory, so they restart with the process (`uptime_sec` says when).
+  In memory, so they restart with the process: `counting_since` (the later of the gateway's start and the UTC midnight) says what window the counts cover — compare two bots only over similar windows (#966).
+  Each `websocket read error` log line carries `drops_today`, so a burst shows in the log alone.
 - **Decision-loop watchdog** (`strategy.WatchProgress`, in `main`): if no decision cycle completes for max(10 × `eval_interval_ms`, 10 min), the bot logs `decision loop stalled` and exits non-zero for a supervised restart — a stalled loop checks no stop-loss.
   A halted bot (kill switch) is idle on purpose and never trips it.
 - **Heartbeats:** Deribit `test_request`s are answered directly on the socket, bypassing the queue.
