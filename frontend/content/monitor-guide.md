@@ -97,6 +97,12 @@ In the investor summary's *Income per month*, a month that lost money says "· l
 With a futures hedge it adds that the figure counts the perpetual as well as the options.
 *How it is computed* opens the bot's own model line, with its formula.
 
+**How old the figures are**: under the tiles, under the investor summary's cards and under the phone's cards, "as of" and a time (Brasília time, BRT) say when the bot sent the figures.
+When they are more than 10 minutes old, an amber warning says how many minutes old they are and names the bot that may not be reachable: "Do not use them to decide anything."
+The figures stay on screen, dimmed, so you can still see them.
+A bot that sends no time reads "time unknown" and gets the same warning.
+A bot that does not answer is named; the other bots' figures stay as they are.
+
 **Colours and marks**:
 - A dimmed band means the bot's data is stale; the age of the last answer is shown.
 - "GEX 40s ago" turns amber after five minutes.
@@ -171,7 +177,8 @@ The model understates how large crypto moves can be, and there is no measured fi
 A stop is a trigger, and a fast move can fill it at a worse price than the stop level.
 
 **When something looks wrong**: "unknown" means the model could not run, for example no position is held or DVOL is missing; the reason is written next to it.
-A stale page keeps the last figures and says "Not updating".
+A stale page keeps the last figures and says "Not updating", naming the bot.
+The headline's "Estimated at" is the figures' time; once they are more than 10 minutes old, a warning above them says how old they are and not to decide anything from them, and the figures are dimmed.
 
 Learn more: glossary terms *worst case*, *stop-loss*, *DVOL*, *delta exit*; OptionStrategy.md sections 6 and 8.
 

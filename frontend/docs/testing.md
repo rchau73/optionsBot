@@ -61,6 +61,12 @@ In drawdown each loss must be in the same element, place and size as the baselin
 A failure names the scenario, the layout (desktop or phone) and the question.
 `test/demoScenarios.json` is what `cmd/monitor-demo` serves on `/api/positions`, `/api/status` and `/api/summary`; `tests/usability_keys_test.go` checks it against the kit's keys and rewrites it with `go test ./tests -run TestUsabilityKeys_FrontendScenariosAnswerTheKeys -args -update-scenarios` when the demo changes.
 
+## How old the figures are
+
+**How old the figures are (#961).** `__tests__/data-age.test.jsx` tests `lib/dataAge.js` (the limit, one second either side of it, a missing, zero or unreadable `as_of`, the age in words) and renders the investor summary, the phone overview, the Worst case page and the overview's tiles on the demo scenarios with a fixed `now`.
+Each of the issue's scenarios is a `describe`: fresh data shows "as of" and its time under the cards with no warning; old data shows how many minutes old, the bot named and "Do not use them to decide anything.", the figures still on screen and dimmed; an unreachable bot is named while the other bot's lines stay normal; a missing `as_of` reads "time unknown" and counts as old.
+Its guard runs the first-screen plain-words checks (`test/plainWords.js`, #844) on every age line, on every demo scenario and layout.
+
 ## Accessibility baseline
 
 **Accessibility baseline (#310).** `__tests__/a11y.test.jsx` renders every panel and dialog (and the sign-in form) with test data and runs axe-core (`jest-axe`, helper `test/a11y.js`; colour contrast is left to the browser audit — jsdom has no layout).
