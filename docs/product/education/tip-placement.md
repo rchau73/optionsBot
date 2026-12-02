@@ -21,6 +21,7 @@ Roles: user, manager, admin.
 
 | spot | kind | key | video |
 | --- | --- | --- | --- |
+| "as of" line under the tiles, stale warning | term | as of | - |
 | tile "Net delta", value | term | delta | video.read_summary |
 | strangle row, days left | term | dte | - |
 | band header, DVOL chip | term | dvol | video.read_summary |
@@ -153,6 +154,7 @@ Roles: user, manager, admin.
 
 | spot | kind | key | video |
 | --- | --- | --- | --- |
+| "as of" line under the headline, stale warning | term | as of | - |
 | "How it's worked out" | term | dvol | video.position_worst_case |
 | "What the bot does on a bad day" | term | stop-loss | video.position_worst_case |
 | "What the bot does on a bad day" | setting | stop_loss_multiplier | video.change_setting |
