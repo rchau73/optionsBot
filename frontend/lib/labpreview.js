@@ -18,6 +18,9 @@ export const PREVIEW_MAX_AGE_DAYS = 7;
  */
 export const PREVIEW_MIN_REPLAY_DAYS = 4;
 
+/** What the preview says of a run without a 12-week history (#982): compare.HistoryNotRun, the same words. */
+export const HISTORY_NOT_RUN = "the 12-week history was not run for this run";
+
 /** The audit action of a preview read (auth.recordAction). */
 export const PREVIEW_AUDIT_ACTION = "parameter_change_previewed";
 
@@ -142,6 +145,9 @@ export function buildPreview(run, person, now) {
       window_days: run.window_days,
       stress_ran: run.stress_ran,
       windows: run.windows,
+      // The 12-week history (#982): shown, never a reason to refuse; null with a note when it was not run.
+      history: run.history ?? null,
+      history_note: run.history ? null : HISTORY_NOT_RUN,
     },
     fragility: fragility(report),
     needs_product_owner: coreKeys.length > 0,

@@ -92,6 +92,7 @@ describe("Scenario: list runs", () => {
       stress_ran: false,
       windows: null,
       cliffs: null,
+      history: null,
     });
     expect(logs.join("\n")).toContain("lab runs listed");
   });
@@ -122,6 +123,68 @@ describe("Scenario: list runs", () => {
     expect(runs[0].cliffs).toBe(1);
     const text = JSON.stringify(runs);
     for (const amount of ["net_usd", "fees_usd", "worst_week_usd", "max_drawdown_usd", '"net"', '"fees"']) expect(text).not.toContain(amount);
+  });
+
+  // #982: the report's history section as cmd/compare -history-into writes it (compare.History).
+  const week = (label, amount, pct) => ({ label, amount, pct });
+  const history = {
+    label: "backtested, not a forecast",
+    weeks: 12,
+    from: "2026-09-07T00:00:00Z",
+    to: "2026-11-29T00:00:00Z",
+    backtest: {
+      run: 12, of: 12, better: 7, worse: 4, tied: 1, missing: [],
+      worst_week_base: week("2026-W40", -2100, -2.1), worst_week_proposed: week("2026-W40", -1500, -1.5),
+      largest_drawdown_base: week("2026-W41", 2600, 2.6), largest_drawdown_proposed: week("2026-W40", 1900, 1.9),
+    },
+    replay: {
+      run: 2, of: 12, better: 1, worse: 1, tied: 0, missing_note: "no recorded book between the two days",
+      missing: ["2026-W37", "2026-W38", "2026-W39", "2026-W40", "2026-W41", "2026-W42", "2026-W43", "2026-W44", "2026-W45", "2026-W46"],
+      worst_week_base: week("2026-W47", -0.01, -0.5), worst_week_proposed: week("2026-W48", -0.004, -0.2),
+      largest_drawdown_base: week("2026-W47", 0.02, 1), largest_drawdown_proposed: week("2026-W47", 0.01, 0.5),
+    },
+    windows: { unit: "week", rows: [{ label: "2026-W37", backtest: { ran: true, base: { net: 1234 } } }], summary: {} },
+  };
+
+  test("Scenario: a finished run has a history — weeks better, worse and tied beside the 7-day headline, percentages only", async () => {
+    put(A, report({ history }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
+    expect(runs[0].backtest.proposed.return_pct).toBe(1.8); // the 7-day headline as before
+    expect(runs[0].history).toEqual({
+      label: LAB_LABEL,
+      weeks: 12,
+      from: "2026-09-07",
+      to: "2026-11-29",
+      backtest: {
+        run: 12, of: 12, better: 7, worse: 4, tied: 1, missing: [],
+        worst_week: { base: { week: "2026-W40", pct: -2.1 }, proposed: { week: "2026-W40", pct: -1.5 } },
+        largest_drawdown: { base: { week: "2026-W41", pct: 2.6 }, proposed: { week: "2026-W40", pct: 1.9 } },
+      },
+      replay: expect.objectContaining({ run: 2, of: 12, better: 1, worse: 1, tied: 0 }),
+    });
+    const text = JSON.stringify(runs[0].history);
+    for (const amount of ['"amount"', '"net"', "1234", "2100"]) expect(text).not.toContain(amount);
+    const detail = await (await one(req(cookie, `/api/lab/runs/${A}`), ctx(A))).json();
+    expect(detail.history).toEqual(runs[0].history);
+  });
+
+  test("Scenario: thin replay history — 2 of 12 weeks, the missing ones named, none counted as a tie", async () => {
+    put(A, report({ history }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
+    const r = runs[0].history.replay;
+    expect([r.run, r.of]).toEqual([2, 12]);
+    expect(r.missing).toEqual(history.replay.missing);
+    expect(r.better + r.worse + r.tied).toBe(r.run);
+  });
+
+  test("a report without a history (before #982, or its pass failed) lists it as null", async () => {
+    put(A, report());
+    put(B, report({ history: "broken" }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
+    expect(runs.map((r) => r.history)).toEqual([null, null]);
   });
 
   test("an empty or missing dir is an empty list; an unreadable report is skipped", async () => {

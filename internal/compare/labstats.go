@@ -149,12 +149,21 @@ type LabStats struct {
 	CorePolicyRefused int              `json:"core_policy_refused"`
 	AnalysesWritten   int              `json:"analyses_written"`
 	// Replay coverage of the done runs (#926), from the done records.
-	ThinReplay    int               `json:"thin_replay"`             // under LabMinReplayDays: no confirm token
-	ThinReplayPct float64           `json:"thin_replay_pct_of_done"` // of all done runs
-	FullReplay    int               `json:"full_replay"`             // every day of the window replayed
-	FullReplayPct float64           `json:"full_replay_pct_of_done"` // the metric of #926
-	ReplayUnknown int               `json:"replay_unknown"`          // done before #926: no count
-	Targets       []LabTargetResult `json:"targets"`
+	ThinReplay    int     `json:"thin_replay"`             // under LabMinReplayDays: no confirm token
+	ThinReplayPct float64 `json:"thin_replay_pct_of_done"` // of all done runs
+	FullReplay    int     `json:"full_replay"`             // every day of the window replayed
+	FullReplayPct float64 `json:"full_replay_pct_of_done"` // the metric of #926
+	ReplayUnknown int     `json:"replay_unknown"`          // done before #926: no count
+	// The 12-week history (#982), from the done records: the median run
+	// time of the done runs before the history pass and of those with it
+	// (tried, written or not), against LabTargetMedianMinutes; the runs whose
+	// backtest history ran in every week (the metric) and those without one.
+	MedianMinutesBeforeHistory *float64          `json:"median_minutes_before_history"` // nil: no such run
+	MedianMinutesWithHistory   *float64          `json:"median_minutes_with_history"`
+	FullHistory                int               `json:"full_history"`             // backtest history LabHistoryWeeks of LabHistoryWeeks
+	FullHistoryPct             float64           `json:"full_history_pct_of_done"` // of all done runs
+	HistoryNotRun              int               `json:"history_not_run"`          // the pass was tried and failed
+	Targets                    []LabTargetResult `json:"targets"`
 }
 
 // LabManagerWeek is one manager's requests in one ISO week, under a short hash.
@@ -186,7 +195,7 @@ func ComputeLabStats(f LabUsageFiles, now time.Time, days int) LabStats {
 	to := now.UTC()
 	s := LabStats{From: to.AddDate(0, 0, -days), To: to, Days: days, Unreadable: f.Unreadable,
 		AppliedUnreadable: f.AppliedUnreadable, DroppedUnreadable: f.DroppedUnreadable, PerManagerWeek: []LabManagerWeek{}}
-	var minutes []float64
+	var minutes, before, with []float64
 	perWeek := map[LabManagerWeek]int{}
 	managers := map[string]bool{}
 	for _, r := range f.Requests {
@@ -198,7 +207,20 @@ func ComputeLabStats(f LabUsageFiles, now time.Time, days int) LabStats {
 		switch r.Status {
 		case StatusDone:
 			s.Done++
-			minutes = append(minutes, r.UpdatedAt.Sub(r.RequestedAt).Minutes())
+			took := r.UpdatedAt.Sub(r.RequestedAt).Minutes()
+			minutes = append(minutes, took)
+			switch {
+			case r.HistoryWeeks == nil && r.HistoryNote == "":
+				before = append(before, took)
+			case r.HistoryWeeks == nil:
+				with = append(with, took)
+				s.HistoryNotRun++
+			default:
+				with = append(with, took)
+				if *r.HistoryWeeks >= LabHistoryWeeks {
+					s.FullHistory++
+				}
+			}
 			if f.Applied[r.RunID] {
 				s.Recorded++
 				if f.CorePolicyRefused[r.RunID] {
@@ -252,12 +274,30 @@ func ComputeLabStats(f LabUsageFiles, now time.Time, days int) LabStats {
 	s.Decided = s.Recorded + s.Dropped
 	s.DecidedPctOfDone = pctOf(s.Decided, s.Done)
 	s.ThinReplayPct, s.FullReplayPct = pctOf(s.ThinReplay, s.Done), pctOf(s.FullReplay, s.Done)
-	if len(minutes) > 0 {
-		m := math.Round(median(minutes)*10) / 10
-		s.MedianMinutes = &m
-	}
+	s.FullHistoryPct = pctOf(s.FullHistory, s.Done)
+	s.MedianMinutes, s.MedianMinutesBeforeHistory, s.MedianMinutesWithHistory = medianMinutes(minutes), medianMinutes(before), medianMinutes(with)
 	s.Targets = labTargets(s)
 	return s
+}
+
+// medianMinutes is the median to one decimal; nil for none.
+func medianMinutes(xs []float64) *float64 {
+	if len(xs) == 0 {
+		return nil
+	}
+	m := math.Round(median(xs)*10) / 10
+	return &m
+}
+
+// minutesText is a median against the 30-minute target, in words.
+func minutesText(m *float64) string {
+	switch {
+	case m == nil:
+		return "no finished run"
+	case *m <= LabTargetMedianMinutes:
+		return num(*m) + " min (target met)"
+	}
+	return num(*m) + " min (target not met)"
 }
 
 func labTargets(s LabStats) []LabTargetResult {
@@ -314,6 +354,10 @@ func LabStatsMarkdown(s LabStats) string {
 	fmt.Fprintf(&b, "| Done runs replayed on under %d days (no confirm token) | %d of %d (%s %%) |\n", LabMinReplayDays, s.ThinReplay, s.Done, num(s.ThinReplayPct))
 	fmt.Fprintf(&b, "| Done runs replayed on every day of their window | %d of %d (%s %%) |\n", s.FullReplay, s.Done, num(s.FullReplayPct))
 	fmt.Fprintf(&b, "| Done runs with no replay count (before #926) | %d |\n", s.ReplayUnknown)
+	fmt.Fprintf(&b, "| Median time to a finished run, before the 12-week history (target %s min) | %s |\n", num(LabTargetMedianMinutes), minutesText(s.MedianMinutesBeforeHistory))
+	fmt.Fprintf(&b, "| Median time to a finished run, with the 12-week history (target %s min) | %s |\n", num(LabTargetMedianMinutes), minutesText(s.MedianMinutesWithHistory))
+	fmt.Fprintf(&b, "| Done runs with a backtest history of %d of %d weeks | %d of %d (%s %%) |\n", LabHistoryWeeks, LabHistoryWeeks, s.FullHistory, s.Done, num(s.FullHistoryPct))
+	fmt.Fprintf(&b, "| Done runs whose history pass failed | %d |\n", s.HistoryNotRun)
 	b.WriteString("\n| Week | Manager | Requests |\n|---|---|---|\n")
 	for _, m := range s.PerManagerWeek {
 		fmt.Fprintf(&b, "| %s | %s | %d |\n", m.Week, m.Manager, m.Requests)

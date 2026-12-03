@@ -4,7 +4,10 @@
 // — the shipped config of its coin against the same config with the proposed
 // values (-set), -neighbours for the changed number, over the last -days
 // whole UTC days — and writes the status back: running, then done with the
-// report's id, or failed with a short reason. A request queued more than a
+// report's id, or failed with a short reason. A done run then gets its
+// 12-week history (#982, a second cmd/compare call with -history-into,
+// bounded by -history-timeout): a failure leaves it done, with a
+// history_note. A request queued more than a
 // day ago is expired. At most one runner works at a time (a lock folder in
 // the queue). After a done run it writes the AI analysis beside the report
 // (#792, cmd/analyze's code, ANTHROPIC_API_KEY): best effort, one call per
@@ -40,6 +43,8 @@ func main() {
 	flag.StringVar(&o.Stress, "stress", "data/stress/{u}", "captured book for the stress shocks (skipped when the folder is missing)")
 	flag.StringVar(&o.CSV, "csv", "", "backtest data (empty = cmd/compare's default)")
 	flag.IntVar(&o.Days, "days", 7, "the window: the last N whole UTC days")
+	flag.BoolVar(&o.History, "history", true, "after a done run, compare the last 12 whole ISO weeks week by week into its report (#982)")
+	flag.DurationVar(&o.HistoryTimeout, "history-timeout", compare.LabHistoryTimeout, "longest the history pass may take; past it the run stays done, with a note")
 	compareCmd := flag.String("compare-cmd", "go run ./cmd/compare", "command that runs cmd/compare, from the repository")
 	timeout := flag.Duration("timeout", 3*time.Hour, "longest one comparison may take")
 	flag.Parse()

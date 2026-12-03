@@ -77,6 +77,10 @@ type LabRequest struct {
 	// amount; nil when the report has none (written before #926).
 	ReplayDays *int `json:"replay_days,omitempty"`
 	WindowDays *int `json:"window_days,omitempty"`
+	// The history pass (#982): the weeks of the LabHistoryWeeks the backtest
+	// history ran in (nil: not run), and why it was not run, when it failed.
+	HistoryWeeks *int   `json:"history_weeks,omitempty"`
+	HistoryNote  string `json:"history_note,omitempty"`
 }
 
 // ReportCoverage reads replay_days and window_days from a report.json; nil
@@ -112,6 +116,11 @@ type LabRunOptions struct {
 	Stress   string // data/stress/{u}: passed only when it exists
 	CSV      string // backtest data; "" = cmd/compare's default
 	Days     int    // the window: the last Days whole UTC days
+	// History runs the second pass after a done run (#982): the last
+	// LabHistoryWeeks whole ISO weeks, week by week, into the run's report.
+	History bool
+	// HistoryTimeout bounds the history pass; ≤ 0 = LabHistoryTimeout.
+	HistoryTimeout time.Duration
 }
 
 // CompareFunc runs cmd/compare with args and returns its standard output;
@@ -249,6 +258,31 @@ func CompareArgs(r LabRequest, o LabRunOptions, now time.Time, exists func(strin
 	return args, nil
 }
 
+// HistoryArgs are cmd/compare's arguments for r's history pass (#982): the
+// same configs and data as CompareArgs, over LabHistoryWindow, written into
+// reportDir (-history-into) instead of a new report; no -neighbours. -stress
+// stays: it gives the replay its starting balance (the stress is not run).
+func HistoryArgs(r LabRequest, o LabRunOptions, now time.Time, exists func(string) bool, reportDir string) ([]string, error) {
+	args, err := CompareArgs(r, o, now, exists)
+	if err != nil {
+		return nil, err
+	}
+	from, to := LabHistoryWindow(now)
+	var out []string
+	for i := 0; i < len(args); i += 2 {
+		switch flag, val := args[i], args[i+1]; flag {
+		case "-neighbours", "-out":
+		case "-from":
+			out = append(out, flag, from.Format(time.DateOnly))
+		case "-to":
+			out = append(out, flag, to.Format(time.DateOnly))
+		default:
+			out = append(out, flag, val)
+		}
+	}
+	return append(out, "-history-into", reportDir), nil
+}
+
 // reportIDRe is a report folder's name (OutDir).
 var reportIDRe = regexp.MustCompile(`^\d{8}T\d{6}Z$`)
 
@@ -338,10 +372,18 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 		if err := finish(o.QueueDir, next, now(), StatusDone, id, ""); err != nil {
 			return sum, err
 		}
+		log := slog.With("component", "lab", "request_id", next.ID, "run_id", id)
+		if o.History {
+			runHistory(ctx, o, next, now, exists, run, log)
+			// Saved as done again: UpdatedAt now includes the history pass,
+			// the run time cmd/labstats reports.
+			if err := finish(o.QueueDir, next, now(), StatusDone, id, ""); err != nil {
+				return sum, err
+			}
+		}
 		if analyze == nil {
 			continue
 		}
-		log := slog.With("component", "lab", "request_id", next.ID, "run_id", id)
 		if err := analyze(ctx, filepath.Join(o.OutDir, id, "report.json")); err != nil {
 			log.Warn("lab analysis not written", "reason", err)
 			next.Note = AnalysisNotWritten + ShortReason(err)
@@ -352,6 +394,40 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 		}
 		log.Info("lab analysis written")
 	}
+}
+
+// runHistory is the second pass of a done run (#982): one more cmd/compare
+// call, bounded by o.HistoryTimeout, that writes the history into the run's
+// report. Its outcome goes on r only (HistoryWeeks, or HistoryNote saying
+// why it was not run): the run stays done either way.
+func runHistory(ctx context.Context, o LabRunOptions, r *LabRequest, now func() time.Time, exists func(string) bool,
+	run CompareFunc, log *slog.Logger) {
+	timeout := o.HistoryTimeout
+	if timeout <= 0 {
+		timeout = LabHistoryTimeout
+	}
+	reportDir := filepath.Join(o.OutDir, r.RunID)
+	args, err := HistoryArgs(*r, o, now(), exists, reportDir)
+	if err == nil {
+		hctx, cancel := context.WithTimeout(ctx, timeout)
+		_, err = run(hctx, args)
+		if errors.Is(hctx.Err(), context.DeadlineExceeded) {
+			err = fmt.Errorf("the history took longer than %s", timeout)
+		}
+		cancel()
+	}
+	if err == nil {
+		if r.HistoryWeeks = ReportHistoryWeeks(filepath.Join(reportDir, "report.json")); r.HistoryWeeks == nil {
+			err = errors.New("the comparison wrote no history into the report")
+		}
+	}
+	if err != nil {
+		r.HistoryWeeks, r.HistoryNote = nil, HistoryNotWritten+ShortReason(err)
+		log.Warn("lab history not run", "reason", err)
+		return
+	}
+	r.HistoryNote = ""
+	log.Info("lab history written", "backtest_weeks", *r.HistoryWeeks, "of", LabHistoryWeeks)
 }
 
 func finish(dir string, r *LabRequest, now time.Time, status, runID, reason string) error {

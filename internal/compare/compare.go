@@ -76,6 +76,9 @@ type Report struct {
 	// Neighbours is the fragility check of one proposed setting
 	// (-neighbours); nil without it.
 	Neighbours *Neighbours `json:"neighbours,omitempty"`
+	// History is the lab's second pass (#982): the last LabHistoryWeeks
+	// whole ISO weeks, week by week; nil when it was not run.
+	History *History `json:"history,omitempty"`
 }
 
 // Backtest is both configs through the daily backtest.
