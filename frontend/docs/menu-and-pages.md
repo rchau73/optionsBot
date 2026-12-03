@@ -45,7 +45,7 @@ Nothing is stored but the person's read marks and settings (`auth.db` `notificat
   Never fills, skips or other events.
   Each has the event's `plain` sentence and **Why?** (the assistant with its journal sequence number, `/api/explain`).
 - The status of the person's requests: accepted as public #N with its link, declined with its reason, or shipped.
-- One **What's new** note per promoted release, `docs/product/releases/<tag>.md`, written by a person (`lib/releases.js`; compose mounts the folder as `RELEASE_NOTES_DIR`).
+- One **What's new** note per promoted release, `docs/product/releases/<tag>.md`, written by a person (`lib/releases.js`; compose mounts main's copy of the folder, `<envs>/history/releases`, as `RELEASE_NOTES_DIR`, #979); an HTML comment in a note is never shown.
 
 Every role gets every kind.
 Items are from the last 90 days, newest first.

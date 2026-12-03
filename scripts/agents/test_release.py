@@ -170,6 +170,12 @@ elif "epic" in a:
                          ["stable", self.c, "release", "v0.1.1", "weekly", "agent:release", "-"])
         self.assertIn("Release v0.1.1", self._comments())
         self.assertTrue(self._marker())
+        # The What's new draft (#979): written beside the release state, named in the log, never published.
+        draft = self.t("state", "release", "notes", "v0.1.1.md")
+        with open(draft) as f:
+            self.assertIn("This release changes nothing on the monitor's screens.", f.read())  # no PR merge since v0.1.0
+        self.assertIn(f"What's new draft for v0.1.1 → {draft}", r.stdout)
+        self.assertNotIn("What's new", self._comments())
         # Once a week: the next tick releases nothing, not even D later.
         r = self._release()
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
