@@ -9,6 +9,8 @@ It starts two demo bots (BTC on 127.0.0.1:18191, ETH on :18192).
 It builds and starts the monitor on 127.0.0.1:3290, wired to those two bots only.
 The monitor runs with a throwaway admin and a random `AUTH_SECRET` on an in-memory user database.
 It has no audit, analytics or service token, and a `.env.local` cannot redirect it.
+On the same build, `e2e/headers.spec.js` (#980) checks the security headers ([`sign-in.md`](sign-in.md) "Security headers") of every menu and admin page, sign-in, the reset page, API answers, the My data download, a 401 and the redirect to sign-in.
+It then loads the Overview's charts and the assistant panel and fails on a resource the policy blocked; `npm run test:phone -- headers.spec` runs it alone.
 It renders **every page of the menu**, plus the assistant panel opened over the overview, each at 360, 768 and 1280 px.
 The page list is read from `lib/menu.js` (`viewportPages()` in `e2e/phone.js`), so a page added to the menu is checked without editing the test.
 It also renders the pages a person reaches off the menu bar (#883): the admin pages of the person's menu (`ADMIN_PAGES`: `users`, `audit`, `analytics`), Analytics' Delivery topic (`analytics-delivery`, `/admin/analytics?topic=delivery`) and Sign in (`sign-in`, `/login`).

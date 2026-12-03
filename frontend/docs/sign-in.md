@@ -126,6 +126,20 @@ Opened from another machine over plain http, sign-in cannot work: put TLS in fro
 `MONITOR_API_TOKEN` (≥ 32 chars) as `Authorization: Bearer …` reads `GET /api/bots/*` without a session — the deploy health check, `promote.sh`, the SME agent and `stress_inputs.sh` use it (`env_monitor_token` in `scripts/env_lib.sh`).
 Never a page, a close or a rebalance
 
+### Security headers
+
+Every response of the monitor tells the browser it may not be framed, sniffed or leak its address (#980): pages, API answers, the 401, the 500 and the redirect to sign-in.
+The list is one module, `lib/securityHeaders.js` (`SECURITY_HEADERS`), and `proxy.js` sets it on every response it returns or lets through (`withSecurityHeaders`); Next's own static files (`/_next/static`) are outside the proxy and carry none.
+- `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'` — no other site can put the monitor in a hidden frame and make a person click Close or Delete.
+- `X-Frame-Options: DENY` — the same for browsers that ignore `frame-ancestors`.
+- `X-Content-Type-Options: nosniff` — a JSON or CSV answer is never run as a script.
+- `Referrer-Policy: same-origin` — the monitor's addresses never leave in a `Referer` header; the `/reset` page sends `no-referrer`, stricter, since its token is in its URL.
+- `Permissions-Policy: camera=(), microphone=(), geolocation=()` — the monitor uses none of them.
+- `Cache-Control: no-store` on every `/api` response; a route's own value keeps its other directives (`private, no-store` stays), a caching one (`max-age`, `public`) is dropped (`mergeNoStore`).
+- No `X-Powered-By` (`poweredByHeader: false` in `next.config.mjs`).
+`__tests__/security-headers.test.js` checks each case through `proxy.js`, and `e2e/headers.spec.js` checks them on the production build (`npm run test:phone`); a failure names the path and the header (`headerProblems`).
+Not set: HSTS (the monitor is plain http on localhost) and a `script-src` policy, which would need a per-request nonce that Next adds to its inline scripts (the proxy generates it, sets it in the request headers and the policy, and every page renders dynamically) — a follow-up.
+
 ### Logs
 
 One JSON line for each of these, with username and IP:
