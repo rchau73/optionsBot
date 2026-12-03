@@ -59,7 +59,11 @@ class Suites(unittest.TestCase):
         self.check(["docs/operations.md"], ["go", "docs"])
 
     def test_go_code_runs_go_lint_scripts_and_docker(self):
-        self.check(["internal/strategy/entry.go"], ["go", "go_lint", "scripts", "docker"])  # no phone (#739)
+        self.check(["internal/risk/limits.go"], ["go", "go_lint", "scripts", "docker"])  # no phone (#739)
+
+    def test_strategy_code_runs_the_frontend_tests_too(self):
+        # idle-words.test.jsx and test/idleScenarios.js read every strategy.Skip* word (#975).
+        self.check(["internal/strategy/open.go"], ["go", "go_lint", "frontend", "scripts", "docker"])
 
     def test_a_scripts_only_change_skips_go_vet_and_docker(self):
         self.check(["scripts/agents/tick.sh"], ["go", "scripts"])
@@ -515,7 +519,7 @@ class FrontendNeeded(unittest.TestCase):
 
     def test_a_backend_card_installs_nothing(self):
         self.assertFalse(self.needed("**Files:** scripts/agents/dev_agent.sh, scripts/agents/CLAUDE.md, docs/agents/dev.md"))
-        self.assertFalse(self.needed("**Files:** internal/strategy/entry.go"))
+        self.assertFalse(self.needed("**Files:** internal/risk/limits.go"))
 
     def test_unsure_is_always(self):
         self.assertTrue(self.needed("Fix the thing."))  # no Files line
