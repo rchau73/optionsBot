@@ -1,19 +1,36 @@
+import { ownAccess, readAccounts } from "@/lib/auth/accountLinks";
+import { authLog } from "@/lib/auth/log";
 import { requireRole } from "@/lib/auth/server";
 
 export const dynamic = "force-dynamic";
 
 /**
  * GET /api/auth/security-summary → 200 {"previous_sign_in", "first_sign_in",
- * "failed_since", "notice_id", "locked_until"?} (#803): the signed-in
+ * "failed_since", "notice_id", "locked_until"?, "access"} (#803): the signed-in
  * person's previous sign-in and the wrong passwords typed for their username
  * since. Any role, their own row only; never an IP, a browser, a token or
  * another person's data. The live session is re-read like
  * GET /api/auth/sessions, so an ended session hears 401.
+ * access (#968): { role, accounts: [{ account_id, name }] } — the accounts a
+ * manager is linked to (lib/auth/accountLinks.js ownAccess), for the Account
+ * page's "Accounts you can act on" card; null when the links cannot be read
+ * (a WARN), so the card says so instead of guessing.
  */
 export async function GET(request) {
   const { auth, user, response } = await requireRole(request, "user");
   if (response) return response;
   const summary = auth.signInSummary(user);
   if (!summary) return Response.json({ error: "sign in required" }, { status: 401 });
-  return Response.json(summary, { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ ...summary, access: readOwnAccess(auth, user) }, { headers: { "Cache-Control": "no-store" } });
+}
+
+/** The person's own access, or null with a WARN when their links cannot be read. */
+function readOwnAccess(auth, user) {
+  try {
+    const links = user.role === "manager" ? auth.store.accountLinks(user.id) : [];
+    return ownAccess(user, links, () => readAccounts());
+  } catch (err) {
+    authLog("WARN", "own account links unavailable", { username: user.username, role: user.role, error: err.message });
+    return null;
+  }
 }

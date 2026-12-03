@@ -71,6 +71,15 @@ A monitor bot (`btc`) belongs to the one account with a bot of that currency (`b
 - **Needs legal review before it is used with an adviser who is not the account owner** (PRD §11): the mechanism ships off (no link), and no link is set for a real adviser until counsel approves.
 The role matrix calls every `[bot]` route as a manager linked to another account and fails on one without `linked: true`.
 
+**Accounts you can act on** (#968): the Account page's card tells each person, from their own links only, which accounts they may act on.
+- admin: "All accounts."
+- manager with links: the linked accounts (name and id from the status file, the id alone when the registry no longer lists it), then "Actions on any other account are refused. An admin changes this on the Users page."
+- manager with no link: "All accounts (no links set)."
+- user: "You can look, not change. Ask a manager or an admin."
+- a failed read: "We could not read your accounts. Try again.", with no account listed.
+It reads the `access` field of the person's own `GET /api/auth/security-summary` (the read Account ▾ → Active sessions already makes), so no route was added; it changes no check: the server still decides.
+`components/AccountAccessCard.jsx`, words in `lib/accountAccess.js`.
+
 ### The role matrix (#490)
 
 Every route that changes state is one line of `lib/auth/routeRoles.js` (`STATE_CHANGING_ROUTES`): the roles that may call it (`anonymous` for sign-in, refresh and the reset link) and the audit action an allowed call writes, or why it writes none.
@@ -182,7 +191,8 @@ Any role; the session is re-read like a state-changing route (`requireRole`), an
 
 #### `GET /api/auth/security-summary` (#803)
 
-**Does:** `{"previous_sign_in", "first_sign_in", "failed_since", "notice_id", "locked_until"?}`: the signed-in person's previous sign-in (ISO, `null` = none recorded) and the wrong passwords typed for their username since (`AuthService.signInSummary`, [Sign-in](sign-in.md#sign-in-summary)); `locked_until` only while the username is locked.
+**Does:** `{"previous_sign_in", "first_sign_in", "failed_since", "notice_id", "locked_until"?, "access"}`: the signed-in person's previous sign-in (ISO, `null` = none recorded) and the wrong passwords typed for their username since (`AuthService.signInSummary`, [Sign-in](sign-in.md#sign-in-summary)); `locked_until` only while the username is locked.
+`access` (#968): `{"role", "accounts": [{"account_id", "name"}]}`, the accounts the person may act on, for the Account page's card (`ownAccess`, `lib/auth/accountLinks.js`); `null` when their links cannot be read (a WARN), so the card shows an error instead of a guess.
 Their own row only: never an IP, a browser, a token or another person's data.
 Any role; read-only and self-only, the session re-read like a state-changing route (`requireRole`), in the read matrix (`READ_ROUTES`) and called as every caller (`ROLE_GUARDED_READS`)
 

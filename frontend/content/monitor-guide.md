@@ -323,6 +323,14 @@ When IM is over the limit by 1.5 points or less and the limit has not changed, t
 Further over, it buys back toward the limit as before.
 <!-- guide: route:POST /api/bots/[bot]/rebalance -->
 
+**Accounts you can act on** says which exchange accounts you may close or rebalance on, so a refusal is no surprise.
+- An admin sees "All accounts."
+- A manager an admin has linked to some accounts sees those accounts, then "Actions on any other account are refused. An admin changes this on the Users page."
+- A manager with no link sees "All accounts (no links set)."
+- A user sees "You can look, not change. Ask a manager or an admin."
+If your accounts cannot be read, the card says "We could not read your accounts. Try again." and lists none; the Try again button reads them once more.
+The card shows account names and ids only, never a key or a password.
+
 **Futures hedge (experiment, testnet)**: one card per bot.
 Off by default; while it is on, the GEX shed keeps its legs and the bot trades the coin's perpetual future to hold the book's direction (delta) near zero.
 The card shows the options' delta, the perpetual and the net delta, how many hedge orders went out in the last hour, and the comparison with the shed since the experiment started: positive when the hedge did better, negative (in red, with its minus sign) when the shed did.

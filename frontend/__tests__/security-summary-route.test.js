@@ -60,7 +60,7 @@ describe("Scenario: no failed attempts", () => {
     const res = await summary({ cookie: cookieOf(today) });
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.json()).toEqual({ previous_sign_in: new Date(START).toISOString(), first_sign_in: false, failed_since: 0, notice_id: null });
+    expect(await res.json()).toEqual({ previous_sign_in: new Date(START).toISOString(), first_sign_in: false, failed_since: 0, notice_id: null, access: { role: "user", accounts: [] } });
     const view = await bell(today);
     expect(securityItems(view)).toEqual([]);
     expect(view.needs_you).toBe(0);
@@ -151,7 +151,7 @@ describe("Scenario: nothing leaks", () => {
     await signIn("not the password", "alice");
     const bob = await signIn();
     const text = JSON.stringify(await summaryOf(bob));
-    expect(Object.keys(JSON.parse(text)).sort()).toEqual(["failed_since", "first_sign_in", "notice_id", "previous_sign_in"]);
+    expect(Object.keys(JSON.parse(text)).sort()).toEqual(["access", "failed_since", "first_sign_in", "notice_id", "previous_sign_in"]);
     expect(text).not.toContain(IP);
     expect(text).not.toMatch(/curl|alice|bob|token/i);
     expect(text).not.toContain(bob.access);
@@ -190,4 +190,59 @@ test("an auth.db from before #803 gets the columns, counts from 0 and no previou
   expect(old.migrate()).toBe(true);
   expect(old.signInState(user.id)).toEqual({ lastSignInSec: START / 1000, previousSignInSec: null, signIns: 1, failedSince: 0 });
   expect(old.migrate()).toBe(false);
+});
+
+// #968: the Account page's "Accounts you can act on" card reads `access` here.
+describe("access: the accounts the person may act on (#968)", () => {
+  const writeRegistry = () => {
+    const file = path.join(dir, "accounts_status.json");
+    const accounts = [
+      { account_id: "acct-btc", label: "Main", environment: "testnet", bots: [{ currency: "BTC" }] },
+      { account_id: "acct-sol", label: "acct-sol", environment: "testnet", bots: [{ currency: "SOL" }] },
+    ];
+    fs.writeFileSync(file, JSON.stringify({ version: 1, accounts }));
+    process.env.ACCOUNTS_STATUS_PATH = file;
+  };
+  const as = async (username, role) => {
+    auth.store.createUser({ username, passwordHash: await hashPassword(PASSWORD), role });
+    return signIn(PASSWORD, username);
+  };
+  afterEach(() => delete process.env.ACCOUNTS_STATUS_PATH);
+
+  test("Scenario: a linked manager — the account of bot btc only, by its name", async () => {
+    writeRegistry();
+    const ana = await as("ana", "manager");
+    auth.store.changeAccountLinks(auth.store.userByName("ana").id, { add: ["acct-btc"] }, "alice", START);
+    expect((await summaryOf(ana)).access).toEqual({ role: "manager", accounts: [{ account_id: "acct-btc", name: "Main (acct-btc)" }] });
+  });
+
+  test("a link the registry no longer lists keeps its id; links come sorted", async () => {
+    writeRegistry();
+    const ana = await as("ana", "manager");
+    auth.store.changeAccountLinks(auth.store.userByName("ana").id, { add: ["acct-sol", "acct-old"] }, "alice", START);
+    expect((await summaryOf(ana)).access.accounts).toEqual([
+      { account_id: "acct-old", name: "acct-old" },
+      { account_id: "acct-sol", name: "acct-sol" },
+    ]);
+  });
+
+  test("Scenario: a manager without links, an admin and a user have no account list", async () => {
+    expect((await summaryOf(await as("max", "manager"))).access).toEqual({ role: "manager", accounts: [] });
+    expect((await summaryOf(await as("alice", "admin"))).access).toEqual({ role: "admin", accounts: [] });
+    expect((await summaryOf(await signIn())).access).toEqual({ role: "user", accounts: [] });
+  });
+
+  test("Scenario: the read fails — access is null, the rest of the summary still answers", async () => {
+    const ana = await as("ana", "manager");
+    jest.spyOn(auth.store, "accountLinks").mockImplementation(() => {
+      throw new Error("database is locked");
+    });
+    const res = await summary({ cookie: cookieOf(ana) });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.access).toBeNull();
+    expect(body.failed_since).toBe(0);
+    const lines = [...console.log.mock.calls, ...console.error.mock.calls].map((c) => c.join(" "));
+    expect(lines.some((l) => l.includes("own account links unavailable"))).toBe(true);
+  });
 });
