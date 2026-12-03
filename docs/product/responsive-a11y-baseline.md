@@ -4,6 +4,7 @@ What the monitor misses today on colour contrast, text size, tap targets, screen
 It measures only: no component or colour changes with it.
 The fixes come with the E12 UI stories, once the prototype (#654) is approved.
 For each failing contrast pair, the nearest passing colours and what each does to the same token's other pairs are in [`responsive-a11y-contrast-candidates.md`](responsive-a11y-contrast-candidates.md) (#878), the designer's decision sheet.
+For the four keyboard findings (ranks 1–4 of "Keyboard and focus" below), the nearest passing focus colours, the first-focus options per dialog and the Details skip options are in [`responsive-a11y-keyboard-candidates.md`](responsive-a11y-keyboard-candidates.md) (#977), also a decision sheet and also generated.
 
 ## The bar
 
@@ -131,7 +132,7 @@ Counts of the first reviewed run (2026-12-02, demo data), also kept under `keybo
 
 The assistant's row is measured with the assistant off, as the check runs it (no API key): its input is disabled, so nothing inside takes focus; the panel's code focuses the input when the assistant is on, which this run cannot show.
 
-Ranked by pages affected, with what each fix needs:
+Ranked by pages affected, with what each fix needs (the options for each of the four rows below are in the [keyboard decision sheet](responsive-a11y-keyboard-candidates.md), #977):
 
 | # | Finding | Measured | Pages or dialogs affected | What the fix needs | Owner |
 |---|---|---|---|---|---|

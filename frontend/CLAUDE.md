@@ -42,6 +42,8 @@ Folder notes for `CLAUDE.md`; UI/UX documentation lives in `frontend/README.md` 
   and writes overflow, clipped text and off-screen controls under `resize` in `e2e/a11y-report.json`, report-only; ranked in `docs/product/responsive-a11y-baseline.md`.
 - **Keyboard and focus** (#963, epic E12): the same run Tabs through each page at 360 px and opens Close, Rebalance and the assistant by keyboard (`walkKeyboard`, `dialogKeyboard`; pure `summariseKeyboard`, `summariseDialogFocus`)
   and writes visible focus, focus contrast, tab order and dialog focus steps under `keyboard` in `e2e/a11y-report.json` (counts in `e2e/phone-baseline.json`, never compared), report-only.
+  `__tests__/keyboard-candidates.test.js` (#977, generator `test/keyboardCandidates.js`) writes the designer's decision sheet for them, `docs/product/responsive-a11y-keyboard-candidates.md`
+  (nearest passing focus colours, first focus per dialog, Details skip options; `UPDATE_KEYBOARD_SHEET=1 npm test -- keyboard-candidates` regenerates it, and the test fails when it is stale).
 - **The four answers on the demo scenarios** (#743, epic E3): `__tests__/scenario-answers.test.jsx` renders the investor summary and the phone overview on `test/demoScenarios.json` (the demo's data for baseline, mixed, drawdown, hedged)
   and fails, naming the scenario, the layout and the question, when the first screen stops answering a question of the usability kit's key (docs/usability/e3-investor-monitor-test.md).
   On hedged (#827, the kit's section 6c) it also fails when the Last action is not the hedge trade or the worst case shown is not the one with the perpetual.
