@@ -9,7 +9,7 @@ import path from "node:path";
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
 import { ADMIN_PAGES, menuItems } from "@/lib/menu";
-import { headerProblems, mergeNoStore, SECURITY_HEADERS, securityHeadersFor, withSecurityHeaders } from "@/lib/securityHeaders";
+import { headerProblems, SECURITY_HEADERS, securityHeadersFor, withSecurityHeaders } from "@/lib/securityHeaders";
 import { sessionCookie, useTestAuth } from "@/test/auth";
 
 const ORIGIN = "http://localhost:3100";
@@ -119,22 +119,36 @@ describe("headerProblems names the path and the header", () => {
   });
 });
 
-describe("no-store never weakens a route's Cache-Control", () => {
-  test.each([
-    [null, "no-store"],
-    ["", "no-store"],
-    ["no-store", "no-store"],
-    ["private, no-store", "private, no-store"],
-    ["NO-STORE, private", "NO-STORE, private"],
-    ["public, max-age=600", "no-store"],
-    ["private, max-age=60", "no-store, private"],
-  ])("%p → %p", (current, want) => {
-    expect(mergeNoStore(current)).toBe(want);
+/** Every route file under app/api, relative to app/api. */
+function apiRouteFiles(dir = path.join(__dirname, "..", "app", "api"), rel = "") {
+  const out = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...apiRouteFiles(path.join(dir, e.name), r));
+    else if (/^route\.(js|jsx|ts|tsx)$/.test(e.name)) out.push(r);
+  }
+  return out;
+}
+
+describe("the proxy's no-store replaces a route's Cache-Control", () => {
+  // On a pass-through response Next sends the proxy's header and drops the
+  // route's of the same name: a route's other directives would be lost.
+  test("withSecurityHeaders sets plain no-store on /api, whatever was there", () => {
+    const res = withSecurityHeaders(new Response(null, { headers: { "Cache-Control": "private, max-age=60" } }), "/api/a");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
   });
 
-  test("withSecurityHeaders keeps a route's stricter value", () => {
-    const res = withSecurityHeaders(new Response(null, { headers: { "Cache-Control": "private, no-store" } }), "/api/a");
-    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  test("no API route sets a Cache-Control the proxy would silently replace", () => {
+    const files = apiRouteFiles();
+    expect(files.length).toBeGreaterThan(10);
+    const other = [];
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(__dirname, "..", "app", "api", f), "utf8");
+      for (const m of src.matchAll(/["']Cache-Control["']\s*[:,]\s*["'`]([^"'`]*)["'`]/gi)) {
+        if (m[1] !== "no-store") other.push(`app/api/${f}: Cache-Control '${m[1]}' (the proxy sends 'no-store'; handle it in lib/securityHeaders.js)`);
+      }
+    }
+    expect(other).toEqual([]);
   });
 });
 

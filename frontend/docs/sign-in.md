@@ -135,7 +135,9 @@ The list is one module, `lib/securityHeaders.js` (`SECURITY_HEADERS`), and `prox
 - `X-Content-Type-Options: nosniff` — a JSON or CSV answer is never run as a script.
 - `Referrer-Policy: same-origin` — the monitor's addresses never leave in a `Referer` header; the `/reset` page sends `no-referrer`, stricter, since its token is in its URL.
 - `Permissions-Policy: camera=(), microphone=(), geolocation=()` — the monitor uses none of them.
-- `Cache-Control: no-store` on every `/api` response; a route's own value keeps its other directives (`private, no-store` stays), a caching one (`max-age`, `public`) is dropped (`mergeNoStore`).
+- `Cache-Control: no-store` on every `/api` response.
+  The proxy's value replaces a route's own: on a response it lets through, Next sends the proxy's header and drops the route's of the same name.
+  Every route sets plain `no-store` today; a route that needs more directives is handled in `lib/securityHeaders.js`, and the test fails on a route file that sets another value.
 - No `X-Powered-By` (`poweredByHeader: false` in `next.config.mjs`).
 `__tests__/security-headers.test.js` checks each case through `proxy.js`, and `e2e/headers.spec.js` checks them on the production build (`npm run test:phone`); a failure names the path and the header (`headerProblems`).
 Not set: HSTS (the monitor is plain http on localhost) and a `script-src` policy, which would need a per-request nonce that Next adds to its inline scripts (the proxy generates it, sets it in the request headers and the policy, and every page renders dynamically) — a follow-up.

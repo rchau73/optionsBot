@@ -32,28 +32,18 @@ function isApi(pathname) {
 }
 
 /**
- * Sets the headers on `response` and returns it. A Cache-Control the
- * response already has keeps its directives: no-store is added, never
- * replacing a stricter one (e.g. "no-store, private").
+ * Sets the headers on `response` and returns it.
+ * On a pass-through response (NextResponse.next()) Next puts these on the
+ * outgoing response before the route runs, and a route's header of the same
+ * name is then not added: the proxy's value wins. So an /api route's own
+ * Cache-Control is replaced by plain no-store (every route sets no-store
+ * today); a route that needs more directives is handled here, not in the route.
  */
 export function withSecurityHeaders(response, pathname) {
   for (const [name, value] of Object.entries(securityHeadersFor(pathname))) {
-    if (name === "Cache-Control") {
-      response.headers.set(name, mergeNoStore(response.headers.get(name)));
-    } else {
-      response.headers.set(name, value);
-    }
+    response.headers.set(name, value);
   }
   return response;
-}
-
-/** `current` with no-store in it ("no-store" when there is none). */
-export function mergeNoStore(current) {
-  const directives = (current ?? "").split(",").map((d) => d.trim()).filter(Boolean);
-  if (directives.some((d) => d.toLowerCase() === "no-store")) return directives.join(", ");
-  // no-store makes caching directives moot; keep the rest (private, …).
-  const kept = directives.filter((d) => !/^(public|max-age|s-maxage|immutable|stale-)/i.test(d));
-  return ["no-store", ...kept].join(", ");
 }
 
 /**
@@ -68,7 +58,7 @@ export function headerProblems(pathname, headers) {
   for (const [name, want] of Object.entries(securityHeadersFor(pathname))) {
     const got = get(name);
     if (got == null) problems.push(`${pathname}: ${name} missing`);
-    else if (name === "Cache-Control" ? !/(^|,)\s*no-store\s*(,|$)/i.test(got) : got !== want) {
+    else if (got !== want) {
       problems.push(`${pathname}: ${name} is '${got}', want '${want}'`);
     }
   }

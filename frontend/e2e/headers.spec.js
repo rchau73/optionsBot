@@ -24,7 +24,8 @@ test("Scenario: every response carries the headers", async ({ page, baseURL }) =
   const pages = [...menuItems("/").map((i) => i.href), ...ADMIN_PAGES.map((i) => i.href)];
   for (const p of new Set(pages.map(pathOf))) await check(page.request, p, 200);
   const status = await check(page.request, "/api/bots/btc/status", 200);
-  expect(status.headers()["cache-control"]).toMatch(/no-store/);
+  // Exactly the proxy's value: it replaces a route's own Cache-Control.
+  expect(status.headers()["cache-control"]).toBe("no-store");
   await check(page.request, "/api/bots", 200);
   const myData = await check(page.request, "/api/auth/my-data", 200);
   expect(myData.headers()["content-disposition"]).toMatch(/^attachment; filename="my-data-/);
