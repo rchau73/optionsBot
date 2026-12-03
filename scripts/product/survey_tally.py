@@ -39,6 +39,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import price_block  # noqa: E402
+
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PRIVATE_DIR = os.path.join(REPO, "data", "product", "interviews")
 
@@ -75,8 +78,9 @@ OPTIONS = {
 MULTI = {"S4", "Q8"}
 CHOICE_QUESTIONS = ["Q1", "Q2", "Q3", "Q5", "Q6", "Q7", "Q8"]
 FREE_TEXT = ["Q4", "F2"]
+PRICE_ITEMS = ["Q9", "Q10", "Q11", "Q12"]  # the price block (#976): a typed monthly figure or "cannot say"
 ITEMS = ["ID"] + [f"S{i}" for i in range(1, 9)] + [f"Q{i}" for i in range(1, 9)] + \
-    ["N1", "F1", "F2", "F1_email", "CHANNEL", "COMMUNITY"]
+    ["N1", "F1", "F2", "F1_email", "CHANNEL", "COMMUNITY"] + PRICE_ITEMS
 DELEGATED = ("yes, and still do", "yes, and took it back")
 OUTCOMES = ("Joined", "Declined", "Undecided")
 UNRECOGNISED = "(unrecognised)"
@@ -346,6 +350,7 @@ def tally(rows):
                       ACTIVE_TRADER: outcomes(traders)},
         "delegation": {"qualified": delegation_of(qualified), CYCLE_HOLDER: delegation_of(holders)},
         "quota_progress": quota_progress(rows, seg, qualified),
+        "price_block": price_block.tally([[r.get(i, "") for i in PRICE_ITEMS] for r in holders]),
         "free_text_answers": {item: sum(1 for r in qualified if r.get(item, "").strip()) for item in FREE_TEXT},
     }
 
@@ -434,6 +439,9 @@ def render_markdown(t):
     out.append("")
 
     out += render_quota_progress(t["quota_progress"])
+
+    out += ["## Price sensitivity (Q9–Q12, cycle holders only; research, not an offer)"]
+    out += price_block.render(t["price_block"]) + [""]
 
     out += ["## Free text (never printed here)", ""]
     out += [f"- {item}: {c} answers" for item, c in t["free_text_answers"].items()]

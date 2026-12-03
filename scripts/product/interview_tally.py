@@ -24,6 +24,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import price_block  # noqa: E402
+
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT_CSV = os.path.join(REPO, "data", "product", "interviews", "interviews.csv")
 
@@ -31,6 +34,13 @@ TARGET = 15  # screener.md §1: ~15 qualified people
 
 COLUMNS = ("participant", "date", "qualified", "delegation", "pain_codes", "pain_happened",
            "would_pay_bucket", "trusted_testnet_trial")
+
+# Optional columns (#976): the price block's four figures (a number or "cannot say"), what the person last stopped
+# paying for (yes/no, never the price) and the packaging they lean to. A sheet without them still reads.
+PRICE_COLUMNS = ("wtp_too_cheap", "wtp_bargain", "wtp_expensive", "wtp_too_expensive")
+OPTIONAL_COLUMNS = PRICE_COLUMNS + ("stopped_paying", "packaging")
+PACKAGING = ("flat_monthly", "per_account", "by_capital", "none", "unsure")
+STOPPED_PAYING = ("yes", "no")
 
 # The closed sets of the interview guide's coding sheet (a test keeps the guide and these equal).
 YES_NO = ("yes", "no")
@@ -72,9 +82,15 @@ def check_code(line, column, value, allowed, required=False):
 
 def parse_row(line, raw):
     """One validated row: {column: text}, with pain_codes as a list."""
-    row = {c: (raw.get(c) or "").strip() for c in COLUMNS}
+    row = {c: (raw.get(c) or "").strip() for c in COLUMNS + OPTIONAL_COLUMNS}
     for column, value in row.items():
-        check_personal(line, column, value)
+        if column not in PRICE_COLUMNS:  # a figure is a plain number, checked below
+            check_personal(line, column, value)
+    for column in PRICE_COLUMNS:
+        if price_block.parse_figure(row[column]) == "invalid":
+            raise TallyError(f"row {line}, column {column}: not a plain number or 'cannot say'")
+    check_code(line, "stopped_paying", row["stopped_paying"], STOPPED_PAYING)
+    check_code(line, "packaging", row["packaging"], PACKAGING)
     if not PARTICIPANT.fullmatch(row["participant"]):
         raise TallyError(f"row {line}, column participant: not a code like I01")
     if not DATE.fullmatch(row["date"]):
@@ -99,9 +115,9 @@ def read_rows(f):
     missing = [c for c in COLUMNS if c not in header]
     if missing:
         raise TallyError(f"missing column {', '.join(missing)}")
-    extra = len([c for c in header if c not in COLUMNS])
+    extra = len([c for c in header if c not in COLUMNS + OPTIONAL_COLUMNS])
     if extra:
-        raise TallyError(f"{extra} column(s) outside the coding sheet — only {', '.join(COLUMNS)} are allowed")
+        raise TallyError(f"{extra} column(s) outside the coding sheet — only {', '.join(COLUMNS + OPTIONAL_COLUMNS)} are allowed")
     rows, seen = [], {}
     for line, raw in enumerate(reader, start=2):
         raw = {(k or "").strip(): v for k, v in raw.items()}
@@ -153,6 +169,9 @@ def tally(rows):
                             for c in PAIN_CODES}},
         "would_pay": shares([r["would_pay_bucket"] for r in qualified], WOULD_PAY),
         "testnet_trial": shares([r["trusted_testnet_trial"] for r in qualified], TRIAL),
+        "price_block": price_block.tally([[r[c] for c in PRICE_COLUMNS] for r in qualified]),
+        "stopped_paying": shares([r["stopped_paying"] for r in qualified], STOPPED_PAYING),
+        "packaging": shares([r["packaging"] for r in qualified], PACKAGING),
     }
 
 
@@ -181,21 +200,44 @@ def render_markdown(t):
     for title, key in (("Willingness to pay (no amounts)", "would_pay"), ("Trusted a testnet trial", "testnet_trial")):
         out += ["", f"## {title}", "", f"n = {t[key]['n']}", "", "| Answer | Count | Share |", "|---|---|---|"]
         out += [f"| {a} | {v['count']} | {_p(v['share_pct'])} |" for a, v in t[key]["options"].items()]
+    out += ["", "## Price sensitivity (qualified interviews; research, not an offer)"]
+    out += price_block.render(t["price_block"])
+    for title, key in (("Last stopped paying for something", "stopped_paying"), ("Packaging they lean to", "packaging")):
+        out += ["", f"## {title}", "", f"n = {t[key]['n']}", "", "| Answer | Count | Share |", "|---|---|---|"]
+        out += [f"| {a} | {v['count']} | {_p(v['share_pct'])} |" for a, v in t[key]["options"].items()]
     return "\n".join(out) + "\n"
+
+
+def check_out_path(path, private_dir=os.path.join(REPO, "data", "product")):
+    """The absolute path if it lies inside data/product/ (gitignored), else raises."""
+    target = os.path.realpath(os.path.abspath(path))
+    root = os.path.realpath(private_dir)
+    if os.path.commonpath([target, root]) != root or target == root:
+        raise TallyError(f"-out {path}: refused — interview results stay in {root}/ (gitignored)")
+    return target
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Tally the coded interview sheet (delegation, pains, willingness to pay).")
     ap.add_argument("sheet", nargs="?", default=DEFAULT_CSV, help="interviews.csv (default: data/product/interviews/)")
     ap.add_argument("-json", action="store_true", help="print JSON instead of markdown")
+    ap.add_argument("-out", help="write the tally here; must be inside data/product/")
     args = ap.parse_args(argv)
     try:
+        out = check_out_path(args.out) if args.out else None
         with open(args.sheet, encoding="utf-8-sig", newline="") as f:
             t = tally(read_rows(f))
     except (TallyError, OSError, csv.Error) as e:
         print(f"interview_tally: {e}", file=sys.stderr)
         return 2
-    sys.stdout.write(json.dumps(t, indent=2, ensure_ascii=False) + "\n" if args.json else render_markdown(t))
+    text = json.dumps(t, indent=2, ensure_ascii=False) + "\n" if args.json else render_markdown(t)
+    if out:
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"wrote {out}")
+    else:
+        sys.stdout.write(text)
     return 0
 
 

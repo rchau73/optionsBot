@@ -54,6 +54,18 @@ Count only responses where the person described it happening to them.
 
 NPS = % of scores 9–10 − % of scores 0–6, over the responses that named that product; with fewer than 5 responses show the scores, not an NPS.
 
+## 3b. Price sensitivity (Q9–Q12, #976)
+
+Read it from the tally's "Price sensitivity" section (survey) and the interview tally's, kept in `data/product/interviews/`: the four crossing points as ranges, and n.
+With fewer than 15 qualified cycle holders the tally says "not enough answers" and gives no range; write the same here.
+This page holds no price: copy the n and "ranges read, see `data/product/`", never a figure.
+It informs `pricing-proposal.md`; the price and tiers stay the product owner's decision (`decisions/2026-10-18-pricing-owner-decides.md`).
+
+| Source | n (usable answers) | Ranges read? |
+|---|---|---|
+| Survey Q9–Q12 | | |
+| Interviews | | |
+
 ## 4. Kill criterion (PRD §6)
 
 Count **cycle holders only**; active option traders are reported beside them but never change the verdict.

@@ -115,7 +115,7 @@ class GuideTest(unittest.TestCase):
         def cell(column):
             return re.search(rf"^\| `{column}` \| (.*) \|$", coding, re.M).group(1)
 
-        self.assertEqual(set(re.findall(r"^\| `([a-z_]+)` \|", coding, re.M)), set(it.COLUMNS))
+        self.assertEqual(set(re.findall(r"^\| `([a-z_]+)` \|", coding, re.M)), set(it.COLUMNS) | set(it.OPTIONAL_COLUMNS))
         self.assertEqual(set(re.findall(r"`([a-z_]+)`", cell("pain_codes"))), set(it.PAIN_CODES))
         for column, allowed in (("delegation", it.DELEGATION), ("would_pay_bucket", it.WOULD_PAY),
                                 ("trusted_testnet_trial", it.TRIAL), ("qualified", it.YES_NO),

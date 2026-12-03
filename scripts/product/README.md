@@ -53,6 +53,15 @@ It exits 2, naming the row and the column and never the cell, on an unknown code
 `go_no_go.py` shows the delegation share as an informational line (`--interviews`); missing file → `missing`.
 Standard library only; `test_interview_tally.py` uses a fictional fixture.
 
+## Price block (`price_block.py`, #976)
+
+Shared by both tallies: the Van Westendorp four questions (survey Q9–Q12, interview columns `wtp_too_cheap`, `wtp_bargain`, `wtp_expensive`, `wtp_too_expensive`) → n and the four crossing points (marginal cheapness, optimal, indifference, marginal expensiveness) as ranges between two neighbouring answered figures.
+Only qualified cycle holders (interviews: `qualified` = yes) with all four figures in ascending order count; "cannot say", a missing figure or an out-of-order set is counted apart as unusable.
+With fewer than 15 usable answers the output is `not enough answers` and no range.
+Figures are private: they exist only in the export or sheet under `data/product/`, the ranges are printed to the terminal and `-out` writes them only under `data/product/` (the survey tally: `data/product/interviews/`).
+The interview sheet's price columns are optional and take a plain number or `cannot say`; a cell that looks like money is refused.
+The tests use made-up round units and assert the output's shape, and one scans the changed files for a currency amount.
+
 ## Comprehension scorer (`comprehension_score.py`, #718)
 
 Scores an E11 comprehension round (`docs/product/education/comprehension-test.md`, section 6a): pass or fail per tip against `PASS_BAR_PCT` (80 %, an assumption), `not enough people` under 5, the change since the previous round and the tips to rewrite with their video id.

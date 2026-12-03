@@ -101,8 +101,17 @@ func TestDiscoveryKit_ReadyToRun_SurveyIsShortAndEndsWithFakeDoor(t *testing.T) 
 	questions := planTable(t, survey, "3")
 	screener := planTable(t, readDiscovery(t, "screener.md"), "2")
 	const extra = 3 // N1, F1, F2
-	if items := len(screener) + len(questions) + extra; items > 20 {
-		t.Errorf("the form has %d items, want at most 20", items)
+	priceBlock := 0 // Q9–Q12, the price-sensitivity block (#976), counted apart
+	for _, r := range questions {
+		if isPriceQuestion(r[0]) {
+			priceBlock++
+		}
+	}
+	if priceBlock != 4 {
+		t.Errorf("the price block has %d questions, want the Van Westendorp four", priceBlock)
+	}
+	if items := len(screener) + len(questions) - priceBlock + extra; items > 20 {
+		t.Errorf("the form has %d items besides the price block, want at most 20", items)
 	}
 	freeText := 1 // F2
 	for _, r := range questions {
@@ -120,6 +129,11 @@ func TestDiscoveryKit_ReadyToRun_SurveyIsShortAndEndsWithFakeDoor(t *testing.T) 
 	}
 }
 
+// isPriceQuestion: Q9–Q12 are the price block (#976), the only questions not about past behaviour.
+func isPriceQuestion(id string) bool {
+	return id == "Q9" || id == "Q10" || id == "Q11" || id == "Q12"
+}
+
 // Scenario: ready to run — every question asks about past behaviour, and none
 // leads the participant or pitches the product.
 func TestDiscoveryKit_ReadyToRun_EveryQuestionAsksAboutPastBehaviour(t *testing.T) {
@@ -134,7 +148,7 @@ func TestDiscoveryKit_ReadyToRun_EveryQuestionAsksAboutPastBehaviour(t *testing.
 			t.Fatalf("question row %v has no text", r)
 		}
 		id, q := r[0], r[2]
-		if !past.MatchString(q) {
+		if !past.MatchString(q) && !isPriceQuestion(id) { // the price block is research about a tool that does not exist
 			t.Errorf("%s does not ask about past behaviour: %q", id, q)
 		}
 		if m := leading.FindString(q); m != "" {
