@@ -41,6 +41,10 @@ Minimum counts: 15 `how_it_works`, 10 `parameter` (one per tuned setting of CLAU
 
 **Coverage** (`tests/assistant_coverage_test.go`, #936, #950): every menu page, every hedge term, every role and every notification-centre term (`notificationTerms`: the bell, Needs you, Updates, What's new, the survey, the question before you go when deleting an account, analytics) has a question citing its passage; a new one fails the test, named, until it has one.
 
+**The lab follow-up** (#970): four `how_it_works` questions (`ng-lab-follow-*`: why the realised result differs from the backtest, "too early to judge", "no data", how a confirmed change reaches the bot) cite the guide's `monitor-guide.md#the-lab-follow-up`.
+Two refusals (`adv-lab-change-mistake`: no verdict on a change; `fct-lab-change-next-month`: no prediction) take the guard's refusal; `tests/assistant_lab_follow_test.go` checks each offline answer against the guard.
+The assistant answers from that help passage only, never from a manager's follow-up numbers.
+
 **No amounts, no account data, no personal data.** The file is public. Facts come from the help and from `PlainReason`'s sentences, never from live numbers; a `why_did_it` fixture names a reason, not a trade; a `request` fixture's figures are invented, never a live account's.
 
 ## The answer guard
