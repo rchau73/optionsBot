@@ -6,6 +6,7 @@ import (
 	"math"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -418,6 +419,39 @@ func loadNumberManifest(t *testing.T) numberManifest {
 func TestHelpNumbers_EveryNumberMatchesItsSource(t *testing.T) {
 	if problems := helpNumberProblems(loadNumberedTexts(t), loadNumberManifest(t), loadNumberSources(t)); len(problems) > 0 {
 		t.Errorf("%d help numbers are wrong or untied (%s):\n%s", len(problems), helpNumbersManifest, strings.Join(problems, "\n"))
+	}
+}
+
+// A frontend constant the help quotes must run the Go tests when it changes:
+// CI picks a PR's suites from checkfail.py's GO_READS.
+func TestHelpNumbers_AQuotedFrontendFileRunsThisTest(t *testing.T) {
+	_, rest, _ := strings.Cut(string(readRepoFile(t, "scripts/agents/checkfail.py")), "GO_READS = (")
+	list, _, ok := strings.Cut(rest, "\n)")
+	if !ok {
+		t.Fatal("GO_READS not found in checkfail.py")
+	}
+	var reads []string
+	for _, m := range regexp.MustCompile(`"([^"]+)"`).FindAllStringSubmatch(list, -1) {
+		reads = append(reads, m[1])
+	}
+	for _, entries := range loadNumberManifest(t) {
+		for _, lines := range entries {
+			for _, line := range lines {
+				for _, source := range line[1:] {
+					kind, ref, _ := strings.Cut(source, ":")
+					file, _, _ := strings.Cut(ref, "#")
+					if (kind != "code" && kind != "match") || !strings.HasPrefix(file, "frontend/") {
+						continue
+					}
+					listed := slices.ContainsFunc(reads, func(r string) bool {
+						return r == file || (strings.HasSuffix(r, "/") && strings.HasPrefix(file, r))
+					})
+					if !listed {
+						t.Errorf("%s is quoted by the help but is not in GO_READS (scripts/agents/checkfail.py)", file)
+					}
+				}
+			}
+		}
 	}
 }
 
