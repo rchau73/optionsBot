@@ -1,0 +1,512 @@
+{
+  "docs/product/education/tips.json": {
+    "max_mm_pct.raise_risk": [
+      ["liquidates at 100", "example:Deribit liquidates at 100 % of the margin balance, the exchange's rule"]
+    ]
+  },
+  "frontend/content/empty-states.json": {
+    "monitor.gex.empty": [
+      ["every 60 s", "match:cmd/bot/main.go#gexMgr\\.StartBackground\\(ctx,\\s(\\d+)\\*time\\.Second\\)"]
+    ],
+    "monitor.gex.stale": [
+      ["over 5 minutes old", "code:internal/strategy/gexready.go#GEXStaleAfter /time.Minute"]
+    ],
+    "monitor.kpi.error": [
+      ["never as 0", "example:zero is a definition, not a rule value"]
+    ]
+  },
+  "frontend/content/glossary.json": {
+    "actions.long": [
+      ["valid once for 30 minutes", "code:frontend/lib/auth/service.js#RESET_LINK_TTL_MS /60000"]
+    ],
+    "activation.long": [
+      ["within 24 hours", "code:internal/usage/activation.go#ActivationWindow /time.Hour"],
+      ["Under 10 new people", "code:internal/usage/drops.go#DropMinBase"]
+    ],
+    "active people.long": [
+      ["the last 30 days", "code:internal/usage/report.go#MonthDays"]
+    ],
+    "backtest.commission_per_contract.long": [
+      ["capped at 12.5 %", "code:internal/orders/types.go#OptionFeeCap *100"]
+    ],
+    "backtest.commission_per_contract.short": [
+      ["(0.0003 = 0.03 %)", "config:Backtest.CommissionPerContract", "config:Backtest.CommissionPerContract *100"]
+    ],
+    "backtest.slippage_pct.long": [
+      ["0.001 is 0.1 %", "config:Backtest.SlippagePct", "config:Backtest.SlippagePct *100"]
+    ],
+    "churn pause.long": [
+      ["After 3 round trips in 60 minutes", "config:ChurnMaxRoundTrips", "config:ChurnWindowMinutes"]
+    ],
+    "churn pause.short": [
+      ["3 times within 60 minutes", "config:ChurnMaxRoundTrips", "config:ChurnWindowMinutes"]
+    ],
+    "close only.long": [
+      ["From 25 days", "config:CloseOnlyBelowDTE"],
+      ["Under 25 days", "config:CloseOnlyBelowDTE"]
+    ],
+    "close only.short": [
+      ["Under 25 days", "config:CloseOnlyBelowDTE"]
+    ],
+    "daily swing.long": [
+      ["√365", "example:days in a year, part of the formula (crypto trades every day)"],
+      ["With DVOL 50 that is about 2.6 %", "example:a worked example's DVOL", "example:the worked example: 50 / √365"],
+      ["days of 2 and 3 typical swings", "match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s0,\\s(\\d+)", "match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s0,\\s\\d+,\\s(\\d+)"]
+    ],
+    "daily swing.short": [
+      ["√365", "example:days in a year, part of the formula (crypto trades every day)"]
+    ],
+    "delta drift.long": [
+      ["Below 0.10", "config:DeltaDriftThreshold"]
+    ],
+    "delta drift.short": [
+      ["below 0.10", "config:DeltaDriftThreshold"]
+    ],
+    "delta exit.long": [
+      ["At 0.30", "config:DeltaExitThreshold"],
+      ["the 2 times stop-loss", "config:StopLossMultiplier"]
+    ],
+    "delta exit.short": [
+      ["reaches 0.30", "config:DeltaExitThreshold"]
+    ],
+    "delta.long": [
+      ["coin moves by 1.", "example:delta's definition"],
+      ["A 0.16-delta option pays out about 16 times in 100", "config:DTEDeltaMatrix.0.Deltas.0", "config:DTEDeltaMatrix.0.Deltas.0 *100", "example:per hundred"],
+      ["delta −0.227, 0.2 sold, holds +0.045 BTC", "example:a worked position", "example:a worked position", "example:a worked position"]
+    ],
+    "delta.short": [
+      ["from 0 to 1", "example:delta's range", "example:delta's range"]
+    ],
+    "delta_drift_threshold.long": [
+      ["at most 75 %", "code:internal/config/config.go#MaxDriftToEntryRatio *100"]
+    ],
+    "delta_drift_threshold.short": [
+      ["(0.10 shipped)", "config:DeltaDriftThreshold"]
+    ],
+    "delta_exit_threshold.short": [
+      ["(0.30 shipped)", "config:DeltaExitThreshold"]
+    ],
+    "dte.long": [
+      ["about 25 and 50 days out for BTC", "btc:DTEDeltaMatrix.0.DTE", "btc:DTEDeltaMatrix.1.DTE"],
+      ["30 and 50 for ETH", "eth:DTEDeltaMatrix.0.DTE", "eth:DTEDeltaMatrix.1.DTE"],
+      ["when 15 days or fewer", "config:RolloutDTE"]
+    ],
+    "dte_delta_matrix.deltas.long": [
+      ["0.16 means each leg has roughly a 16 %", "config:DTEDeltaMatrix.0.Deltas.0", "config:DTEDeltaMatrix.0.Deltas.0 *100"]
+    ],
+    "dte_delta_matrix.deltas.short": [
+      ["(0.16 shipped)", "config:DTEDeltaMatrix.0.Deltas.0"]
+    ],
+    "dte_delta_matrix.long": [
+      ["BTC ships with 25 and 50 days, ETH with 30 and 50", "btc:DTEDeltaMatrix.0.DTE", "btc:DTEDeltaMatrix.1.DTE", "eth:DTEDeltaMatrix.0.DTE", "eth:DTEDeltaMatrix.1.DTE"],
+      ["all at 0.16 delta", "config:DTEDeltaMatrix.0.Deltas.0"]
+    ],
+    "dvol.long": [
+      ["next 30 days", "code:internal/marketdata/dvolgate.go#DVOLATMTargetDTE"]
+    ],
+    "dvol.short": [
+      ["30-day move", "code:internal/marketdata/dvolgate.go#DVOLATMTargetDTE"]
+    ],
+    "expiry.long": [
+      ["when 15 days or fewer", "config:RolloutDTE"]
+    ],
+    "flip buffer.long": [
+      ["1.5 times", "config:GammaFlipBufferSD"]
+    ],
+    "flip buffer.short": [
+      ["1.5 normal days", "config:GammaFlipBufferSD"]
+    ],
+    "freeze.long": [
+      ["for 2 daily closes", "config:IVBandConfirmDays"]
+    ],
+    "gamma regime.long": [
+      ["for 2 daily closes", "config:IVBandConfirmDays"]
+    ],
+    "gamma.long": [
+      ["with 15 days or fewer", "config:RolloutDTE"]
+    ],
+    "gamma_flip_buffer_sd.short": [
+      ["(1.5 shipped)", "config:GammaFlipBufferSD"]
+    ],
+    "gex anchor.long": [
+      ["on 2 snapshots", "config:GEXShedConfirmSnapshots"],
+      ["for 24 hours", "config:GEXRepairReleaseHours"]
+    ],
+    "gex wait.short": [
+      ["over 5 minutes old", "code:internal/strategy/gexready.go#GEXStaleAfter /time.Minute"]
+    ],
+    "hedge band.long": [
+      ["at most 12 orders", "code:internal/config/fixed.go#FixedFuturesHedgeMaxPerHour"]
+    ],
+    "hedge band.short": [
+      ["5 % of the margin balance", "code:internal/config/fixed.go#FixedFuturesHedgeBandPct"]
+    ],
+    "im limit.long": [
+      ["50 % when DVOL is high", "config:IVMarginBands.0.max_im_pct"],
+      ["35 % in the middle", "config:IVMarginBands.1.max_im_pct"],
+      ["20 % when it is low", "config:IVMarginBands.2.max_im_pct"],
+      ["the limit is 20 %", "config:IVMarginBands.2.max_im_pct"]
+    ],
+    "im limit.short": [
+      ["20, 35 or 50 %", "config:IVMarginBands.2.max_im_pct", "config:IVMarginBands.1.max_im_pct", "config:IVMarginBands.0.max_im_pct"]
+    ],
+    "im over limit.long": [
+      ["more than 1.5 points", "config:RebalanceStartupBandPct"]
+    ],
+    "instrument.short": [
+      ["BTC-27NOV26-90000-P", "example:a sample instrument name", "example:a sample instrument name"]
+    ],
+    "iv percentile.long": [
+      ["0 means it is the lowest of the year, 100 the highest", "example:the bottom of the percentile scale", "example:the top of the percentile scale"]
+    ],
+    "iv percentile.short": [
+      ["from 0 (lowest) to 100 (highest)", "example:the bottom of the percentile scale", "example:the top of the percentile scale"]
+    ],
+    "iv_margin_bands.short": [
+      ["50 %, 35 % or 20 %", "config:IVMarginBands.0.max_im_pct", "config:IVMarginBands.1.max_im_pct", "config:IVMarginBands.2.max_im_pct"]
+    ],
+    "lapsed.long": [
+      ["in the 4 weeks before", "code:internal/usage/lapsed.go#LapsedLookbackWeeks"],
+      ["Under 10 people", "code:internal/usage/drops.go#DropMinBase"]
+    ],
+    "lapsed.short": [
+      ["in the 4 weeks before", "code:internal/usage/lapsed.go#LapsedLookbackWeeks"]
+    ],
+    "lead time.long": [
+      ["the 3-day soak", "code:frontend/lib/analytics/deliveryView.js#SOAK_DAYS"]
+    ],
+    "liquidity cap.long": [
+      ["capped at 10 %", "config:LiquidityCapOIPct"]
+    ],
+    "margin.long": [
+      ["reaches 100 %", "example:Deribit liquidates at 100 % of the margin balance, the exchange's rule"]
+    ],
+    "max_leg_size_multiple.short": [
+      ["(2 shipped)", "config:MaxLegSizeMultiple"]
+    ],
+    "max_mm_pct.long": [
+      ["liquidates at 100 %", "example:Deribit liquidates at 100 % of the margin balance, the exchange's rule"]
+    ],
+    "max_mm_pct.short": [
+      ["(35 shipped)", "config:MaxMMPct"]
+    ],
+    "min_premium.long": [
+      ["0 accepts any premium", "example:zero is a definition, not a rule value"]
+    ],
+    "min_premium.short": [
+      ["(0.001 shipped)", "config:MinPremiumBTC"]
+    ],
+    "mm limit.long": [
+      ["exchange's 100 %", "example:Deribit liquidates at 100 % of the margin balance, the exchange's rule"]
+    ],
+    "mm limit.short": [
+      ["reaches 35 %", "config:MaxMMPct"]
+    ],
+    "mm.long": [
+      ["reaches 100 %", "example:Deribit liquidates at 100 % of the margin balance, the exchange's rule"],
+      ["at 35 %", "config:MaxMMPct"]
+    ],
+    "mm.short": [
+      ["At 100 %", "example:Deribit liquidates at 100 % of the margin balance, the exchange's rule"]
+    ],
+    "nps.long": [
+      ["from 0 to 10", "example:the low end of the standard 0 to 10 recommendation scale", "example:the high end of the standard 0 to 10 recommendation scale"],
+      ["Promoters answer 9–10, passives 7–8 and detractors 0–6", "match:frontend/lib/analytics/nps.js#Number\\(score\\)\\s>=\\s(\\d+)", "example:the high end of the standard 0 to 10 recommendation scale", "example:the standard Net Promoter Score bands", "example:the standard Net Promoter Score bands", "example:the low end of the standard 0 to 10 recommendation scale", "example:the standard Net Promoter Score bands"],
+      ["from −100 to +100", "example:the score's range", "example:the score's range"]
+    ],
+    "nps.short": [
+      ["(9–10)", "match:frontend/lib/analytics/nps.js#Number\\(score\\)\\s>=\\s(\\d+)", "example:the high end of the standard 0 to 10 recommendation scale"],
+      ["(0–6)", "example:the low end of the standard 0 to 10 recommendation scale", "example:the standard Net Promoter Score bands"]
+    ],
+    "p&l %.long": [
+      ["+50 % means half the premium is profit, 0 % is break-even, −100 % means", "example:an illustration: half the premium", "example:zero is a definition, not a rule value", "example:a loss of the whole premium, by definition"],
+      ["near −200 % with the 2 times setting", "config:StopLossMultiplier *100", "config:StopLossMultiplier"]
+    ],
+    "p&l %.risk_income": [
+      ["take-profit (+50 %)", "config:ROITakeProfit *100"],
+      ["about −200 %", "config:StopLossMultiplier *100"]
+    ],
+    "p&l %.short": [
+      ["+50 % is half", "example:an illustration: half the premium"]
+    ],
+    "premium kept.long": [
+      ["sold for 0.0100 and now costs 0.0060, 40 %", "example:a worked example", "example:a worked example", "example:a worked example"]
+    ],
+    "price.short": [
+      ["0.0125 BTC", "example:a sample price"]
+    ],
+    "quantity.long": [
+      ["A 0.1 BTC option covers a move of 0.1 BTC", "example:a sample size", "example:a sample size"]
+    ],
+    "quantity.short": [
+      ["0.1 BTC", "example:a sample size"]
+    ],
+    "reconcile.long": [
+      ["lasts 2 checks", "code:internal/strategy/orphans.go#driftConfirmations"]
+    ],
+    "release train.short": [
+      ["last 8 days", "code:frontend/lib/analytics/deliveryView.js#TRAIN_DAYS"]
+    ],
+    "repair.long": [
+      ["waits 72 hours", "config:RepairCooldownHours"]
+    ],
+    "repair_cooldown_hours.short": [
+      ["(72 shipped)", "config:RepairCooldownHours"]
+    ],
+    "retention.long": [
+      ["under 10 people or 4 ended weeks", "code:internal/usage/flatten.go#FlatMinUsers", "code:internal/usage/flatten.go#FlatWeeks +1"]
+    ],
+    "roi_take_profit.short": [
+      ["(0.50 = 50 % shipped)", "config:ROITakeProfit", "config:ROITakeProfit *100"]
+    ],
+    "rollout_dte.short": [
+      ["(15 shipped)", "config:RolloutDTE"]
+    ],
+    "shed.long": [
+      ["on 2 snapshots", "config:GEXShedConfirmSnapshots"]
+    ],
+    "slot.long": [
+      ["about 25 days out at 0.16 delta", "example:'such as': a sample slot", "config:DTEDeltaMatrix.0.Deltas.0"]
+    ],
+    "sma trend.long": [
+      ["9-day and 21-day", "match:internal/strategy/gamma.go#SMA9:\\ssmaOf\\(closes,\\s(\\d+)\\)", "match:internal/strategy/gamma.go#SMA21:\\ssmaOf\\(closes,\\s(\\d+)\\)"]
+    ],
+    "sma trend.short": [
+      ["9-day and 21-day", "match:internal/strategy/gamma.go#SMA9:\\ssmaOf\\(closes,\\s(\\d+)\\)", "match:internal/strategy/gamma.go#SMA21:\\ssmaOf\\(closes,\\s(\\d+)\\)"]
+    ],
+    "soak.long": [
+      ["at least 3 days old", "code:frontend/lib/analytics/deliveryView.js#SOAK_DAYS"]
+    ],
+    "soak.short": [
+      ["The 3 days", "code:frontend/lib/analytics/deliveryView.js#SOAK_DAYS"]
+    ],
+    "stop hold.long": [
+      ["after 72 hours", "config:RepairCooldownHours"],
+      ["the 72 hours end", "config:RepairCooldownHours"]
+    ],
+    "stop hold.short": [
+      ["for 72 hours", "config:RepairCooldownHours"]
+    ],
+    "stop waiting.long": [
+      ["more than 20 %", "config:StopSpreadGuardPct"],
+      ["after 5 minutes", "config:StopSpreadMaxWaitMin"]
+    ],
+    "stop waiting.risk_income": [
+      ["up to 5 minutes", "config:StopSpreadMaxWaitMin"]
+    ],
+    "stop waiting.short": [
+      ["up to 5 minutes", "config:StopSpreadMaxWaitMin"]
+    ],
+    "stop-loss.long": [
+      ["(2 times)", "config:StopLossMultiplier"],
+      ["up to 5 minutes", "config:StopSpreadMaxWaitMin"]
+    ],
+    "stop-loss.short": [
+      ["reaches 2 times", "config:StopLossMultiplier"]
+    ],
+    "stop_loss_multiplier.short": [
+      ["(2 shipped)", "config:StopLossMultiplier"]
+    ],
+    "take-profit.short": [
+      ["once 50 %", "config:ROITakeProfit *100"]
+    ],
+    "time roll.long": [
+      ["When 15 days or fewer", "config:RolloutDTE"]
+    ],
+    "time roll.short": [
+      ["when 15 days or fewer", "config:RolloutDTE"]
+    ],
+    "username.short": [
+      ["3 to 64 of a-z, 0-9", "match:frontend/lib/users.js#USERNAME\\s=\\s/\\^\\[a-z0-9\\._-\\]\\{(\\d+),", "match:frontend/lib/users.js#USERNAME\\s=\\s/\\^\\[a-z0-9\\._-\\]\\{\\d+,(\\d+)\\}", "example:a character range", "example:a character range"]
+    ],
+    "vega.short": [
+      ["by 1 point", "example:vega's definition"]
+    ],
+    "win / loss size.long": [
+      ["Below 1 means", "example:a ratio of 1 is equal sizes"]
+    ],
+    "worst case.long": [
+      ["3 daily standard deviations", "code:internal/api/summary.go#WorstCaseSigmas"]
+    ],
+    "worst case.risk_income": [
+      ["more than 3 swings", "code:internal/api/summary.go#WorstCaseSigmas"]
+    ],
+    "worst case.short": [
+      ["3 typical daily swings", "code:internal/api/summary.go#WorstCaseSigmas"]
+    ],
+    "worst week.short": [
+      ["any 7 days", "code:internal/perf/perf.go#Week /time.Hour /24"]
+    ]
+  },
+  "frontend/content/monitor-guide.md": {
+    "Account": [
+      ["MM reaches 100 %", "code:frontend/lib/account.js#LIQUIDATION_MM_PCT"],
+      ["\"1 of 2 daily closes\"", "example:a sample countdown's first day", "config:IVBandConfirmDays"],
+      ["by 1.5 points or less", "config:RebalanceStartupBandPct"],
+      ["about 3.5 % from the index", "example:the testnet perpetual's observed gap, not a rule"],
+      ["every 10 minutes", "code:internal/config/fixed.go#FixedFuturesHedgeRecheckMinutes"],
+      ["for example 2.8 SOL", "example:a sample size"],
+      ["a 5 % or 10 % move", "match:internal/hedge/futures.go#ScenarioMoves\\s=\\s\\[\\]float64\\{-\\d+,\\s-(\\d+)", "match:internal/hedge/futures.go#ScenarioMoves\\s=\\s\\[\\]float64\\{-(\\d+)"],
+      ["5 % of the margin balance", "code:internal/config/fixed.go#FixedFuturesHedgeBandPct"],
+      ["section 8", "example:a section number of OptionStrategy.md"]
+    ],
+    "Active sessions": [
+      ["\"3 wrong-password attempts since.\"", "example:a sample line"],
+      ["from 0 each time", "example:zero is a definition, not a rule value"],
+      ["within 15 minutes", "code:frontend/lib/auth/tokens.js#ACCESS_TTL_SEC /60"]
+    ],
+    "Activity": [
+      ["in 24-hour format", "example:the clock format"],
+      ["\"Sold 30,000 USD", "example:a sample journal sentence"],
+      ["(it was +0.4200 BTC, about +0.0200 BTC after; the band is ±0.3000 BTC)", "example:a sample journal sentence", "example:a sample journal sentence", "example:a sample journal sentence"],
+      ["more than 1.5 times", "code:internal/marketdata/dvolgate.go#DVOLMarkRatioMax"],
+      ["more than 25 % while the price moves less than 1 %", "code:internal/marketdata/dvolgate.go#DVOLJumpMaxPct", "code:internal/marketdata/dvolgate.go#DVOLSpotFlatPct"],
+      ["again every 30 minutes", "code:internal/marketdata/dvolgate.go#DVOLHoldMax /time.Minute"],
+      ["after 30 minutes", "code:internal/marketdata/dvolgate.go#DVOLHoldMax /time.Minute"],
+      ["after 2 hours", "code:internal/marketdata/dvolgate.go#DVOLMarksFallbackAfter /time.Hour"],
+      ["section 9", "example:a section number of OptionStrategy.md"]
+    ],
+    "Details (pro)": [
+      ["from 80 % of the threshold", "code:frontend/lib/details.js#DELTA_EXIT_WARN *100"],
+      ["a +1 % move", "example:the unit the delta is quoted per"],
+      ["a put at Δ −0.227, 0.2 sold, is +0.045 BTC", "example:a worked position", "example:a worked position", "example:a worked position"],
+      ["a call at Δ +0.088, 0.2 sold (−0.018 BTC), the strangle's net is +0.028 BTC", "example:a worked position", "example:a worked position", "example:a worked position", "example:a worked position"],
+      ["sections 4, 6 and 9", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md"]
+    ],
+    "Download my data": [
+      ["3 times an hour", "code:frontend/lib/auth/limits.js#MY_DATA_DOWNLOADS"],
+      ["A 4th try", "code:frontend/lib/auth/limits.js#MY_DATA_DOWNLOADS +1"]
+    ],
+    "For admins": [
+      ["username of 3 to 64 letters", "match:frontend/lib/users.js#USERNAME\\s=\\s/\\^\\[a-z0-9\\._-\\]\\{(\\d+),", "match:frontend/lib/users.js#USERNAME\\s=\\s/\\^\\[a-z0-9\\._-\\]\\{\\d+,(\\d+)\\}"],
+      ["at least 12 characters", "code:frontend/lib/users.js#MIN_PASSWORD"],
+      ["no sign-in for 90 days", "code:frontend/lib/users.js#UNUSED_DAYS"],
+      ["\"Unused for 90 days\"", "code:frontend/lib/users.js#UNUSED_DAYS"],
+      ["more than 90 days old", "code:frontend/lib/users.js#UNUSED_DAYS"],
+      ["The 90 days are fixed", "code:frontend/lib/users.js#UNUSED_DAYS"],
+      ["after 5 wrong passwords in 15 minutes a username is locked for 15 minutes", "code:frontend/lib/auth/limits.js#LOCK_FAILURES", "code:frontend/lib/auth/limits.js#LOCK_WINDOW_MS /60000", "code:frontend/lib/auth/limits.js#LOCK_WINDOW_MS /60000"],
+      ["newest 50,000 lines", "code:frontend/lib/audit.js#AUDIT_EXPORT_MAX"],
+      ["visited in the 4 weeks before", "code:internal/usage/lapsed.go#LapsedLookbackWeeks"],
+      ["rises 20 points or more over the 3 weeks before", "code:internal/usage/drops.go#DropFunnelPts", "code:internal/usage/drops.go#DropBaseWeeks"],
+      ["Under 10 people it gives", "code:internal/usage/drops.go#DropMinBase"],
+      ["each of the 12 weeks after", "code:internal/usage/report.go#CohortWeeks"],
+      ["never 0 %", "example:zero is a definition, not a rule value"],
+      ["last 3 weeks is within 5 points", "code:internal/usage/flatten.go#FlatWeeks", "code:internal/usage/flatten.go#FlatStepPts"],
+      ["Under 10 people, or before 4 weeks", "code:internal/usage/flatten.go#FlatMinUsers", "code:internal/usage/flatten.go#FlatWeeks +1"],
+      ["within 24 hours", "code:internal/usage/activation.go#ActivationWindow /time.Hour"],
+      ["\"8 of 12\"", "example:a sample count", "example:a sample count"],
+      ["the last 12 weeks", "code:internal/usage/activation.go#ActivationWeeks"],
+      ["falls 20 points or more under the 3 weeks before", "code:internal/usage/drops.go#DropFunnelPts", "code:internal/usage/drops.go#DropBaseWeeks"],
+      ["Under 10 new people", "code:internal/usage/drops.go#DropMinBase"],
+      ["in those 3 weeks", "code:internal/usage/drops.go#DropBaseWeeks"]
+    ],
+    "How it works": [
+      ["**1. One", "example:the number of a step"],
+      ["**2. What", "example:the number of a step"],
+      ["**3. How", "example:the number of a step"],
+      ["**4. The", "example:the number of a step"],
+      ["From 25 days to expiry", "config:CloseOnlyBelowDTE"],
+      ["under 25 it is only", "config:CloseOnlyBelowDTE"],
+      ["sections 1 to 4", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md"]
+    ],
+    "How-to videos": [
+      ["run 45 to 75 seconds", "match:docs/product/education/videos.json#\"video\\.freeze\"[^}]*?\"duration_sec\":\\s(\\d+)", "match:docs/product/education/videos.json#\"video\\.rebalance\"[^}]*?\"duration_sec\":\\s(\\d+)"]
+    ],
+    "Income": [
+      ["Last 6 months", "code:internal/api/summary.go#SummaryMonths"],
+      ["it is 0 by definition", "example:zero is a definition, not a rule value"],
+      ["0 % in the coin", "example:zero is a definition, not a rule value"],
+      ["from=2026-10-28T11:45Z", "example:a sample address", "example:a sample address", "example:a sample address", "example:a sample address"],
+      ["needs 7 days", "code:internal/perf/perf.go#Week /time.Hour /24"],
+      ["section 4", "example:a section number of OptionStrategy.md"]
+    ],
+    "Notifications": [
+      ["Above 9 it shows 9+", "match:frontend/lib/notifications.js#count\\s>\\s(\\d+)\\s\\?", "match:frontend/lib/notifications.js#\\?\\s\"(\\d+)\\+\""],
+      ["kept 90 days", "code:frontend/lib/notifications.js#RETENTION_DAYS"]
+    ],
+    "Overview": [
+      ["updated 14:02", "example:a sample status line", "example:a sample status line"],
+      ["1 day, 1 week or 1 month", "match:internal/api/routes_summary.go#\"(\\d+)d\":\\s", "match:internal/api/routes_summary.go#\"(\\d+)w\":\\s", "example:the month switch"],
+      ["with 60 daily candles", "code:internal/strategy/candles.go#CandleDays"],
+      ["last 500 journal lines", "code:internal/orders/log.go#RecentEvents"],
+      ["open for 10 seconds", "code:frontend/lib/sincevisit.js#VISIT_AFTER_MS /1000"],
+      ["Away more than 30 days, it covers the last 30 days", "code:frontend/lib/sincevisit.js#MAX_WINDOW_DAYS", "code:frontend/lib/sincevisit.js#MAX_WINDOW_DAYS"],
+      ["move of 3 typical daily swings", "code:internal/api/summary.go#WorstCaseSigmas"],
+      ["\"GEX 40s ago\"", "example:a sample age"],
+      ["sections 3, 8 and 9", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md"]
+    ],
+    "Positions": [
+      ["\"62 % of the premium earned\"", "example:sample words"],
+      ["for a 1 % move", "example:the unit the delta is quoted per"],
+      ["at −10, −5, +5 and +10 %", "match:internal/hedge/futures.go#ScenarioMoves\\s=\\s\\[\\]float64\\{-(\\d+)", "match:internal/hedge/futures.go#ScenarioMoves\\s=\\s\\[\\]float64\\{-\\d+,\\s-(\\d+)", "match:internal/hedge/futures.go#ScenarioMoves\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s(\\d+)", "match:internal/hedge/futures.go#ScenarioMoves\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s\\d+,\\s(\\d+)"],
+      ["at −20, −10, −5, +5, +10 and +20 %", "match:internal/api/payoffhedge.go#PayoffHedgeMoves\\s=\\s\\[\\]float64\\{-(\\d+)", "match:internal/api/payoffhedge.go#PayoffHedgeMoves\\s=\\s\\[\\]float64\\{-\\d+,\\s-(\\d+)", "match:internal/api/payoffhedge.go#PayoffHedgeMoves\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s-(\\d+)", "match:internal/api/payoffhedge.go#PayoffHedgeMoves\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s-\\d+,\\s(\\d+)", "match:internal/api/payoffhedge.go#PayoffHedgeMoves\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s-\\d+,\\s\\d+,\\s(\\d+)", "match:internal/api/payoffhedge.go#PayoffHedgeMoves\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s-\\d+,\\s\\d+,\\s\\d+,\\s(\\d+)"],
+      ["under 25 days to expiry", "config:CloseOnlyBelowDTE"],
+      ["sections 3, 4 and 5", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md"]
+    ],
+    "Roles": [
+      ["starts at 0", "example:the percentile scale starts at zero"],
+      ["the run's 7 days", "match:cmd/labrun/main.go#\"days\",\\s(\\d+)"],
+      ["fewer than 4 of the 7 days", "code:frontend/lib/labpreview.js#PREVIEW_MIN_REPLAY_DAYS", "match:cmd/labrun/main.go#\"days\",\\s(\\d+)"],
+      ["at most 15 minutes", "code:frontend/lib/labpreview.js#CONFIRM_TOKEN_MINUTES"]
+    ],
+    "SOL and XRP bots": [
+      ["5,000 USDC each", "match:docs/operations.md#testnet\\saccount\\swith\\s([\\d,]+)\\sUSDC"],
+      ["10 SOL or 1,000 XRP", "example:Deribit's contract size", "example:Deribit's contract size"],
+      ["about 30 and about 50 days", "match:config_sol.yaml#-\\sdte:\\s(\\d+)", "match:config_xrp.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+)"],
+      ["first 90 days", "code:internal/config/fixed.go#FixedChainIVMinDays"],
+      ["needs 90 days", "code:internal/config/fixed.go#FixedChainIVMinDays"],
+      ["section 3", "example:a section number of OptionStrategy.md"]
+    ],
+    "Sign-in and password": [
+      ["ends after 14 days", "code:frontend/lib/auth/tokens.js#REFRESH_TTL_SEC /86400"],
+      ["after 12 hours for an admin", "match:frontend/lib/auth/idle.js#IDLE_LIMIT_HOURS\\s=\\s\\{\\sadmin:\\s(\\d+)"],
+      ["after 14 days for a manager or a user", "match:frontend/lib/auth/idle.js#manager:\\s(\\d+)\\s\\*\\s24,\\suser:\\s14"],
+      ["not used for 12 hours", "match:frontend/lib/auth/idle.js#IDLE_LIMIT_HOURS\\s=\\s\\{\\sadmin:\\s(\\d+)"],
+      ["at least 12 characters", "code:frontend/lib/users.js#MIN_PASSWORD"],
+      ["besides the 12 characters", "code:frontend/lib/users.js#MIN_PASSWORD"],
+      ["about 1,000 common passwords", "example:the rough size of the common-password list"],
+      ["5 wrong passwords in 15 minutes lock your username for 15 minutes", "code:frontend/lib/auth/limits.js#LOCK_FAILURES", "code:frontend/lib/auth/limits.js#LOCK_WINDOW_MS /60000", "code:frontend/lib/auth/limits.js#LOCK_WINDOW_MS /60000"]
+    ],
+    "The assistant": [
+      ["last 7 and 30 days", "match:frontend/lib/assistant/service.js#PERF_WINDOWS\\s=\\s\\{\\s\"7d\":\\s\"Last\\s(\\d+)", "match:frontend/lib/assistant/service.js#\"30d\":\\s\"Last\\s(\\d+)"],
+      ["a \"1\" on the Ask button", "example:the badge's count of one waiting question"],
+      ["from 0 to 10", "example:the low end of the standard 0 to 10 recommendation scale", "example:the high end of the standard 0 to 10 recommendation scale"],
+      ["A score of 9 or 10", "match:frontend/lib/analytics/nps.js#Number\\(score\\)\\s>=\\s(\\d+)", "example:the high end of the standard 0 to 10 recommendation scale"],
+      ["0 to 8 asks", "example:the low end of the standard 0 to 10 recommendation scale", "match:frontend/lib/analytics/nps.js#Number\\(score\\)\\s>=\\s(\\d+) -1"],
+      ["your first 14 days", "code:frontend/lib/analytics/nps.js#NPS_MIN_ACCOUNT_DAYS"],
+      ["send 10 requests a day", "code:frontend/lib/assistantRequests.js#REQUESTS_PER_DAY"],
+      ["section 12", "example:a section number of OptionStrategy.md"]
+    ],
+    "The four answers questions": [
+      ["a \"1\" shows", "example:the badge's count of one waiting card"],
+      ["again for 30 days", "code:frontend/lib/analytics/answers.js#ANSWERS_EVERY_DAYS"],
+      ["once every 30 days", "code:frontend/lib/analytics/answers.js#ANSWERS_EVERY_DAYS"],
+      ["account is 14 days old", "code:frontend/lib/analytics/nps.js#NPS_MIN_ACCOUNT_DAYS"],
+      ["at least 3 times", "code:frontend/lib/analytics/nps.js#NPS_MIN_SESSIONS"],
+      ["within 7 days after", "code:frontend/lib/analytics/answers.js#ANSWERS_AFTER_NPS_DAYS"]
+    ],
+    "The lab follow-up": [
+      ["window is 7 days", "code:internal/compare/labfollow.go#LabFollowDays"],
+      ["fewer than 7 whole UTC days", "code:internal/compare/labfollow.go#LabFollowDays"]
+    ],
+    "The monthly survey": [
+      ["from 0 to 10", "example:the low end of the standard 0 to 10 recommendation scale", "example:the high end of the standard 0 to 10 recommendation scale"],
+      ["a \"1\" shows", "example:the badge's count of one waiting question"],
+      ["A score of 9 or 10", "match:frontend/lib/analytics/nps.js#Number\\(score\\)\\s>=\\s(\\d+)", "example:the high end of the standard 0 to 10 recommendation scale"],
+      ["A score of 0 to 8", "example:the low end of the standard 0 to 10 recommendation scale", "match:frontend/lib/analytics/nps.js#Number\\(score\\)\\s>=\\s(\\d+) -1"],
+      ["At most 24 months", "code:frontend/lib/analytics/retention.js#SURVEY_TEXT_RETENTION_DAYS /365 *12"],
+      ["once every 30 days", "code:frontend/lib/analytics/nps.js#NPS_EVERY_DAYS"],
+      ["account is 14 days old", "code:frontend/lib/analytics/nps.js#NPS_MIN_ACCOUNT_DAYS"],
+      ["at least 3 times", "code:frontend/lib/analytics/nps.js#NPS_MIN_SESSIONS"],
+      ["last 7 days is a net loss", "match:frontend/lib/analytics/nps.js#range=(\\d+)d"]
+    ],
+    "Which environment you are looking at": [
+      ["section 12", "example:a section number of OptionStrategy.md"]
+    ],
+    "Worst case": [
+      ["(−3 daily standard deviations)", "match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-(\\d+)"],
+      ["a bad fall (−2), a quiet day (0), a strong rise (+2) and a very strong rise (+3)", "match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-\\d+,\\s-(\\d+)", "example:zero is a definition, not a rule value", "match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s0,\\s(\\d+)", "match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s0,\\s\\d+,\\s(\\d+)"],
+      ["sections 6 and 8", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md"]
+    ]
+  }
+}

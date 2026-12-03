@@ -261,7 +261,7 @@
   },
   "dte": {
     "short": "Days to expiry: how many whole days an option has left.",
-    "long": "DTE counts the full days until the option's expiry date, rounded down. The bot opens positions about 25 to 50 days out and closes them when 15 days or fewer are left. The same count is used for opening and for closing.",
+    "long": "DTE counts the full days until the option's expiry date, rounded down. The bot opens positions about 25 and 50 days out for BTC, and 30 and 50 for ETH. It closes them when 15 days or fewer are left. The same count is used for opening and for closing.",
     "risk_income": "More days left means more premium and more time for a big move; fewer days left means faster decay and sharper swings.",
     "source": "OptionStrategy.md#2-options-in-five-minutes",
     "labels": ["DTE"]
