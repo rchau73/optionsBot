@@ -2119,6 +2119,1052 @@
       }
     }
   },
+  "frozen": {
+    "/api/positions": {
+      "as_of": "2026-12-03T01:01:15.518391-03:00",
+      "strangles": [
+        {
+          "id": "st-1",
+          "slot": {
+            "dte": 25,
+            "delta": 0.16
+          },
+          "opened_at": "2026-12-03T01:01:14.411861-03:00",
+          "legs": [
+            {
+              "position_id": "BTC-28Dec26-110000-C",
+              "instrument": "BTC-28Dec26-110000-C",
+              "option_type": "call",
+              "side": "sell",
+              "strike": 110000,
+              "expiry": "2026-12-28T05:00:00-03:00",
+              "dte": 25.165792611215277,
+              "qty": 0.3,
+              "entry_price": 0.012,
+              "mark": 0.0035492144271045867,
+              "bid": 0.003442737994291449,
+              "ask": 0.0036556908599177243,
+              "mark_source": "live",
+              "mark_as_of": "2026-12-03T01:01:15.518391-03:00",
+              "premium_received": 0.0036,
+              "unrealised_pnl": 0.002535235671868624,
+              "roi_pct": 70.42321310746178,
+              "loss_multiple": -0.7042321310746178,
+              "stop_loss_mark": 0.036000000000000004,
+              "moneyness": "OTM",
+              "distance_to_strike_pct": 10.060019092923548,
+              "greeks": {
+                "delta": -0.04120038185847097,
+                "gamma": 0.00002,
+                "theta": -15,
+                "vega": 40,
+                "rho": 0,
+                "iv": 0.5212836867471315
+              },
+              "manual_close": {
+                "allowed": false,
+                "reason": "",
+                "rebuilt": false
+              }
+            },
+            {
+              "position_id": "BTC-28Dec26-90000-P",
+              "instrument": "BTC-28Dec26-90000-P",
+              "option_type": "put",
+              "side": "sell",
+              "strike": 90000,
+              "expiry": "2026-12-28T05:00:00-03:00",
+              "dte": 25.165792611215277,
+              "qty": 0.3,
+              "entry_price": 0.014,
+              "mark": 0.004249289802370865,
+              "bid": 0.0041218111082997385,
+              "ask": 0.004376768496441991,
+              "mark_source": "live",
+              "mark_as_of": "2026-12-03T01:01:15.518391-03:00",
+              "premium_received": 0.0042,
+              "unrealised_pnl": 0.0029252130592887404,
+              "roi_pct": 69.64792998306525,
+              "loss_multiple": -0.6964792998306525,
+              "stop_loss_mark": 0.042,
+              "moneyness": "OTM",
+              "distance_to_strike_pct": 9.950893469426187,
+              "greeks": {
+                "delta": 0.03901786938852375,
+                "gamma": 0.00002,
+                "theta": -15,
+                "vega": 40,
+                "rho": 0,
+                "iv": 0.5212836867471315
+              },
+              "manual_close": {
+                "allowed": false,
+                "reason": "",
+                "rebuilt": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "st-2",
+          "slot": {
+            "dte": 45,
+            "delta": 0.16
+          },
+          "opened_at": "2026-12-03T01:01:14.411861-03:00",
+          "legs": [
+            {
+              "position_id": "BTC-17Jan27-114000-C",
+              "instrument": "BTC-17Jan27-114000-C",
+              "option_type": "call",
+              "side": "sell",
+              "strike": 114000,
+              "expiry": "2027-01-17T05:00:00-03:00",
+              "dte": 45.165792611215274,
+              "qty": 0.3,
+              "entry_price": 0.012,
+              "mark": 0.0021997599654752877,
+              "bid": 0.002133767166511029,
+              "ask": 0.0022657527644395466,
+              "mark_source": "live",
+              "mark_as_of": "2026-12-03T01:01:15.518391-03:00",
+              "premium_received": 0.0036,
+              "unrealised_pnl": 0.0029400720103574134,
+              "roi_pct": 81.6686669543726,
+              "loss_multiple": -0.8166866695437259,
+              "stop_loss_mark": 0.036000000000000004,
+              "moneyness": "OTM",
+              "distance_to_strike_pct": 14.062201605393495,
+              "greeks": {
+                "delta": -0.12124403210786991,
+                "gamma": 0.00002,
+                "theta": -15,
+                "vega": 40,
+                "rho": 0,
+                "iv": 0.5212836867471315
+              },
+              "manual_close": {
+                "allowed": false,
+                "reason": "",
+                "rebuilt": false
+              }
+            },
+            {
+              "position_id": "BTC-17Jan27-87000-P",
+              "instrument": "BTC-17Jan27-87000-P",
+              "option_type": "put",
+              "side": "sell",
+              "strike": 87000,
+              "expiry": "2027-01-17T05:00:00-03:00",
+              "dte": 45.165792611215274,
+              "qty": 0.3,
+              "entry_price": 0.014,
+              "mark": 0.0030163861808900068,
+              "bid": 0.0029258945954633063,
+              "ask": 0.003106877766316707,
+              "mark_source": "live",
+              "mark_as_of": "2026-12-03T01:01:15.518391-03:00",
+              "premium_received": 0.0042,
+              "unrealised_pnl": 0.003295084145732998,
+              "roi_pct": 78.45438442221425,
+              "loss_multiple": -0.7845438442221424,
+              "stop_loss_mark": 0.042,
+              "moneyness": "OTM",
+              "distance_to_strike_pct": 12.952530353778647,
+              "greeks": {
+                "delta": 0.09905060707557292,
+                "gamma": 0.00002,
+                "theta": -15,
+                "vega": 40,
+                "rho": 0,
+                "iv": 0.5212836867471315
+              },
+              "manual_close": {
+                "allowed": false,
+                "reason": "",
+                "rebuilt": false
+              }
+            }
+          ]
+        },
+        {
+          "id": "st-3",
+          "slot": {
+            "dte": 60,
+            "delta": 0.18
+          },
+          "opened_at": "2026-12-03T01:01:14.411861-03:00",
+          "legs": [
+            {
+              "position_id": "BTC-1Feb27-116000-C",
+              "instrument": "BTC-1Feb27-116000-C",
+              "option_type": "call",
+              "side": "sell",
+              "strike": 116000,
+              "expiry": "2027-02-01T05:00:00-03:00",
+              "dte": 60.165792611215274,
+              "qty": 0.3,
+              "entry_price": 0.012,
+              "mark": 0.001753633511192665,
+              "bid": 0.001701024505856885,
+              "ask": 0.0018062425165284448,
+              "mark_source": "live",
+              "mark_as_of": "2026-12-03T01:01:15.518391-03:00",
+              "premium_received": 0.0036,
+              "unrealised_pnl": 0.0030739099466422005,
+              "roi_pct": 85.38638740672779,
+              "loss_multiple": -0.8538638740672779,
+              "stop_loss_mark": 0.036000000000000004,
+              "moneyness": "OTM",
+              "distance_to_strike_pct": 16.06329286162847,
+              "greeks": {
+                "delta": -0.1612658572325694,
+                "gamma": 0.00002,
+                "theta": -15,
+                "vega": 40,
+                "rho": 0,
+                "iv": 0.5212836867471315
+              },
+              "manual_close": {
+                "allowed": false,
+                "reason": "",
+                "rebuilt": false
+              }
+            }
+          ]
+        }
+      ],
+      "strategy_id": "short-strangle",
+      "underlying": "BTC"
+    },
+    "/api/status": {
+      "account": {
+        "equity": 2.5,
+        "margin_used": 0.42,
+        "as_of": "2026-12-03T01:01:15.519507-03:00"
+      },
+      "as_of": "2026-12-03T01:01:15.519507-03:00",
+      "config": null,
+      "connections": {},
+      "deployment": "demo",
+      "direction": "sma",
+      "environment": "testnet (demo)",
+      "eval_interval_ms": 0,
+      "event_counts": {
+        "risk_limit": 1,
+        "skipped": 2
+      },
+      "flip_buffer_pct": 2.728523520994718,
+      "gex_as_of": null,
+      "gex_bias": "",
+      "greeks": {
+        "net_delta": 0.055692538420444075,
+        "net_gamma": -0.00012,
+        "net_vega": -72,
+        "net_theta": 27
+      },
+      "halted": false,
+      "held_legs": null,
+      "history_since": "2026-06-03T01:01:14.411863-03:00",
+      "key_scope": null,
+      "loop_age_sec": 0,
+      "loop_at": "2026-12-03T01:01:15.519507-03:00",
+      "loop_stale": false,
+      "market": {
+        "as_of": "2026-12-03T01:01:15.519507-03:00",
+        "spot": 99945.46694302054,
+        "dvol": 52.12836867471316,
+        "iv_percentile": 55,
+        "option_iv": 0,
+        "distance_to_strike_pct": 0,
+        "distance_to_strike_sd": 0,
+        "delta": 0,
+        "bid": 0,
+        "ask": 0,
+        "mid": 0,
+        "spread_pct": 0,
+        "intrinsic": 0,
+        "extrinsic": 0,
+        "oi_as_of": "0001-01-01T00:00:00Z",
+        "gex_regime": "POSITIVE/PINNING",
+        "gamma_flip": 95947.64826529971
+      },
+      "median_flip": 0,
+      "open_legs": 5,
+      "open_strangles": 3,
+      "pending": 0,
+      "pnl": [
+        {
+          "slot": null,
+          "realised": 0,
+          "unrealised": 0.014769514833889977,
+          "total": 0.014769514833889977,
+          "open_legs": 5,
+          "closed_legs": 0
+        }
+      ],
+      "risk": {
+        "status": {
+          "limit_im_pct": 35,
+          "max_mm_pct": 35,
+          "reason": "DVOL band ≥30 (IM 35%) (confirmed)",
+          "band": {
+            "min_iv_pct": 30,
+            "max_im_pct": 35
+          },
+          "band_limit_pct": 35,
+          "live_iv_pct": 81,
+          "live_iv_known": true,
+          "regime_used": true,
+          "regime_known": true,
+          "regime_negative": false,
+          "frozen": true,
+          "freeze_reason": "gamma regime turned negative, not yet confirmed",
+          "pending": [
+            {
+              "rule": "dvol_band",
+              "to": "band ≥70 (IM 50%)",
+              "days": 1,
+              "need": 2
+            },
+            {
+              "rule": "gamma_regime",
+              "to": "negative",
+              "days": 1,
+              "need": 2
+            }
+          ],
+          "can_rebalance": true
+        },
+        "im_pct": 12.412722725609703,
+        "mm_pct": 8.688905907926792,
+        "unit": "USD",
+        "margin_balance": 185180.7430176361,
+        "as_of": "2026-12-03T01:01:15.519507-03:00",
+        "im_over_limit": false,
+        "im_under_use": false,
+        "entries_allowed": false
+      },
+      "sma": {
+        "sma9": 99700,
+        "sma21": 100400,
+        "swing_high": 103000,
+        "swing_high_date": "2026-11-21",
+        "swing_low": 98500,
+        "swing_low_date": "2026-11-25",
+        "price": 99945.46694302054,
+        "trend": "neutral",
+        "reason": "inside the swings, SMAs and price not aligned",
+        "sma9_band_pct": 0,
+        "candles": [
+          {
+            "date": "2026-10-04",
+            "open": 100000,
+            "high": 103382.01754231173,
+            "low": 98800,
+            "close": 102156.14381651356
+          },
+          {
+            "date": "2026-10-05",
+            "open": 102156.14381651356,
+            "high": 104866.92946594425,
+            "low": 100930.27009071539,
+            "close": 103623.44808887772
+          },
+          {
+            "date": "2026-10-06",
+            "open": 103623.44808887772,
+            "high": 105888.5623988044,
+            "low": 102379.96671181118,
+            "close": 104632.96679723755
+          },
+          {
+            "date": "2026-10-07",
+            "open": 104632.96679723755,
+            "high": 105888.5623988044,
+            "low": 102854.22763759317,
+            "close": 104103.469268819
+          },
+          {
+            "date": "2026-10-08",
+            "open": 104103.469268819,
+            "high": 105352.71090004483,
+            "low": 101864.24374141239,
+            "close": 103101.46127673319
+          },
+          {
+            "date": "2026-10-09",
+            "open": 103101.46127673319,
+            "high": 104512.10109250607,
+            "low": 101864.24374141239,
+            "close": 103272.82716650797
+          },
+          {
+            "date": "2026-10-10",
+            "open": 103272.82716650797,
+            "high": 105681.11593327347,
+            "low": 102033.55324050986,
+            "close": 104427.98017121883
+          },
+          {
+            "date": "2026-10-11",
+            "open": 104427.98017121883,
+            "high": 106076.17548280112,
+            "low": 103174.8444091642,
+            "close": 104818.35522015921
+          },
+          {
+            "date": "2026-10-12",
+            "open": 104818.35522015921,
+            "high": 106076.17548280112,
+            "low": 102454.81665556847,
+            "close": 103699.20714126364
+          },
+          {
+            "date": "2026-10-13",
+            "open": 103699.20714126364,
+            "high": 104943.59762695881,
+            "low": 101195.09530668089,
+            "close": 102424.18553307782
+          },
+          {
+            "date": "2026-10-14",
+            "open": 102424.18553307782,
+            "high": 103697.6765280567,
+            "low": 101195.09530668089,
+            "close": 102468.0598103327
+          },
+          {
+            "date": "2026-10-15",
+            "open": 102468.0598103327,
+            "high": 104513.47844886083,
+            "low": 101238.44309260871,
+            "close": 103274.18819057394
+          },
+          {
+            "date": "2026-10-16",
+            "open": 103274.18819057394,
+            "high": 104513.47844886083,
+            "low": 101843.07005018131,
+            "close": 103080.03041516327
+          },
+          {
+            "date": "2026-10-17",
+            "open": 103080.03041516327,
+            "high": 104316.99078014524,
+            "low": 100292.9883026892,
+            "close": 101511.12176385547
+          },
+          {
+            "date": "2026-10-18",
+            "open": 101511.12176385547,
+            "high": 102729.25522502173,
+            "low": 98941.37189376367,
+            "close": 100143.08896129926
+          },
+          {
+            "date": "2026-10-19",
+            "open": 100143.08896129926,
+            "high": 101410.57681612417,
+            "low": 98941.37189376367,
+            "close": 100208.0798578302
+          },
+          {
+            "date": "2026-10-20",
+            "open": 100208.0798578302,
+            "high": 102015.05745787399,
+            "low": 99005.58289953624,
+            "close": 100805.39274493477
+          },
+          {
+            "date": "2026-10-21",
+            "open": 100805.39274493477,
+            "high": 102015.05745787399,
+            "low": 99034.5680946467,
+            "close": 100237.41709984484
+          },
+          {
+            "date": "2026-10-22",
+            "open": 100237.41709984484,
+            "high": 101440.26610504297,
+            "low": 97331.2343558332,
+            "close": 98513.39509699718
+          },
+          {
+            "date": "2026-10-23",
+            "open": 98513.39509699718,
+            "high": 99695.55583816115,
+            "low": 96184.41423338049,
+            "close": 97352.64598520292
+          },
+          {
+            "date": "2026-10-24",
+            "open": 97352.64598520292,
+            "high": 98854.37432244759,
+            "low": 96184.41423338049,
+            "close": 97682.18806565968
+          },
+          {
+            "date": "2026-10-25",
+            "open": 97682.18806565968,
+            "high": 99473.94618428644,
+            "low": 96510.00180887176,
+            "close": 98294.41322557948
+          },
+          {
+            "date": "2026-10-26",
+            "open": 98294.41322557948,
+            "high": 99473.94618428644,
+            "low": 96459.4308894967,
+            "close": 97631.0029245918
+          },
+          {
+            "date": "2026-10-27",
+            "open": 97631.0029245918,
+            "high": 98802.5749596869,
+            "low": 94926.39154977568,
+            "close": 96079.34367386202
+          },
+          {
+            "date": "2026-10-28",
+            "open": 96079.34367386202,
+            "high": 97232.29579794836,
+            "low": 94271.91045407939,
+            "close": 95416.91341506012
+          },
+          {
+            "date": "2026-10-29",
+            "open": 95416.91341506012,
+            "high": 97371.9798948122,
+            "low": 94271.91045407939,
+            "close": 96217.37143756147
+          },
+          {
+            "date": "2026-10-30",
+            "open": 96217.37143756147,
+            "high": 98182.4491899808,
+            "low": 95062.76298031073,
+            "close": 97018.23042488222
+          },
+          {
+            "date": "2026-10-31",
+            "open": 97018.23042488222,
+            "high": 98182.4491899808,
+            "low": 95311.67662803824,
+            "close": 96469.30832797394
+          },
+          {
+            "date": "2026-11-01",
+            "open": 96469.30832797394,
+            "high": 97626.94002790963,
+            "low": 94170.58050902435,
+            "close": 95314.35274192748
+          },
+          {
+            "date": "2026-11-02",
+            "open": 95314.35274192748,
+            "high": 96458.1249748306,
+            "low": 94159.04783537479,
+            "close": 95302.67999531861
+          },
+          {
+            "date": "2026-11-03",
+            "open": 95302.67999531861,
+            "high": 97784.7582169782,
+            "low": 94159.04783537479,
+            "close": 96625.2551551168
+          },
+          {
+            "date": "2026-11-04",
+            "open": 96625.2551551168,
+            "high": 98802.9621585146,
+            "low": 95465.7520932554,
+            "close": 97631.38553212905
+          },
+          {
+            "date": "2026-11-05",
+            "open": 97631.38553212905,
+            "high": 98802.9621585146,
+            "low": 96074.2507982566,
+            "close": 97241.14453264838
+          },
+          {
+            "date": "2026-11-06",
+            "open": 97241.14453264838,
+            "high": 98408.03826704016,
+            "low": 95361.20508085864,
+            "close": 96519.43834095004
+          },
+          {
+            "date": "2026-11-07",
+            "open": 96519.43834095004,
+            "high": 98271.13803111934,
+            "low": 95361.20508085864,
+            "close": 97105.86761968314
+          },
+          {
+            "date": "2026-11-08",
+            "open": 97105.86761968314,
+            "high": 99986.45537603188,
+            "low": 95940.59720824694,
+            "close": 98800.84523323308
+          },
+          {
+            "date": "2026-11-09",
+            "open": 98800.84523323308,
+            "high": 101042.68954311727,
+            "low": 97615.23509043427,
+            "close": 99844.55488450323
+          },
+          {
+            "date": "2026-11-10",
+            "open": 99844.55488450323,
+            "high": 101042.68954311727,
+            "low": 98286.58517442088,
+            "close": 99480.34936682275
+          },
+          {
+            "date": "2026-11-11",
+            "open": 99480.34936682275,
+            "high": 100674.11355922461,
+            "low": 97858.93417461788,
+            "close": 99047.50422532174
+          },
+          {
+            "date": "2026-11-12",
+            "open": 99047.50422532174,
+            "high": 101202.79388543461,
+            "low": 97858.93417461788,
+            "close": 100002.76075635832
+          },
+          {
+            "date": "2026-11-13",
+            "open": 100002.76075635832,
+            "high": 102990.67016343071,
+            "low": 98802.72762728202,
+            "close": 101769.43692038607
+          },
+          {
+            "date": "2026-11-14",
+            "open": 101769.43692038607,
+            "high": 103796.29123487417,
+            "low": 100548.20367734143,
+            "close": 102565.50517280056
+          },
+          {
+            "date": "2026-11-15",
+            "open": 102565.50517280056,
+            "high": 103796.29123487417,
+            "low": 100773.86865209504,
+            "close": 101997.84276527839
+          },
+          {
+            "date": "2026-11-16",
+            "open": 101997.84276527839,
+            "high": 103221.81687846173,
+            "low": 100402.93749069195,
+            "close": 101622.40636709712
+          },
+          {
+            "date": "2026-11-17",
+            "open": 101622.40636709712,
+            "high": 103881.79471643806,
+            "low": 100402.93749069195,
+            "close": 102649.99477908899
+          },
+          {
+            "date": "2026-11-18",
+            "open": 102649.99477908899,
+            "high": 105408.87095371088,
+            "low": 101418.19484173991,
+            "close": 104158.96339299493
+          },
+          {
+            "date": "2026-11-19",
+            "open": 104158.96339299493,
+            "high": 105686.7446837258,
+            "low": 102909.05583227899,
+            "close": 104433.54217759466
+          },
+          {
+            "date": "2026-11-20",
+            "open": 104433.54217759466,
+            "high": 105686.7446837258,
+            "low": 102225.75219282357,
+            "close": 103467.36051905219
+          },
+          {
+            "date": "2026-11-21",
+            "open": 103467.36051905219,
+            "high": 104708.96884528082,
+            "low": 101729.1379954124,
+            "close": 102964.71457025547
+          },
+          {
+            "date": "2026-11-22",
+            "open": 102964.71457025547,
+            "high": 105083.93938120216,
+            "low": 101729.1379954124,
+            "close": 103837.88476403375
+          },
+          {
+            "date": "2026-11-23",
+            "open": 103837.88476403375,
+            "high": 106125.46379598197,
+            "low": 102591.83014686534,
+            "close": 104867.0590869387
+          },
+          {
+            "date": "2026-11-24",
+            "open": 104867.0590869387,
+            "high": 106125.46379598197,
+            "low": 103232.31686247438,
+            "close": 104486.15067052063
+          },
+          {
+            "date": "2026-11-25",
+            "open": 104486.15067052063,
+            "high": 105739.98447856687,
+            "low": 101841.36770560521,
+            "close": 103078.30739433726
+          },
+          {
+            "date": "2026-11-26",
+            "open": 103078.30739433726,
+            "high": 104315.2470830693,
+            "low": 101189.14438905528,
+            "close": 102418.16233710048
+          },
+          {
+            "date": "2026-11-27",
+            "open": 102418.16233710048,
+            "high": 104314.79116372339,
+            "low": 101189.14438905528,
+            "close": 103077.8568811496
+          },
+          {
+            "date": "2026-11-28",
+            "open": 103077.8568811496,
+            "high": 104840.06200501541,
+            "low": 101840.9225985758,
+            "close": 103596.8992144421
+          },
+          {
+            "date": "2026-11-29",
+            "open": 103596.8992144421,
+            "high": 104840.06200501541,
+            "low": 101400.27128243886,
+            "close": 102631.85352473569
+          },
+          {
+            "date": "2026-11-30",
+            "open": 102631.85352473569,
+            "high": 103863.43576703253,
+            "low": 99725.1188543828,
+            "close": 100936.35511577206
+          },
+          {
+            "date": "2026-12-01",
+            "open": 100936.35511577206,
+            "high": 102147.59137716133,
+            "low": 99067.23686325845,
+            "close": 100270.4826551199
+          },
+          {
+            "date": "2026-12-02",
+            "open": 100270.4826551199,
+            "high": 102047.02957676715,
+            "low": 99067.23686325845,
+            "close": 100836.98574779363
+          },
+          {
+            "date": "2026-12-03",
+            "open": 100836.98574779363,
+            "high": 101240.3336907848,
+            "low": 99545.68507524846,
+            "close": 99945.46694302054
+          }
+        ]
+      },
+      "sma_trend": "neutral",
+      "strategy_id": "short-strangle",
+      "trend": "neutral",
+      "underlying": "BTC",
+      "unit": "BTC",
+      "uptime_sec": 1,
+      "utilisation_30d": {
+        "mean_pct": 55.135126977260576,
+        "allowed_share": 0.8990507493036678,
+        "allowed_hours": 647.1669741520947,
+        "measured_hours": 719.8336408187614
+      },
+      "utilisation_7d": {
+        "mean_pct": 55.03475491885171,
+        "allowed_share": 0.8957300817698758,
+        "allowed_hours": 150.33364077621528,
+        "measured_hours": 167.83364077621528
+      },
+      "version": "scenario frozen"
+    },
+    "/api/summary": {
+      "as_of": "2026-12-03T01:01:15.521656-03:00",
+      "strategy_id": "short-strangle",
+      "underlying": "BTC",
+      "environment": "testnet (demo)",
+      "spot": 99945.46694302054,
+      "stop_loss_multiple": 0,
+      "delta_exit_threshold": 0,
+      "repair_cooldown_hours": 0,
+      "holding": {
+        "strangles": 3,
+        "legs": 5,
+        "calls": 3,
+        "puts": 2,
+        "notional_coin": 1.5,
+        "notional_usd": 149918.20041453082,
+        "nearest_expiry": "2026-12-28T05:00:00-03:00",
+        "nearest_dte": 25.16579257342593,
+        "nearest": {
+          "expiry": "2026-12-28T05:00:00-03:00",
+          "put_strike": 90000,
+          "call_strike": 110000
+        },
+        "coin": "BTC"
+      },
+      "income": {
+        "coin": "BTC",
+        "unit": "BTC",
+        "months": [
+          {
+            "month": "2026-07",
+            "realised_coin": 0.024720015186291744,
+            "realised_usd": 2472.0015186291744,
+            "closes": 19,
+            "premium_coin": 0,
+            "buyback_coin": -0.024720015186291744,
+            "fees_coin": 0,
+            "premium_usd": 0,
+            "buyback_usd": -2472.0015186291735,
+            "fees_usd": 0,
+            "spot_start": null,
+            "spot_end": null,
+            "spot_days": null,
+            "hold_usd": null
+          },
+          {
+            "month": "2026-08",
+            "realised_coin": 0.02165739372439126,
+            "realised_usd": 2165.739372439126,
+            "closes": 18,
+            "premium_coin": 0,
+            "buyback_coin": -0.02165739372439126,
+            "fees_coin": 0,
+            "premium_usd": 0,
+            "buyback_usd": -2165.739372439126,
+            "fees_usd": 0,
+            "spot_start": null,
+            "spot_end": null,
+            "spot_days": null,
+            "hold_usd": null
+          },
+          {
+            "month": "2026-09",
+            "realised_coin": 0.023754211815506784,
+            "realised_usd": 2375.4211815506783,
+            "closes": 18,
+            "premium_coin": 0,
+            "buyback_coin": -0.023754211815506784,
+            "fees_coin": 0,
+            "premium_usd": 0,
+            "buyback_usd": -2375.4211815506783,
+            "fees_usd": 0,
+            "spot_start": null,
+            "spot_end": null,
+            "spot_days": null,
+            "hold_usd": null
+          },
+          {
+            "month": "2026-10",
+            "realised_coin": -0.14716493728733226,
+            "realised_usd": -14716.493728733229,
+            "closes": 19,
+            "premium_coin": 0,
+            "buyback_coin": 0.14716493728733226,
+            "fees_coin": 0,
+            "premium_usd": 0,
+            "buyback_usd": 14716.493728733229,
+            "fees_usd": 0,
+            "spot_start": null,
+            "spot_end": null,
+            "spot_days": null,
+            "hold_usd": null
+          },
+          {
+            "month": "2026-11",
+            "realised_coin": 0.021698573130324375,
+            "realised_usd": 2169.857313032438,
+            "closes": 18,
+            "premium_coin": 0,
+            "buyback_coin": -0.021698573130324375,
+            "fees_coin": 0,
+            "premium_usd": 0,
+            "buyback_usd": -2169.857313032437,
+            "fees_usd": 0,
+            "spot_start": null,
+            "spot_end": null,
+            "spot_days": null,
+            "hold_usd": null
+          },
+          {
+            "month": "2026-12",
+            "realised_coin": -0.004470603792576164,
+            "realised_usd": -447.06037925761643,
+            "closes": 2,
+            "premium_coin": 0,
+            "buyback_coin": 0.004470603792576164,
+            "fees_coin": 0,
+            "premium_usd": 0,
+            "buyback_usd": 447.0603792576164,
+            "fees_usd": 0,
+            "spot_start": null,
+            "spot_end": null,
+            "spot_days": null,
+            "hold_usd": null
+          }
+        ],
+        "this_month": {
+          "month": "2026-12",
+          "realised_coin": -0.004470603792576164,
+          "realised_usd": -447.06037925761643,
+          "closes": 2,
+          "premium_coin": 0,
+          "buyback_coin": 0.004470603792576164,
+          "fees_coin": 0,
+          "premium_usd": 0,
+          "buyback_usd": 447.0603792576164,
+          "fees_usd": 0,
+          "spot_start": null,
+          "spot_end": null,
+          "spot_days": null,
+          "hold_usd": null
+        },
+        "unrealised_coin": 0.014769514833889977,
+        "unrealised_usd": 1476.1460565950022,
+        "basis": "realised: journal closes, net of fees; unrealised: open book at its marks",
+        "summary": null,
+        "start": null
+      },
+      "worst_case": {
+        "model": "model: Black–Scholes on each leg's current IV (DVOL when missing), spot moved ±3 daily σ (σ = DVOL ÷ √365) over one day",
+        "available": true,
+        "sigmas": 3,
+        "dvol": 52.12836867471316,
+        "move_pct": 8.185570562984154,
+        "coin": "BTC",
+        "down": {
+          "spot": 91764.3602218956,
+          "loss_coin": -0.001443148726372052,
+          "loss_usd": -132.4296195805748,
+          "pct_of_equity": -0.05772594905488208
+        },
+        "up": {
+          "spot": 108126.57366414549,
+          "loss_coin": 0.01657386492153495,
+          "loss_usd": 1792.0752263379454,
+          "pct_of_equity": 0.6629545968613979
+        },
+        "scenarios": [
+          {
+            "sigmas": -3,
+            "move_pct": -8.185570562984154,
+            "spot": 91764.3602218956,
+            "result_coin": 0.001443148726372052,
+            "result_usd": 132.4296195805748,
+            "pct_of_equity": 0.05772594905488208
+          },
+          {
+            "sigmas": -2,
+            "move_pct": -5.457047041989436,
+            "spot": 94491.39579560391,
+            "result_coin": 0.003549306002526482,
+            "result_usd": 335.3788782844425,
+            "pct_of_equity": 0.14197224010105927
+          },
+          {
+            "sigmas": 0,
+            "move_pct": 0,
+            "spot": 99945.46694302054,
+            "result_coin": 0.0010453985213045869,
+            "result_usd": 104.48284335333014,
+            "pct_of_equity": 0.04181594085218347
+          },
+          {
+            "sigmas": 2,
+            "move_pct": 5.457047041989436,
+            "spot": 105399.53809043717,
+            "result_coin": -0.009122611715344932,
+            "result_usd": -961.5190609757665,
+            "pct_of_equity": -0.3649044686137973
+          },
+          {
+            "sigmas": 3,
+            "move_pct": 8.185570562984154,
+            "spot": 108126.57366414549,
+            "result_coin": -0.01657386492153495,
+            "result_usd": -1792.0752263379454,
+            "pct_of_equity": -0.6629545968613979
+          }
+        ]
+      },
+      "last_action": {
+        "at": "2026-12-03T00:11:14.411863-03:00",
+        "kind": "close",
+        "instrument": "demo-put",
+        "option_type": "put",
+        "qty": 0.3,
+        "rule": "stop_loss",
+        "reason": "Bought back the put: it lost twice its premium (stop-loss). It was bought back to limit the loss; the put will not be sold again on that side until its cooldown ends",
+        "detail": "stop-loss: loss 2.05× the premium ≥ 2.00× (demo)",
+        "pnl_coin": -0.0084,
+        "pnl_usd": -840,
+        "spot": 100000
+      },
+      "strangle": {
+        "strangle_id": "st-1",
+        "expiry": "2026-12-28T05:00:00-03:00",
+        "spot": 99945.46694302054,
+        "put": {
+          "instrument": "BTC-28Dec26-90000-P",
+          "strike": 90000,
+          "qty": 0.3,
+          "premium_coin": 0.0042,
+          "exit_line": null
+        },
+        "call": {
+          "instrument": "BTC-28Dec26-110000-C",
+          "strike": 110000,
+          "qty": 0.3,
+          "premium_coin": 0.0036,
+          "exit_line": null
+        },
+        "premium_coin": 0.0078,
+        "break_even_low": 87719.29824561405,
+        "break_even_high": 112936.34496919917,
+        "exit_lines": false,
+        "exit_lines_reason": "no delta exit threshold",
+        "exit_lines_model": "model: Black–Scholes delta on the leg's IV (DVOL when missing), today, zero rate"
+      },
+      "idle": {
+        "reason": "risk_frozen",
+        "blocked": true,
+        "held": true,
+        "seq": 113,
+        "at": "2026-12-03T01:01:14.412454-03:00",
+        "plain": "New risk is paused: a change in volatility or in market makers' positioning would lower the margin limit, and it waits to be confirmed on daily closes. Exits, rolls and repairs continue.",
+        "detail": "gamma regime turned negative, not yet confirmed"
+      }
+    }
+  },
   "hedged": {
     "/api/positions": {
       "as_of": "2026-11-17T01:35:55.036364-03:00",

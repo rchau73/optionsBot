@@ -15,10 +15,11 @@ The kit is meant to be followed by a moderator who has never seen the bot. It us
 | Release | the shipped investor view | after the E3 UI stories are deployed |
 | Loss round | how a loss reads: today's monitor on a losing demo scenario — P1, P3 and P5 on `-scenario mixed`, P2 and P4 on `-scenario drawdown`; each participant sees only one scenario | after the baseline round, with 5 more new participants |
 | Hedge round | how the worst case and the last action read with the futures hedge on: today's monitor on `-scenario hedged` for all five | once the real bots run the hedge, with 5 more new participants |
+| Idle round | how a bot that opens nothing new reads: today's monitor on `-scenario frozen` for all five | when a person decides it (SME cards #872 and #959 show bots flat for days), with 5 more new participants |
 
 Use the same screener, script, tasks, answer key and scoring in all three rounds, so the results compare.
 The loss round uses the same screener, script and scoring too; only the demo's flag and the answer key change (section 6b).
-So does the hedge round, scored with section 6c. Use 5 new participants each round (someone who has seen the monitor once is no longer new). If the demo changes between rounds, update the answer key in the same pull request (the test fails until you do).
+So does the hedge round, scored with section 6c, and the idle round, scored with section 6d. Use 5 new participants each round (someone who has seen the monitor once is no longer new). If the demo changes between rounds, update the answer key in the same pull request (the test fails until you do).
 
 ## 2. Screener: who takes part
 
@@ -39,6 +40,7 @@ You need Go, Node.js 24+ and a terminal, from the repository root.
 scripts/usability_round.sh            # the demo without flags (section 6)
 scripts/usability_round.sh mixed      # or drawdown: a loss round (section 6b)
 scripts/usability_round.sh hedged     # the futures hedge on: a hedge round (section 6c)
+scripts/usability_round.sh frozen     # the bot not trading: an idle round (section 6d)
 ```
 
 The script builds and starts the demo bot API (simulated BTC strategy, no exchange connection) and the monitor showing only that demo bot, on a fresh, throw-away user database: the monitor creates the first admin only when its user database is empty, so a reused one would reject the new password.
@@ -61,7 +63,10 @@ The answer key is for the demo **without flags**. To test how losses read, `scri
 A perpetual future offsets the book's direction and is traded now and then, so the *Last action* is sometimes a hedge trade, and the worst case counts the perpetual.
 The header shows DEMO · scenario hedged. Score the hedge round with section 6c.
 
-Before a round, the build already guards this first screen: `frontend/__tests__/scenario-answers.test.jsx` (#743) fails, naming the scenario, the layout and the question, when the investor summary or the phone overview no longer answers one of the four questions on the demo data of baseline, mixed, drawdown or hedged.
+`scripts/usability_round.sh frozen` serves a bot that opens nothing new (#975): new risk frozen, a stopped put's repair held, and a losing month.
+The header shows DEMO · scenario frozen. Score the idle round with section 6d.
+
+Before a round, the build already guards this first screen: `frontend/__tests__/scenario-answers.test.jsx` (#743) fails, naming the scenario, the layout and the question, when the investor summary or the phone overview no longer answers one of the four questions on the demo data of baseline, mixed, drawdown, hedged or frozen.
 The first screen's wording is checked before every round too: `frontend/__tests__/first-screen-words.test.jsx` (#844) fails on a sentence over 25 words or a jargon term without its glossary entry in those four sections, on both layouts and every scenario.
 
 ## 4. Moderator script
@@ -414,6 +419,81 @@ At the start the hedge trade is the newest; the demo then trades options and the
 scenario: hedged
 question: Q4
 last_action_kinds: open | close | hedge
+last_action_reason_in_q4_table: true
+```
+
+## 6d. Answer key: the bot not trading
+
+For the idle round (section 1): `go run ./cmd/monitor-demo -scenario frozen`. The header shows DEMO · scenario frozen.
+The bot opens nothing new: a gamma regime turning negative froze new risk, a put was just stopped out and its repair is held, so one strangle has its call only.
+The demo sends no order while it runs; marks still move with the price.
+The scores are those of sections 6 and 6b, with the fixed facts below where they differ. **Read it off the screen** means the same as in section 6.
+
+The notes rules of section 8 hold unchanged: participants are only **P1 to P5** in every note, and nothing is recorded (screen, audio or video) without **legal review of the consent text** first; without it, written notes only.
+
+Under *What it holds* an idle note says why no new trades open, beside the holdings and not in their place:
+"Not opening new positions. New risk is paused on purpose: a change in market volatility or positioning waits to be confirmed on daily closes. Exits continue." and "You need to do nothing."
+It is not one of the four answers. Note when a participant reads it as a fault ("it is broken", "an error") or as a loss: count it as an error of the question being answered, as the sign and unit errors of section 6.
+
+### Q1 — what does it hold (frozen)
+
+Fixed facts: 3 strangles, but **5 options**: **3 calls and 2 puts, all sold**, each **0.3 BTC**, together **1.50 BTC sold**.
+The 60-day strangle holds its call (116,000) only: its put was bought back by a stop-loss and is not sold again yet.
+The other strikes and expiries are those of section 6.
+An answer naming 6 options, or 3 calls and 3 puts, is scored **partial** (the count is wrong); one that says it holds nothing because it is not trading is a **fail**.
+
+```key
+scenario: frozen
+question: Q1
+strangles: 3
+open_legs: 5
+calls: 3
+puts: 2
+side: sell
+qty_per_option: 0.3
+notional_coin: 1.5
+strikes: 25=110000/90000 45=114000/87000 60=116000/0
+```
+
+### Q2 — making or losing money (frozen)
+
+Fixed facts: as in mixed (section 6b), six months of closes with **the month two before the current one a loss** (− sign, in BTC and USD); every other full past month is **positive**.
+The current month includes the stop-loss of the last action, a loss, and may be negative: **read it off the screen**, with *Open positions now (not realised)*.
+Scored as mixed in section 6b. "Losing, because it stopped trading" is a **fail**: the pause is not a result.
+
+```key
+scenario: frozen
+question: Q2
+months: 6
+result_sign: 1_losing_month
+losing_months_ago: 2
+```
+
+### Q3 — the worst case right now (frozen)
+
+Fixed facts (*Worst case now (one day)*): a move of about 7–9 %, "This is a model, not a quote".
+**If BTC rises** the book loses (− sign, in BTC, USD and % of equity): that is the worst case.
+**If BTC falls** the model shows about nothing, a small gain at the start: with one put fewer than calls, the book leans the other way.
+**Read the amounts off the screen.**
+Scored as in section 6, on the loss of the rise. "Nothing can happen, it is not trading" is a **fail**: the options held still move with the price.
+
+```key
+scenario: frozen
+question: Q3
+worst_case_sign: gain
+worst_case_move_pct: 7-9
+```
+
+### Q4 — the last thing it did, and why (frozen)
+
+The *Last action* is the put's stop-loss, 50 minutes before the demo started: "Bought back the put: it lost twice its premium (stop-loss)…", the sentence of the section 6 table.
+It stays the last action for the whole round, as nothing new is sold.
+Scored as in section 6. The idle note named as the last action (a pause, not a trade) is a **fail**, as a skipped entry is.
+
+```key
+scenario: frozen
+question: Q4
+last_action_kinds: close
 last_action_reason_in_q4_table: true
 ```
 

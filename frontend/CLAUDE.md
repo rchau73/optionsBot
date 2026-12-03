@@ -42,9 +42,10 @@ Folder notes for `CLAUDE.md`; UI/UX documentation lives in `frontend/README.md` 
   and writes overflow, clipped text and off-screen controls under `resize` in `e2e/a11y-report.json`, report-only; ranked in `docs/product/responsive-a11y-baseline.md`.
 - **Keyboard and focus** (#963, epic E12): the same run Tabs through each page at 360 px and opens Close, Rebalance and the assistant by keyboard (`walkKeyboard`, `dialogKeyboard`; pure `summariseKeyboard`, `summariseDialogFocus`)
   and writes visible focus, focus contrast, tab order and dialog focus steps under `keyboard` in `e2e/a11y-report.json` (counts in `e2e/phone-baseline.json`, never compared), report-only.
-- **The four answers on the demo scenarios** (#743, epic E3): `__tests__/scenario-answers.test.jsx` renders the investor summary and the phone overview on `test/demoScenarios.json` (the demo's data for baseline, mixed, drawdown, hedged)
+- **The four answers on the demo scenarios** (#743, epic E3): `__tests__/scenario-answers.test.jsx` renders the investor summary and the phone overview on `test/demoScenarios.json` (the demo's data for baseline, mixed, drawdown, hedged, frozen)
   and fails, naming the scenario, the layout and the question, when the first screen stops answering a question of the usability kit's key (docs/usability/e3-investor-monitor-test.md).
   On hedged (#827, the kit's section 6c) it also fails when the Last action is not the hedge trade or the worst case shown is not the one with the perpetual.
+  On frozen (#975, section 6d) it also fails when the idle note is missing, folded away or in place of the holdings; the three guards (and `loss-visibility.test.jsx`) also run it idle for every reason `/api/summary` can give (`test/idleScenarios.js`).
 - **The first screen in plain words** (#844, epic E3): `__tests__/first-screen-words.test.jsx` reads the four sections of the investor summary and the phone overview on every demo scenario with `longSentences` and `undefinedJargon` (`test/plainWords.js`)
   and fails naming the scenario, the layout, the section and the sentence or term; fix the wording in the component or its word map, or put a term that must stay in its `ALLOW` with a one-line reason.
   A long sentence the bot writes itself (Go) sits in `KNOWN_LONG` until fixed there; a fixed one must leave it.
