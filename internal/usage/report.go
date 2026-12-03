@@ -38,15 +38,18 @@ type Report struct {
 	// ActivationRetention is Q9 (#818): weeks +1 … +4 of the activated and
 	// of the not activated, apart. No alert reads it.
 	ActivationRetention *ActivationRetention `json:"activation_retention,omitempty"`
-	Panels              *Panels              `json:"panels,omitempty"`        // Q3
-	FirstAnswers        *FirstAnswers        `json:"first_answers,omitempty"` // Q4
-	Help                *Help                `json:"help,omitempty"`          // Q5
-	Assistant           *Assistant           `json:"assistant,omitempty"`     // Q5
-	Education           *Education           `json:"education,omitempty"`     // Q5: E11's measure (#642)
-	ManualClose         *ManualClose         `json:"manual_close,omitempty"`  // Q6
-	Rebalance           *Rebalance           `json:"rebalance,omitempty"`     // Q6
-	Trust               *Trust               `json:"trust,omitempty"`         // Q7
-	Survey              *Survey              `json:"survey,omitempty"`        // Q8; absent when the window has no survey event
+	// DeviceSplit is §10 (#967): the week's activation and the weeks +1 … +4
+	// return per device of the first session. No alert reads it.
+	DeviceSplit  *DeviceSplit  `json:"device_split,omitempty"`
+	Panels       *Panels       `json:"panels,omitempty"`        // Q3
+	FirstAnswers *FirstAnswers `json:"first_answers,omitempty"` // Q4
+	Help         *Help         `json:"help,omitempty"`          // Q5
+	Assistant    *Assistant    `json:"assistant,omitempty"`     // Q5
+	Education    *Education    `json:"education,omitempty"`     // Q5: E11's measure (#642)
+	ManualClose  *ManualClose  `json:"manual_close,omitempty"`  // Q6
+	Rebalance    *Rebalance    `json:"rebalance,omitempty"`     // Q6
+	Trust        *Trust        `json:"trust,omitempty"`         // Q7
+	Survey       *Survey       `json:"survey,omitempty"`        // Q8; absent when the window has no survey event
 
 	// NorthStar is PRD §7's monthly active accounts with a strategy running
 	// (Q1, #801), built from the events and the bots' running days even in a
@@ -236,6 +239,7 @@ func Build(events []Event, from, to time.Time) Report {
 	r.Lapsed = buildLapsed(past, from, to)
 	r.Activation = buildActivation(past, from)
 	r.ActivationRetention = buildActivationRetention(past, from, to)
+	r.DeviceSplit = buildDeviceSplit(past, from, to)
 	r.Panels = buildPanels(week)
 	r.FirstAnswers = buildFirstAnswers(past, from)
 	r.Help = buildHelp(week)

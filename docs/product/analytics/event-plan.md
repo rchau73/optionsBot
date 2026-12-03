@@ -11,9 +11,9 @@ Every event answers at least one of these. An event that answers none is not col
 | ID | Question | Feeds | Answered in (`cmd/usage`) |
 |---|---|---|---|
 | Q1 | How many accounts are active each month — a person visited at least once while a strategy ran? | PRD §7 north star (product phase) | "North star" (#801: environments with a strategy-running day — a non-seeded line in a bot's `data/regime_history.jsonl` — and a `session_started` in the 30 days; visits without a running strategy, running without visits; no new event) and "Active users" (day, week, 30 days; by role and environment) |
-| Q2 | Do people come back: weekly and monthly cohort retention of signed-in users? | PRD §7 retention | "Weekly cohort retention" (+1 … +12 weeks, each cohort's curve `flattening`, `falling`, `rising` or `too few to judge`, #607: PRD §7's "curve flattens by month 3"), "Active users", "Lapsed" (#569: people with a `session_started` in the 4 weeks before and none in the week, by role and weeks away; counts only, from the same consented events, no new event or property), "Activation in the first day" (#620, §8) |
+| Q2 | Do people come back: weekly and monthly cohort retention of signed-in users? | PRD §7 retention | "Weekly cohort retention" (+1 … +12 weeks, each cohort's curve `flattening`, `falling`, `rising` or `too few to judge`, #607: PRD §7's "curve flattens by month 3"), "Active users", "Lapsed" (#569: people with a `session_started` in the 4 weeks before and none in the week, by role and weeks away; counts only, from the same consented events, no new event or property), "Activation in the first day" (#620, §8), "Device split" (#967, §10: week +1 … +4 return per device of the first session) |
 | Q3 | Which parts of the monitor do people actually use, and which do they never open? | E3 investor view, E13 engagement | "What is opened" (panels, never-opened panels, drill levels, filters, page views per screen) |
-| Q4 | Can a new person answer E3's four questions within 5 minutes without help (what it holds, making or losing, worst case, why the last trade)? | E3 5-minute test | "First answers within the first session" (share, median `elapsed_ms`), "Activation in the first day" (#620, §8: time-to-value) |
+| Q4 | Can a new person answer E3's four questions within 5 minutes without help (what it holds, making or losing, worst case, why the last trade)? | E3 5-minute test | "First answers within the first session" (share, median `elapsed_ms`), "Activation in the first day" (#620, §8: time-to-value), "Device split" (#967, §10: activation per device of the first session) |
 | Q5 | Which help (tips, videos, empty-state text) is used, and does it resolve the question without a person? | PRD §7 self-service understanding, E11, E10 | "Help" (tips, videos played/completed, share helped), "Education" (#642: per active person, resolved share against the assistant, tips to rewrite), "Assistant" (opened and asked per entry, replies per kind, flagged) |
 | Q6 | Are the state-changing flows (manual close, rebalance) understood — how often is one started, previewed, cancelled or confirmed, and do they fail? | E7 roles, guardrails | "Manual close funnel", "Rebalance funnel" |
 | Q7 | Do people trust what they see: how often is the page stale, errored or signed out under them? | guardrails, E6 | "Trust" (stale data per source, sign-outs per reason) |
@@ -201,3 +201,18 @@ Does reaching a useful answer in the first day go with staying? `cmd/usage` answ
 - **No alert:** §7's drop rules do not read it.
 
 Only people who said yes send events (§5); counts and shares only, never a `user_id`.
+
+## 10. Device split (#967)
+
+Do people who start on a phone activate and come back as often as people on a desktop (E12's phone work)? `cmd/usage` answers it in "Device split" (Q2, Q4, Q9) from the `viewport` of `session_started` (§4): no new event or property.
+
+- **Device:** the `viewport` of a person's first `session_started` ever — `phone` (< 640 px), `tablet` (< 1024 px) or `desktop`; fixed for that person, later sessions on other devices do not change it (`usage.Devices`).
+  A first session without a viewport counts under `unknown`, listed only when someone is in it, so the groups always add up to the week's new people of "Activation in the first day".
+- **Activation:** §8's rule, unchanged, for the report's week: per device, new people, who opened the Overview, who was activated, the share and the median minutes to value.
+- **Came back:** per device, weeks +1 … +4 (`usage.ActivationReturnWeeks`) pooled over §9's cohorts (the report's week and the 11 before it): the cohorts' people on that device and how many had any accepted event in that later week.
+- **Small group:** under 10 people (`usage.ActivationMinUsers`) a group is `too few to judge`: counts, no share and no median.
+- **Missing weeks:** a week with no event at all is left out of every base, never counted as zero; a later week not ended is in no base.
+- **Association, not proof:** said beside the table — the device and staying may share a cause.
+- **No alert:** §7's drop rules do not read it.
+
+Only people who said yes send events (§5), so a person who did not accept analytics is in no figure; counts and shares only, never a `user_id`.
