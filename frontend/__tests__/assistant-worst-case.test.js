@@ -114,6 +114,42 @@ describe("the worst-case passage", () => {
     expect(worstCasePassage("btc", { summary, nowMs: NOW }).text).toContain("A perpetual is open (short)");
   });
 
+  test("a SOL (USDC) bot: the moves, but no share of the account — its pct_of_equity is a coin quantity over USDC equity", () => {
+    // The API's figure for a USDC bot is off by the coin's price (a 4 % loss reads ~0.03): never quoted.
+    const pct = (v) => ({ pct_of_equity: v });
+    const wc = structuredClone(hedged.bot.summary.worst_case);
+    for (const s of wc.scenarios) Object.assign(s, pct(0.03));
+    Object.assign(wc.down, pct(0.03));
+    Object.assign(wc.up, pct(0.04));
+    Object.assign(wc.hedge.options_down, pct(0.02));
+    Object.assign(wc.hedge.options_up, pct(0.02));
+    const summary = { ...structuredClone(hedged.bot.summary), underlying: "SOL", income: { unit: "USDC" }, worst_case: wc };
+    const { text } = worstCasePassage("sol", { summary, nowMs: NOW });
+    expect(text).not.toContain("% of equity");
+    expect(text).not.toMatch(/0[.,]0\d/);
+    expect(text).not.toContain("equity was not read");
+    for (const s of [
+      "Modelled one-day moves: a fall of 3 daily standard deviations (spot −8.6 %);",
+      "no move (one day of time decay);",
+      "The worse of the two 3-deviation days is the rise.",
+      "The result as a share of the account is not yet available for a USDC account (SOL or XRP); the Worst case page shows the modelled results.",
+      "A perpetual is open (short): the figures above include it, from its average price. The options alone, without the perpetual, are on the Worst case page.",
+      "not a limit and not a forecast",
+    ]) {
+      expect(text).toContain(s);
+    }
+    // The bot's name alone is enough (an older summary without a unit).
+    const older = { ...summary, underlying: undefined, income: undefined };
+    expect(worstCasePassage("xrp", { summary: older, nowMs: NOW }).text).not.toContain("% of equity");
+  });
+
+  test("unavailable with no option held: the bot's reason, and nothing said about a perpetual", () => {
+    const summary = { ...structuredClone(unavailable.bot.summary), holding: { legs: 0 } };
+    const { text } = worstCasePassage("btc", { summary, nowMs: NOW });
+    expect(text).toBe("Worst case now (read 20 Nov 12:00 UTC): unavailable: no DVOL reading. No modelled figure can be given now. The bot holds no option.");
+    expect(text).not.toContain("perpetual");
+  });
+
   test("unavailable without a reason, and no scenarios reported", () => {
     expect(worstCasePassage("btc", { summary: heldSummary({ available: false, reason: "" }), nowMs: NOW }).text).toContain("unavailable: the bot did not say why.");
     expect(worstCasePassage("btc", { summary: heldSummary({ scenarios: [] }), nowMs: NOW }).text).toContain("The five scenarios are not reported by this bot.");

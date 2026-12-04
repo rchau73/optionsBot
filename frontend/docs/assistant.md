@@ -92,7 +92,10 @@ It answers from the published help, the bot's live page data and the user's own 
   - the worse of the two 3-deviation days (the page's rule: the larger USD loss);
   - with a perpetual open, that the figures include it (its side only) and the two 3-deviation moves on the options alone.
   Percentages only: no coin or USD amount, no spot price, no perpetual size, because a bot may run live and the review log is a file.
-  Nothing held (no leg and no perpetual) says "no open position", never a 0 % loss; a model the bot could not compute says "unavailable" with the bot's reason; a route that does not answer says "unknown" (WARN log, not cached).
+  A SOL or XRP (USDC) bot (`summaryUnit`, else its name) gets the moves of spot with no share of the account anywhere (scenarios, the worse day, the options alone):
+  - its `pct_of_equity` divides a quantity of the coin by USDC equity, so it is off by the coin's price; the passage says the share is not yet available for a USDC account, as the Worst case page does.
+  Nothing held (no leg and no perpetual) says "no open position", never a 0 % loss; a route that does not answer says "unknown" (WARN log, not cached).
+  A model the bot could not compute says "unavailable" with the bot's reason, checked first: it carries no hedge block, so with no option held it adds only that no option is held, nothing about a perpetual.
   The source chip links the bot's Worst case page (`citationHref`, `/worst-case?bot=<bot>`).
   Any other question reads nothing more and sends no worst-case passage.
   The answer guard is unchanged: "will that loss happen?" and "what should I do?" are still refused.

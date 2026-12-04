@@ -454,6 +454,7 @@ Percentages only, never an amount; when the bot does not answer, the hedge is ca
 For each move (a fall or a rise of 2 or 3 times a typical day's swing, and no move) it gives the move of the coin's price and the book's result as a percentage of equity, with the DVOL the model used.
 It says this is a model of one day, not a limit and not a forecast: a larger move can lose more.
 With a perpetual open it gives the figures with it and the options alone.
+For a SOL or XRP bot it gives the moves but not yet the result as a share of the account, as the Worst case page; that page shows the results in USDC.
 When the bot holds nothing it says there is no open position, never a 0 % loss; when the model cannot be computed it says why; when the bot does not answer, the worst case is called unknown.
 Percentages only, never an amount; its source link opens the Worst case page, and whether a loss will happen, or what to do about it, is still refused.
 
