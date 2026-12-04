@@ -83,7 +83,7 @@ It answers from the published help, the bot's live page data and the user's own 
   Any other question reads nothing more and sends no hedge passage.
   The answer guard still refuses advice: "should I turn the hedge on?" gets the refusal, with the trial's days and its risks beside it; the assistant never switches the hedge.
 
-  **Worst case now** (#983, `worstCasePassage` in `lib/assistant/worstCaseNow.js`, `botWorstCase` in `lib/assistant/server.js`): with `bot`, a question about what could be lost now (`asksAboutWorstCase`: "worst case", "could/can I lose", "maximum loss", "bad day", "crash"…) also gets one passage, `live:<bot>/worst-case`.
+  **Worst case now** (#983, `worstCasePassage` in `lib/assistant/worstCaseNow.js`, `botWorstCase` in `lib/assistant/server.js`): with `bot`, a question about what could be lost now (`asksAboutWorstCase`: "worst case", "could/can I lose", "could be lost", "maximum loss", "bad day", "crash"…) also gets one passage, `live:<bot>/worst-case`.
   It reads the bot's `GET /api/summary` once, kept `LIVE_CACHE_MS` (10 s) per bot, and quotes its `worst_case`, recomputing nothing.
   It holds:
   - that it is a model of a one-day move (Black–Scholes on each leg's implied volatility), not a limit and not a forecast, and that a larger move can lose more;

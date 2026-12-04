@@ -241,6 +241,8 @@ describe("asksAboutWorstCase", () => {
     ["What is the worst case right now?", true],
     ["What's the worst-case loss?", true],
     ["How much could I lose today?", true],
+    ["What could be lost now?", true],
+    ["How much could be lost today?", true],
     ["What can the bot lose on a bad day?", true],
     ["What is the maximum loss?", true],
     ["What happens if BTC crashes?", true],

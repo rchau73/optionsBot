@@ -12,7 +12,7 @@ import { settlementUnit, summaryUnit } from "@/lib/details";
 // A question about the worst case or what could be lost now: only these pay for the summary read.
 const WORST_CASE_PATTERNS = [
   /\bworst[- ]?cases?\b/i,
-  /\b(could|can|might|would)\b[^?.]*\blos(e|ing)\b/i,
+  /\b(could|can|might|would)\b[^?.]*\blos(e|ing|t)\b/i,
   /\bmax(imum)?\s+loss\b/i,
   /\bbad\s+day\b/i,
   /\bcrash(es|ed)?\b/i,
