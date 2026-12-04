@@ -35,6 +35,8 @@ The line quotes the words around the figure and says where it comes from:
 - or `example:` with the reason, for an illustrative figure or a definition.
 
 A figure that claims several values (two coins, every slot) names each source, joined by ` | `, or `*` in a setting's path for every slot; all must equal it.
+A source is the code that applies the value, not a copy of it for display; where several places apply or show it, the line names them all.
+Comment lines are never read as a source.
 
 `tests/help_numbers_test.go` fails, naming the file, the entry and the number, when a source changes, a figure has no line, or a line's quote left the text.
 A new figure needs its line in the same PR; the file keeps its keys in alphabetical order.

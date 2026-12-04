@@ -81,9 +81,11 @@ GO_READS = (
     "frontend/lib/labpreview.js", "frontend/lib/menu.js", "frontend/lib/users.js", "frontend/package.json",
     "frontend/test/demoScenarios.json", "scripts/agents/", "scripts/product/README.md", "tests/",
     # The constants the help quotes: help_numbers_test.go reads them (#981).
-    "frontend/lib/account.js", "frontend/lib/assistantRequests.js", "frontend/lib/auth/idle.js",
+    "frontend/components/OverviewPnl.jsx",
+    "frontend/lib/account.js", "frontend/lib/api/survey.js", "frontend/lib/assistantRequests.js", "frontend/lib/auth/idle.js",
     "frontend/lib/auth/limits.js", "frontend/lib/auth/service.js", "frontend/lib/auth/tokens.js",
-    "frontend/lib/details.js", "frontend/lib/notifications.js", "frontend/lib/sincevisit.js",
+    "frontend/lib/details.js", "frontend/lib/notifications.js", "frontend/lib/notificationsServer.js",
+    "frontend/lib/sincevisit.js",
 )  # scripts/agents/: ledger_coverage_test.go reads the folder's scripts (#722)
 # frontend/lib/labpreview.js: lab_coverage_test.go keeps its PREVIEW_MIN_REPLAY_DAYS in step (#926)
 # frontend/lib/users.js: security_access_test.go keeps its UNUSED_DAYS equal to the digest's 90 days (#919)

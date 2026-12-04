@@ -36,6 +36,10 @@ import (
 //	min:<file>#<regexp>   the smallest of every number the group captures; max: the largest
 //	example:<reason>      an illustrative figure or a definition, with why
 //
+// code:, match:, min: and max: read a file without its comment lines: a comment
+// is never a source. Quote the code that applies the value, not a copy of it for
+// display; where several places apply or show it, name them all.
+//
 // A number that claims several values (two coins, every slot) names every
 // source, joined by " | ": each must equal it.
 //
@@ -205,6 +209,43 @@ func configNumber(cfg *config.Config, path string) (float64, error) {
 	return values[0], nil
 }
 
+// source reads a file without the lines that are only comment.
+func (s numberSources) source(file string) (string, error) {
+	src, err := s.read(file)
+	if err != nil {
+		return "", err
+	}
+	return withoutComments(file, src), nil
+}
+
+// withoutComments drops whole-line comments: "//" and "/* … */" blocks in Go and
+// JavaScript, "#" in shell, YAML and Python. Other files are left as they are.
+func withoutComments(file, src string) string {
+	var line string
+	switch filepath.Ext(file) {
+	case ".go", ".js", ".jsx", ".mjs":
+		line = "//"
+	case ".sh", ".yaml", ".yml", ".py":
+		line = "#"
+	default:
+		return src
+	}
+	var out []string
+	inBlock := false
+	for _, l := range strings.Split(src, "\n") {
+		t := strings.TrimSpace(l)
+		switch {
+		case inBlock:
+			inBlock = !strings.Contains(t, "*/")
+		case line == "//" && strings.HasPrefix(t, "/*"):
+			inBlock = !strings.Contains(t[2:], "*/")
+		case !strings.HasPrefix(t, line):
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 // codeUnits are the factors a constant's expression may use, in seconds for
 // the Go durations.
 var codeUnits = map[string]float64{"time.Millisecond": 0.001, "time.Second": 1, "time.Minute": 60, "time.Hour": 3600}
@@ -248,7 +289,7 @@ func (s numberSources) constant(file, name string, seen map[string]bool) (float6
 	}
 	seen[name] = true
 	defer delete(seen, name)
-	src, err := s.read(file)
+	src, err := s.source(file)
 	if err != nil {
 		return 0, err
 	}
@@ -284,7 +325,7 @@ func (s numberSources) matchNumber(ref string) (float64, error) {
 	if err != nil || re.NumSubexp() != 1 {
 		return 0, fmt.Errorf("match source %q needs a regexp with one group", ref)
 	}
-	src, err := s.read(file)
+	src, err := s.source(file)
 	if err != nil {
 		return 0, err
 	}
@@ -306,7 +347,7 @@ func (s numberSources) rangeNumber(kind, ref string) (float64, error) {
 	if err != nil || re.NumSubexp() != 1 {
 		return 0, fmt.Errorf("%s source %q needs a regexp with one group", kind, ref)
 	}
-	src, err := s.read(file)
+	src, err := s.source(file)
 	if err != nil {
 		return 0, err
 	}
@@ -636,6 +677,23 @@ func TestHelpNumbers_EveryClaimedValueIsChecked(t *testing.T) {
 			[]string{"[How-to videos]: number 45"}},
 		{"only a user's idle limit", func(s *numberSources) { edit(s, "frontend/lib/auth/idle.js", "user: 14 * 24", "user: 7 * 24") },
 			[]string{"[Sign-in and password]: number 14"}},
+		{"the survey card asks for another window", func(s *numberSources) {
+			edit(s, "frontend/lib/api/survey.js", `fetchBotPerformance(n, "7d"`, `fetchBotPerformance(n, "30d"`)
+		}, []string{"[The monthly survey]: number 7"}},
+		{"the badge asks for another window", func(s *numberSources) {
+			edit(s, "frontend/lib/notificationsServer.js", "range=7d", "range=30d")
+		}, []string{"[The monthly survey]: number 7"}},
+		{"passives start higher", func(s *numberSources) { edit(s, "internal/usage/survey.go", "case n >= 7:", "case n >= 8:") },
+			[]string{"[nps.long]: number 7", "[nps.long]: number 6", "[nps.short]: number 6"}},
+		{"the release scripts soak longer than the page says", func(s *numberSources) {
+			edit(s, "scripts/promote.sh", "PROMOTE_SOAK_DAYS:-3", "PROMOTE_SOAK_DAYS:-5")
+		}, []string{"[soak.long]: number 3", "[soak.short]: number 3", "[lead time.long]: number 3"}},
+		{"the assistant reads another window than its label", func(s *numberSources) {
+			edit(s, "frontend/lib/assistant/server.js", `/api/performance?range=30d")`, `/api/performance?range=90d")`)
+		}, []string{"[The assistant]: number 30"}},
+		{"the Overview's switch offers another range", func(s *numberSources) {
+			edit(s, "frontend/components/OverviewPnl.jsx", `["1m", "1m"]`, `["3m", "3m"]`)
+		}, []string{"[Overview]: number 1"}},
 		{"the activation minimum gets its own value", func(s *numberSources) {
 			edit(s, "internal/usage/activation.go", "ActivationMinUsers = DropMinBase", "ActivationMinUsers = 20")
 		}, []string{"[activation.long]: number 10", "[For admins]: number 10"}},
@@ -660,7 +718,8 @@ func TestHelpNumbers_FailuresNameTheCulprit(t *testing.T) {
 	eth := &config.Config{DeltaExitThreshold: 0.3, RolloutDTE: 20, MaxMMPct: 35}
 	sources := numberSources{btc: btc, eth: eth, read: func(string) (string, error) {
 		return "const (\n\tStaleAfter = 5 * time.Minute\n\tcap time.Duration = 90 * time.Second\n)\nexport const TTL_MS = 30 * 60 * 1000;\n" +
-			"const (\n\tAlias = StaleAfter // the same\n\tLoopA = LoopB\n\tLoopB = LoopA\n)\n", nil
+			"const (\n\tAlias = StaleAfter // the same\n\tLoopA = LoopB\n\tLoopB = LoopA\n)\n" +
+			"// Old = 9, range=9d\n/**\n * Older = 8\n */\nOld = 5\n", nil
 	}}
 	exit := []string{"at 0.30", "config:DeltaExitThreshold"}
 	cases := []struct {
@@ -693,6 +752,9 @@ func TestHelpNumbers_FailuresNameTheCulprit(t *testing.T) {
 		{"only the second source differs", "BTC and ETH roll at 15.", [][]string{{"at 15", "btc:RolloutDTE | eth:RolloutDTE"}}, "eth:RolloutDTE is now 20"},
 		{"the smallest of several", "From 5.", [][]string{{"5", `min:x.go#(?:StaleAfter\s=|Duration\s=)\s(\d+)`}}, ""},
 		{"the largest of several", "Up to 5.", [][]string{{"5", `max:x.go#(?:StaleAfter\s=|Duration\s=)\s(\d+)`}}, "is now 90"},
+		{"a comment is never a constant", "5.", [][]string{{"5", "code:x.go#Old"}}, ""},
+		{"a block comment is never a constant", "8.", [][]string{{"8", "code:x.js#Older"}}, "no constant Older"},
+		{"a comment is never a match", "9.", [][]string{{"9", `match:x.js#range=(\d+)d`}}, "no longer matches"},
 		{"unknown kind", "6 of them.", [][]string{{"6", "guess:six"}}, "unknown source kind"},
 		{"too few sources", "6 or 7.", [][]string{{"6 or 7", "example:a pair"}}, "2 numbers and 1 sources"},
 		{"covered twice", "6.", [][]string{{"6", "example:a"}, {"6.", "example:b"}}, "in two manifest lines"},

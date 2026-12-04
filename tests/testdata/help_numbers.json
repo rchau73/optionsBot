@@ -173,7 +173,7 @@
       ["in the 4 weeks before", "code:internal/usage/lapsed.go#LapsedLookbackWeeks"]
     ],
     "lead time.long": [
-      ["the 3-day soak", "code:frontend/lib/analytics/deliveryView.js#SOAK_DAYS"]
+      ["the 3-day soak", "code:frontend/lib/analytics/deliveryView.js#SOAK_DAYS | match:scripts/promote.sh#PROMOTE_SOAK_DAYS:-(\\d+) | match:scripts/agents/release.sh#PROMOTE_SOAK_DAYS:-(\\d+)"]
     ],
     "liquidity cap.long": [
       ["capped at 10 %", "config:LiquidityCapOIPct"]
@@ -211,12 +211,12 @@
     ],
     "nps.long": [
       ["from 0 to 10", "example:the low end of the standard 0 to 10 recommendation scale", "example:the high end of the standard 0 to 10 recommendation scale"],
-      ["Promoters answer 9–10, passives 7–8 and detractors 0–6", "match:frontend/lib/analytics/nps.js#Number\\(score\\)\\s>=\\s(\\d+)", "example:the high end of the standard 0 to 10 recommendation scale", "example:the standard Net Promoter Score bands", "example:the standard Net Promoter Score bands", "example:the low end of the standard 0 to 10 recommendation scale", "example:the standard Net Promoter Score bands"],
+      ["Promoters answer 9–10, passives 7–8 and detractors 0–6", "match:internal/usage/survey.go#case\\sn\\s>=\\s(\\d+):\\s+s\\.NPS\\.Promoters", "example:the high end of the standard 0 to 10 recommendation scale", "match:internal/usage/survey.go#case\\sn\\s>=\\s(\\d+):\\s+s\\.NPS\\.Passives", "match:internal/usage/survey.go#case\\sn\\s>=\\s(\\d+):\\s+s\\.NPS\\.Promoters -1", "example:the low end of the standard 0 to 10 recommendation scale", "match:internal/usage/survey.go#case\\sn\\s>=\\s(\\d+):\\s+s\\.NPS\\.Passives -1"],
       ["from −100 to +100", "example:the score's range", "example:the score's range"]
     ],
     "nps.short": [
-      ["(9–10)", "match:frontend/lib/analytics/nps.js#Number\\(score\\)\\s>=\\s(\\d+)", "example:the high end of the standard 0 to 10 recommendation scale"],
-      ["(0–6)", "example:the low end of the standard 0 to 10 recommendation scale", "example:the standard Net Promoter Score bands"]
+      ["(9–10)", "match:internal/usage/survey.go#case\\sn\\s>=\\s(\\d+):\\s+s\\.NPS\\.Promoters", "example:the high end of the standard 0 to 10 recommendation scale"],
+      ["(0–6)", "example:the low end of the standard 0 to 10 recommendation scale", "match:internal/usage/survey.go#case\\sn\\s>=\\s(\\d+):\\s+s\\.NPS\\.Passives -1"]
     ],
     "p&l %.long": [
       ["+50 % means half the premium is profit, 0 % is break-even, −100 % means", "example:an illustration: half the premium", "example:zero is a definition, not a rule value", "example:a loss of the whole premium, by definition"],
@@ -275,10 +275,10 @@
       ["9-day and 21-day", "match:internal/strategy/gamma.go#SMA9:\\ssmaOf\\(closes,\\s(\\d+)\\)", "match:internal/strategy/gamma.go#SMA21:\\ssmaOf\\(closes,\\s(\\d+)\\)"]
     ],
     "soak.long": [
-      ["at least 3 days old", "code:frontend/lib/analytics/deliveryView.js#SOAK_DAYS"]
+      ["at least 3 days old", "code:frontend/lib/analytics/deliveryView.js#SOAK_DAYS | match:scripts/promote.sh#PROMOTE_SOAK_DAYS:-(\\d+) | match:scripts/agents/release.sh#PROMOTE_SOAK_DAYS:-(\\d+)"]
     ],
     "soak.short": [
-      ["The 3 days", "code:frontend/lib/analytics/deliveryView.js#SOAK_DAYS"]
+      ["The 3 days", "code:frontend/lib/analytics/deliveryView.js#SOAK_DAYS | match:scripts/promote.sh#PROMOTE_SOAK_DAYS:-(\\d+) | match:scripts/agents/release.sh#PROMOTE_SOAK_DAYS:-(\\d+)"]
     ],
     "stop hold.long": [
       ["after 72 hours", "config:RepairCooldownHours"],
@@ -426,7 +426,7 @@
     ],
     "Overview": [
       ["updated 14:02", "example:a sample status line", "example:a sample status line"],
-      ["1 day, 1 week or 1 month", "match:internal/api/routes_summary.go#\"(\\d+)d\":\\s", "match:internal/api/routes_summary.go#\"(\\d+)w\":\\s", "example:the month switch"],
+      ["1 day, 1 week or 1 month", "match:internal/api/routes_summary.go#\"(\\d+)d\":\\s | match:frontend/components/OverviewPnl.jsx#\\[\"(\\d+)d\",", "match:internal/api/routes_summary.go#\"(\\d+)w\":\\s | match:frontend/components/OverviewPnl.jsx#\\[\"(\\d+)w\",", "match:frontend/components/OverviewPnl.jsx#\\[\"(\\d+)m\","],
       ["with 60 daily candles", "code:internal/strategy/candles.go#CandleDays"],
       ["last 500 journal lines", "code:internal/orders/log.go#RecentEvents"],
       ["open for 10 seconds", "code:frontend/lib/sincevisit.js#VISIT_AFTER_MS /1000"],
@@ -468,7 +468,7 @@
       ["5 wrong passwords in 15 minutes lock your username for 15 minutes", "code:frontend/lib/auth/limits.js#LOCK_FAILURES", "code:frontend/lib/auth/limits.js#LOCK_WINDOW_MS /60000", "code:frontend/lib/auth/limits.js#LOCK_WINDOW_MS /60000"]
     ],
     "The assistant": [
-      ["last 7 and 30 days", "match:frontend/lib/assistant/service.js#PERF_WINDOWS\\s=\\s\\{\\s\"7d\":\\s\"Last\\s(\\d+)", "match:frontend/lib/assistant/service.js#\"30d\":\\s\"Last\\s(\\d+)"],
+      ["last 7 and 30 days", "match:frontend/lib/assistant/service.js#PERF_WINDOWS\\s=\\s\\{\\s\"7d\":\\s\"Last\\s(\\d+) | match:frontend/lib/assistant/server.js#readBot\\(target,\\s\"/api/performance\\?range=(\\d+)d\"", "match:frontend/lib/assistant/service.js#\"30d\":\\s\"Last\\s(\\d+) | match:frontend/lib/assistant/server.js#range=7d\"\\),\\sreadBot\\(target,\\s\"/api/performance\\?range=(\\d+)d\""],
       ["a \"1\" on the Ask button", "example:the badge's count of one waiting question"],
       ["from 0 to 10", "example:the low end of the standard 0 to 10 recommendation scale", "example:the high end of the standard 0 to 10 recommendation scale"],
       ["A score of 9 or 10", "match:frontend/lib/analytics/nps.js#Number\\(score\\)\\s>=\\s(\\d+)", "example:the high end of the standard 0 to 10 recommendation scale"],
@@ -498,7 +498,7 @@
       ["once every 30 days", "code:frontend/lib/analytics/nps.js#NPS_EVERY_DAYS"],
       ["account is 14 days old", "code:frontend/lib/analytics/nps.js#NPS_MIN_ACCOUNT_DAYS"],
       ["at least 3 times", "code:frontend/lib/analytics/nps.js#NPS_MIN_SESSIONS"],
-      ["last 7 days is a net loss", "match:frontend/lib/analytics/nps.js#range=(\\d+)d"]
+      ["last 7 days is a net loss", "match:frontend/lib/api/survey.js#fetchBotPerformance\\(n,\\s\"(\\d+)d\" | match:frontend/lib/notificationsServer.js#performance\\?range=(\\d+)d"]
     ],
     "Which environment you are looking at": [
       ["section 12", "example:a section number of OptionStrategy.md"]
