@@ -1,6 +1,7 @@
 # Testing the monitor
 
-Part of the [monitor README](../README.md). The commands are in its "Develop" section.
+Part of the [monitor README](../README.md).
+The commands are in its "Develop" section.
 
 ## Viewport check
 
@@ -23,7 +24,9 @@ Before measuring Analytics and its Delivery topic, the run waits for their cards
 On each it measures horizontal overflow of the document and its cause (panel, table, menu bar), every control's box (kinds under 24 and 44 px), hover-only `title`s and the header's height.
 **Dialogs:** each dialog of `DIALOG_NAMES` (`e2e/phone.js`) is opened from its page and checked for fit at 360 × 640 and 640 × 360: Close, Rebalance, Change password, and since #990 Active sessions, Download my data, Delete my account (its first screen only, never confirmed), the payoff modal, the futures hedge's switch-off, Reset link, the account links and the notification bell's dropdown.
 How each opens is `DIALOGS` in the spec; every one is left with Escape.
-What a dialog needs is answered in the browser only, so nothing reaches a bot or the user database: Close and Rebalance enabled (`enableOrderDialogs`), the hedge on with a canned switch-off preview (`HEDGE_ROUTES`), a manager added to the Users list with two demo accounts (`USERS_ROUTES`), the bell's fixed list (`NOTIFICATION_ROUTES`); every close, rebalance, hedge switch and change to a user is refused or answered there.
+What a dialog needs is answered in the browser only, so nothing reaches a bot or the user database.
+The answers are Close and Rebalance enabled (`enableOrderDialogs`), the hedge on with a canned switch-off preview (`HEDGE_ROUTES`), a manager added to the Users list with two demo accounts (`USERS_ROUTES`) and the bell's fixed list (`NOTIFICATION_ROUTES`).
+Every close, rebalance, hedge switch and change to a user is refused or answered there.
 A dialog that cannot be opened at a viewport is listed in `DIALOGS_NOT_MEASURED` with its reason and reported as `{ opened: false, not_measured }`: the bell opens its page, not a dropdown, under 640 px.
 Results: `docs/responsive-measured.json` and screenshots `test-results/phone/<page>-<width>.png`, both git-ignored.
 **Baseline:** `e2e/phone-baseline.json` keeps today's overflows and small controls per page and width (`pages.<page>.widths.<width>`), so the check is green on them and fails on anything new, naming page, viewport and element (e.g. `income 360 px: page overflow now caused by Income › table (540 px wide)`).
@@ -86,7 +89,8 @@ The monitor has one theme (dark); a light theme added to the stylesheet fails th
 The rules are in `lib/a11y.js` (`contrastRatio`, `meetsAA`, `tapTargetOk`, `MIN_TEXT_PX` 12, `MIN_TAP_PX` 44).
 
 **Small text and tap targets (report-only).** `npm run test:phone` also writes `e2e/a11y-report.json`: for each page at 360 px, the texts under 12 px (`small_text`) and the controls under 44 × 44 px (`small_targets`), one entry per kind with a CSS `selector` of the first element, its size and how many there are.
-**Chart labels at their drawn size (#990):** text inside an SVG is reported at the size it is drawn on screen, its font size × the SVG's scale (the vertical scale of `getScreenCTM()`: a `viewBox` twice as wide as its box draws a 12 px label at 6 px), with `css_font_px` (its computed size) and `chart` (the outer `<svg>`'s `aria-label`, its `<title>`, else its panel) in the key: `Overview › chart "BTC price…" › text "…"`.
+**Chart labels at their drawn size (#990):** text inside an SVG is reported at the size it is drawn on screen, its font size × the SVG's scale (the vertical scale of `getScreenCTM()`: a `viewBox` twice as wide as its box draws a 12 px label at 6 px).
+Each such entry carries `css_font_px` (its computed size) and `chart` (the outer `<svg>`'s `aria-label`, its `<title>`, else its panel) in the key: `Overview › chart "BTC price…" › text "…"`.
 HTML text keeps its computed font size.
 The spec's fixture pages (`text measure: …`) check both.
 `ranked` lists every finding by the number of pages it is on, most first — the order of `docs/product/responsive-a11y-baseline.md`.
