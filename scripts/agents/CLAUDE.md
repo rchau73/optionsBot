@@ -93,7 +93,7 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
     - `RELEASE_DRY_RUN=1` decides and prints only; `AUTO_RELEASE=0` in `agents.env` turns it off; ledger agent `release`.
     - a healthy release drafts its What's new note (#979, `release_notes.py draft` → `data/agents/release/notes/<tag>.md` + `<tag>.json`, one notify): the visible PRs since the last release (`VISIBLE` paths, owner's titles only, amounts out);
       a person merges it as `docs/product/releases/<tag>.md`, the agents never publish it.
-  - each tick `release_notes.py deliver` mirrors main's `docs/product/releases/<tag>.md` into `<envs>/history/releases/` (compose's bell folder; a failed fetch keeps what is there);
+  - each tick `release_notes.sh` (`release_notes.py deliver` under the `git` mutex) mirrors main's `docs/product/releases/<tag>.md` into `<envs>/history/releases/` (compose's bell folder; a failed fetch keeps what is there);
     the usage report ends with `release_notes.py coverage`'s line (releases in 90 days with a note, nothing to see, missing: counts only).
   - a person (an admin) escalates: `promote.sh <tag> --commit <sha> --escalate "<reason>"` skips the soak — still a commit that ran in mvp, still no `sme:not-fixed`;
   - every healthy release is a `stable … release <tag> <trigger> <who> <why>` line in `deploys.tsv` (trigger `manual | weekly | hotfix | escalation`, who = `PROMOTE_BY` else the git user, `agent:release` for the agent).

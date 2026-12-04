@@ -176,9 +176,37 @@ class Deliver(Repo):
     def test_tick_delivers_every_tick_and_compose_mounts_the_folder(self):
         here = os.path.dirname(os.path.abspath(__file__))
         with open(os.path.join(here, "tick.sh")) as f:
-            self.assertIn('release_notes.py" deliver --repo "$dir/../.." --dest "$ENV_HISTORY/releases"', f.read())
+            self.assertIn('bash "$dir/release_notes.sh" >> "$logs/tick-release-notes.log"', f.read())
+        with open(os.path.join(here, "release_notes.sh")) as f:
+            self.assertIn('release_notes.py" deliver --repo "$AGENT_REPO_DIR"', f.read())
         with open(os.path.join(here, "..", "..", "docker-compose.yml")) as f:
             self.assertIn("- ../history/releases:/app/data/releases:ro", f.read())
+
+    def _wrapper(self, state, **extra):
+        """release_notes.sh run from the clone's own scripts, as the tick runs it."""
+        here = os.path.dirname(os.path.abspath(__file__))
+        shutil.copytree(os.path.join(here, ".."), os.path.join(self.clone, "scripts"))
+        env = dict(os.environ, OPTIONSBOT_ENVS=self.tmp, AGENT_STATE_DIR=state,
+                   AGENT_WORK_DIR=os.path.join(self.tmp, "wt"), AGENT_NOTIFY="0", **extra)
+        return subprocess.run(["bash", os.path.join(self.clone, "scripts", "agents", "release_notes.sh")],
+                              env=env, capture_output=True, text=True, timeout=60)
+
+    def test_the_tick_step_delivers_under_the_git_mutex_and_releases_it(self):
+        self.merge_pr(8, "rchau73", "What's new for v0.1.1", {"docs/product/releases/v0.1.1.md": NOTE})
+        state = os.path.join(self.tmp, "state")
+        # A stub python3 records whether the git mutex is held while deliver runs.
+        bin_dir = os.path.join(self.tmp, "bin")
+        os.makedirs(bin_dir)
+        probe = os.path.join(self.tmp, "held")
+        self.write("python3", f"#!/bin/sh\n[ -d {state}/git.mutex ] && echo yes > {probe}\nexec {sys.executable} \"$@\"\n",
+                   root=bin_dir)
+        os.chmod(os.path.join(bin_dir, "python3"), 0o755)
+        r = self._wrapper(state, PATH=bin_dir + os.pathsep + os.environ["PATH"])
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(os.listdir(self.dest), ["v0.1.1.md"])
+        with open(probe) as f:
+            self.assertEqual(f.read().strip(), "yes")
+        self.assertFalse(os.path.exists(os.path.join(state, "git.mutex")))  # released for the agents
 
 
 class Coverage(unittest.TestCase):

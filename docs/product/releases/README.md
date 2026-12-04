@@ -24,7 +24,7 @@ One or two plain sentences on what changed for the person using the monitor.
    Its comment lists the merged PRs since the previous release that change what a person sees (the monitor's screens under `frontend/`, the monitor guide, the glossary), by their titles; a PR by anyone but the owner is counted, never quoted; amounts are removed.
    A release with nothing a person sees gets a draft that says so: no note is needed, and the usage report does not count it as missing one.
 2. **Write.** A person replaces the `TODO` title and text and merges the file here as `docs/product/releases/<tag>.md`.
-3. **Deliver.** Each tick copies this folder's `<tag>.md` files from `origin/main` to `<envs>/history/releases/` (`release_notes.py deliver`), which compose mounts read-only for both environments.
+3. **Deliver.** Each tick copies this folder's `<tag>.md` files from `origin/main` to `<envs>/history/releases/` (`release_notes.sh`, which runs `release_notes.py deliver`), which compose mounts read-only for both environments.
    So a note merged after the release shows on stable's bell at the next tick, without a new release; a note deleted on main leaves the bell too.
    A fetch that fails changes nothing there and logs why (`data/agents/tick-release-notes.log`).
 4. **Measure.** The weekly usage report on the E13 epic ends with one line: releases in the last 90 days, how many have a note, how many had nothing to see, how many miss one (counts only).

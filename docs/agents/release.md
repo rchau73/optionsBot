@@ -18,7 +18,7 @@ After a healthy deploy step, each tick runs [`release.sh`](../../scripts/agents/
 - **What's new draft** (#979): a healthy release also writes `data/agents/release/notes/<tag>.md` (gitignored) and notifies once with its path.
   `release_notes.py draft` lists, as a comment of the draft, the PRs merged between the previous stable commit and this one that change `frontend/` screens, the monitor guide or the glossary (the owner's titles only, amounts removed), and records the count in `<tag>.json`; with none, the draft says no note is needed.
   A person edits it and merges it as `docs/product/releases/<tag>.md`; the agents never publish it, and a failed draft never fails the release.
-- **Delivery of the notes:** each tick (`tick.sh`, before the agents start) runs `release_notes.py deliver`, which fetches origin and mirrors `docs/product/releases/<tag>.md` of `origin/main` into `<envs>/history/releases/`, the folder compose mounts for the bell.
+- **Delivery of the notes:** each tick (`tick.sh`, before the agents start) runs `release_notes.sh` → `release_notes.py deliver` under the clone's `git` mutex (`lib.sh`, so its fetch never races an agent's), which fetches origin and mirrors `docs/product/releases/<tag>.md` of `origin/main` into `<envs>/history/releases/`, the folder compose mounts for the bell.
   A note merged after a release shows on stable at the next tick; a failed fetch leaves the delivered notes and logs why in `data/agents/tick-release-notes.log`.
   Steps and format: [`docs/product/releases/README.md`](../product/releases/README.md).
 - **Off:** `AUTO_RELEASE=0` in `agents.env`.
