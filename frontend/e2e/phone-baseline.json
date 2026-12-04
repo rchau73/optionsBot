@@ -878,46 +878,6 @@
         }
       }
     },
-    "consent-notice": {
-      "widths": {
-        "360": {
-          "overflow_px": 0,
-          "overflow_causes": [],
-          "under_24": [],
-          "under_44": [],
-          "title_only": [
-            "Page › button"
-          ],
-          "header_height_px": 63
-        },
-        "768": {
-          "overflow_px": 0,
-          "overflow_causes": [],
-          "under_24": [],
-          "under_44": [],
-          "title_only": [
-            "BTC › span",
-            "ETH › span",
-            "Page › Ask",
-            "untitled panel › span"
-          ],
-          "header_height_px": 0
-        },
-        "1280": {
-          "overflow_px": 0,
-          "overflow_causes": [],
-          "under_24": [],
-          "under_44": [],
-          "title_only": [
-            "BTC › span",
-            "ETH › span",
-            "Page › Ask",
-            "untitled panel › span"
-          ],
-          "header_height_px": 0
-        }
-      }
-    },
     "reset": {
       "widths": {
         "360": {
@@ -1042,7 +1002,8 @@
     },
     "notification_bell": {
       "portrait": {
-        "fits": false
+        "fits": false,
+        "not_measured": "under 640 px the bell opens the /notifications page instead of a dropdown (measured as pages.notifications)"
       },
       "landscape": {
         "fits": true
@@ -1133,12 +1094,6 @@
         "stops": 17,
         "no_visible_focus": 0,
         "low_focus_contrast": 1,
-        "out_of_order": 0
-      },
-      "consent-notice": {
-        "stops": 23,
-        "no_visible_focus": 0,
-        "low_focus_contrast": 7,
         "out_of_order": 0
       },
       "reset": {

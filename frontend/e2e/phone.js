@@ -52,12 +52,14 @@ export function viewportPages() {
 }
 
 /**
- * States of a page that need data the demo does not have (#990), measured
- * like a page at the three widths under their own name: the consent notice,
- * shown over the overview when the person's answer is "never asked" (the
- * browser is told so; an answer is refused, nothing is saved).
+ * Whether a browser request would change something (#990): any method but
+ * GET, HEAD or OPTIONS to the monitor's /api. While the dialogs are opened,
+ * such a request that no in-browser route answered is refused and fails the run.
  */
-export const STATE_PAGES = [{ name: "consent-notice", path: "/", assistant: false, signedOut: false }];
+export function isApiWrite(method, url) {
+  if (["GET", "HEAD", "OPTIONS"].includes(String(method).toUpperCase())) return false;
+  return new URL(url, "http://localhost").pathname.startsWith("/api/");
+}
 
 /**
  * The dialogs whose fit is checked at both DIALOG_VIEWPORTS, in the order the
@@ -237,7 +239,8 @@ export function baselineOf(report) {
   }
   const dialogs = {};
   for (const [name, d] of Object.entries(report.dialogs ?? {})) {
-    dialogs[name] = Object.fromEntries(Object.entries(d).map(([vp, m]) => [vp, { fits: m.fits }]));
+    // A viewport where the dialog cannot open keeps its reason, so `fits: false` is not read as a dialog that does not fit.
+    dialogs[name] = Object.fromEntries(Object.entries(d).map(([vp, m]) => [vp, m.not_measured ? { fits: m.fits, not_measured: m.not_measured } : { fits: m.fits }]));
   }
   const baseline = { pages, dialogs };
   // The keyboard pass (#963) is recorded with it, report-only: compareToBaseline never reads it.

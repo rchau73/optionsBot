@@ -12,7 +12,7 @@ import { AnalyticsView } from "@/components/UsageAnalytics";
 import { ANALYTICS_ROUTES, DELIVERY_ANSWER, USAGE_ANSWER, fixtureLeaks } from "@/e2e/analyticsFixture";
 import { measureDialog, measurePage } from "@/e2e/measure";
 import { NOTIFICATION_ITEMS, NOTIFICATIONS_VIEW } from "@/e2e/notificationsFixture";
-import { A11Y_WIDTH, ANALYTICS_CARDS, DIALOG_NAMES, DIALOGS_NOT_MEASURED, KEYBOARD_REASONS, STATE_PAGES, a11yOfPage, drawnTextPx, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, cssColor, focusContrast, focusIndicator, keyboardBaseline, keyboardReport, missingCards, normaliseLabel, outOfOrder, pagePathname, rankKeyboard, recordRefusal, summariseDialog, summariseDialogFocus, summariseKeyboard, summariseWidth, viewportPages, visibleShadows, WIDTHS } from "@/e2e/phone";
+import { A11Y_WIDTH, ANALYTICS_CARDS, DIALOG_NAMES, DIALOGS_NOT_MEASURED, KEYBOARD_REASONS, a11yOfPage, drawnTextPx, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, cssColor, focusContrast, focusIndicator, isApiWrite, keyboardBaseline, keyboardReport, missingCards, normaliseLabel, outOfOrder, pagePathname, rankKeyboard, recordRefusal, summariseDialog, summariseDialogFocus, summariseKeyboard, summariseWidth, viewportPages, visibleShadows, WIDTHS } from "@/e2e/phone";
 import { menuItems } from "@/lib/menu";
 import { bot } from "@/test/fixtures";
 
@@ -740,11 +740,13 @@ describe("Scenario: the off-menu pages are measured", () => {
     expect(WIDTHS.map((w) => w.name)).toEqual(["360", "768", "1280"]);
   });
 
-  test("the consent notice is measured as a state of the overview, under its own name", () => {
-    expect(STATE_PAGES).toEqual([{ name: "consent-notice", path: "/", assistant: false, signedOut: false }]);
+  test("the consent notice is measured on the overview, which waits for it on screen (no second copy of the overview)", () => {
     const spec = read("e2e/phone.spec.js");
-    expect(spec).toMatch(/for \(const target of STATE_PAGES\)/);
+    expect(spec).toMatch(/overview: \{ routes: CONSENT_ROUTES, shown: \(page\) => page\.locator\("#consent-notice-title"\) \}/);
     expect(spec).toMatch(/consent: null/);
+    expect(spec).not.toMatch(/STATE_PAGES/);
+    expect(viewportPages().map((p) => p.name)).not.toContain("consent-notice");
+    expect(JSON.parse(read("e2e/phone-baseline.json")).pages).not.toHaveProperty("consent-notice");
   });
 
   test("Notifications is measured on the fixed list: both groups, one unread item needing the person", () => {
@@ -754,9 +756,9 @@ describe("Scenario: the off-menu pages are measured", () => {
     expect(read("e2e/phone.spec.js")).toMatch(/notifications: \{ routes: NOTIFICATION_ROUTES/);
   });
 
-  test("the committed baseline holds notifications, reset and the consent notice at the three widths", () => {
+  test("the committed baseline holds notifications and reset at the three widths", () => {
     const committed = JSON.parse(read("e2e/phone-baseline.json"));
-    for (const page of ["notifications", "reset", "consent-notice"]) {
+    for (const page of ["notifications", "reset"]) {
       expect(Object.keys(committed.pages[page].widths).sort()).toEqual(["1280", "360", "768"]);
       expect(committed.pages[page].widths["360"]).toHaveProperty("under_44");
       expect(committed.pages[page].widths["360"]).toHaveProperty("overflow_px");
@@ -782,6 +784,14 @@ describe("Scenario: the dialogs are measured safely", () => {
     }
   });
 
+  test("a viewport where a dialog cannot open keeps its reason in the baseline, not a bare fits: false", () => {
+    const why = DIALOGS_NOT_MEASURED.notification_bell.portrait;
+    const measured = { pages: {}, dialogs: { notification_bell: { portrait: summariseDialog({ width: 360, height: 640 }, null, why), landscape: { opened: true, fits: true } } } };
+    expect(baselineOf(measured).dialogs.notification_bell).toEqual({ portrait: { fits: false, not_measured: why }, landscape: { fits: true } });
+    // The committed baseline says so too.
+    expect(JSON.parse(read("e2e/phone-baseline.json")).dialogs.notification_bell.portrait).toEqual({ fits: false, not_measured: why });
+  });
+
   test("a dialog that is its own box (the payoff modal, the bell) is measured by itself", () => {
     render(
       <div role="dialog">
@@ -804,6 +814,10 @@ describe("Scenario: the dialogs are measured safely", () => {
     expect(spec).toMatch(/if \(route\.request\(\)\.method\(\) !== "GET"\) return route\.fulfill\(REFUSED\);\s*const res = await route\.fetch\(\)/);
     // Delete my account is left on its first screen: Continue and Delete are never clicked.
     expect(spec).not.toMatch(/Continue|"Delete my account", exact: true \}\)\.click|Skip and delete/);
+    // Any other write while the dialogs are opened is refused in the browser and fails the run.
+    expect(spec).toMatch(/guardWrites = true;\s*for \(const name of DIALOG_NAMES\)/);
+    expect(spec).toMatch(/if \(!guardWrites \|\| !isApiWrite\(req\.method\(\), req\.url\(\)\)\) return route\.fallback\(\);\s*unanswered\.push/);
+    expect(spec).toMatch(/expect\(unanswered, /);
     // Every dialog is left with Escape.
     expect(spec).toMatch(/await page\.keyboard\.press\("Escape"\);\s*await expect\(page\.getByRole\("dialog"\)\)\.toHaveCount\(0\)/);
   });
@@ -811,6 +825,27 @@ describe("Scenario: the dialogs are measured safely", () => {
   test("the committed baseline holds every listed dialog at both viewports", () => {
     const committed = JSON.parse(read("e2e/phone-baseline.json"));
     for (const name of DIALOG_NAMES) expect(Object.keys(committed.dialogs[name]).sort()).toEqual(["landscape", "portrait"]);
+  });
+});
+
+describe("the write guard of the dialog loop (#990)", () => {
+  test.each([
+    ["POST", "http://127.0.0.1:3000/api/bots/btc/close"],
+    ["DELETE", "/api/account"],
+    ["put", "/api/admin/users/7"],
+    ["PATCH", "/api/notifications"],
+  ])("%s %s is a write to the API", (method, url) => {
+    expect(isApiWrite(method, url)).toBe(true);
+  });
+
+  test.each([
+    ["GET", "/api/bots/btc/positions"],
+    ["HEAD", "/api/consent"],
+    ["OPTIONS", "/api/account"],
+    ["POST", "/_next/data/x.json"],
+    ["POST", "/apix/close"],
+  ])("%s %s is not", (method, url) => {
+    expect(isApiWrite(method, url)).toBe(false);
   });
 });
 

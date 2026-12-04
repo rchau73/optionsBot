@@ -1,8 +1,8 @@
 // The viewport check (#309, every page since #425): measures every page of the
 // menu (lib/menu.js), the assistant panel opened, the admin pages, Analytics'
 // Delivery topic (on the fixed analytics fixture, #925), Notifications and, signed out, sign-in (#883) and
-// Set a new password (#990) on demo data at 360, 768 and 1280 px, the consent notice as a state of the
-// overview, and every dialog of DIALOG_NAMES at 360 × 640 / 640 × 360 (#990), writes
+// Set a new password (#990) on demo data at 360, 768 and 1280 px (the overview with the consent notice
+// shown), and every dialog of DIALOG_NAMES at 360 × 640 / 640 × 360 (#990), writes
 // docs/responsive-measured.json and screenshots under test-results/phone/
 // (both git-ignored) and, report-only, e2e/a11y-report.json (small text and
 // tap targets at 360 px, #763; resize and reflow, #887; the keyboard and focus
@@ -17,7 +17,7 @@ import { ANALYTICS_ROUTES } from "./analyticsFixture.js";
 import { demoLoaded, expect, test } from "./fixtures.js";
 import { dialogFocus, focusStep, measureDialog, measurePage, measureResize, unfocusedStops } from "./measure.js";
 import { NOTIFICATION_ITEMS, NOTIFICATIONS_VIEW } from "./notificationsFixture.js";
-import { A11Y_WIDTH, ANALYTICS_CARDS, ASSISTANT_PAGE, DIALOG_NAMES, DIALOG_VIEWPORTS, DIALOGS_NOT_MEASURED, KEYBOARD_REASONS, KEYBOARD_VIEWPORT, MAX_TAB_STOPS, RESIZE_PASSES, STATE_PAGES, WIDTHS, a11yOfPage, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, keyboardReport, missingCards, pagePathname, recordRefusal, summariseDialog, summariseDialogFocus, summariseKeyboard, summariseResize, summariseWidth, viewportPages } from "./phone.js";
+import { A11Y_WIDTH, ANALYTICS_CARDS, ASSISTANT_PAGE, DIALOG_NAMES, DIALOG_VIEWPORTS, DIALOGS_NOT_MEASURED, KEYBOARD_REASONS, KEYBOARD_VIEWPORT, MAX_TAB_STOPS, RESIZE_PASSES, WIDTHS, a11yOfPage, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, isApiWrite, keyboardReport, missingCards, pagePathname, recordRefusal, summariseDialog, summariseDialogFocus, summariseKeyboard, summariseResize, summariseWidth, viewportPages } from "./phone.js";
 
 const FRONTEND = process.env.PHONE_FRONTEND_DIR;
 const REPORT = path.join(FRONTEND, "docs", "responsive-measured.json");
@@ -91,7 +91,8 @@ const REFUSED = { status: 403, json: { error: "phone check: nothing is sent" } }
 // The bell's list (e2e/notificationsFixture.js): every GET and POST gets the fixed view.
 const NOTIFICATION_ROUTES = [["**/api/notifications**", (route) => route.fulfill({ json: NOTIFICATIONS_VIEW, headers: { "Cache-Control": "no-store" } })]];
 
-// The consent notice shows while the answer is "never asked"; an answer is refused, nothing is saved.
+// The consent notice shows while the answer is "never asked" (the throwaway admin's own answer too, #990);
+// told so here, whatever the user database holds, while the overview is measured; an answer is refused, nothing is saved.
 const CONSENT_ROUTES = [
   ["**/api/consent", (route) => (route.request().method() === "GET" ? route.fulfill({ json: { consent: null }, headers: { "Cache-Control": "no-store" } }) : route.fulfill(REFUSED))],
 ];
@@ -179,7 +180,7 @@ const PHONE_ACCOUNTS = [
 // A page measured with routes of its own (#990), and the element that shows its state is on screen.
 const TARGET_SETUP = {
   notifications: { routes: NOTIFICATION_ROUTES, shown: (page) => page.getByText(NOTIFICATION_ITEMS[0].title).first() },
-  "consent-notice": { routes: CONSENT_ROUTES, shown: (page) => page.locator("#consent-notice-title") },
+  overview: { routes: CONSENT_ROUTES, shown: (page) => page.locator("#consent-notice-title") },
 };
 
 const enabled = (page, name) => page.getByRole("button", { name, exact: true }).and(page.locator(":enabled")).first();
@@ -494,6 +495,19 @@ test("resize measure: a clipped label is counted once", async ({ page }) => {
 
 test("every page a person reaches and the assistant: measured on demo data, no worse than the baseline", async ({ page, browser }) => {
   fs.mkdirSync(SHOTS, { recursive: true });
+  // Registered first, so it runs last (#990): while the dialogs are opened, a write to /api that no
+  // route of the spec answered (DIALOGS, enableOrderDialogs) is refused here and recorded; the run fails on any.
+  const unanswered = [];
+  let guardWrites = false;
+  await page.route(
+    (url) => url.pathname.startsWith("/api/"),
+    (route) => {
+      const req = route.request();
+      if (!guardWrites || !isApiWrite(req.method(), req.url())) return route.fallback();
+      unanswered.push(`${req.method()} ${new URL(req.url()).pathname}`);
+      return route.fulfill(REFUSED);
+    },
+  );
   await enableOrderDialogs(page);
   await serveAnalytics(page);
   await demoLoaded(page);
@@ -512,10 +526,6 @@ test("every page a person reaches and the assistant: measured on demo data, no w
   for (const target of viewportPages().filter((t) => !t.signedOut)) {
     await measureWithSetup(page, target);
   }
-  // The states that need data the demo lacks (#990): measured like pages, under their own name.
-  for (const target of STATE_PAGES) {
-    await measureWithSetup(page, target);
-  }
   // Sign-in is what a signed-out person sees (#883): a fresh context, no session cookie.
   const { baseURL, colorScheme } = test.info().project.use;
   const signedOut = await browser.newContext({ baseURL, colorScheme });
@@ -530,6 +540,7 @@ test("every page a person reaches and the assistant: measured on demo data, no w
 
   // Each dialog at both dialog viewports (#990: every one of DIALOG_NAMES); one
   // that cannot be opened at a viewport is reported with its reason (DIALOGS_NOT_MEASURED).
+  guardWrites = true;
   for (const name of DIALOG_NAMES) {
     const { page: pageKey, ready, open, routes = [], self = false } = DIALOGS[name];
     await withRoutes(page, routes, async () => {
@@ -554,6 +565,8 @@ test("every page a person reaches and the assistant: measured on demo data, no w
       }
     });
   }
+  guardWrites = false;
+  expect(unanswered, `opening the dialogs sent writes no route of the spec answers (refused, nothing reached a bot):\n${unanswered.join("\n")}`).toEqual([]);
 
   // Each dialog by keyboard at 360 px (#963), report-only.
   const keyboardDialogs = {};
