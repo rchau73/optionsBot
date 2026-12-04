@@ -88,7 +88,7 @@ The heart of the page: current against proposed, risk beside return, for each so
 - Then two short rows, Current and Proposed: the worst week (`worst_week`, its `week` and `pct`) and the largest weekly drawdown (`largest_drawdown`), as percentages.
 - Weeks with no data (`missing`) are named: "No data for {n} weeks: {weeks}." They are never drawn as a zero or a tie.
 - A thin source, such as the replay with books for 2 of 12 weeks, says "2 of 12 weeks" in its sentence; no colour marks it better or worse.
-- `history: null` → "The 12-week history was not run for this run." (the preview's `history_note`); the 7-day figures stand alone.
+- `history: null` → the preview's `history_note`: "The 12-week history is still being computed: look again later." while `history_status.state` is `running`, else "The 12-week history was not run for this run." with its reason when known; the 7-day figures stand alone.
 - The history never disables Confirm: a worse history is read, not enforced.
 
 **Fragility** (`cliffs`, null → "Fragility check not run"):

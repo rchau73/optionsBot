@@ -310,10 +310,13 @@ func ShortReason(err error) string {
 
 // RunLabQueue is one runner pass: it takes the lock (ErrRunnerBusy when
 // another runner holds it), marks a request a stopped runner left running as
-// failed, expires the requests that waited too long, then runs the queued
-// ones oldest first, one at a time, until none is left. A failed run is
-// marked failed and the queue moves on. A done run gets one analyze call
-// (nil = none); its failure only writes the run's Note.
+// failed (and a history it left running as not run), expires the requests
+// that waited too long, then runs the queued ones oldest first, one at a
+// time, until none is left. A failed run is marked failed and the queue moves
+// on. A done run gets one analyze call (nil = none), whose failure only
+// writes the run's Note, then, with o.History, its history pass (#982): the
+// run is published done with the history marked running, then saved again
+// with its outcome.
 func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run CompareFunc, analyze AnalyzeFunc) (LabRunSummary, error) {
 	var sum LabRunSummary
 	unlock, err := lockQueue(o.QueueDir, now())
@@ -334,6 +337,10 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 			case r.Status == StatusRunning: // the lock is ours: a runner stopped mid-run
 				sum.Orphaned++
 				if err := finish(o.QueueDir, r, now(), StatusFailed, "", "the runner stopped before the run finished"); err != nil {
+					return sum, err
+				}
+			case r.Status == StatusDone && r.HistoryNote == HistoryRunning: // the lock is ours: a runner stopped mid-history
+				if err := stopHistory(o, r, now()); err != nil {
 					return sum, err
 				}
 			case ExpireDue(*r, now()):
@@ -369,10 +376,32 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 		}
 		sum.Done++
 		next.ReplayDays, next.WindowDays = ReportCoverage(filepath.Join(o.OutDir, id, "report.json"))
+		log := slog.With("component", "lab", "request_id", next.ID, "run_id", id)
+		reportDir := filepath.Join(o.OutDir, id)
+		if o.History {
+			// Marked before the run is published as done, so the monitor
+			// says "still being computed" during the pass, never "not run".
+			next.HistoryNote = HistoryRunning
+			if err := MarkHistory(reportDir, HistoryStatus{State: HistoryStateRunning, StartedAt: now().UTC()}); err != nil {
+				log.Warn("lab history not marked running", "reason", err)
+			}
+		}
 		if err := finish(o.QueueDir, next, now(), StatusDone, id, ""); err != nil {
 			return sum, err
 		}
-		log := slog.With("component", "lab", "request_id", next.ID, "run_id", id)
+		// The analysis reads the 7-day report before the history is added
+		// (#982): its prompt and grounding check stay those of the headline.
+		if analyze != nil {
+			if err := analyze(ctx, filepath.Join(reportDir, "report.json")); err != nil {
+				log.Warn("lab analysis not written", "reason", err)
+				next.Note = AnalysisNotWritten + ShortReason(err)
+				if err := SaveLabRequest(o.QueueDir, *next); err != nil {
+					return sum, err
+				}
+			} else {
+				log.Info("lab analysis written")
+			}
+		}
 		if o.History {
 			runHistory(ctx, o, next, now, exists, run, log)
 			// Saved as done again: UpdatedAt now includes the history pass,
@@ -381,19 +410,18 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 				return sum, err
 			}
 		}
-		if analyze == nil {
-			continue
-		}
-		if err := analyze(ctx, filepath.Join(o.OutDir, id, "report.json")); err != nil {
-			log.Warn("lab analysis not written", "reason", err)
-			next.Note = AnalysisNotWritten + ShortReason(err)
-			if err := SaveLabRequest(o.QueueDir, *next); err != nil {
-				return sum, err
-			}
-			continue
-		}
-		log.Info("lab analysis written")
 	}
+}
+
+// stopHistory records the history pass a stopped runner left running on a
+// done run as not run, on the request and in its report.
+func stopHistory(o LabRunOptions, r *LabRequest, now time.Time) error {
+	r.HistoryWeeks, r.HistoryNote = nil, HistoryNotWritten+HistoryRunnerStopped
+	st := HistoryStatus{State: HistoryStateNotRun, StartedAt: now.UTC(), Note: HistoryRunnerStopped}
+	if err := MarkHistory(filepath.Join(o.OutDir, r.RunID), st); err != nil {
+		slog.Warn("lab history not marked stopped", "component", "lab", "run_id", r.RunID, "reason", err)
+	}
+	return SaveLabRequest(o.QueueDir, *r)
 }
 
 // runHistory is the second pass of a done run (#982): one more cmd/compare
@@ -407,7 +435,8 @@ func runHistory(ctx context.Context, o LabRunOptions, r *LabRequest, now func() 
 		timeout = LabHistoryTimeout
 	}
 	reportDir := filepath.Join(o.OutDir, r.RunID)
-	args, err := HistoryArgs(*r, o, now(), exists, reportDir)
+	started := now().UTC()
+	args, err := HistoryArgs(*r, o, started, exists, reportDir)
 	if err == nil {
 		hctx, cancel := context.WithTimeout(ctx, timeout)
 		_, err = run(hctx, args)
@@ -422,8 +451,12 @@ func runHistory(ctx context.Context, o LabRunOptions, r *LabRequest, now func() 
 		}
 	}
 	if err != nil {
-		r.HistoryWeeks, r.HistoryNote = nil, HistoryNotWritten+ShortReason(err)
+		reason := ShortReason(err)
+		r.HistoryWeeks, r.HistoryNote = nil, HistoryNotWritten+reason
 		log.Warn("lab history not run", "reason", err)
+		if err := MarkHistory(reportDir, HistoryStatus{State: HistoryStateNotRun, StartedAt: started, Note: reason}); err != nil {
+			log.Warn("lab history not marked not run", "reason", err)
+		}
 		return
 	}
 	r.HistoryNote = ""

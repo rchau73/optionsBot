@@ -178,6 +178,29 @@ func TestLabHistory_RunAndAddToReport(t *testing.T) {
 	}
 }
 
+// A week the backtest CSV has no row for is not run: named as missing, never
+// counted as a tie or as a week that made 0 (review of #987). The CSV ends on
+// 2026-11-05; the span runs to Monday 2026-11-09 (2026-W46).
+func TestLabHistory_WeekWithoutBacktestDataIsMissing(t *testing.T) {
+	t.Setenv("DERIBIT_ENV", "testnet")
+	market, csv := winBooks(t)
+	in := winInputs(t, market, csv, takeProfit30(t))
+	in.To = time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC)
+	h := compare.RunHistory(in)
+	bt := h.Backtest
+	if h.Weeks != 5 || bt.Run != 4 || !reflect.DeepEqual(bt.Missing, []string{"2026-W46"}) {
+		t.Fatalf("weeks %d, backtest %+v", h.Weeks, bt)
+	}
+	if bt.Better+bt.Worse+bt.Tied != bt.Run || !strings.Contains(bt.MissingNote, "no backtest data between 2026-11-09") {
+		t.Errorf("the missing week is counted or not explained: %+v", bt)
+	}
+	for _, w := range []*compare.HistoryWeek{bt.WorstWeekBase, bt.WorstWeekProposed, bt.LargestDrawdownBase, bt.LargestDrawdownProposed} {
+		if w == nil || w.Label == "2026-W46" {
+			t.Errorf("a missing week named as a worst week: %+v", w)
+		}
+	}
+}
+
 func TestLabHistory_Args(t *testing.T) {
 	o := compare.LabRunOptions{Base: "config_{u}.yaml", OutDir: "out", Replay: "data/{u}/data/market", Stress: "data/stress/{u}", Days: 7}
 	r := compare.LabRequest{ID: labReqID, Underlying: "BTC", Settings: []compare.LabSetting{{Key: "gamma_flip_buffer_sd", Value: 1.2}}}
@@ -250,7 +273,28 @@ func TestLabHistory_FinishedRunHasHistory(t *testing.T) {
 	_, to := compare.LabHistoryWindow(labNow)
 	rows := labHistoryRows(to, []float64{50, -20, 0})
 	h := compare.BuildHistory(compare.WindowReport{Unit: compare.Week, Rows: rows}, rows[0].From, to, 1)
-	run, calls := historyCompare(t, o, func(_ context.Context, dir string) error { return compare.AddHistory(dir, h) })
+	var analysed bool
+	analyze := func(_ context.Context, report string) error {
+		// The analysis reads the 7-day report: no history in its input.
+		if data, _ := os.ReadFile(report); strings.Contains(string(data), `"history":`) {
+			t.Errorf("the analysis got the history:\n%s", data)
+		}
+		analysed = true
+		return nil
+	}
+	run, calls := historyCompare(t, o, func(_ context.Context, dir string) error {
+		// During the pass the run is done and says the history is running.
+		if req := labRequest(t, o, labReqID); req.Status != compare.StatusDone || req.HistoryNote != compare.HistoryRunning {
+			t.Errorf("during the pass: request %+v", req)
+		}
+		if st := reportHistoryStatus(t, dir); st == nil || st.State != compare.HistoryStateRunning || !st.StartedAt.Equal(labNow) {
+			t.Errorf("during the pass: report status %+v", st)
+		}
+		if !analysed {
+			t.Error("the history ran before the analysis")
+		}
+		return compare.AddHistory(dir, h)
+	})
 	// fakeCompare's report has no report.md: give it one.
 	headlineRun := func(ctx context.Context, args []string) (string, error) {
 		out, err := run(ctx, args)
@@ -261,7 +305,7 @@ func TestLabHistory_FinishedRunHasHistory(t *testing.T) {
 		}
 		return out, err
 	}
-	sum, err := compare.RunLabQueue(context.Background(), o, func() time.Time { return labNow }, headlineRun, nil)
+	sum, err := compare.RunLabQueue(context.Background(), o, func() time.Time { return labNow }, headlineRun, analyze)
 	if err != nil || sum.Done != 1 {
 		t.Fatalf("sum %+v, err %v", sum, err)
 	}
@@ -274,7 +318,7 @@ func TestLabHistory_FinishedRunHasHistory(t *testing.T) {
 	}
 	var back compare.Report
 	data, _ := os.ReadFile(filepath.Join(o.OutDir, req.RunID, "report.json"))
-	if err := json.Unmarshal(data, &back); err != nil || back.Underlying != "BTC" || back.History == nil {
+	if err := json.Unmarshal(data, &back); err != nil || back.Underlying != "BTC" || back.History == nil || back.HistoryStatus != nil {
 		t.Fatalf("report %s: %v", data, err)
 	}
 	if b := back.History.Backtest; b.Run != 12 || b.Better != 4 || b.Worse != 4 || b.Tied != 4 {
@@ -294,6 +338,19 @@ func TestLabHistory_PassFails(t *testing.T) {
 		{"error", func(context.Context, string) error { return errors.New("no backtest data for 2026-W33") }, 0, "no backtest data for 2026-W33"},
 		{"too slow", func(ctx context.Context, _ string) error { <-ctx.Done(); return ctx.Err() }, 20 * time.Millisecond, "the history took longer than 20ms"},
 		{"no history written", func(context.Context, string) error { return nil }, 0, "the comparison wrote no history into the report"},
+		// A pass that wrote its history and then failed: the report must not
+		// show a history its run says was not run.
+		{"written then failed", func(_ context.Context, dir string) error {
+			_, to := compare.LabHistoryWindow(labNow)
+			rows := labHistoryRows(to, []float64{1})
+			if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte("# Settings comparison\n"), 0o644); err != nil {
+				return err
+			}
+			if err := compare.AddHistory(dir, compare.BuildHistory(compare.WindowReport{Rows: rows}, rows[0].From, to, 1)); err != nil {
+				return err
+			}
+			return errors.New("killed")
+		}, 0, "killed"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -311,7 +368,60 @@ func TestLabHistory_PassFails(t *testing.T) {
 			if w := compare.ReportHistoryWeeks(filepath.Join(o.OutDir, req.RunID, "report.json")); w != nil {
 				t.Errorf("report has a history: %d", *w)
 			}
+			if st := reportHistoryStatus(t, filepath.Join(o.OutDir, req.RunID)); st == nil || st.State != compare.HistoryStateNotRun || st.Note != c.note {
+				t.Errorf("report status %+v, want not run: %q", st, c.note)
+			}
+			if md, _ := os.ReadFile(filepath.Join(o.OutDir, req.RunID, "report.md")); strings.Contains(string(md), "## History") {
+				t.Errorf("report.md keeps a history:\n%s", md)
+			}
 		})
+	}
+}
+
+// reportHistoryStatus reads history_status from dir's report.json.
+func reportHistoryStatus(t *testing.T, dir string) *compare.HistoryStatus {
+	t.Helper()
+	var r compare.Report
+	data, err := os.ReadFile(filepath.Join(dir, "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &r); err != nil {
+		t.Fatal(err)
+	}
+	return r.HistoryStatus
+}
+
+// A runner that stopped during the history pass left a done run saying
+// "history running": the next pass records it as not run, on the request and
+// in the report, and the run stays done (review of #987).
+func TestLabHistory_StoppedRunnerMidHistory(t *testing.T) {
+	o, _ := labQueue(t, labReqID)
+	o.History = true
+	run, _ := historyCompare(t, o, func(context.Context, string) error { return nil })
+	if _, err := compare.RunLabQueue(context.Background(), o, func() time.Time { return labNow }, run, nil); err != nil {
+		t.Fatal(err)
+	}
+	req := labRequest(t, o, labReqID)
+	dir := filepath.Join(o.OutDir, req.RunID)
+	// As a runner killed mid-pass leaves it.
+	req.HistoryNote = compare.HistoryRunning
+	if err := compare.SaveLabRequest(o.QueueDir, req); err != nil {
+		t.Fatal(err)
+	}
+	if err := compare.MarkHistory(dir, compare.HistoryStatus{State: compare.HistoryStateRunning, StartedAt: labNow}); err != nil {
+		t.Fatal(err)
+	}
+	later := labNow.Add(2 * time.Hour)
+	if _, err := compare.RunLabQueue(context.Background(), o, func() time.Time { return later }, run, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := labRequest(t, o, labReqID)
+	if got.Status != compare.StatusDone || got.HistoryNote != compare.HistoryNotWritten+compare.HistoryRunnerStopped {
+		t.Errorf("request %+v", got)
+	}
+	if st := reportHistoryStatus(t, dir); st == nil || st.State != compare.HistoryStateNotRun || st.Note != compare.HistoryRunnerStopped {
+		t.Errorf("report status %+v", st)
 	}
 }
 
@@ -358,6 +468,16 @@ func TestLabHistory_Stats(t *testing.T) {
 		if !strings.Contains(md, w) {
 			t.Errorf("markdown lacks %q:\n%s", w, md)
 		}
+	}
+	// A run whose history is still running (or whose runner stopped mid-pass)
+	// is in neither median: its time is before the pass.
+	files.Requests = append(files.Requests, done(5, 1, nil, compare.HistoryRunning))
+	s = compare.ComputeLabStats(files, now, 28)
+	if s.HistoryRunning != 1 || *s.MedianMinutesBeforeHistory != 15 || *s.MedianMinutesWithHistory != 50 {
+		t.Errorf("running history counted: %d, medians %v %v", s.HistoryRunning, *s.MedianMinutesBeforeHistory, *s.MedianMinutesWithHistory)
+	}
+	if md := compare.LabStatsMarkdown(s); !strings.Contains(md, "still running (in neither median) | 1") {
+		t.Errorf("markdown lacks the running count:\n%s", md)
 	}
 	empty := compare.ComputeLabStats(compare.LabUsageFiles{}, now, 28)
 	if empty.MedianMinutesBeforeHistory != nil || empty.MedianMinutesWithHistory != nil {

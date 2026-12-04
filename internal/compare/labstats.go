@@ -163,6 +163,7 @@ type LabStats struct {
 	FullHistory                int               `json:"full_history"`             // backtest history LabHistoryWeeks of LabHistoryWeeks
 	FullHistoryPct             float64           `json:"full_history_pct_of_done"` // of all done runs
 	HistoryNotRun              int               `json:"history_not_run"`          // the pass was tried and failed
+	HistoryRunning             int               `json:"history_running"`          // the pass is still running: in neither median
 	Targets                    []LabTargetResult `json:"targets"`
 }
 
@@ -210,6 +211,9 @@ func ComputeLabStats(f LabUsageFiles, now time.Time, days int) LabStats {
 			took := r.UpdatedAt.Sub(r.RequestedAt).Minutes()
 			minutes = append(minutes, took)
 			switch {
+			case r.HistoryNote == HistoryRunning:
+				// Its UpdatedAt is before the pass: in neither median.
+				s.HistoryRunning++
 			case r.HistoryWeeks == nil && r.HistoryNote == "":
 				before = append(before, took)
 			case r.HistoryWeeks == nil:
@@ -358,6 +362,7 @@ func LabStatsMarkdown(s LabStats) string {
 	fmt.Fprintf(&b, "| Median time to a finished run, with the 12-week history (target %s min) | %s |\n", num(LabTargetMedianMinutes), minutesText(s.MedianMinutesWithHistory))
 	fmt.Fprintf(&b, "| Done runs with a backtest history of %d of %d weeks | %d of %d (%s %%) |\n", LabHistoryWeeks, LabHistoryWeeks, s.FullHistory, s.Done, num(s.FullHistoryPct))
 	fmt.Fprintf(&b, "| Done runs whose history pass failed | %d |\n", s.HistoryNotRun)
+	fmt.Fprintf(&b, "| Done runs whose history pass is still running (in neither median) | %d |\n", s.HistoryRunning)
 	b.WriteString("\n| Week | Manager | Requests |\n|---|---|---|\n")
 	for _, m := range s.PerManagerWeek {
 		fmt.Fprintf(&b, "| %s | %s | %d |\n", m.Week, m.Manager, m.Requests)

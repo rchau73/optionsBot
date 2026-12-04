@@ -35,6 +35,29 @@ const HistoryNotRun = "the 12-week history was not run for this run"
 // HistoryNotWritten heads a done request's HistoryNote when the pass failed.
 const HistoryNotWritten = "history not run: "
 
+// HistoryRunning is a done request's HistoryNote while its history pass runs:
+// cmd/labstats leaves such a run out of both medians.
+const HistoryRunning = "history running"
+
+// HistoryRunnerStopped is why a pass a stopped runner left running did not
+// finish (the next runner pass records it).
+const HistoryRunnerStopped = "the runner stopped before the history finished"
+
+// The states of a report's history_status: the history is being computed,
+// or its pass failed. A report with its history has no status.
+const (
+	HistoryStateRunning = "running"
+	HistoryStateNotRun  = "not_run"
+)
+
+// HistoryStatus marks a report whose history is not in it yet (#982), so the
+// monitor says "still being computed" rather than "not run" during the pass.
+type HistoryStatus struct {
+	State     string    `json:"state"` // HistoryStateRunning | HistoryStateNotRun
+	StartedAt time.Time `json:"started_at"`
+	Note      string    `json:"note,omitempty"` // why it was not run
+}
+
 // LabHistoryWindow is the last LabHistoryWeeks whole ISO weeks before now's
 // UTC day: from a Monday to the last Sunday that is over.
 func LabHistoryWindow(now time.Time) (from, to time.Time) {
@@ -209,19 +232,12 @@ const historyHeading = "## History: week by week"
 // AddHistory writes h into the report in dir: report.json gains (or replaces)
 // its `history` and report.md its History section, each through a temporary
 // file and a rename, so the monitor never reads half a report. Every other
-// field of report.json is kept as it was.
+// field of report.json is kept as it was, except history_status, which the
+// written history replaces.
 func AddHistory(dir string, h History) error {
-	js := filepath.Join(dir, "report.json")
-	raw, err := os.ReadFile(js)
+	fields, err := readReportFields(dir)
 	if err != nil {
 		return err
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		return fmt.Errorf("%s: %w", js, err)
-	}
-	if fields == nil {
-		return errors.New(js + ": not a report")
 	}
 	var underlying string
 	_ = json.Unmarshal(fields["underlying"], &underlying)
@@ -230,10 +246,7 @@ func AddHistory(dir string, h History) error {
 		return err
 	}
 	fields["history"] = hj
-	out, err := json.MarshalIndent(fields, "", "  ")
-	if err != nil {
-		return err
-	}
+	delete(fields, "history_status")
 	md := filepath.Join(dir, "report.md")
 	text, err := os.ReadFile(md)
 	if err != nil {
@@ -247,7 +260,59 @@ func AddHistory(dir string, h History) error {
 	if err := writeAtomic(md, []byte(body)); err != nil {
 		return err
 	}
-	return writeAtomic(js, append(out, '\n'))
+	return writeReportFields(dir, fields)
+}
+
+// MarkHistory sets report.json's history_status in dir (atomically, every
+// other field kept). A status is set only while the report has no history:
+// it removes a `history` a stopped pass may have left, so the report never
+// shows a history its run record says was not run.
+func MarkHistory(dir string, st HistoryStatus) error {
+	fields, err := readReportFields(dir)
+	if err != nil {
+		return err
+	}
+	sj, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	fields["history_status"] = sj
+	delete(fields, "history")
+	md := filepath.Join(dir, "report.md")
+	if text, err := os.ReadFile(md); err == nil {
+		if i := strings.Index(string(text), historyHeading); i >= 0 {
+			if err := writeAtomic(md, text[:i]); err != nil {
+				return err
+			}
+		}
+	}
+	return writeReportFields(dir, fields)
+}
+
+// readReportFields reads dir's report.json as raw fields, so a rewrite keeps
+// every field, also those this package does not know.
+func readReportFields(dir string) (map[string]json.RawMessage, error) {
+	js := filepath.Join(dir, "report.json")
+	raw, err := os.ReadFile(js)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, fmt.Errorf("%s: %w", js, err)
+	}
+	if fields == nil {
+		return nil, errors.New(js + ": not a report")
+	}
+	return fields, nil
+}
+
+func writeReportFields(dir string, fields map[string]json.RawMessage) error {
+	out, err := json.MarshalIndent(fields, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomic(filepath.Join(dir, "report.json"), append(out, '\n'))
 }
 
 func writeAtomic(file string, data []byte) error {

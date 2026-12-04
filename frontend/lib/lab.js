@@ -106,6 +106,19 @@ export function historyOf(h) {
   };
 }
 
+/**
+ * Where the history stands when the report has none (#982, compare.HistoryStatus): { state, started_at, note }
+ * with state "running" (still being computed) or "not_run"; null for a report written before it.
+ */
+export function historyStatusOf(st) {
+  if (!st || (st.state !== "running" && st.state !== "not_run")) return null;
+  return {
+    state: st.state,
+    started_at: typeof st.started_at === "string" ? st.started_at : null,
+    note: typeof st.note === "string" && st.note !== "" ? st.note : null,
+  };
+}
+
 /** A count of days from the report, or null when it has none (a report written before #926). */
 const dayCount = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
 
@@ -121,6 +134,7 @@ export function headline(report) {
     stress_ran: report.stress?.ran === true,
     windows: windowWins(report.windows),
     history: historyOf(report.history),
+    history_status: report.history ? null : historyStatusOf(report.history_status),
     cliffs: Array.isArray(report.neighbours?.cliffs) ? report.neighbours.cliffs.length : null,
   };
 }

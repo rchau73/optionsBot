@@ -51,5 +51,7 @@ go run ./cmd/analyze -report data/compare/<time>/report.json   # AI analysis of 
   The lab's 12-week history (`history.go`, #982): after a done run `RunLabQueue` (`LabRunOptions.History`, cmd/labrun's `-history`) makes a second `CompareFunc` call, bounded by `HistoryTimeout`:
   - `HistoryArgs` (`-history-into <run folder>`) over `LabHistoryWindow`, the last `LabHistoryWeeks` whole ISO weeks;
   - cmd/compare then runs `RunHistory` (`RunWindows` by week, pure `BuildHistory`: better/worse/tied, worst week and largest weekly drawdown per config, missing weeks named, never counted) and `AddHistory` writes it into `report.json` (`history`, other fields kept) and `report.md`, atomically;
-  - a failure or time-out leaves the run done with `history_note`, a success sets `history_weeks`; `HistoryLine` is the one line of `cmd/labpr`'s body and the follow-up; `lib/lab.js` `historyOf` serves it in percentages (`tests/lab_history_test.go`).
+  - the run is published done with `history_note` `HistoryRunning` and report.json's `history_status` running (`MarkHistory`), the analysis runs first (it reads the 7-day report), a stopped runner's pass is marked not run by the next pass;
+  - `CommandRunner` (cmd/labrun) kills the whole process group at the limit, `go run`'s child too; a backtest span without a CSV day is an error, so such a week is missing, never a tie;
+  - a failure or time-out leaves the run done with `history_note` and `history_status` not_run, a success sets `history_weeks`; `HistoryLine` is the one line of `cmd/labpr`'s body and the follow-up; `lib/lab.js` `historyOf` serves it in percentages (`tests/lab_history_test.go`).
   Never name a Go file `*_windows.go`/`*_windows_test.go`: Go builds it on Windows only.

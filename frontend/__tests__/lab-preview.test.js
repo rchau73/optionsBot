@@ -7,7 +7,7 @@ import path from "node:path";
 import * as previewModule from "@/app/api/lab/runs/[id]/preview/route";
 import { ANALYSIS_WITHHELD, LAB_LABEL, readRun } from "@/lib/lab";
 import { AUDIT_ACTIONS, parseAuditQuery } from "@/lib/audit";
-import { buildPreview, confirmToken, HISTORY_NOT_RUN, NOTHING_APPLIED, PREVIEW_AUDIT_ACTION, PREVIEW_MAX_AGE_DAYS, PREVIEW_MIN_REPLAY_DAYS } from "@/lib/labpreview";
+import { buildPreview, confirmToken, HISTORY_NOT_RUN, HISTORY_RUNNING, HISTORY_RUNNING_MAX_MINUTES, NOTHING_APPLIED, PREVIEW_AUDIT_ACTION, PREVIEW_MAX_AGE_DAYS, PREVIEW_MIN_REPLAY_DAYS } from "@/lib/labpreview";
 import { signedIn, useTestAuth } from "@/test/auth";
 
 // #682: the apply preview, read-only on the configuration.
@@ -112,6 +112,24 @@ describe("Scenario: manager previews a non-core change", () => {
     expect(p.backtested.history).toBeNull();
     expect(p.backtested.history_note).toBe(HISTORY_NOT_RUN);
     expect(p).toMatchObject({ confirmable: true, reasons: [] });
+    const failed = previewOf({ history_status: { state: "not_run", started_at: "2026-11-06T12:00:00Z", note: "the history took longer than 1h0m0s" } });
+    expect(failed.backtested.history_note).toBe(`${HISTORY_NOT_RUN}: the history took longer than 1h0m0s`);
+    expect(failed).toMatchObject({ confirmable: true, reasons: [] });
+  });
+
+  test("while the history pass runs the preview says it is still being computed, not that it was not run", () => {
+    const status = { history_status: { state: "running", started_at: "2026-11-06T12:00:00Z" } };
+    const start = Date.parse(status.history_status.started_at);
+    const running = previewOf(status, start + 10 * 60 * 1000);
+    expect(running.backtested.history).toBeNull();
+    expect(running.backtested.history_note).toBe(HISTORY_RUNNING);
+    expect(running).toMatchObject({ confirmable: true, reasons: [] }); // the confirm rules are unchanged
+    // Marked running past the pass's limit: the runner stopped, so it was not run.
+    const stopped = previewOf(status, start + (HISTORY_RUNNING_MAX_MINUTES + 1) * 60 * 1000);
+    expect(stopped.backtested.history_note).toBe(`${HISTORY_NOT_RUN}: the history pass stopped before it finished`);
+    // A status beside a written history is ignored: the history is shown.
+    const both = previewOf({ ...status, history: { weeks: 12, backtest: { run: 12, of: 12 } } });
+    expect(both.backtested.history_note).toBeNull();
   });
 
   test("a run with a history shows it, in percentages, and the token does not depend on it", () => {

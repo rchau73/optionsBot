@@ -4,30 +4,27 @@
 // — the shipped config of its coin against the same config with the proposed
 // values (-set), -neighbours for the changed number, over the last -days
 // whole UTC days — and writes the status back: running, then done with the
-// report's id, or failed with a short reason. A done run then gets its
-// 12-week history (#982, a second cmd/compare call with -history-into,
-// bounded by -history-timeout): a failure leaves it done, with a
-// history_note. A request queued more than a
+// report's id, or failed with a short reason. A request queued more than a
 // day ago is expired. At most one runner works at a time (a lock folder in
 // the queue). After a done run it writes the AI analysis beside the report
 // (#792, cmd/analyze's code, ANTHROPIC_API_KEY): best effort, one call per
 // run, a failure only noted on the request; the monitor withholds it until
-// legal question L10. It writes no config and applies no setting. Run by
+// legal question L10. Then the run gets its 12-week history (#982, a second
+// cmd/compare call with -history-into, bounded by -history-timeout, the
+// whole process group killed past it): marked running in the report while it
+// runs, a failure leaves the run done with a history_note.
+// It writes no config and applies no setting. Run by
 // scripts/lab_runner.sh.
 //
 //	go run ./cmd/labrun -queue data/compare/requests -out data/compare
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"log/slog"
 	"os"
-	"os/exec"
-	"strings"
 	"time"
 
 	"optionsbot/internal/aianalysis"
@@ -56,7 +53,7 @@ func main() {
 		log.Warn("lab runner: no ANTHROPIC_API_KEY, runs get no analysis", "component", "lab")
 	}
 	analyze := aianalysis.LabAnalyzer(model, modelName, time.Now)
-	sum, err := compare.RunLabQueue(context.Background(), o, time.Now, commandRunner(*compareCmd, *timeout, log), analyze)
+	sum, err := compare.RunLabQueue(context.Background(), o, time.Now, compare.CommandRunner(*compareCmd, *timeout, log), analyze)
 	if errors.Is(err, compare.ErrRunnerBusy) {
 		log.Info("lab runner: another run is in progress, nothing taken", "component", "lab")
 		return
@@ -66,37 +63,4 @@ func main() {
 		os.Exit(1)
 	}
 	log.Info("lab runner pass done", "component", "lab", "done", sum.Done, "failed", sum.Failed, "expired", sum.Expired, "orphaned", sum.Orphaned)
-}
-
-// commandRunner runs cmdLine with the arguments; a failure's reason is the
-// last line cmd/compare wrote to its error output.
-func commandRunner(cmdLine string, timeout time.Duration, log *slog.Logger) compare.CompareFunc {
-	return func(ctx context.Context, args []string) (string, error) {
-		parts := strings.Fields(cmdLine)
-		if len(parts) == 0 {
-			return "", errors.New("-compare-cmd is empty")
-		}
-		ctx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
-		c := exec.CommandContext(ctx, parts[0], append(parts[1:], args...)...)
-		var stdout, stderr bytes.Buffer
-		c.Stdout, c.Stderr = &stdout, &stderr
-		log.Info("lab run started", "component", "lab", "args", strings.Join(args, " "))
-		err := c.Run()
-		if ctx.Err() != nil {
-			return "", fmt.Errorf("the comparison took longer than %s", timeout)
-		}
-		if err != nil {
-			if line := lastLine(stderr.String()); line != "" {
-				return "", errors.New(line)
-			}
-			return "", err
-		}
-		return stdout.String(), nil
-	}
-}
-
-func lastLine(s string) string {
-	lines := strings.Split(strings.TrimSpace(s), "\n")
-	return strings.TrimSpace(lines[len(lines)-1])
 }

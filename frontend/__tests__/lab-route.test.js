@@ -93,6 +93,7 @@ describe("Scenario: list runs", () => {
       windows: null,
       cliffs: null,
       history: null,
+      history_status: null,
     });
     expect(logs.join("\n")).toContain("lab runs listed");
   });
@@ -185,6 +186,20 @@ describe("Scenario: list runs", () => {
     const { cookie } = await signedIn("mgr", "manager");
     const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
     expect(runs.map((r) => r.history)).toEqual([null, null]);
+  });
+
+  test("a run whose history pass is running or failed says so (history_status); a written history has none", async () => {
+    put(A, report({ history_status: { state: "running", started_at: "2026-10-12T09:40:00Z", amount: 5 } }));
+    put(B, report({ history_status: { state: "not_run", started_at: "2026-10-12T09:40:00Z", note: "the history took longer than 1h0m0s" } }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
+    const byId = Object.fromEntries(runs.map((r) => [r.id, r.history_status]));
+    expect(byId[A]).toEqual({ state: "running", started_at: "2026-10-12T09:40:00Z", note: null });
+    expect(byId[B]).toEqual({ state: "not_run", started_at: "2026-10-12T09:40:00Z", note: "the history took longer than 1h0m0s" });
+    put(A, report({ history, history_status: { state: "running" } }));
+    put(B, report({ history_status: { state: "unknown" } }));
+    const again = (await (await list(req(cookie, "/api/lab/runs"))).json()).runs;
+    expect(again.map((r) => r.history_status)).toEqual([null, null]);
   });
 
   test("an empty or missing dir is an empty list; an unreadable report is skipped", async () => {
