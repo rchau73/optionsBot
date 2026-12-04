@@ -83,6 +83,20 @@ It answers from the published help, the bot's live page data and the user's own 
   Any other question reads nothing more and sends no hedge passage.
   The answer guard still refuses advice: "should I turn the hedge on?" gets the refusal, with the trial's days and its risks beside it; the assistant never switches the hedge.
 
+  **Worst case now** (#983, `worstCasePassage` in `lib/assistant/worstCaseNow.js`, `botWorstCase` in `lib/assistant/server.js`): with `bot`, a question about what could be lost now (`asksAboutWorstCase`: "worst case", "could/can I lose", "maximum loss", "bad day", "crash"…) also gets one passage, `live:<bot>/worst-case`.
+  It reads the bot's `GET /api/summary` once, kept `LIVE_CACHE_MS` (10 s) per bot, and quotes its `worst_case`, recomputing nothing.
+  It holds:
+  - that it is a model of a one-day move (Black–Scholes on each leg's implied volatility), not a limit and not a forecast, and that a larger move can lose more;
+  - the DVOL used and one daily standard deviation as % of spot;
+  - each scenario of the Worst case page (−3, −2, 0, +2, +3 daily standard deviations): the move of spot in % and the signed result in % of equity, "unknown as a share of equity" when the equity was not read;
+  - the worse of the two 3-deviation days (the page's rule: the larger USD loss);
+  - with a perpetual open, that the figures include it (its side only) and the two 3-deviation moves on the options alone.
+  Percentages only: no coin or USD amount, no spot price, no perpetual size, because a bot may run live and the review log is a file.
+  Nothing held (no leg and no perpetual) says "no open position", never a 0 % loss; a model the bot could not compute says "unavailable" with the bot's reason; a route that does not answer says "unknown" (WARN log, not cached).
+  The source chip links the bot's Worst case page (`citationHref`, `/worst-case?bot=<bot>`).
+  Any other question reads nothing more and sends no worst-case passage.
+  The answer guard is unchanged: "will that loss happen?" and "what should I do?" are still refused.
+
   **The lab's comparisons** (#742, `labPassages`, `labRuns` in `lib/assistant/server.js`): a question about a comparison run (`asksAboutLab`: "comparison", "the lab", "proposed", "my last run", "apply this change", "does the change help"…), with or without `bot`, also gets the lab's latest comparisons — for a manager or an admin only, the roles of `/api/lab/runs`.
   For anyone else `labRuns` reads nothing and sends nothing, so no run figure reaches the answer or the review log; the help answers that the lab is for managers.
   The run list and the requests not run yet are read from `COMPARE_DIR` as `/api/lab/runs` reads them (`listRuns`, `pendingRequests`), kept `LAB_CACHE_MS` (10 s); a failed read sends nothing (WARN log, not cached).
