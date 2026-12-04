@@ -2,6 +2,7 @@ package tests
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -24,13 +25,19 @@ import (
 // number of the quote, in order. The quote must stay in the entry, and every
 // number of the entry must be inside exactly one quote. A source is
 //
-//	config:<Field.path>   the effective setting of config_btc.yaml and config_eth.yaml (equal in both)
+//	config:<Field.path>   the effective setting of config_btc.yaml and config_eth.yaml (equal in both);
+//	                      "*" in a path is every element, which must all be equal
 //	btc:<Field.path>      one coin's setting; when the two differ the entry must give both and name both coins
 //	eth:<Field.path>
-//	code:<file>#<Name>    a Go or JS constant (name = number, or a product of numbers and time units)
+//	code:<file>#<Name>    a Go or JS constant (name = number, a product of numbers and time units,
+//	                      or another constant: of the same file, or of its Go package)
 //	match:<file>#<regexp> the number the regexp's group captures, for a value not
 //	                      written "Name = number" (no spaces in it: use \s)
+//	min:<file>#<regexp>   the smallest of every number the group captures; max: the largest
 //	example:<reason>      an illustrative figure or a definition, with why
+//
+// A number that claims several values (two coins, every slot) names every
+// source, joined by " | ": each must equal it.
 //
 // Every source but example takes steps after a space: "*100" for a fraction
 // shown in %, "/time.Minute" for a duration shown in minutes, "-1".
@@ -50,7 +57,11 @@ type numberManifest map[string]map[string][][]string
 type numberSources struct {
 	btc, eth *config.Config
 	read     func(path string) (string, error)
+	siblings func(path string) []string // the other files of a Go file's package
 }
+
+// sourceSeparator joins the sources one stated number must all equal.
+const sourceSeparator = " | "
 
 var helpNumber = regexp.MustCompile(`\d+(?:[.,]\d+)*`)
 
@@ -129,38 +140,69 @@ func loadNumberSources(t *testing.T) numberSources {
 	}
 	return numberSources{btc: load("btc"), eth: load("eth"), read: func(path string) (string, error) {
 		return string(readRepoFile(t, path)), nil
+	}, siblings: func(path string) []string {
+		names, err := filepath.Glob(filepath.Join("..", filepath.Dir(path), "*.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, name := range names {
+			sibling := filepath.ToSlash(filepath.Join(filepath.Dir(path), filepath.Base(name)))
+			if sibling != path && !strings.HasSuffix(sibling, "_test.go") {
+				out = append(out, sibling)
+			}
+		}
+		return out
 	}}
 }
 
-// configNumber reads a dotted path ("IVMarginBands.0.max_im_pct") of a config.
+// configNumber reads a dotted path ("IVMarginBands.0.max_im_pct") of a config;
+// "*" takes every element of a list, and they must all be equal.
 func configNumber(cfg *config.Config, path string) (float64, error) {
 	raw, err := json.Marshal(cfg)
 	if err != nil {
 		return 0, err
 	}
-	var node any
-	if err := json.Unmarshal(raw, &node); err != nil {
+	var root any
+	if err := json.Unmarshal(raw, &root); err != nil {
 		return 0, err
 	}
+	nodes := []any{root}
 	for _, part := range strings.Split(path, ".") {
-		switch n := node.(type) {
-		case map[string]any:
-			node = n[part]
-		case []any:
-			i, err := strconv.Atoi(part)
-			if err != nil || i < 0 || i >= len(n) {
-				return 0, fmt.Errorf("no setting %q", path)
+		var next []any
+		for _, node := range nodes {
+			switch n := node.(type) {
+			case map[string]any:
+				next = append(next, n[part])
+			case []any:
+				if part == "*" {
+					next = append(next, n...)
+				} else if i, err := strconv.Atoi(part); err == nil && i >= 0 && i < len(n) {
+					next = append(next, n[i])
+				} else {
+					return 0, fmt.Errorf("no setting %q", path)
+				}
+			default:
+				next = append(next, nil)
 			}
-			node = n[i]
-		default:
-			node = nil
 		}
+		nodes = next
 	}
-	v, ok := node.(float64)
-	if !ok {
+	var values []float64
+	for _, node := range nodes {
+		v, ok := node.(float64)
+		if !ok {
+			return 0, fmt.Errorf("no number at setting %q", path)
+		}
+		values = append(values, v)
+	}
+	if len(values) == 0 {
 		return 0, fmt.Errorf("no number at setting %q", path)
 	}
-	return v, nil
+	if slices.Min(values) != slices.Max(values) {
+		return 0, fmt.Errorf("the settings at %q differ: %v", path, values)
+	}
+	return values[0], nil
 }
 
 // codeUnits are the factors a constant's expression may use, in seconds for
@@ -181,12 +223,14 @@ func codeProduct(expr string, resolve func(string) (float64, error)) (float64, e
 			n, err = resolve(f)
 		}
 		if err != nil {
-			return 0, fmt.Errorf("cannot read %q as a number", f)
+			return 0, fmt.Errorf("cannot read %q as a number: %w", f, err)
 		}
 		v *= n
 	}
 	return v, nil
 }
+
+var errNoConstant = errors.New("no such constant with a number")
 
 // codeNumber reads "file#Name": the first "Name = expression" of the file.
 func (s numberSources) codeNumber(ref string) (float64, error) {
@@ -194,20 +238,39 @@ func (s numberSources) codeNumber(ref string) (float64, error) {
 	if !ok {
 		return 0, fmt.Errorf("code source %q is not file#Name", ref)
 	}
+	return s.constant(file, name, map[string]bool{})
+}
+
+// constant reads one constant of a file; seen stops names that go in a circle.
+func (s numberSources) constant(file, name string, seen map[string]bool) (float64, error) {
+	if seen[name] {
+		return 0, fmt.Errorf("%s: %s names itself", file, name)
+	}
+	seen[name] = true
+	defer delete(seen, name)
 	src, err := s.read(file)
 	if err != nil {
 		return 0, err
 	}
-	re := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `(?:[ \t]+[\w.]+)?[ \t]*(?::=|=|:)[ \t]*([0-9][^\n;,/}]*|time\.\w+)`)
-	m := re.FindStringSubmatch(src)
+	quoted := regexp.QuoteMeta(name)
+	m := regexp.MustCompile(`\b` + quoted + `(?:[ \t]+[\w.]+)?[ \t]*(?::=|=|:)[ \t]*([0-9][^\n;,/}]*|time\.\w+)`).FindStringSubmatch(src)
+	if m == nil { // "Name = OtherName"
+		m = regexp.MustCompile(`(?m)\b` + quoted + `[ \t]*=[ \t]*([A-Za-z_]\w*)[ \t]*;?[ \t]*(?://.*)?$`).FindStringSubmatch(src)
+	}
 	if m == nil {
-		return 0, fmt.Errorf("%s has no constant %s with a number", file, name)
+		return 0, fmt.Errorf("%w: %s has no constant %s", errNoConstant, file, name)
 	}
 	return codeProduct(m[1], func(other string) (float64, error) {
-		if other == name {
-			return 0, fmt.Errorf("%s names itself", name)
+		v, err := s.constant(file, other, seen)
+		if !errors.Is(err, errNoConstant) || s.siblings == nil || !strings.HasSuffix(file, ".go") {
+			return v, err
 		}
-		return s.codeNumber(file + "#" + other)
+		for _, sibling := range s.siblings(file) {
+			if v, e := s.constant(sibling, other, seen); !errors.Is(e, errNoConstant) {
+				return v, e
+			}
+		}
+		return 0, err
 	})
 }
 
@@ -230,6 +293,38 @@ func (s numberSources) matchNumber(ref string) (float64, error) {
 		return 0, fmt.Errorf("%s no longer matches %q", file, pattern)
 	}
 	return codeProduct(strings.ReplaceAll(m[1], ",", ""), nil)
+}
+
+// rangeNumber is the smallest ("min") or largest ("max") of every number the
+// group of "file#regexp" captures.
+func (s numberSources) rangeNumber(kind, ref string) (float64, error) {
+	file, pattern, ok := strings.Cut(ref, "#")
+	if !ok {
+		return 0, fmt.Errorf("%s source %q is not file#regexp", kind, ref)
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil || re.NumSubexp() != 1 {
+		return 0, fmt.Errorf("%s source %q needs a regexp with one group", kind, ref)
+	}
+	src, err := s.read(file)
+	if err != nil {
+		return 0, err
+	}
+	var values []float64
+	for _, m := range re.FindAllStringSubmatch(src, -1) {
+		v, err := codeProduct(strings.ReplaceAll(m[1], ",", ""), nil)
+		if err != nil {
+			return 0, err
+		}
+		values = append(values, v)
+	}
+	if len(values) == 0 {
+		return 0, fmt.Errorf("%s no longer matches %q", file, pattern)
+	}
+	if kind == "min" {
+		return slices.Min(values), nil
+	}
+	return slices.Max(values), nil
 }
 
 // current is the value a source says now.
@@ -258,6 +353,8 @@ func (s numberSources) current(source string) (float64, error) {
 		v, err = s.codeNumber(steps[0])
 	case "match":
 		v, err = s.matchNumber(steps[0])
+	case "min", "max":
+		v, err = s.rangeNumber(kind, steps[0])
 	default:
 		err = fmt.Errorf("unknown source kind %q", source)
 	}
@@ -284,8 +381,18 @@ func (s numberSources) current(source string) (float64, error) {
 	return v, nil
 }
 
-// checkSource returns what is wrong with a stated number, or "".
-func (s numberSources) checkSource(stated, source string) string {
+// checkSource returns what is wrong with a stated number, or "": it must equal
+// every source joined into this one.
+func (s numberSources) checkSource(stated, joined string) string {
+	for _, source := range strings.Split(joined, sourceSeparator) {
+		if p := s.checkOne(stated, source); p != "" {
+			return p
+		}
+	}
+	return ""
+}
+
+func (s numberSources) checkOne(stated, source string) string {
 	if reason, ok := strings.CutPrefix(source, "example:"); ok {
 		if strings.TrimSpace(reason) == "" {
 			return "is marked an example with no reason"
@@ -368,7 +475,7 @@ func helpEntryProblems(owner, text string, lines [][]string, s numberSources) []
 				if p := s.checkSource(stated, from[j]); p != "" {
 					out = append(out, fmt.Sprintf("%s: number %s (in %q) %s", owner, stated, quote, p))
 				}
-				sources = append(sources, from[j])
+				sources = append(sources, strings.Split(from[j], sourceSeparator)...)
 			}
 		}
 		if !found {
@@ -437,10 +544,10 @@ func TestHelpNumbers_AQuotedFrontendFileRunsThisTest(t *testing.T) {
 	for _, entries := range loadNumberManifest(t) {
 		for _, lines := range entries {
 			for _, line := range lines {
-				for _, source := range line[1:] {
+				for _, source := range strings.Split(strings.Join(line[1:], sourceSeparator), sourceSeparator) {
 					kind, ref, _ := strings.Cut(source, ":")
 					file, _, _ := strings.Cut(ref, "#")
-					if (kind != "code" && kind != "match") || !strings.HasPrefix(file, "frontend/") {
+					if !slices.Contains([]string{"code", "match", "min", "max"}, kind) || !strings.HasPrefix(file, "frontend/") {
 						continue
 					}
 					listed := slices.ContainsFunc(reads, func(r string) bool {
@@ -491,13 +598,69 @@ func TestHelpNumbers_ASettingChangesAndTheHelpDoesNot(t *testing.T) {
 	}
 }
 
+// A sentence that claims more than one value fails when any one of them moves:
+// each case changes only a value a single-source line would have missed.
+func TestHelpNumbers_EveryClaimedValueIsChecked(t *testing.T) {
+	// edit changes the last occurrence of old in one file the sources read.
+	edit := func(s *numberSources, file, old, new string) {
+		read := s.read
+		s.read = func(path string) (string, error) {
+			src, err := read(path)
+			if err == nil && path == file {
+				i := strings.LastIndex(src, old)
+				if i < 0 {
+					t.Fatalf("%s has no %q to change", file, old)
+				}
+				src = src[:i] + new + src[i+len(old):]
+			}
+			return src, err
+		}
+	}
+	const videos = "docs/product/education/videos.json"
+	cases := []struct {
+		name   string
+		change func(*numberSources)
+		want   []string
+	}{
+		{"the second slot's delta", func(s *numberSources) {
+			s.btc.DTEDeltaMatrix[1].Deltas[0], s.eth.DTEDeltaMatrix[1].Deltas[0] = 0.2, 0.2
+		}, []string{"[dte_delta_matrix.long]", "[dte_delta_matrix.deltas.short]"}},
+		{"XRP's second slot", func(s *numberSources) { edit(s, "config_xrp.yaml", "- dte: 50", "- dte: 45") },
+			[]string{"[SOL and XRP bots]: number 50"}},
+		{"re-selling waits for more snapshots than the shed", func(s *numberSources) {
+			s.btc.GEXRepairConfirmSnapshots, s.eth.GEXRepairConfirmSnapshots = 3, 3
+		}, []string{"[gex anchor.long]: number 2"}},
+		{"another video is now the longest", func(s *numberSources) { edit(s, videos, `"duration_sec": 60`, `"duration_sec": 90`) },
+			[]string{"[How-to videos]: number 75"}},
+		{"another video is now the shortest", func(s *numberSources) { edit(s, videos, `"duration_sec": 60`, `"duration_sec": 30`) },
+			[]string{"[How-to videos]: number 45"}},
+		{"only a user's idle limit", func(s *numberSources) { edit(s, "frontend/lib/auth/idle.js", "user: 14 * 24", "user: 7 * 24") },
+			[]string{"[Sign-in and password]: number 14"}},
+		{"the activation minimum gets its own value", func(s *numberSources) {
+			edit(s, "internal/usage/activation.go", "ActivationMinUsers = DropMinBase", "ActivationMinUsers = 20")
+		}, []string{"[activation.long]: number 10", "[For admins]: number 10"}},
+	}
+	texts, manifest := loadNumberedTexts(t), loadNumberManifest(t)
+	for _, c := range cases {
+		sources := loadNumberSources(t)
+		c.change(&sources)
+		got := strings.Join(helpNumberProblems(texts, manifest, sources), "\n")
+		for _, want := range c.want {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: want a problem containing %q, got:\n%s", c.name, want, got)
+			}
+		}
+	}
+}
+
 // Scenarios: a new number in a tip; an illustrative figure — and the ways a
 // manifest line can be wrong.
 func TestHelpNumbers_FailuresNameTheCulprit(t *testing.T) {
 	btc := &config.Config{DeltaExitThreshold: 0.3, RolloutDTE: 15, MaxMMPct: 35}
 	eth := &config.Config{DeltaExitThreshold: 0.3, RolloutDTE: 20, MaxMMPct: 35}
 	sources := numberSources{btc: btc, eth: eth, read: func(string) (string, error) {
-		return "const (\n\tStaleAfter = 5 * time.Minute\n\tcap time.Duration = 90 * time.Second\n)\nexport const TTL_MS = 30 * 60 * 1000;\n", nil
+		return "const (\n\tStaleAfter = 5 * time.Minute\n\tcap time.Duration = 90 * time.Second\n)\nexport const TTL_MS = 30 * 60 * 1000;\n" +
+			"const (\n\tAlias = StaleAfter // the same\n\tLoopA = LoopB\n\tLoopB = LoopA\n)\n", nil
 	}}
 	exit := []string{"at 0.30", "config:DeltaExitThreshold"}
 	cases := []struct {
@@ -524,6 +687,12 @@ func TestHelpNumbers_FailuresNameTheCulprit(t *testing.T) {
 		{"a pattern that no longer matches", "6 of them.", [][]string{{"6", `match:x.js#GONE=(\d+)`}}, "no longer matches"},
 		{"missing constant", "6 of them.", [][]string{{"6", "code:x.go#Gone"}}, "no constant Gone"},
 		{"missing setting", "6 of them.", [][]string{{"6", "config:Nope"}}, `no number at setting "Nope"`},
+		{"another name for a constant", "5 minutes.", [][]string{{"5 minutes", "code:x.go#Alias /time.Minute"}}, ""},
+		{"names that go in a circle", "5.", [][]string{{"5", "code:x.go#LoopA"}}, "names itself"},
+		{"every source matches", "Both at 35.", [][]string{{"at 35", "btc:MaxMMPct | eth:MaxMMPct"}}, ""},
+		{"only the second source differs", "BTC and ETH roll at 15.", [][]string{{"at 15", "btc:RolloutDTE | eth:RolloutDTE"}}, "eth:RolloutDTE is now 20"},
+		{"the smallest of several", "From 5.", [][]string{{"5", `min:x.go#(?:StaleAfter\s=|Duration\s=)\s(\d+)`}}, ""},
+		{"the largest of several", "Up to 5.", [][]string{{"5", `max:x.go#(?:StaleAfter\s=|Duration\s=)\s(\d+)`}}, "is now 90"},
 		{"unknown kind", "6 of them.", [][]string{{"6", "guess:six"}}, "unknown source kind"},
 		{"too few sources", "6 or 7.", [][]string{{"6 or 7", "example:a pair"}}, "2 numbers and 1 sources"},
 		{"covered twice", "6.", [][]string{{"6", "example:a"}, {"6.", "example:b"}}, "in two manifest lines"},

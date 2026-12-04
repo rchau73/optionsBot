@@ -21,7 +21,7 @@
     ],
     "activation.long": [
       ["within 24 hours", "code:internal/usage/activation.go#ActivationWindow /time.Hour"],
-      ["Under 10 new people", "code:internal/usage/drops.go#DropMinBase"]
+      ["Under 10 new people", "code:internal/usage/activation.go#ActivationMinUsers"]
     ],
     "active people.long": [
       ["the last 30 days", "code:internal/usage/report.go#MonthDays"]
@@ -95,11 +95,11 @@
       ["0.16 means each leg has roughly a 16 %", "config:DTEDeltaMatrix.0.Deltas.0", "config:DTEDeltaMatrix.0.Deltas.0 *100"]
     ],
     "dte_delta_matrix.deltas.short": [
-      ["(0.16 shipped)", "config:DTEDeltaMatrix.0.Deltas.0"]
+      ["(0.16 shipped)", "config:DTEDeltaMatrix.*.Deltas.*"]
     ],
     "dte_delta_matrix.long": [
       ["BTC ships with 25 and 50 days, ETH with 30 and 50", "btc:DTEDeltaMatrix.0.DTE", "btc:DTEDeltaMatrix.1.DTE", "eth:DTEDeltaMatrix.0.DTE", "eth:DTEDeltaMatrix.1.DTE"],
-      ["all at 0.16 delta", "config:DTEDeltaMatrix.0.Deltas.0"]
+      ["all at 0.16 delta", "config:DTEDeltaMatrix.*.Deltas.*"]
     ],
     "dvol.long": [
       ["next 30 days", "code:internal/marketdata/dvolgate.go#DVOLATMTargetDTE"]
@@ -129,7 +129,7 @@
       ["(1.5 shipped)", "config:GammaFlipBufferSD"]
     ],
     "gex anchor.long": [
-      ["on 2 snapshots", "config:GEXShedConfirmSnapshots"],
+      ["on 2 snapshots", "config:GEXRepairConfirmSnapshots"],
       ["for 24 hours", "config:GEXRepairReleaseHours"]
     ],
     "gex wait.short": [
@@ -397,7 +397,7 @@
       ["\"8 of 12\"", "example:a sample count", "example:a sample count"],
       ["the last 12 weeks", "code:internal/usage/activation.go#ActivationWeeks"],
       ["falls 20 points or more under the 3 weeks before", "code:internal/usage/drops.go#DropFunnelPts", "code:internal/usage/drops.go#DropBaseWeeks"],
-      ["Under 10 new people", "code:internal/usage/drops.go#DropMinBase"],
+      ["Under 10 new people", "code:internal/usage/activation.go#ActivationMinUsers"],
       ["in those 3 weeks", "code:internal/usage/drops.go#DropBaseWeeks"]
     ],
     "How it works": [
@@ -410,7 +410,7 @@
       ["sections 1 to 4", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md"]
     ],
     "How-to videos": [
-      ["run 45 to 75 seconds", "match:docs/product/education/videos.json#\"video\\.freeze\"[^}]*?\"duration_sec\":\\s(\\d+)", "match:docs/product/education/videos.json#\"video\\.rebalance\"[^}]*?\"duration_sec\":\\s(\\d+)"]
+      ["run 45 to 75 seconds", "min:docs/product/education/videos.json#\"duration_sec\":\\s(\\d+)", "max:docs/product/education/videos.json#\"duration_sec\":\\s(\\d+)"]
     ],
     "Income": [
       ["Last 6 months", "code:internal/api/summary.go#SummaryMonths"],
@@ -452,7 +452,7 @@
     "SOL and XRP bots": [
       ["5,000 USDC each", "match:docs/operations.md#testnet\\saccount\\swith\\s([\\d,]+)\\sUSDC"],
       ["10 SOL or 1,000 XRP", "example:Deribit's contract size", "example:Deribit's contract size"],
-      ["about 30 and about 50 days", "match:config_sol.yaml#-\\sdte:\\s(\\d+)", "match:config_xrp.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+)"],
+      ["about 30 and about 50 days", "match:config_sol.yaml#-\\sdte:\\s(\\d+) | match:config_xrp.yaml#-\\sdte:\\s(\\d+)", "match:config_sol.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+) | match:config_xrp.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+)"],
       ["first 90 days", "code:internal/config/fixed.go#FixedChainIVMinDays"],
       ["needs 90 days", "code:internal/config/fixed.go#FixedChainIVMinDays"],
       ["section 3", "example:a section number of OptionStrategy.md"]
@@ -460,7 +460,7 @@
     "Sign-in and password": [
       ["ends after 14 days", "code:frontend/lib/auth/tokens.js#REFRESH_TTL_SEC /86400"],
       ["after 12 hours for an admin", "match:frontend/lib/auth/idle.js#IDLE_LIMIT_HOURS\\s=\\s\\{\\sadmin:\\s(\\d+)"],
-      ["after 14 days for a manager or a user", "match:frontend/lib/auth/idle.js#manager:\\s(\\d+)\\s\\*\\s24,\\suser:\\s14"],
+      ["after 14 days for a manager or a user", "match:frontend/lib/auth/idle.js#manager:\\s(\\d+)\\s\\*\\s24 | match:frontend/lib/auth/idle.js#user:\\s(\\d+)\\s\\*\\s24"],
       ["not used for 12 hours", "match:frontend/lib/auth/idle.js#IDLE_LIMIT_HOURS\\s=\\s\\{\\sadmin:\\s(\\d+)"],
       ["at least 12 characters", "code:frontend/lib/users.js#MIN_PASSWORD"],
       ["besides the 12 characters", "code:frontend/lib/users.js#MIN_PASSWORD"],

@@ -31,7 +31,10 @@ Every figure written in digits in the glossary, the tips, the video titles, task
 The line quotes the words around the figure and says where it comes from:
 - a setting of the effective BTC and ETH configs (`config:`, or `btc:` and `eth:` where they differ and the sentence names both),
 - a Go or JS constant (`code:`), or a value a pattern reads from a file (`match:`),
+- the smallest or largest of every value a pattern finds (`min:`, `max:`),
 - or `example:` with the reason, for an illustrative figure or a definition.
+
+A figure that claims several values (two coins, every slot) names each source, joined by ` | `, or `*` in a setting's path for every slot; all must equal it.
 
 `tests/help_numbers_test.go` fails, naming the file, the entry and the number, when a source changes, a figure has no line, or a line's quote left the text.
 A new figure needs its line in the same PR; the file keeps its keys in alphabetical order.
