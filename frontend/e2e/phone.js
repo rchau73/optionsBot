@@ -28,18 +28,64 @@ export const ASSISTANT_PAGE = { name: "assistant", path: "/", assistant: true, s
  */
 export const DELIVERY_PAGE = { name: "analytics-delivery", path: "/admin/analytics?topic=delivery", assistant: false, signedOut: false };
 export const SIGN_IN_PAGE = { name: "sign-in", path: "/login", assistant: false, signedOut: true };
+/**
+ * Two more pages off the menu bar (#990): Notifications, the bell's page on a
+ * phone (measured with the fixed list of e2e/notificationsFixture.js, answered
+ * in the browser), and Set a new password, the reset link's page, signed out,
+ * with a made-up token so its form is shown (without one it shows only "This
+ * link is incomplete"); the token is checked only when the form is sent, which
+ * the check never does.
+ */
+export const NOTIFICATIONS_PAGE = { name: "notifications", path: "/notifications", assistant: false, signedOut: false };
+export const RESET_PAGE = { name: "reset", path: "/reset?token=phone-check-not-a-real-token", assistant: false, signedOut: true };
 
 /**
  * What the check measures, each { name, path, assistant, signedOut }: every
  * page of the menu (lib/menu.js — a page added there is measured without
  * editing the check), the assistant panel opened, then the admin pages, the
- * Delivery topic and sign-in.
+ * Delivery topic, Notifications, sign-in and Set a new password.
  */
 export function viewportPages() {
   const pages = menuItems("/").map((item) => ({ name: item.key, path: item.href, assistant: false, signedOut: false }));
   const admin = (ADMIN_PAGES ?? []).map((item) => ({ name: item.key, path: item.href, assistant: false, signedOut: false }));
-  return [...pages, ASSISTANT_PAGE, ...admin, DELIVERY_PAGE, SIGN_IN_PAGE];
+  return [...pages, ASSISTANT_PAGE, ...admin, DELIVERY_PAGE, NOTIFICATIONS_PAGE, SIGN_IN_PAGE, RESET_PAGE];
 }
+
+/**
+ * States of a page that need data the demo does not have (#990), measured
+ * like a page at the three widths under their own name: the consent notice,
+ * shown over the overview when the person's answer is "never asked" (the
+ * browser is told so; an answer is refused, nothing is saved).
+ */
+export const STATE_PAGES = [{ name: "consent-notice", path: "/", assistant: false, signedOut: false }];
+
+/**
+ * The dialogs whose fit is checked at both DIALOG_VIEWPORTS, in the order the
+ * spec opens them (e2e/phone.spec.js DIALOGS holds how each is opened).
+ */
+export const DIALOG_NAMES = [
+  "close",
+  "rebalance",
+  "change_password",
+  "active_sessions",
+  "download_my_data",
+  "delete_account",
+  "payoff",
+  "hedge_switch_off",
+  "reset_link",
+  "account_links",
+  "notification_bell",
+];
+
+/**
+ * A dialog that cannot be opened at a viewport, with the reason (#990): it is
+ * listed in the report as not measured, never silently skipped.
+ */
+export const DIALOGS_NOT_MEASURED = {
+  notification_bell: {
+    portrait: "under 640 px the bell opens the /notifications page instead of a dropdown (measured as pages.notifications)",
+  },
+};
 
 /**
  * The cards each Analytics page must show before it is measured (#925), each
@@ -153,8 +199,12 @@ export function summariseWidth(viewport, raw) {
   };
 }
 
-/** A dialog's box in one viewport → { width, height, top, bottom, fits }. */
-export function summariseDialog(viewport, box) {
+/**
+ * A dialog's box in one viewport → { width, height, top, bottom, fits }; with
+ * `notMeasured` (why it cannot be opened there), { opened: false, fits: false, not_measured }.
+ */
+export function summariseDialog(viewport, box, notMeasured = "") {
+  if (notMeasured) return { opened: false, fits: false, not_measured: notMeasured };
   if (!box) return { opened: false, fits: false };
   const fits = box.top >= 0 && box.left >= 0 && box.bottom <= viewport.height && box.right <= viewport.width;
   return {
@@ -348,18 +398,32 @@ function groupFindings(items, keyOf, sizeOf) {
 }
 
 /**
+ * The size a text is drawn at on screen (#990): a chart label inside an SVG
+ * scaled by its viewBox is drawn at its font size × the SVG's scale
+ * (measurePage's `drawnPx`); any other text at its computed font size.
+ */
+export function drawnTextPx(t) {
+  return typeof t.drawnPx === "number" && t.drawnPx > 0 ? t.drawnPx : t.fontPx;
+}
+
+// A small text's key: where it is, the chart it is drawn in (SVG text), what it says.
+function textKey(t) {
+  const chart = t.chart ? ` › chart "${normaliseLabel(t.chart)}"` : "";
+  return `${normaliseLabel(t.panel) || "Page"}${chart} › ${t.tag} "${normaliseLabel(t.text) || "(no text)"}"`;
+}
+
+/**
  * One page's raw measurement (measurePage's result) → its accessibility
- * findings: text under MIN_TEXT_PX and controls under MIN_TAP_PX × MIN_TAP_PX,
- * each with a selector.
+ * findings: text drawn under MIN_TEXT_PX (a chart label at its size on
+ * screen, with its CSS font size and the chart named, #990) and controls
+ * under MIN_TAP_PX × MIN_TAP_PX, each with a selector.
  */
 export function a11yOfPage(raw) {
-  const smallText = (raw.texts ?? []).filter((t) => t.fontPx > 0 && t.fontPx < MIN_TEXT_PX);
+  const smallText = (raw.texts ?? []).filter((t) => drawnTextPx(t) > 0 && drawnTextPx(t) < MIN_TEXT_PX);
   const smallTargets = (raw.controls ?? []).filter((c) => !tapTargetOk(c.width, c.height));
   return {
-    small_text: groupFindings(
-      smallText,
-      (t) => `${normaliseLabel(t.panel) || "Page"} › ${t.tag} "${normaliseLabel(t.text) || "(no text)"}"`,
-      (t) => ({ font_px: t.fontPx }),
+    small_text: groupFindings(smallText, textKey, (t) =>
+      t.chart ? { font_px: drawnTextPx(t), css_font_px: t.fontPx, chart: t.chart } : { font_px: t.fontPx },
     ),
     small_targets: groupFindings(smallTargets, controlKey, (c) => ({ width: Math.round(c.width), height: Math.round(c.height) })),
   };

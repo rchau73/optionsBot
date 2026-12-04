@@ -819,6 +819,144 @@
           "header_height_px": 0
         }
       }
+    },
+    "notifications": {
+      "widths": {
+        "360": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [
+            "What the bell lists › input \"The status of your requests\"",
+            "What the bell lists › input \"What the bot did to your book\"",
+            "What the bell lists › input \"What's new in a release\""
+          ],
+          "under_44": [
+            "What the bell lists › input \"The status of your requests\"",
+            "What the bell lists › input \"What the bot did to your book\"",
+            "What the bell lists › input \"What's new in a release\""
+          ],
+          "title_only": [
+            "Page › button"
+          ],
+          "header_height_px": 93
+        },
+        "768": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [
+            "What the bell lists › input \"The status of your requests\"",
+            "What the bell lists › input \"What the bot did to your book\"",
+            "What the bell lists › input \"What's new in a release\""
+          ],
+          "under_44": [
+            "What the bell lists › input \"The status of your requests\"",
+            "What the bell lists › input \"What the bot did to your book\"",
+            "What the bell lists › input \"What's new in a release\""
+          ],
+          "title_only": [
+            "Page › Ask"
+          ],
+          "header_height_px": 73
+        },
+        "1280": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [
+            "What the bell lists › input \"The status of your requests\"",
+            "What the bell lists › input \"What the bot did to your book\"",
+            "What the bell lists › input \"What's new in a release\""
+          ],
+          "under_44": [
+            "What the bell lists › input \"The status of your requests\"",
+            "What the bell lists › input \"What the bot did to your book\"",
+            "What the bell lists › input \"What's new in a release\""
+          ],
+          "title_only": [
+            "Page › Ask"
+          ],
+          "header_height_px": 73
+        }
+      }
+    },
+    "consent-notice": {
+      "widths": {
+        "360": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [],
+          "under_44": [],
+          "title_only": [
+            "Page › button"
+          ],
+          "header_height_px": 63
+        },
+        "768": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [],
+          "under_44": [],
+          "title_only": [
+            "BTC › span",
+            "ETH › span",
+            "Page › Ask",
+            "untitled panel › span"
+          ],
+          "header_height_px": 0
+        },
+        "1280": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [],
+          "under_44": [],
+          "title_only": [
+            "BTC › span",
+            "ETH › span",
+            "Page › Ask",
+            "untitled panel › span"
+          ],
+          "header_height_px": 0
+        }
+      }
+    },
+    "reset": {
+      "widths": {
+        "360": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [],
+          "under_44": [
+            "Page › button \"Set password\"",
+            "Page › input \"Confirm new password\"",
+            "Page › input \"New password\""
+          ],
+          "title_only": [],
+          "header_height_px": 0
+        },
+        "768": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [],
+          "under_44": [
+            "Page › button \"Set password\"",
+            "Page › input \"Confirm new password\"",
+            "Page › input \"New password\""
+          ],
+          "title_only": [],
+          "header_height_px": 0
+        },
+        "1280": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [],
+          "under_44": [
+            "Page › button \"Set password\"",
+            "Page › input \"Confirm new password\"",
+            "Page › input \"New password\""
+          ],
+          "title_only": [],
+          "header_height_px": 0
+        }
+      }
     }
   },
   "dialogs": {
@@ -841,6 +979,70 @@
     "change_password": {
       "portrait": {
         "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "active_sessions": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "download_my_data": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "delete_account": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "payoff": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "hedge_switch_off": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "reset_link": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "account_links": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "notification_bell": {
+      "portrait": {
+        "fits": false
       },
       "landscape": {
         "fits": true
@@ -922,6 +1124,24 @@
         "out_of_order": 0
       },
       "sign-in": {
+        "stops": 3,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 0,
+        "out_of_order": 0
+      },
+      "notifications": {
+        "stops": 17,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 1,
+        "out_of_order": 0
+      },
+      "consent-notice": {
+        "stops": 23,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 7,
+        "out_of_order": 0
+      },
+      "reset": {
         "stops": 3,
         "no_visible_focus": 0,
         "low_focus_contrast": 0,

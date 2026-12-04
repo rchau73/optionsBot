@@ -13,11 +13,18 @@ It renders **every page of the menu**, plus the assistant panel opened over the 
 The page list is read from `lib/menu.js` (`viewportPages()` in `e2e/phone.js`), so a page added to the menu is checked without editing the test.
 It also renders the pages a person reaches off the menu bar (#883): the admin pages of the person's menu (`ADMIN_PAGES`: `users`, `audit`, `analytics`), Analytics' Delivery topic (`analytics-delivery`, `/admin/analytics?topic=delivery`) and Sign in (`sign-in`, `/login`).
 The admin pages are opened as the throwaway admin; Sign in is opened signed out, in a fresh browser context with no session (`signedOut: true`).
+Since #990 it also renders Notifications (`notifications`, `/notifications`, the bell's page on a phone) and, signed out, Set a new password (`reset`, `/reset` with a made-up token, so its form shows; the token is checked only when the form is sent, which the run never does).
+Notifications is measured on a fixed list answered in the browser (`e2e/notificationsFixture.js`: two items that need the person, two updates), since the demo has no request, survey or release of its own.
+**States (#990):** `STATE_PAGES` in `e2e/phone.js` are states of a page that need data the demo lacks, measured like a page at the three widths under their own name: `consent-notice` is the overview with the analytics notice shown (the browser is told the answer is "never asked"; an answer is refused).
 **Analytics data (#925):** the monitor keeps analytics off (no `ANALYTICS_SALT`, so no consent notice moves the other pages), and the browser's requests to `/api/admin/analytics` and `/api/admin/analytics/delivery` are answered with the fixed fixture of `e2e/analyticsFixture.js` (`serveAnalytics` in the spec).
 It is a usage report (week 2026-W44) and a delivery report built from the Jest fixtures `test/usageReport.js` and `test/doraReport.js`, in the shapes of [`analytics.md`](analytics.md): counts, percentages, hours and times only.
 `__tests__/phone-check.test.jsx` checks it holds no name, amount, token or personal data (`fixtureLeaks`).
 Before measuring Analytics and its Delivery topic, the run waits for their cards (`ANALYTICS_CARDS` in `e2e/phone.js`: `UsageCards`, `DeliveryTiles`, `ReleaseTrain`, each by a heading) and fails naming any that is missing (`missingCards`).
-On each it measures horizontal overflow of the document and its cause (panel, table, menu bar), every control's box (kinds under 24 and 44 px), hover-only `title`s and the header's height; on the overview, whether each dialog fits 360 × 640 and 640 × 360.
+On each it measures horizontal overflow of the document and its cause (panel, table, menu bar), every control's box (kinds under 24 and 44 px), hover-only `title`s and the header's height.
+**Dialogs:** each dialog of `DIALOG_NAMES` (`e2e/phone.js`) is opened from its page and checked for fit at 360 × 640 and 640 × 360: Close, Rebalance, Change password, and since #990 Active sessions, Download my data, Delete my account (its first screen only, never confirmed), the payoff modal, the futures hedge's switch-off, Reset link, the account links and the notification bell's dropdown.
+How each opens is `DIALOGS` in the spec; every one is left with Escape.
+What a dialog needs is answered in the browser only, so nothing reaches a bot or the user database: Close and Rebalance enabled (`enableOrderDialogs`), the hedge on with a canned switch-off preview (`HEDGE_ROUTES`), a manager added to the Users list with two demo accounts (`USERS_ROUTES`), the bell's fixed list (`NOTIFICATION_ROUTES`); every close, rebalance, hedge switch and change to a user is refused or answered there.
+A dialog that cannot be opened at a viewport is listed in `DIALOGS_NOT_MEASURED` with its reason and reported as `{ opened: false, not_measured }`: the bell opens its page, not a dropdown, under 640 px.
 Results: `docs/responsive-measured.json` and screenshots `test-results/phone/<page>-<width>.png`, both git-ignored.
 **Baseline:** `e2e/phone-baseline.json` keeps today's overflows and small controls per page and width (`pages.<page>.widths.<width>`), so the check is green on them and fails on anything new, naming page, viewport and element (e.g. `income 360 px: page overflow now caused by Income › table (540 px wide)`).
 A page not yet in the baseline is held to what the recorded pages accept at that width (the shared header and menu).
@@ -79,6 +86,9 @@ The monitor has one theme (dark); a light theme added to the stylesheet fails th
 The rules are in `lib/a11y.js` (`contrastRatio`, `meetsAA`, `tapTargetOk`, `MIN_TEXT_PX` 12, `MIN_TAP_PX` 44).
 
 **Small text and tap targets (report-only).** `npm run test:phone` also writes `e2e/a11y-report.json`: for each page at 360 px, the texts under 12 px (`small_text`) and the controls under 44 × 44 px (`small_targets`), one entry per kind with a CSS `selector` of the first element, its size and how many there are.
+**Chart labels at their drawn size (#990):** text inside an SVG is reported at the size it is drawn on screen, its font size × the SVG's scale (the vertical scale of `getScreenCTM()`: a `viewBox` twice as wide as its box draws a 12 px label at 6 px), with `css_font_px` (its computed size) and `chart` (the outer `<svg>`'s `aria-label`, its `<title>`, else its panel) in the key: `Overview › chart "BTC price…" › text "…"`.
+HTML text keeps its computed font size.
+The spec's fixture pages (`text measure: …`) check both.
 `ranked` lists every finding by the number of pages it is on, most first — the order of `docs/product/responsive-a11y-baseline.md`.
 It fails nothing yet: the baseline is accepted first, as with the coverage floor; the fixes come with the E12 UI stories.
 

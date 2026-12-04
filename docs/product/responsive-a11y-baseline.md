@@ -63,6 +63,29 @@ The Delivery table's "PR ↕" sort button, shown only with data, entered `e2e/ph
 | Small text in the usage cards (`UsageCards`: Q1 "Who is active", the day bars' counts and dates at 10 px) | 14 texts under 12 px (2 kinds), 1 control under 44 px and under 24 px (the "← Monitor" link); the cohort table's caption is clipped and the page overflows by 259 px at 200 % text and by 5 px at 320 px | admin: Analytics | as #4, and a cohort table that scrolls in its own box or wraps at large text | designer |
 | Inputs 34 px (Username, Password), Sign in 38 px; 14 px inputs zoom on iOS | 3 controls under 44 px, none under 24 px; no overflow, nothing clipped at 200 % or 320 px | sign-in | as #1, and 16 px inputs | designer, then developer |
 
+### Chart labels, off-menu pages and dialogs (#990)
+
+Since #990 `small_text` reports a chart label at the size it is drawn on screen: its font size × the SVG's scale (a `viewBox` wider than its box shrinks it), with its CSS size (`css_font_px`) and the chart named.
+The same run measures Notifications (on a fixed list), Set a new password (signed out, with a made-up token so its form shows) and the consent notice (`consent-notice`, the overview with the notice shown), and checks eleven dialogs for fit at 360 × 640 and 640 × 360.
+First reviewed run: 2026-12-04, demo data, at 360 px; recorded in `frontend/e2e/phone-baseline.json`, no existing entry changed.
+
+| # | Finding | Measured (360 px) | Pages or dialogs affected | What the fix needs | Owner |
+|---|---|---|---|---|---|
+| 1 | Regime chart labels at 11 px (Recharts draws them at their own size: ceiling, floor, flip, now, swing high and low, the axis prices) | 11 px drawn, 11 px CSS; 8 kinds | 3: Overview (phone), the assistant over it, the consent notice over it | as #4: a smallest type size of 12 px for chart labels | designer |
+| 2 | Payoff chart labels drawn at about 5 px: the SVG's `viewBox` is 640 wide, shown about 330 px wide | 5.2 px (break-even, floor, ceiling, call and put stop, CSS 11 px), 5.7 px ("now …", CSS 12 px) | 1: Positions | labels sized for the drawn width (or fewer labels on a phone, the figures staying in the words under the chart) | designer, then developer |
+| 3 | The three setting checkboxes 20 × 20 px | 3 controls under 24 px | 1: Notifications | the 44 px row as the target (the label already wraps the box) | designer, then developer |
+| 4 | The "Unread:" label clipped at large text | `clipped_text` 2 at 200 % and at 320 px | 1: Notifications | a label box that grows with its text | developer |
+| 5 | New password, Confirm new password and Set password 34 px tall; 14 px inputs zoom on iOS | 3 controls under 44 px, none under 24 px; no overflow, nothing clipped | 1: Set a new password | as sign-in: 44 px fields and 16 px inputs | designer, then developer |
+
+Every listed dialog fits both viewports: Active sessions, Download my data, Delete my account (its first screen; it is never confirmed), the payoff modal (full screen on a phone), the futures hedge's switch-off (on a canned preview), Reset link and the account links (for a manager added to the Users list in the browser), and the notification bell's dropdown at 640 × 360.
+Nothing these dialogs could send reaches a bot or the user database: the run answers or refuses every close, rebalance, hedge switch and user change in the browser.
+
+Not measured, with the reason:
+- the bell's dropdown at 360 × 640: under 640 px the bell opens the Notifications page instead (`dialogs.notification_bell.portrait.not_measured`); that page is measured;
+- the overview's band chart (estimated about 5 px labels): under 640 px the overview is the phone overview, and the band is inside its Details, which the run does not open;
+- How it works' pictures: on demo data the page asks to choose a bot first, so no picture is on screen when it is measured;
+- the Users page's confirmation dialog (`UserActionDialog`) and Delete my account's final screen: outside this story's list, and the final screen is one click from deleting the account.
+
 ## Screen-reader structure
 
 What a screen reader meets on each whole page (#840): landmarks, regions, heading order, the names of buttons, links and fields, table headers and dialog names.
@@ -122,6 +145,9 @@ Counts of the first reviewed run (2026-12-02, demo data), also kept under `keybo
 | Analytics (admin) | 18 | 0 | 1 | 3 | 0 |
 | Analytics · Delivery (admin) | 32 | 0 | 1 | 3 | 0 |
 | Sign in | 3 | 0 | 0 | 0 | 0 |
+| Notifications (#990) | 17 | 0 | 1 | 0 | 0 |
+| Set a new password (#990) | 3 | 0 | 0 | 0 | 0 |
+| Consent notice over the overview (#990) | 24 | 0 | 7 | 2 | 0 |
 
 | Dialog | Focus moved inside | Tab stays inside | Escape closes | Focus returned |
 |---|---|---|---|---|
