@@ -333,9 +333,8 @@ func TestMonitorDemo_FrozenIsIdleOnPurpose(t *testing.T) {
 	if got := strings.Join(seen, ","); !strings.Contains(got, "gex_wait") || !strings.Contains(got, "frozen") || !strings.Contains(got, "repair_held") {
 		t.Errorf("journal reasons %q: want gex_wait, frozen and repair_held", got)
 	}
-	// Nothing new is sold: no order is sent while it runs.
-	time.Sleep(3 * time.Second)
-	get("/api/events", &feed)
+	// Nothing new is sold: the journal holds no submitted or filled order.
+	// The demo's step() returns before any trade for frozen, so no wait is needed (a fixed sleep proved nothing, #978 review).
 	for _, e := range feed.Events {
 		if e.Event == orders.EventSubmitted || e.Event == orders.EventFilled {
 			t.Errorf("frozen demo journaled %s", e.Event)
