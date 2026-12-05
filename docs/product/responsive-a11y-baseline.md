@@ -5,6 +5,8 @@ It measures only: no component or colour changes with it.
 The fixes come with the E12 UI stories, once the prototype (#654) is approved.
 For each failing contrast pair, the nearest passing colours and what each does to the same token's other pairs are in [`responsive-a11y-contrast-candidates.md`](responsive-a11y-contrast-candidates.md) (#878), the designer's decision sheet.
 
+Parity, what desktop shows and does that a phone does not, is measured apart: [`responsive-phone-parity.md`](responsive-phone-parity.md) (#996), generated from `frontend/test/phoneParity.js`.
+
 ## The bar
 
 - **Contrast:** WCAG 2.x AA — 4.5:1 for body text, 3:1 for large text (24 px, or 18.66 px bold).
