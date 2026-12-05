@@ -220,11 +220,18 @@ def _resolve(repo, bases, literal):
     return None
 
 
+# A Go test whose reads are named in a data file, not in its source: the help
+# numbers manifest quotes "code:<file>#…", "match:…", "min:…", "max:…" (#981).
+MANIFEST_READS = {"tests/help_numbers_test.go": "tests/testdata/help_numbers.json"}
+MANIFEST_SOURCE = re.compile(r'(?:code|match|min|max):([^#"\s]+)#')
+
+
 def go_reads(repo, test_file, src=None):
     """Repo paths (files or folders) a Go test file opens."""
     src = _read(repo, test_file) if src is None else src
     base = os.path.dirname(test_file)
-    out = set()
+    manifest = MANIFEST_READS.get(test_file)
+    out = set(MANIFEST_SOURCE.findall(_read(repo, manifest))) if manifest else set()
     for s in GO_STRING.findall(src):
         r = _resolve(repo, (base, ""), s)
         if r:

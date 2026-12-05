@@ -447,7 +447,11 @@
       ["starts at 0", "example:the percentile scale starts at zero"],
       ["the run's 7 days", "match:cmd/labrun/main.go#\"days\",\\s(\\d+)"],
       ["fewer than 4 of the 7 days", "code:frontend/lib/labpreview.js#PREVIEW_MIN_REPLAY_DAYS", "match:cmd/labrun/main.go#\"days\",\\s(\\d+)"],
-      ["at most 15 minutes", "code:frontend/lib/labpreview.js#CONFIRM_TOKEN_MINUTES"]
+      ["at most 15 minutes", "code:frontend/lib/labpreview.js#CONFIRM_TOKEN_MINUTES"],
+      ["last 12 whole weeks", "code:internal/compare/history.go#LabHistoryWeeks"],
+      ["This 12-week history", "code:internal/compare/history.go#LabHistoryWeeks"],
+      ["only 2 of the 12 weeks, the replay says 2 of 12", "example:a run with little recorded data", "code:internal/compare/history.go#LabHistoryWeeks", "example:a run with little recorded data", "code:internal/compare/history.go#LabHistoryWeeks"],
+      ["the 12-week history was not run", "code:internal/compare/history.go#LabHistoryWeeks | match:frontend/lib/labpreview.js#HISTORY_NOT_RUN\\s=\\s\"the\\s(\\d+)-week"]
     ],
     "SOL and XRP bots": [
       ["5,000 USDC each", "match:docs/operations.md#testnet\\saccount\\swith\\s([\\d,]+)\\sUSDC"],
@@ -475,6 +479,8 @@
       ["0 to 8 asks", "example:the low end of the standard 0 to 10 recommendation scale", "match:frontend/lib/analytics/nps.js#Number\\(score\\)\\s>=\\s(\\d+) -1"],
       ["your first 14 days", "code:frontend/lib/analytics/nps.js#NPS_MIN_ACCOUNT_DAYS"],
       ["send 10 requests a day", "code:frontend/lib/assistantRequests.js#REQUESTS_PER_DAY"],
+      ["a fall or a rise of 2 or 3 times", "match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-\\d+,\\s-(\\d+) | match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s0,\\s(\\d+)", "match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-(\\d+) | match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s0,\\s\\d+,\\s(\\d+)"],
+      ["never a 0 % loss", "example:zero is what the answer never claims"],
       ["section 12", "example:a section number of OptionStrategy.md"]
     ],
     "The four answers questions": [
