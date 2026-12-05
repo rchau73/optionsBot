@@ -240,6 +240,7 @@ func LabPRBody(st CandidateStatus, settingsTable string, r *Report, files []LabP
 	for _, line := range labPRHeadline(r) {
 		fmt.Fprintf(&b, "- %s\n", line)
 	}
+	fmt.Fprintf(&b, "- %s\n", HistoryLine(r.History))
 	b.WriteString("\n## Fragility\n\n")
 	switch n := r.Neighbours; {
 	case n == nil:

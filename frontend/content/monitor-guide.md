@@ -699,6 +699,12 @@ The status then goes to running, and then to done, or to failed with a short rea
 A request that has not run within a day is marked expired.
 You may have three requests waiting or running at a time.
 A finished run appears in the list of runs, in percentages only, labelled "backtested, not a forecast".
+After the seven days, the runner also looks back over the last 12 whole weeks, one week at a time, so one calm week does not decide a change.
+This 12-week history says in how many weeks your setting did better, worse or the same, and the worst week and largest drop of each setting.
+A week with no data is named and never counted as a tie or a zero: with recorded market data for only 2 of the 12 weeks, the replay says 2 of 12.
+While the history is being computed, which can take up to an hour, the run is already done and the preview says the history is still being computed.
+If the history could not run, the run is still done and the preview says the 12-week history was not run, with the reason.
+The history is shown beside the seven-day numbers and does not change what may be confirmed.
 The request changes nothing: no config file or bot setting is touched, and a change takes effect only after a manager confirms it.
 No screen shows it yet.
 
