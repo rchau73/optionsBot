@@ -99,10 +99,27 @@ export function measurePage() {
   });
 
   // Text and its size (#763): every visible element holding text of its own.
+  // SVG text (#990) is drawn at its font size × the SVG's scale on screen (a
+  // viewBox wider than the box shrinks it): the vertical scale of its
+  // transform to the screen, the glyphs' height. Named by its chart: the outer
+  // <svg>'s aria-label, its <title>, else the panel it is in.
   const ownText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+  const svgText = (el, fontPx) => {
+    const svg = typeof SVGElement !== "undefined" && el instanceof SVGElement ? el.closest("svg") : null;
+    if (!svg) return {};
+    let outer = svg;
+    for (let s = svg.parentElement?.closest("svg"); s; s = s.parentElement?.closest("svg")) outer = s;
+    const chart = outer.getAttribute("aria-label") || text(outer.querySelector(":scope > title")) || panelOf(outer);
+    const m = typeof el.getScreenCTM === "function" ? el.getScreenCTM() : null;
+    if (!m) return { chart };
+    return { chart, drawnPx: Math.round(fontPx * Math.hypot(m.c, m.d) * 10) / 10 };
+  };
   const texts = [...document.querySelectorAll("body *")]
     .filter((el) => ownText(el) && visible(el))
-    .map((el) => ({ panel: panelOf(el), tag: el.tagName.toLowerCase(), text: text(el), fontPx: parseFloat(getComputedStyle(el).fontSize) || 0, selector: selectorOf(el) }));
+    .map((el) => {
+      const fontPx = parseFloat(getComputedStyle(el).fontSize) || 0;
+      return { panel: panelOf(el), tag: el.tagName.toLowerCase(), text: text(el), fontPx, selector: selectorOf(el), ...svgText(el, fontPx) };
+    });
 
   // A title whose words are not on screen and not otherwise described: hover-only.
   const titleOnly = [...document.querySelectorAll("[title]")]
@@ -298,9 +315,14 @@ export function dialogFocus(selector) {
   };
 }
 
-/** The open dialog's box (the card inside the overlay: a div or a form), or null. */
-export function measureDialog() {
-  const box = document.querySelector("[role=dialog]")?.firstElementChild;
+/**
+ * The open dialog's box, or null: the card inside the overlay (a div or a
+ * form); with `self` (#990), the element with role=dialog itself, for a
+ * dialog that is its own box (the payoff modal, the bell's dropdown).
+ */
+export function measureDialog(self = false) {
+  const dialog = document.querySelector("[role=dialog]");
+  const box = self ? dialog : dialog?.firstElementChild;
   if (!box) return null;
   const r = box.getBoundingClientRect();
   return { width: r.width, height: r.height, top: r.top, bottom: r.bottom, left: r.left, right: r.right };
