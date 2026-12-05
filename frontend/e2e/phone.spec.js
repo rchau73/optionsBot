@@ -1,7 +1,8 @@
 // The viewport check (#309, every page since #425): measures every page of the
 // menu (lib/menu.js), the assistant panel opened, the admin pages, Analytics'
-// Delivery topic (on the fixed analytics fixture, #925) and, signed out, sign-in (#883) on demo data at 360, 768
-// and 1280 px, and the overview's dialogs at 360 × 640 / 640 × 360, writes
+// Delivery topic (on the fixed analytics fixture, #925), Notifications and, signed out, sign-in (#883) and
+// Set a new password (#990) on demo data at 360, 768 and 1280 px (the overview with the consent notice
+// shown), and every dialog of DIALOG_NAMES at 360 × 640 / 640 × 360 (#990), writes
 // docs/responsive-measured.json and screenshots under test-results/phone/
 // (both git-ignored) and, report-only, e2e/a11y-report.json (small text and
 // tap targets at 360 px, #763; resize and reflow, #887; the keyboard and focus
@@ -15,7 +16,8 @@ import path from "node:path";
 import { ANALYTICS_ROUTES } from "./analyticsFixture.js";
 import { demoLoaded, expect, test } from "./fixtures.js";
 import { dialogFocus, focusStep, measureDialog, measurePage, measureResize, unfocusedStops } from "./measure.js";
-import { A11Y_WIDTH, ANALYTICS_CARDS, ASSISTANT_PAGE, DIALOG_VIEWPORTS, KEYBOARD_REASONS, KEYBOARD_VIEWPORT, MAX_TAB_STOPS, RESIZE_PASSES, WIDTHS, a11yOfPage, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, keyboardReport, missingCards, pagePathname, recordRefusal, summariseDialog, summariseDialogFocus, summariseKeyboard, summariseResize, summariseWidth, viewportPages } from "./phone.js";
+import { NOTIFICATION_ITEMS, NOTIFICATIONS_VIEW } from "./notificationsFixture.js";
+import { A11Y_WIDTH, ANALYTICS_CARDS, ASSISTANT_PAGE, DIALOG_NAMES, DIALOG_VIEWPORTS, DIALOGS_NOT_MEASURED, KEYBOARD_REASONS, KEYBOARD_VIEWPORT, MAX_TAB_STOPS, RESIZE_PASSES, WIDTHS, a11yOfPage, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, isApiWrite, keyboardReport, missingCards, pagePathname, recordRefusal, summariseDialog, summariseDialogFocus, summariseKeyboard, summariseResize, summariseWidth, viewportPages } from "./phone.js";
 
 const FRONTEND = process.env.PHONE_FRONTEND_DIR;
 const REPORT = path.join(FRONTEND, "docs", "responsive-measured.json");
@@ -73,36 +75,183 @@ async function serveAnalytics(page) {
   );
 }
 
+// Routes answered in the browser for a while (#990): installed, then removed
+// once `fn` is done, so the pages measured before and after see the demo's own answers.
+async function withRoutes(page, routes, fn) {
+  for (const [url, handler] of routes) await page.route(url, handler);
+  try {
+    return await fn();
+  } finally {
+    for (const [url, handler] of routes) await page.unroute(url, handler);
+  }
+}
+
+const REFUSED = { status: 403, json: { error: "phone check: nothing is sent" } };
+
+// The bell's list (e2e/notificationsFixture.js): every GET and POST gets the fixed view.
+const NOTIFICATION_ROUTES = [["**/api/notifications**", (route) => route.fulfill({ json: NOTIFICATIONS_VIEW, headers: { "Cache-Control": "no-store" } })]];
+
+// The consent notice shows while the answer is "never asked" (the throwaway admin's own answer too, #990);
+// told so here, whatever the user database holds, while the overview is measured; an answer is refused, nothing is saved.
+const CONSENT_ROUTES = [
+  ["**/api/consent", (route) => (route.request().method() === "GET" ? route.fulfill({ json: { consent: null }, headers: { "Cache-Control": "no-store" } }) : route.fulfill(REFUSED))],
+];
+
+// The futures hedge on, switchable, with a canned switch-off preview; the switch itself is refused.
+const HEDGE_ROUTES = [
+  [
+    "**/api/bots/*/hedge**",
+    (route) => {
+      if (route.request().method() !== "GET") return route.fulfill(REFUSED);
+      const preview = new URL(route.request().url()).searchParams.get("preview") === "true";
+      return route.fulfill({ json: preview ? { hedge: HEDGE_STATE, switchable: true, preview: HEDGE_PREVIEW } : { hedge: HEDGE_STATE, switchable: true } });
+    },
+  ],
+];
+
+// The Users page with one manager besides the throwaway admin (its Reset link and Edit accounts
+// are enabled) and two demo accounts; every change to a user is refused.
+const USERS_ROUTES = [
+  [
+    "**/api/admin/users",
+    async (route) => {
+      if (route.request().method() !== "GET") return route.fulfill(REFUSED);
+      const res = await route.fetch();
+      const body = await res.json();
+      body.users = [...(body.users ?? []), PHONE_MANAGER];
+      body.accounts = PHONE_ACCOUNTS;
+      return route.fulfill({ response: res, json: body });
+    },
+  ],
+  ["**/api/admin/users/**", (route) => route.fulfill(REFUSED)],
+];
+
+// What the hedge routes answer: the shape of /api/hedge (#657), round demo figures.
+const HEDGE_STATE = {
+  available: true,
+  enabled: true,
+  since: "2026-11-30T10:00:00Z",
+  by: "phonecheck",
+  kill_switch: false,
+  halted: false,
+  underlying: "BTC",
+  instrument: "BTC-PERPETUAL",
+  perp_usd: -10000,
+  perp_delta_coin: -0.1,
+  options_delta_coin: 0.1,
+  net_delta_coin: 0,
+  band_coin: 0.05,
+  orders_last_hour: 1,
+  max_orders_per_hour: 12,
+  shed_now: "",
+  benchmark: { since: "2026-11-30T10:00:00Z", advantage_coin: 0, advantage_usd: 0, hedge_pnl_coin: 0, legs_coin: 0, real_trades: 1, virtual_trades: 0, legs: [], note: "An estimate (demo)." },
+};
+const HEDGE_PREVIEW = {
+  underlying: "BTC",
+  instrument: "BTC-PERPETUAL",
+  perp_usd: -10000,
+  unrealised_coin: -0.0004,
+  unrealised_usd: -30,
+  funding_coin: 0,
+  close_fee_coin: 0.0001,
+  close_fee_usd: 5,
+  delta_now_coin: 0,
+  delta_after_coin: 0.1,
+  im_pct_now: 18,
+  im_pct_after: 19,
+  mm_pct_now: 14,
+  mm_pct_after: 15,
+  limit_im_pct: 20,
+  max_mm_pct: 35,
+  scenarios: [
+    { move_pct: -10, pnl_coin: -0.05, pnl_usd: -4000 },
+    { move_pct: -5, pnl_coin: -0.02, pnl_usd: -1500 },
+    { move_pct: 5, pnl_coin: 0.01, pnl_usd: 800 },
+    { move_pct: 10, pnl_coin: 0.01, pnl_usd: 700 },
+  ],
+  warnings: ["Without the hedge the options carry +0.1 BTC of delta (demo)."],
+};
+const PHONE_MANAGER = { id: 999999, username: "phonecheck-manager", role: "manager", email: null, created_at: "2026-11-01T10:00:00Z", last_sign_in_at: null, accounts: [] };
+const PHONE_ACCOUNTS = [
+  { account_id: "demo-btc", label: "Demo BTC", environment: "testnet" },
+  { account_id: "demo-eth", label: "Demo ETH", environment: "testnet" },
+];
+
+// A page measured with routes of its own (#990), and the element that shows its state is on screen.
+const TARGET_SETUP = {
+  notifications: { routes: NOTIFICATION_ROUTES, shown: (page) => page.getByText(NOTIFICATION_ITEMS[0].title).first() },
+  overview: { routes: CONSENT_ROUTES, shown: (page) => page.locator("#consent-notice-title") },
+};
+
 const enabled = (page, name) => page.getByRole("button", { name, exact: true }).and(page.locator(":enabled")).first();
 
-// A menu page's path by its key (lib/menu.js), never typed here.
+// A page's path by its key (lib/menu.js, or a page off the menu bar), never typed here.
 const pathOf = (key) => viewportPages().find((p) => p.name === key && !p.assistant).path;
 
-// Each dialog with the menu page it opens from: Close… on Details (pro) (#405), Rebalance on Account.
+// The person's menu is the signed-in name ▾ (UserMenu): open it, pick an item.
+const fromUserMenu = (item) => async (page) => {
+  await page.getByRole("button", { name: `${process.env.PHONE_ADMIN_USERNAME} ▾`, exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+};
+
+// Each dialog (phone.js DIALOG_NAMES) with the page it opens from, the control
+// that shows the page is ready, how it opens, the routes it needs answered in
+// the browser (nothing reaches a bot), and `self` when role=dialog is its own box.
+// Delete my account is measured on its first screen only: it is never confirmed.
 const DIALOGS = {
-  close: {
-    page: "details",
-    ready: "Close…",
-    open: async (page) => {
-      await enabled(page, "Close…").click();
-    },
-  },
+  close: { page: "details", ready: (page) => enabled(page, "Close…"), open: (page) => enabled(page, "Close…").click() },
   rebalance: {
     page: "account",
-    ready: "Rebalance",
+    ready: (page) => enabled(page, "Rebalance"),
     open: async (page) => {
       await enabled(page, "Rebalance").click();
       await expect(page.getByRole("dialog").getByText(/Would send|Nothing to send/)).toBeVisible();
     },
   },
-  change_password: {
+  change_password: { page: "details", ready: (page) => enabled(page, "Close…"), open: fromUserMenu("Change password") },
+  active_sessions: {
     page: "details",
-    ready: "Close…",
+    ready: (page) => enabled(page, "Close…"),
     open: async (page) => {
-      // The account menu is the signed-in name ▾ (UserMenu).
-      await page.getByRole("button", { name: `${process.env.PHONE_ADMIN_USERNAME} ▾`, exact: true }).click();
-      await page.getByRole("menuitem", { name: "Change password" }).click();
+      await fromUserMenu("Active sessions")(page);
+      await expect(page.getByRole("dialog").getByText("Loading your sessions…")).toHaveCount(0, { timeout: 10_000 });
     },
+  },
+  download_my_data: { page: "details", ready: (page) => enabled(page, "Close…"), open: fromUserMenu("Download my data") },
+  delete_account: { page: "details", ready: (page) => enabled(page, "Close…"), open: fromUserMenu("Delete my account") },
+  payoff: {
+    page: "details",
+    ready: (page) => page.locator('button[aria-haspopup="dialog"][title*="payoff chart"]').first(),
+    open: (page) => page.locator('button[aria-haspopup="dialog"][title*="payoff chart"]').first().click(),
+    self: true,
+  },
+  hedge_switch_off: {
+    page: "account",
+    routes: HEDGE_ROUTES,
+    ready: (page) => enabled(page, "Switch off…"),
+    open: async (page) => {
+      await enabled(page, "Switch off…").click();
+      await expect(page.getByRole("dialog").getByTestId("hedge-preview")).toBeVisible();
+    },
+  },
+  reset_link: {
+    page: "users",
+    routes: USERS_ROUTES,
+    ready: (page) => page.getByTestId(`user-${PHONE_MANAGER.username}`).getByRole("button", { name: "Reset link", exact: true }),
+    open: (page) => page.getByTestId(`user-${PHONE_MANAGER.username}`).getByRole("button", { name: "Reset link", exact: true }).click(),
+  },
+  account_links: {
+    page: "users",
+    routes: USERS_ROUTES,
+    ready: (page) => enabled(page, `Edit accounts of ${PHONE_MANAGER.username}`),
+    open: (page) => enabled(page, `Edit accounts of ${PHONE_MANAGER.username}`).click(),
+  },
+  notification_bell: {
+    page: "details",
+    routes: NOTIFICATION_ROUTES,
+    ready: (page) => page.getByRole("button", { name: /^Notifications/ }).first(),
+    open: (page) => page.getByRole("button", { name: /^Notifications/ }).first().click(),
+    self: true,
   },
 };
 
@@ -229,9 +378,11 @@ async function openPage(page, target) {
 // One page at every width: its part of the report, at 360 px its accessibility
 // findings, then the text resize and reflow passes (#887, report-only) and the
 // keyboard pass at 360 px (#963, report-only; the assistant is walked as a dialog).
-async function measureTarget(page, target, report, a11yPages, resizePages, keyboardPages) {
+// `shown` (TARGET_SETUP, #990): the element that must be on screen before measuring.
+async function measureTarget(page, target, report, a11yPages, resizePages, keyboardPages, shown = null) {
   await page.setViewportSize({ width: WIDTHS[0].width, height: WIDTHS[0].height });
   await openPage(page, target);
+  if (shown) await expect(shown(page), `${target.name}: its state is not on screen`).toBeVisible({ timeout: 30_000 });
   report.pages[target.name] = { path: target.path, signed_out: target.signedOut, widths: {} };
   for (const vp of WIDTHS) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
@@ -313,6 +464,25 @@ test("keyboard measure: a dialog opened by keyboard keeps focus inside and retur
   expect(result.closed_by).toBe("escape");
 });
 
+// The drawn size of chart labels (#990), on fixture pages.
+test("text measure: a 12 px label in an SVG whose viewBox is twice its box is reported at about 6 px, its chart named", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.setContent(`<html><body style="margin:0;font-size:14px">
+    <main><svg aria-label="Band chart" width="200" height="100" viewBox="0 0 400 200"><text x="10" y="50" font-size="12">Flip 98k</text></svg></main></body></html>`);
+  const found = a11yOfPage(await page.evaluate(measurePage));
+  expect(found.small_text).toHaveLength(1);
+  expect(found.small_text[0]).toMatchObject({ key: 'Page › chart "Band chart" › text "Flip #k"', chart: "Band chart", css_font_px: 12 });
+  expect(found.small_text[0].font_px).toBeCloseTo(6, 1);
+});
+
+test("text measure: ordinary HTML text at 14 px is not reported", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.setContent(`<html><body style="margin:0"><main><p style="font-size:14px">The bot holds two strangles.</p>
+    <svg aria-label="Unscaled" width="200" height="100" viewBox="0 0 200 100"><text x="10" y="50" font-size="14">At scale</text></svg></main></body></html>`);
+  const found = a11yOfPage(await page.evaluate(measurePage));
+  expect(found.small_text).toEqual([]);
+});
+
 // The measure itself (#887): a fixed-height box whose text outgrows it at 200 % is one clipped text.
 test("resize measure: a clipped label is counted once", async ({ page }) => {
   await page.setContent(`<html style="font-size:200%"><body style="margin:0">
@@ -325,6 +495,19 @@ test("resize measure: a clipped label is counted once", async ({ page }) => {
 
 test("every page a person reaches and the assistant: measured on demo data, no worse than the baseline", async ({ page, browser }) => {
   fs.mkdirSync(SHOTS, { recursive: true });
+  // Registered first, so it runs last (#990): while the dialogs are opened, a write to /api that no
+  // route of the spec answered (DIALOGS, enableOrderDialogs) is refused here and recorded; the run fails on any.
+  const unanswered = [];
+  let guardWrites = false;
+  await page.route(
+    (url) => url.pathname.startsWith("/api/"),
+    (route) => {
+      const req = route.request();
+      if (!guardWrites || !isApiWrite(req.method(), req.url())) return route.fallback();
+      unanswered.push(`${req.method()} ${new URL(req.url()).pathname}`);
+      return route.fulfill(REFUSED);
+    },
+  );
   await enableOrderDialogs(page);
   await serveAnalytics(page);
   await demoLoaded(page);
@@ -333,9 +516,15 @@ test("every page a person reaches and the assistant: measured on demo data, no w
   const a11yPages = {};
   const resizePages = {};
   const keyboardPages = {};
-  test.setTimeout(480_000); // the keyboard pass (#963) walks every page's Tab stops too
+  test.setTimeout(900_000); // the keyboard pass (#963) walks every page's Tab stops too; #990 added pages, a state and dialogs
+  // A page with routes of its own (TARGET_SETUP) has them only while it is measured.
+  const measureWithSetup = (p, target) => {
+    const setup = TARGET_SETUP[target.name];
+    if (!setup) return measureTarget(p, target, report, a11yPages, resizePages, keyboardPages);
+    return withRoutes(p, setup.routes, () => measureTarget(p, target, report, a11yPages, resizePages, keyboardPages, setup.shown));
+  };
   for (const target of viewportPages().filter((t) => !t.signedOut)) {
-    await measureTarget(page, target, report, a11yPages, resizePages, keyboardPages);
+    await measureWithSetup(page, target);
   }
   // Sign-in is what a signed-out person sees (#883): a fresh context, no session cookie.
   const { baseURL, colorScheme } = test.info().project.use;
@@ -349,22 +538,35 @@ test("every page a person reaches and the assistant: measured on demo data, no w
     await signedOut.close();
   }
 
-  for (const [name, { page: pageKey, ready, open }] of Object.entries(DIALOGS)) {
-    await page.setViewportSize({ width: WIDTHS[0].width, height: WIDTHS[0].height });
-    await page.goto(pathOf(pageKey));
-    await expect(page.getByRole("button", { name: ready, exact: true }).first()).toBeAttached({ timeout: 30_000 });
-    report.dialogs[name] = {};
-    for (const vp of DIALOG_VIEWPORTS) {
-      await page.setViewportSize({ width: vp.width, height: vp.height });
-      await page.waitForTimeout(300);
-      await open(page);
-      await expect(page.getByRole("dialog")).toBeVisible();
-      report.dialogs[name][vp.name] = summariseDialog(vp, await page.evaluate(measureDialog));
-      await page.screenshot({ path: path.join(SHOTS, `dialog-${name}-${vp.name}.png`) });
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-    }
+  // Each dialog at both dialog viewports (#990: every one of DIALOG_NAMES); one
+  // that cannot be opened at a viewport is reported with its reason (DIALOGS_NOT_MEASURED).
+  guardWrites = true;
+  for (const name of DIALOG_NAMES) {
+    const { page: pageKey, ready, open, routes = [], self = false } = DIALOGS[name];
+    await withRoutes(page, routes, async () => {
+      await page.setViewportSize({ width: WIDTHS[0].width, height: WIDTHS[0].height });
+      await page.goto(pathOf(pageKey));
+      await expect(ready(page), `${name} dialog: its opener never showed on ${pageKey}`).toBeAttached({ timeout: 30_000 });
+      report.dialogs[name] = {};
+      for (const vp of DIALOG_VIEWPORTS) {
+        const notMeasured = DIALOGS_NOT_MEASURED[name]?.[vp.name] ?? "";
+        if (notMeasured) {
+          report.dialogs[name][vp.name] = summariseDialog(vp, null, notMeasured);
+          continue;
+        }
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.waitForTimeout(300);
+        await open(page);
+        await expect(page.getByRole("dialog"), `${name} dialog did not open at ${vp.name}`).toBeVisible();
+        report.dialogs[name][vp.name] = summariseDialog(vp, await page.evaluate(measureDialog, self));
+        await page.screenshot({ path: path.join(SHOTS, `dialog-${name}-${vp.name}.png`) });
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      }
+    });
   }
+  guardWrites = false;
+  expect(unanswered, `opening the dialogs sent writes no route of the spec answers (refused, nothing reached a bot):\n${unanswered.join("\n")}`).toEqual([]);
 
   // Each dialog by keyboard at 360 px (#963), report-only.
   const keyboardDialogs = {};

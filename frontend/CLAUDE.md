@@ -42,6 +42,10 @@ Folder notes for `CLAUDE.md`; UI/UX documentation lives in `frontend/README.md` 
   and writes overflow, clipped text and off-screen controls under `resize` in `e2e/a11y-report.json`, report-only; ranked in `docs/product/responsive-a11y-baseline.md`.
 - **Keyboard and focus** (#963, epic E12): the same run Tabs through each page at 360 px and opens Close, Rebalance and the assistant by keyboard (`walkKeyboard`, `dialogKeyboard`; pure `summariseKeyboard`, `summariseDialogFocus`)
   and writes visible focus, focus contrast, tab order and dialog focus steps under `keyboard` in `e2e/a11y-report.json` (counts in `e2e/phone-baseline.json`, never compared), report-only.
+- **Chart labels, off-menu pages and dialogs** (#990, epic E12): `small_text` in `e2e/a11y-report.json` reports SVG text at its drawn size (font size × the SVG's scale, `drawnPx`), with its chart named.
+  The run also measures `notifications` and `reset` (signed out), the overview with the consent notice it waits for, and every dialog of `DIALOG_NAMES` for fit; what each needs is answered in the browser (`DIALOGS` in the spec), nothing reaches a bot.
+  Any other write to `/api` while the dialogs are open is refused and fails the run (`isApiWrite`).
+  A dialog that cannot open at a viewport goes in `DIALOGS_NOT_MEASURED` with its reason; a new dialog gets its `DIALOGS` entry and a locally recorded baseline line (`frontend/docs/testing.md`).
 - **The four answers on the demo scenarios** (#743, epic E3): `__tests__/scenario-answers.test.jsx` renders the investor summary and the phone overview on `test/demoScenarios.json` (the demo's data for baseline, mixed, drawdown, hedged, frozen)
   and fails, naming the scenario, the layout and the question, when the first screen stops answering a question of the usability kit's key (docs/usability/e3-investor-monitor-test.md).
   On hedged (#827, the kit's section 6c) it also fails when the Last action is not the hedge trade or the worst case shown is not the one with the perpetual.
