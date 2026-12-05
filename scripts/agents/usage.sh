@@ -120,6 +120,13 @@ fi
 
 comment="$dir/comment.md"
 python3 "$US_PY" comment "$week" "$ENVS_DIR" "$dir" "$envs_csv" > "$comment"
+# What's new notes (#979): releases in the last 90 days and how many have a note (counts only).
+if notes_line="$(python3 "$AGENT_REPO_DIR/scripts/agents/release_notes.py" coverage --promotions "$ENV_HISTORY/promotions.tsv" \
+    --notes "$ENV_HISTORY/releases" --drafts "$AGENT_STATE_DIR/release/notes")"; then
+  printf '\n%s\n' "$notes_line" >> "$comment"
+else
+  log "usage: could not count the What's new notes"
+fi
 posted=0
 epic="$(gh issue list -R "$slug" --label epic --state open -L 200 --json number,title \
   -q '.[] | select(.title | startswith("Epic E13 ")) | .number' | head -1)" || epic=""

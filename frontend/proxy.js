@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { ACCESS_COOKIE, authKey, sessionRequired, verifyAccess } from "@/lib/auth/tokens";
+import { withSecurityHeaders } from "@/lib/securityHeaders";
 
 /** Routes reachable without a session. */
 const PUBLIC_API = new Set(["/api/auth/login", "/api/auth/refresh", "/api/auth/reset"]);
@@ -25,11 +26,19 @@ export function serviceTokenOk(request, token = process.env.MONITOR_API_TOKEN) {
 }
 
 /**
+ * Every response the proxy returns or lets through carries the browser
+ * security headers (#980): pages, API answers, the 401 and the redirect.
+ */
+export async function proxy(request) {
+  return withSecurityHeaders(await guard(request), request.nextUrl.pathname);
+}
+
+/**
  * Every page needs a session (else → /login?next=…) and every /api route
  * answers 401 without one, except sign-in, refresh and the reset link's page
  * and route. Route handlers that change trading state check the session again.
  */
-export async function proxy(request) {
+async function guard(request) {
   const { pathname, search } = request.nextUrl;
   if (PUBLIC_API.has(pathname) || PUBLIC_PAGES.has(pathname)) return NextResponse.next();
 
