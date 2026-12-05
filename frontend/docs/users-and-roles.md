@@ -229,11 +229,14 @@ Manager or admin; every read logged with the person; read-only
 
 #### `GET /api/lab/runs` (#539)
 
-**Does:** `{"runs": [{id, time, underlying, label, changed, replay_days, window_days, backtest, replay, stress_ran, windows, cliffs}]}` from the same `COMPARE_DIR/<id>/report.json` as `/api/compare`, newest first, 50 at most (`lib/lab.js`).
+**Does:** `{"runs": [{id, time, underlying, label, changed, replay_days, window_days, backtest, replay, stress_ran, windows, cliffs, history}]}` from the same `COMPARE_DIR/<id>/report.json` as `/api/compare`, newest first, 50 at most (`lib/lab.js`).
 `label` is "backtested, not a forecast"; `changed` is the report's `diffs` (key, base, proposed).
 `backtest` and `replay` are `{base, proposed}`, each `{return_pct, worst_week_pct, max_drawdown_pct, fees_pct}`: percentages only, drawdown and fees as % of the run's starting equity, so the risk sits beside the return; null when the source did not run or the config's run failed.
 `windows` is the proposal's wins per window (`-windows`), `cliffs` the number of cliffs (`-neighbours`); null without them.
 `replay_days` and `window_days` (#926) are the days of the run's window with a recorded book and the window's days, counts only; null for a report written before #926.
+`history` (#982) is the run's 12-week history, week by week, labelled "backtested, not a forecast": `{label, weeks, from, to, backtest, replay}`, each source `{run, of, better, worse, tied, missing, worst_week, largest_drawdown}`.
+`worst_week` and `largest_drawdown` are `{base, proposed}`, each `{week, pct}`; percentages and week labels only, the weeks with no data named in `missing`, never counted; null for a report without a history (before #982, or its history pass failed).
+`history_status` is null when `history` is set or for an older report; otherwise `{state, started_at, note}`, `state` `running` while the history pass runs or `not_run` with its `note` when it failed.
 `requests` (#641) are the run requests (`POST /api/lab/requests`) whose report is not in `runs` yet, newest first, 50 at most: `{id, requested_at, requester, underlying, settings, status, updated_at, run_id, reason}`.
 `status` is `queued`, `running`, `failed` (with `reason`), `expired` (queued over a day ago; shown so before the runner marks the file) or `done` while its report cannot be read yet; a done request whose report is listed appears only in `runs`.
 Manager or admin (`ROLE_GUARDED_READS` in `lib/auth/routeRoles.js`, called as every caller by the role-matrix test); read-only, applies nothing.
@@ -251,7 +254,9 @@ Manager or admin (`ROLE_GUARDED_READS` in `lib/auth/routeRoles.js`, called as ev
 
 **Does:** says what confirming a finished run would change (`lib/labpreview.js`); it changes no config and applies nothing, and the apply itself is not built.
 Answer: `run_id`, `time`, `person`, `account` (`underlying`, `config`) and `changes`, each with `key`, `title`, `tip`, `current` (the account's value, from `content/lab-settings.json`), `base` (the value the run started from), `proposed`, `core_policy` and `policy_note`.
-It also carries `backtested` (`label` "backtested, not a forecast", `backtest`, `replay`, `replay_days`, `window_days`, `stress_ran`, `windows`), `fragility` (`checked`, `key`, `cliffs`, or a `note` when the check was not run) and `analysis`, withheld behind `L10_ANALYSIS_GATE_OPEN` like the run's.
+It also carries `backtested`: `label` "backtested, not a forecast", `backtest`, `replay`, `replay_days`, `window_days`, `stress_ran`, `windows`, `history`,
+  and `history_note` when `history` is null (#982): "the 12-week history is still being computed: look again later" while it runs (for at most 90 minutes), else "the 12-week history was not run for this run", with its reason when known.
+It carries `fragility` (`checked`, `key`, `cliffs`, or a `note` when the check was not run) and `analysis`, withheld behind `L10_ANALYSIS_GATE_OPEN` like the run's.
 Last come `needs_product_owner`, `stale`, `confirmable`, `reasons` (plain words, `[]` when confirmable), `may_confirm`, `may_confirm_reason`, `confirm_token`, `audit_line` and `applied`.
 `may_confirm` (#890) says whether this person may confirm this run for its account: the apply route's own check (`decisionRefusal`, `lib/labapply.js`: the role, then the manager–account link), so the field and the apply's 403 cannot disagree.
 When false, `may_confirm_reason` is the apply's refusal in plain words ("you do not manage account Account A (acct-a), which bot btc trades for: …") and `confirm_token` is null; when true it is null.
