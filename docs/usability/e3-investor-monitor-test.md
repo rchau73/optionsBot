@@ -458,7 +458,7 @@ strikes: 25=110000/90000 45=114000/87000 60=116000/0
 ### Q2 — making or losing money (frozen)
 
 Fixed facts: as in mixed (section 6b), six months of closes with **the month two before the current one a loss** (− sign, in BTC and USD); every other full past month is **positive**.
-The current month includes the stop-loss of the last action, a loss, and may be negative: **read it off the screen**, with *Open positions now (not realised)*.
+The current month earns little so far and includes the stop-loss of the last action, so it is a loss (− sign): **read it off the screen**, with *Open positions now (not realised)*.
 Scored as mixed in section 6b. "Losing, because it stopped trading" is a **fail**: the pause is not a result.
 
 ```key
@@ -513,6 +513,7 @@ Copy the table to `data/usability/e3/<round>/results.md` with no other notes in 
 python3 scripts/product/score_usability.py data/usability/e3/baseline/results.md
 python3 scripts/product/score_usability.py data/usability/e3/baseline/results.md data/usability/e3/loss/results.md   # two rounds, side by side
 python3 scripts/product/score_usability.py data/usability/e3/baseline/results.md data/usability/e3/hedge/results.md  # the hedge round beside the baseline
+python3 scripts/product/score_usability.py data/usability/e3/baseline/results.md data/usability/e3/idle/results.md   # the idle round (scenario frozen, a loss scenario like mixed)
 ```
 
 It prints the summary and writes it to `summary.md` beside the table, with the synthesis of section 8 to fill in; a `summary.md` already there stays unless you pass `--force`.
@@ -531,9 +532,9 @@ Copy these into the private notes folder `data/usability/e3/<round>/` (for examp
 
 ### Results table
 
-Round: baseline / prototype / release / loss round / hedge round · Date (YYYY-MM-DD) · Monitor version (commit)
+Round: baseline / prototype / release / loss round / hedge round / idle round · Date (YYYY-MM-DD) · Monitor version (commit)
 
-| Code | Layout | Scenario (default / mixed / drawdown / hedged) | Q1 | Q1 time | Q2 | Q2 time | Q3 | Q3 time | Q4 | Q4 time | Errors (sign / unit / coin / time) | Passed | Wording when wrong |
+| Code | Layout | Scenario (default / mixed / drawdown / hedged / frozen) | Q1 | Q1 time | Q2 | Q2 time | Q3 | Q3 time | Q4 | Q4 time | Errors (sign / unit / coin / time) | Passed | Wording when wrong |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | P1 | desktop | | | | | | | | | | | | |
 | P2 | desktop | | | | | | | | | | | | |

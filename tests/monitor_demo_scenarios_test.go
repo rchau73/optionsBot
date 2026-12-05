@@ -10,6 +10,7 @@ import (
 
 	"optionsbot/internal/api"
 	"optionsbot/internal/orders"
+	"optionsbot/internal/strategy"
 )
 
 // cmd/monitor-demo -scenario good|mixed|drawdown (#203): demo data with
@@ -309,6 +310,24 @@ func TestMonitorDemo_FrozenIsIdleOnPurpose(t *testing.T) {
 	}
 	if losing == 0 || !s.WorstCase.Available {
 		t.Errorf("want a losing month and a worst case: months %+v, worst case %+v", s.Income.Months, s.WorstCase)
+	}
+	// The screens beyond the summary agree with the freeze (#978 review): the
+	// regime is negative with the flip above spot, and the stopped put is a
+	// held leg with its stop and cooldown, as a real bot serves it.
+	var st struct {
+		Market   orders.MarketSnapshot  `json:"market"`
+		HeldLegs []strategy.HeldLegView `json:"held_legs"`
+	}
+	get("/api/status", &st)
+	if m := st.Market; !strings.HasPrefix(m.GEXRegime, "NEGATIVE") || m.GammaFlip <= m.Spot {
+		t.Errorf("market %+v: want a negative regime with the flip above spot", m)
+	}
+	if len(st.HeldLegs) != 1 {
+		t.Fatalf("held legs %+v: want the stopped put only", st.HeldLegs)
+	}
+	if h := st.HeldLegs[0]; h.StrangleID != "st-3" || h.Missing != "put" || h.Rule != strategy.HoldStopped ||
+		!strings.Contains(h.Reason, "entries frozen") || h.StoppedAt == nil || h.CooldownUntil == nil || !h.CooldownUntil.After(*h.StoppedAt) {
+		t.Errorf("held leg %+v: want st-3's put held after its stop, entries frozen, with a cooldown", h)
 	}
 	// The journal says each reason in order: GEX wait, the freeze, the held repair.
 	var feed struct {

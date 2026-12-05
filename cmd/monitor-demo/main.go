@@ -127,6 +127,9 @@ type simulation struct {
 	perp        hedge.PerpBook
 	hedgeSince  time.Time
 	hedgeTrades []time.Time
+	// The frozen scenario's stop-loss on the 60-day put (#975): its repair is
+	// held, served as held_legs.
+	stoppedAt time.Time
 }
 
 // The investor-summary scenarios (#203, #827, #975).
@@ -298,6 +301,7 @@ func newSimulation(underlying, scenario string) *simulation {
 	}
 	if scenario == scenarioFrozen {
 		s.legs = s.legs[:5] // the 60-day put was stopped out (demoTrades' last close)
+		s.stoppedAt = time.Now().Add(-frozenStopAgo)
 		s.journalFrozen(time.Now())
 	}
 	if scenario == scenarioHedged {
@@ -316,7 +320,8 @@ func newSimulation(underlying, scenario string) *simulation {
 // and /api/trades have history from the start. The scenarios change the
 // mix: good has no stop-loss, mixed and drawdown turn every close of the
 // month two months back into a stop-loss (a losing month), and drawdown
-// earns little this month.
+// earns little this month; so does frozen, whose stop-loss turns its month
+// into a loss (the loss-visibility guard reads it, #975).
 func demoTrades(spot float64, scenario string, now time.Time) orders.Replay {
 	rp := orders.Replay{FirstAt: now.AddDate(0, -6, 0)}
 	reasons := []string{"roi_target", "roi_target", "delta_drift", "roi_target", "stop_loss", "dte_rollout"}
@@ -333,8 +338,8 @@ func demoTrades(spot float64, scenario string, now time.Time) orders.Replay {
 			reason = "stop_loss"
 		}
 		pnl := 0.002 + rand.Float64()*0.002
-		if scenario == scenarioDrawdown && month == thisMonth {
-			pnl = 0.0003 + rand.Float64()*0.0002 // a thin month so far
+		if (scenario == scenarioDrawdown || scenario == scenarioFrozen) && month == thisMonth {
+			pnl = 0.0003 + rand.Float64()*0.0002 // a thin month so far: frozen's stop-loss below makes it a loss, whatever the day
 		}
 		detail := ""
 		if reason == "stop_loss" {
@@ -349,12 +354,50 @@ func demoTrades(spot float64, scenario string, now time.Time) orders.Replay {
 		// The last action: the 60-day put stopped out 50 minutes ago; its
 		// repair is held (journalFrozen), so the book is one-sided there.
 		rp.Events++
-		rp.Trades = append(rp.Trades, orders.Trade{Seq: rp.Events, At: now.Add(-50 * time.Minute), Kind: "close", Instrument: "demo-put",
+		rp.Trades = append(rp.Trades, orders.Trade{Seq: rp.Events, At: now.Add(-frozenStopAgo), Kind: "close", Instrument: "demo-put",
 			OptionType: "put", Qty: 0.3, Reason: "stop_loss", Detail: "stop-loss: loss 2.05× the premium ≥ 2.00× (demo)",
 			PnL: -0.0084, PnLUSD: -0.0084 * spot, Spot: spot})
 	}
 	return rp
 }
+
+// frozenStopAgo is how long before the start the frozen scenario's put was
+// stopped out.
+const frozenStopAgo = 50 * time.Minute
+
+// regime is the live gamma regime and flip the demo serves: positive with the
+// flip under spot, except the frozen scenario, whose freeze comes from the
+// regime turning negative (riskStatus), so its flip sits above spot.
+func (s *simulation) regime() (string, float64) {
+	if s.scenario == scenarioFrozen {
+		return "NEGATIVE/ACCELERATION", s.spot * 1.04
+	}
+	return "POSITIVE/PINNING", s.spot * 0.96
+}
+
+// heldLegs is the frozen scenario's one-legged strangle: st-3's put, stopped
+// out and held by RepairBlockReason (entries frozen, then the cooldown), as
+// the bot serves it. Other scenarios hold none. Call with s.mu held.
+func (s *simulation) heldLegs(now time.Time, st risk.Status) []strategy.HeldLegView {
+	if s.scenario != scenarioFrozen {
+		return []strategy.HeldLegView{}
+	}
+	call := s.legs[4] // st-3's call, the leg still held
+	regime, flip := s.regime()
+	buffer := strategy.FlipBufferPct(1, s.dvol)
+	stopped, until := s.stoppedAt, s.stoppedAt.Add(time.Duration(demoRepairCooldownHours)*time.Hour)
+	return []strategy.HeldLegView{{
+		StrangleID: call.strangle, Slot: call.slot, Missing: "put", OpenLeg: s.name(call), OpenQty: call.qty, Expiry: call.expiry,
+		Rule:   strategy.HoldStopped,
+		Reason: strategy.RepairBlockReason(stopped, now, time.Duration(demoRepairCooldownHours)*time.Hour, st),
+		Trend:  s.smaLevels().Trend, SMATrend: s.smaLevels().Trend, ConfirmedNegative: st.RegimeUsed && st.RegimeNegative,
+		LiveRegime: regime, Spot: s.spot, LiveFlip: flip, BufferPct: buffer, AboveFlipLevel: flip * (1 + buffer/100),
+		StoppedAt: &stopped, CooldownUntil: &until,
+	}}
+}
+
+// demoRepairCooldownHours is the shipped repair_cooldown_hours.
+const demoRepairCooldownHours = 72
 
 // journalFrozen writes the frozen scenario's journal at startup, as the bot
 // would after a restart into a negative regime: entries waited for the first
@@ -489,7 +532,8 @@ func (s *simulation) greeks(l *simLeg) orders.Greeks {
 }
 
 func (s *simulation) ctx(l *simLeg, slot *orders.SlotRef) orders.EventContext {
-	m := orders.MarketSnapshot{AsOf: time.Now(), Spot: s.spot, DVOL: s.dvol, IVPercentile: 55, GEXRegime: "POSITIVE/PINNING"}
+	regime, _ := s.regime()
+	m := orders.MarketSnapshot{AsOf: time.Now(), Spot: s.spot, DVOL: s.dvol, IVPercentile: 55, GEXRegime: regime}
 	if l != nil {
 		m.Strike = l.strike
 		m.Moneyness, m.DistanceToStrikePct = strategy.Moneyness(l.typ, s.spot, l.strike)
@@ -507,14 +551,16 @@ func (s *simulation) View() strategy.View {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sma := s.smaLevels()
+	regime, flip := s.regime()
 	v := strategy.View{
 		AsOf: now, StrategyID: strategy.DefaultStrategyID, Underlying: s.underlying, Environment: "testnet (demo)",
 		LoopAt: now, Trend: sma.Trend, Direction: strategy.DirectionSMA, SMATrend: sma.Trend, SMA: strategy.SMAView{SMALevels: sma, Candles: s.demoCandles()},
-		Market:        orders.MarketSnapshot{AsOf: now, Spot: s.spot, DVOL: s.dvol, IVPercentile: 55, GEXRegime: "POSITIVE/PINNING", GammaFlip: s.spot * 0.96},
+		Market:        orders.MarketSnapshot{AsOf: now, Spot: s.spot, DVOL: s.dvol, IVPercentile: 55, GEXRegime: regime, GammaFlip: flip},
 		FlipBufferPct: strategy.FlipBufferPct(1, s.dvol),
 		Account:       strategy.AccountView{Equity: 2.5, MarginUsed: 0.42, AsOf: now},
 		Risk:          rv,
 		Pending:       s.pending(now),
+		HeldLegs:      s.heldLegs(now, rv.Status),
 	}
 	var unrealised, delta float64
 	v.Strangles, unrealised, delta = s.strangleViews(now)
