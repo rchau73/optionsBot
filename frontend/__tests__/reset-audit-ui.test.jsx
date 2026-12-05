@@ -1,4 +1,4 @@
-import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import AuditPage from "@/app/admin/audit/page";
 import AuditTrail from "@/components/AuditTrail";
 import ResetPasswordForm from "@/components/ResetPasswordForm";
@@ -10,11 +10,18 @@ import { viewer } from "@/lib/auth/viewer";
 
 jest.mock("@/lib/auth/viewer", () => ({ viewer: jest.fn() }));
 
-// Every reply is a resolved mock, so these tests take milliseconds; in a full parallel run the worker can
-// stall for seconds behind the password-hashing suites — the role queries over the Users table (#731) and
-// the refusal's find (#732) passed 5 s. A refusal that never shows still fails, only later.
+// Every reply is a resolved mock and no component here uses a timer, so the tests wait on no clock (#993).
+// They used find*/waitFor, which race a timeout timer against React's scheduled render: a worker stalled
+// behind the password-hashing suites resumed with that timer already due, and it fired before the render
+// (#731, #732, #993 — longer timeouts only moved the line). `settle` lets every pending reply resolve
+// inside act, so React applies it before the next line; a reply that never shows fails at once, by name.
 jest.setTimeout(30_000);
-configure({ asyncUtilTimeout: 10_000 });
+const settle = async () => {
+  // Three rounds: a reply's state can start an effect whose own fetch resolves on the next (Done → reload).
+  for (let round = 0; round < 3; round += 1) {
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  }
+};
 
 const reply = (status, body = {}) => ({ ok: status < 300, status, headers: new Headers(), json: async () => body });
 const realFetch = global.fetch;
@@ -35,32 +42,40 @@ describe("Users page: Reset link", () => {
     const writeText = jest.fn(async () => {});
     Object.assign(navigator, { clipboard: { writeText } });
     render(<UsersAdmin me="root" />);
+    await settle();
 
-    expect(within(await screen.findByTestId("user-root")).getByRole("button", { name: "Reset link" })).toBeDisabled();
+    expect(within(screen.getByTestId("user-root")).getByRole("button", { name: "Reset link" })).toBeDisabled();
     fireEvent.click(within(screen.getByTestId("user-ana")).getByRole("button", { name: "Reset link" }));
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("works once, for 30 minutes");
     expect(sent()).toEqual([]);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Create link" }));
-    expect(await screen.findByDisplayValue(LINK.url)).toBeInTheDocument();
+    await settle();
+    expect(screen.getByDisplayValue(LINK.url)).toBeInTheDocument();
     expect(dialog).toHaveTextContent("2026-10-25 09:30:00 BRT");
     expect(sent()).toEqual([["/api/admin/users/2/reset-link", expect.objectContaining({ method: "POST" })]]);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Copy link" }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(LINK.url));
+    await settle();
+    expect(writeText).toHaveBeenCalledWith(LINK.url);
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Copied.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByDisplayValue(LINK.url)).toBeNull();
-    expect(await screen.findByText(/A reset link for ana was created/)).toBeInTheDocument();
+    await settle();
+    expect(screen.getByText(/A reset link for ana was created/)).toBeInTheDocument();
+    expect(screen.getByTestId("user-ana")).toBeInTheDocument(); // the list read again after the reload
   });
 
   test("the server's refusal is shown in the dialog", async () => {
     global.fetch = jest.fn(async (url, init = {}) => (url === "/api/admin/users" && !init.method ? reply(200, { users: USERS }) : reply(404, { error: "no such user" })));
     render(<UsersAdmin me="root" />);
-    fireEvent.click(within(await screen.findByTestId("user-ana")).getByRole("button", { name: "Reset link" }));
+    await settle();
+    fireEvent.click(within(screen.getByTestId("user-ana")).getByRole("button", { name: "Reset link" }));
     fireEvent.click(screen.getByRole("button", { name: "Create link" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("no such user");
+    await settle();
+    expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent("no such user");
   });
 });
 
@@ -90,7 +105,8 @@ describe("/reset form", () => {
     expect(global.fetch).not.toHaveBeenCalled();
 
     fill("a long enough password");
-    expect(await screen.findByRole("status")).toHaveTextContent("sign in with the new password");
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent("sign in with the new password");
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
     const [[url, init]] = global.fetch.mock.calls;
     expect(url).toBe("/api/auth/reset");
@@ -101,14 +117,16 @@ describe("/reset form", () => {
     global.fetch = jest.fn(async () => reply(400, { error: "link expired or already used" }));
     render(<ResetPasswordForm token="tok" />);
     fill("a long enough password");
-    expect(await screen.findByRole("alert")).toHaveTextContent("link expired or already used");
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("link expired or already used");
   });
 
   test.each(["too common", "contains your username"])("a refused password shows the server's reason (%s) and keeps the form", async (error) => {
     global.fetch = jest.fn(async () => reply(400, { error }));
     render(<ResetPasswordForm token="tok" />);
     fill("a long enough password");
-    expect(await screen.findByRole("alert")).toHaveTextContent(error);
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(error);
     expect(screen.getByLabelText("New password")).toBeInTheDocument();
   });
 });
@@ -122,7 +140,8 @@ describe("Audit page", () => {
   test("lists the lines newest first with time in BRT, person, action, target or bot and detail; filters go to the query", async () => {
     global.fetch = jest.fn(async () => reply(200, { off: false, entries: ENTRIES, skipped: 0, next_before: null }));
     render(<AuditTrail />);
-    const rows = await screen.findAllByTestId("audit-row");
+    await settle();
+    const rows = screen.getAllByTestId("audit-row");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("2026-10-21 06:00:00 BRT");
     expect(rows[0]).toHaveTextContent("alice");
@@ -136,7 +155,8 @@ describe("Audit page", () => {
     fireEvent.change(screen.getByLabelText("Action"), { target: { value: "manual_close" } });
     fireEvent.change(screen.getByLabelText("From (UTC day)"), { target: { value: "2026-10-20" } });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(global.fetch).toHaveBeenCalledTimes(2);
     expect(global.fetch.mock.calls[1][0]).toBe("/api/admin/audit?user=alice&action=manual_close&from=2026-10-20");
   });
 
@@ -146,9 +166,11 @@ describe("Audit page", () => {
       .mockResolvedValueOnce(reply(200, { off: false, entries: [ENTRIES[0]], skipped: 1, next_before: 512 }))
       .mockResolvedValueOnce(reply(200, { off: false, entries: [ENTRIES[1]], skipped: 0, next_before: null }));
     render(<AuditTrail />);
-    expect(await screen.findByText("1 damaged line was skipped.")).toBeInTheDocument();
+    await settle();
+    expect(screen.getByText("1 damaged line was skipped.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Older" }));
-    await waitFor(() => expect(screen.getAllByTestId("audit-row")).toHaveLength(2));
+    await settle();
+    expect(screen.getAllByTestId("audit-row")).toHaveLength(2);
     expect(global.fetch.mock.calls[1][0]).toBe("/api/admin/audit?before=512");
     expect(screen.queryByRole("button", { name: "Older" })).toBeNull();
   });
@@ -156,18 +178,21 @@ describe("Audit page", () => {
   test("an in-memory database says the audit trail is off, not empty", async () => {
     global.fetch = jest.fn(async () => reply(200, { off: true, entries: [], skipped: 0, next_before: null }));
     render(<AuditTrail />);
-    expect(await screen.findByRole("status")).toHaveTextContent("The audit trail is off");
+    await settle();
+    expect(screen.getByRole("status")).toHaveTextContent("The audit trail is off");
     expect(screen.queryByText("No audit lines match these filters.")).toBeNull();
   });
 
   test("an empty trail says so; a refusal is shown as an error", async () => {
     global.fetch = jest.fn(async () => reply(200, { off: false, entries: [], skipped: 0, next_before: null }));
     const r = render(<AuditTrail />);
-    expect(await screen.findByText("No audit lines match these filters.")).toBeInTheDocument();
+    await settle();
+    expect(screen.getByText("No audit lines match these filters.")).toBeInTheDocument();
     r.unmount();
     global.fetch = jest.fn(async () => reply(403, { error: "admin role required" }));
     render(<AuditTrail />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("could not be loaded: admin role required");
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded: admin role required");
   });
 
   test("a manager or a user sees no audit section; the menu links Audit for admins only", async () => {
