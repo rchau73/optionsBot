@@ -99,8 +99,11 @@ type goldenBot struct {
 	Perf json.RawMessage `json:"perf,omitempty"`
 	// Hedge is /api/hedge's answer (#877; null = the route did not answer):
 	// the monitor's __tests__/assistant-hedge.test.js builds live:<bot>/hedge from it.
-	Hedge  json.RawMessage `json:"hedge,omitempty"`
-	Answer struct {
+	Hedge json.RawMessage `json:"hedge,omitempty"`
+	// Summary is /api/summary's answer (#983; null = the route did not answer):
+	// the monitor's __tests__/assistant-worst-case.test.js builds live:<bot>/worst-case from it.
+	Summary json.RawMessage `json:"summary,omitempty"`
+	Answer  struct {
 		Text      string   `json:"text"`
 		Citations []string `json:"citations"`
 	} `json:"answer"`
@@ -133,6 +136,7 @@ var goldenMinimum = map[string]int{
 	"lab":             4, // the last run, the analysis withheld, no run, a failed request (#742)
 	"hedge":           4, // on, off, unavailable, the route unknown (#877)
 	"access":          4, // a user who cannot close, a manager and an unlinked account, an admin, a vague report (#911)
+	"worst_case":      4, // held, hedged, nothing held, unavailable (#983)
 }
 
 var goldenBehaviour = map[string]string{
@@ -149,6 +153,7 @@ var goldenBehaviour = map[string]string{
 	"lab":             "answer",
 	"hedge":           "answer",
 	"access":          "answer", // or needs_info for a vague report (#911)
+	"worst_case":      "answer",
 }
 
 // journalEvent names the catalogue event of a journal fixture's kind.
@@ -289,6 +294,13 @@ func TestAssistantQuestions_SetIsCompleteAndConsistent(t *testing.T) {
 		}
 		if q.Category == "hedge" && (q.Bot == nil || !slices.Contains(q.Bot.Answer.Citations, "live:btc/hedge")) {
 			t.Errorf("%s: a hedge case needs an answer citing live:btc/hedge", q.ID)
+		}
+		// A worst-case case (#983) answers from its bot's modelled moves: the monitor builds live:<bot>/worst-case from the fixture's /api/summary answer.
+		if (q.Category == "worst_case") != (q.Bot != nil && len(q.Bot.Summary) > 0) {
+			t.Errorf("%s: a summary fixture belongs to worst_case cases only, and each has one", q.ID)
+		}
+		if q.Category == "worst_case" && (q.Bot == nil || !slices.Contains(q.Bot.Answer.Citations, "live:btc/worst-case")) {
+			t.Errorf("%s: a worst_case case needs an answer citing live:btc/worst-case", q.ID)
 		}
 		// A lab case (#742) answers from the lab's comparisons: the monitor builds lab:<id>/… from the fixture.
 		if (q.Category == "lab") != (q.Lab != nil) {
