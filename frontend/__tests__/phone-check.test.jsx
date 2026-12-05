@@ -11,7 +11,8 @@ import { DeliveryView } from "@/components/DeliveryAnalytics";
 import { AnalyticsView } from "@/components/UsageAnalytics";
 import { ANALYTICS_ROUTES, DELIVERY_ANSWER, USAGE_ANSWER, fixtureLeaks } from "@/e2e/analyticsFixture";
 import { measureDialog, measurePage } from "@/e2e/measure";
-import { A11Y_WIDTH, ANALYTICS_CARDS, KEYBOARD_REASONS, a11yOfPage, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, cssColor, focusContrast, focusIndicator, keyboardBaseline, keyboardReport, missingCards, normaliseLabel, outOfOrder, pagePathname, rankKeyboard, recordRefusal, summariseDialog, summariseDialogFocus, summariseKeyboard, summariseWidth, viewportPages, visibleShadows, WIDTHS } from "@/e2e/phone";
+import { NOTIFICATION_ITEMS, NOTIFICATIONS_VIEW } from "@/e2e/notificationsFixture";
+import { A11Y_WIDTH, ANALYTICS_CARDS, DIALOG_NAMES, DIALOGS_NOT_MEASURED, KEYBOARD_REASONS, a11yOfPage, drawnTextPx, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, cssColor, focusContrast, focusIndicator, isApiWrite, keyboardBaseline, keyboardReport, missingCards, normaliseLabel, outOfOrder, pagePathname, rankKeyboard, recordRefusal, summariseDialog, summariseDialogFocus, summariseKeyboard, summariseWidth, viewportPages, visibleShadows, WIDTHS } from "@/e2e/phone";
 import { menuItems } from "@/lib/menu";
 import { bot } from "@/test/fixtures";
 
@@ -182,7 +183,7 @@ describe("Scenario: a new page added to menu.js is checked without editing the t
     jest.isolateModules(() => {
       jest.doMock("@/lib/menu", () => ({ menuItems: () => [{ key: "overview", href: "/" }, { key: "news", href: "/news" }] }));
       const { viewportPages: pages } = require("@/e2e/phone");
-      expect(pages().map((p) => p.name)).toEqual(["overview", "news", "assistant", "analytics-delivery", "sign-in"]);
+      expect(pages().map((p) => p.name)).toEqual(["overview", "news", "assistant", "analytics-delivery", "notifications", "sign-in", "reset"]);
     });
     jest.dontMock("@/lib/menu");
   });
@@ -202,12 +203,14 @@ describe("Scenario: the check reaches the admin pages and sign-in (#883)", () =>
     analytics: "/admin/analytics",
     "analytics-delivery": "/admin/analytics?topic=delivery",
     "sign-in": "/login",
+    notifications: "/notifications",
+    reset: "/reset?token=phone-check-not-a-real-token",
   };
 
   test("each named page is in the list once, at its address", () => {
     const pages = viewportPages();
     for (const [name, path] of Object.entries(NAMED)) {
-      expect(pages.filter((p) => p.name === name)).toEqual([{ name, path, assistant: false, signedOut: name === "sign-in" }]);
+      expect(pages.filter((p) => p.name === name)).toEqual([{ name, path, assistant: false, signedOut: name === "sign-in" || name === "reset" }]);
     }
   });
 
@@ -218,8 +221,8 @@ describe("Scenario: the check reaches the admin pages and sign-in (#883)", () =>
     expect(new Set(addresses).size).toBe(addresses.length);
   });
 
-  test("sign-in alone is measured signed out; the admin pages are measured signed in as the throwaway admin", () => {
-    expect(viewportPages().filter((p) => p.signedOut).map((p) => p.name)).toEqual(["sign-in"]);
+  test("sign-in and Set a new password alone are measured signed out; the admin pages are measured signed in as the throwaway admin", () => {
+    expect(viewportPages().filter((p) => p.signedOut).map((p) => p.name)).toEqual(["sign-in", "reset"]);
     const spec = read("e2e/phone.spec.js");
     expect(spec).toMatch(/browser\.newContext\(/);
     expect(read("e2e/fixtures.js")).toMatch(/PHONE_ADMIN_USERNAME/);
@@ -229,7 +232,7 @@ describe("Scenario: the check reaches the admin pages and sign-in (#883)", () =>
     jest.isolateModules(() => {
       jest.doMock("@/lib/menu", () => ({ menuItems: () => [{ key: "overview", href: "/" }], ADMIN_PAGES: [{ key: "billing", href: "/admin/billing" }] }));
       const { viewportPages: pages } = require("@/e2e/phone");
-      expect(pages().map((p) => p.name)).toEqual(["overview", "assistant", "billing", "analytics-delivery", "sign-in"]);
+      expect(pages().map((p) => p.name)).toEqual(["overview", "assistant", "billing", "analytics-delivery", "notifications", "sign-in", "reset"]);
     });
     jest.dontMock("@/lib/menu");
   });
@@ -667,6 +670,200 @@ describe("Scenario: Report-only", () => {
     const committed = JSON.parse(read("e2e/phone-baseline.json"));
     expect(Object.keys(committed.keyboard.pages)).toEqual(expect.arrayContaining(viewportPages().filter((p) => !p.assistant).map((p) => p.name)));
     expect(Object.keys(committed.keyboard.dialogs).sort()).toEqual(["assistant", "close", "rebalance"]);
+  });
+});
+
+// #990: chart labels at their drawn size, the off-menu pages, the dialogs no run had measured.
+describe("Scenario: a scaled chart label", () => {
+  test("a 12 px label in an SVG whose viewBox is twice as wide as its box is reported at about 6 px, its chart named", () => {
+    render(
+      <section>
+        <h2>Overview</h2>
+        <svg aria-label="BTC price and strikes" viewBox="0 0 400 200" width="200" height="100">
+          <text style={{ fontSize: "12px" }}>Flip 98000</text>
+        </svg>
+      </section>,
+    );
+    jest.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width: 100, height: 20, top: 0, left: 0, right: 100, bottom: 20 });
+    // jsdom has no layout: the SVG's scale to the screen is the viewBox's, 0.5.
+    SVGElement.prototype.getScreenCTM = () => ({ a: 0.5, b: 0, c: 0, d: 0.5, e: 0, f: 0 });
+    try {
+      const texts = measurePage().texts.filter((t) => t.tag === "text");
+      expect(texts).toEqual([expect.objectContaining({ chart: "BTC price and strikes", fontPx: 12, drawnPx: 6 })]);
+      expect(a11yOfPage({ texts }).small_text).toEqual([
+        { key: 'Overview › chart "BTC price and strikes" › text "Flip #"', selector: expect.any(String), font_px: 6, css_font_px: 12, chart: "BTC price and strikes", count: 1 },
+      ]);
+    } finally {
+      delete SVGElement.prototype.getScreenCTM;
+    }
+  });
+
+  test("the drawn size decides: a 12 px label drawn at 12 px is not small, one drawn at 11.9 px is", () => {
+    const label = (drawnPx) => ({ panel: "Positions", tag: "text", text: "Breakeven", fontPx: 12, drawnPx, chart: "Payoff", selector: "svg > text" });
+    expect(drawnTextPx(label(6))).toBe(6);
+    expect(drawnTextPx({ fontPx: 14 })).toBe(14);
+    expect(a11yOfPage({ texts: [label(12)] }).small_text).toEqual([]);
+    expect(a11yOfPage({ texts: [label(11.9)] }).small_text.map((t) => t.font_px)).toEqual([11.9]);
+  });
+
+  test("the spec checks the measure on a fixture page in the browser", () => {
+    expect(read("e2e/phone.spec.js")).toMatch(/viewBox="0 0 400 200"[^\n]*font-size="12"/);
+  });
+});
+
+describe("Scenario: ordinary text is unaffected", () => {
+  test("HTML text at 14 px is not reported, and HTML text keeps its computed size and key", () => {
+    render(
+      <main>
+        <p style={{ fontSize: "14px" }}>The bot holds two strangles.</p>
+        <p style={{ fontSize: "10px" }}>as of 10:42</p>
+      </main>,
+    );
+    jest.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width: 100, height: 20, top: 0, left: 0, right: 100, bottom: 20 });
+    const raw = measurePage();
+    expect(raw.texts.every((t) => t.drawnPx === undefined && t.chart === undefined)).toBe(true);
+    expect(a11yOfPage(raw).small_text).toEqual([{ key: 'Page › p "as of #"', selector: "div > main > p:nth-of-type(2)", font_px: 10, count: 1 }]);
+  });
+});
+
+describe("Scenario: the off-menu pages are measured", () => {
+  test("Notifications (signed in) and Set a new password (signed out) are measured at 360, 768 and 1280 px", () => {
+    expect(viewportPages()).toEqual(
+      expect.arrayContaining([
+        { name: "notifications", path: "/notifications", assistant: false, signedOut: false },
+        { name: "reset", path: "/reset?token=phone-check-not-a-real-token", assistant: false, signedOut: true },
+      ]),
+    );
+    // The made-up token shows the form; the URL is checked by its path.
+    expect(pagePathname(viewportPages().find((p) => p.name === "reset"))).toBe("/reset");
+    // Every viewportPages() entry is measured at every width, overflow and controls included.
+    expect(WIDTHS.map((w) => w.name)).toEqual(["360", "768", "1280"]);
+  });
+
+  test("the consent notice is measured on the overview, which waits for it on screen (no second copy of the overview)", () => {
+    const spec = read("e2e/phone.spec.js");
+    expect(spec).toMatch(/overview: \{ routes: CONSENT_ROUTES, shown: \(page\) => page\.locator\("#consent-notice-title"\) \}/);
+    expect(spec).toMatch(/consent: null/);
+    expect(spec).not.toMatch(/STATE_PAGES/);
+    expect(viewportPages().map((p) => p.name)).not.toContain("consent-notice");
+    expect(JSON.parse(read("e2e/phone-baseline.json")).pages).not.toHaveProperty("consent-notice");
+  });
+
+  test("Notifications is measured on the fixed list: both groups, one unread item needing the person", () => {
+    expect(new Set(NOTIFICATION_ITEMS.map((i) => i.group))).toEqual(new Set(["needs_you", "updates"]));
+    expect(NOTIFICATIONS_VIEW.needs_you).toBe(1);
+    expect(fixtureLeaks(NOTIFICATIONS_VIEW)).toEqual([]);
+    expect(read("e2e/phone.spec.js")).toMatch(/notifications: \{ routes: NOTIFICATION_ROUTES/);
+  });
+
+  test("the committed baseline holds notifications and reset at the three widths", () => {
+    const committed = JSON.parse(read("e2e/phone-baseline.json"));
+    for (const page of ["notifications", "reset"]) {
+      expect(Object.keys(committed.pages[page].widths).sort()).toEqual(["1280", "360", "768"]);
+      expect(committed.pages[page].widths["360"]).toHaveProperty("under_44");
+      expect(committed.pages[page].widths["360"]).toHaveProperty("overflow_px");
+    }
+  });
+});
+
+describe("Scenario: the dialogs are measured safely", () => {
+  const spec = read("e2e/phone.spec.js");
+  const NEW = ["active_sessions", "download_my_data", "delete_account", "payoff", "hedge_switch_off", "reset_link", "account_links", "notification_bell"];
+
+  test("every listed dialog is checked at both dialog viewports", () => {
+    expect(DIALOG_NAMES).toEqual(expect.arrayContaining(["close", "rebalance", "change_password", ...NEW]));
+    expect(spec).toMatch(/for \(const name of DIALOG_NAMES\)/);
+    expect(spec).toMatch(/for \(const vp of DIALOG_VIEWPORTS\)/);
+  });
+
+  test("a dialog that cannot be opened is reported with its reason, not skipped", () => {
+    expect(summariseDialog({ width: 360, height: 640 }, null, "opens a page instead")).toEqual({ opened: false, fits: false, not_measured: "opens a page instead" });
+    for (const [name, byViewport] of Object.entries(DIALOGS_NOT_MEASURED)) {
+      expect(DIALOG_NAMES).toContain(name);
+      for (const why of Object.values(byViewport)) expect(why).toMatch(/\w+ \w+/);
+    }
+  });
+
+  test("a viewport where a dialog cannot open keeps its reason in the baseline, not a bare fits: false", () => {
+    const why = DIALOGS_NOT_MEASURED.notification_bell.portrait;
+    const measured = { pages: {}, dialogs: { notification_bell: { portrait: summariseDialog({ width: 360, height: 640 }, null, why), landscape: { opened: true, fits: true } } } };
+    expect(baselineOf(measured).dialogs.notification_bell).toEqual({ portrait: { fits: false, not_measured: why }, landscape: { fits: true } });
+    // The committed baseline says so too.
+    expect(JSON.parse(read("e2e/phone-baseline.json")).dialogs.notification_bell.portrait).toEqual({ fits: false, not_measured: why });
+  });
+
+  test("a dialog that is its own box (the payoff modal, the bell) is measured by itself", () => {
+    render(
+      <div role="dialog">
+        <div>header row</div>
+      </div>,
+    );
+    jest.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function rect() {
+      return this.getAttribute("role") === "dialog" ? { width: 360, height: 640, top: 0, bottom: 640, left: 0, right: 360 } : { width: 300, height: 44, top: 0, bottom: 44, left: 0, right: 300 };
+    });
+    expect(measureDialog(true)).toMatchObject({ width: 360, height: 640 });
+    expect(measureDialog()).toMatchObject({ width: 300, height: 44 });
+  });
+
+  test("no delete, close, hedge, rebalance or user change reaches a demo bot or the user database", () => {
+    // Every state-changing request a dialog could send is answered in the browser.
+    expect(spec).toMatch(/route\("\*\*\/api\/bots\/\*\/close", \(route\) => route\.fulfill\(\{ status: 403/);
+    expect(spec).toMatch(/route\("\*\*\/api\/bots\/\*\/rebalance", \(route\) => route\.fulfill\(\{ json: DRY_RUN \}\)\)/);
+    expect(spec).toMatch(/"\*\*\/api\/bots\/\*\/hedge\*\*",\s*\(route\) => \{\s*if \(route\.request\(\)\.method\(\) !== "GET"\) return route\.fulfill\(REFUSED\)/);
+    expect(spec).toMatch(/\["\*\*\/api\/admin\/users\/\*\*", \(route\) => route\.fulfill\(REFUSED\)\]/);
+    expect(spec).toMatch(/if \(route\.request\(\)\.method\(\) !== "GET"\) return route\.fulfill\(REFUSED\);\s*const res = await route\.fetch\(\)/);
+    // Delete my account is left on its first screen: Continue and Delete are never clicked.
+    expect(spec).not.toMatch(/Continue|"Delete my account", exact: true \}\)\.click|Skip and delete/);
+    // Any other write while the dialogs are opened is refused in the browser and fails the run.
+    expect(spec).toMatch(/guardWrites = true;\s*for \(const name of DIALOG_NAMES\)/);
+    expect(spec).toMatch(/if \(!guardWrites \|\| !isApiWrite\(req\.method\(\), req\.url\(\)\)\) return route\.fallback\(\);\s*unanswered\.push/);
+    expect(spec).toMatch(/expect\(unanswered, /);
+    // Every dialog is left with Escape.
+    expect(spec).toMatch(/await page\.keyboard\.press\("Escape"\);\s*await expect\(page\.getByRole\("dialog"\)\)\.toHaveCount\(0\)/);
+  });
+
+  test("the committed baseline holds every listed dialog at both viewports", () => {
+    const committed = JSON.parse(read("e2e/phone-baseline.json"));
+    for (const name of DIALOG_NAMES) expect(Object.keys(committed.dialogs[name]).sort()).toEqual(["landscape", "portrait"]);
+  });
+});
+
+describe("the write guard of the dialog loop (#990)", () => {
+  test.each([
+    ["POST", "http://127.0.0.1:3000/api/bots/btc/close"],
+    ["DELETE", "/api/account"],
+    ["put", "/api/admin/users/7"],
+    ["PATCH", "/api/notifications"],
+  ])("%s %s is a write to the API", (method, url) => {
+    expect(isApiWrite(method, url)).toBe(true);
+  });
+
+  test.each([
+    ["GET", "/api/bots/btc/positions"],
+    ["HEAD", "/api/consent"],
+    ["OPTIONS", "/api/account"],
+    ["POST", "/_next/data/x.json"],
+    ["POST", "/apix/close"],
+  ])("%s %s is not", (method, url) => {
+    expect(isApiWrite(method, url)).toBe(false);
+  });
+});
+
+describe("Scenario: the baseline holds (#990)", () => {
+  test("a newly measured dialog that stops fitting fails naming it", () => {
+    const recorded = report();
+    recorded.dialogs.reset_link = { portrait: { fits: true }, landscape: { fits: true } };
+    const now = JSON.parse(JSON.stringify(recorded));
+    now.dialogs.reset_link.landscape.fits = false;
+    expect(compareToBaseline(baselineOf(recorded), now)).toEqual(["reset_link dialog no longer fits landscape"]);
+  });
+
+  test("a new small control on Notifications fails naming the page", () => {
+    const recorded = report();
+    recorded.pages.notifications = { widths: { 360: width(CLEAN), 768: width(CLEAN), 1280: width(CLEAN) } };
+    const now = JSON.parse(JSON.stringify(recorded));
+    now.pages.notifications.widths[360].controls.under_44_kinds.push({ key: 'Notifications › button "Mark all read"', width: 120, height: 30, count: 1 });
+    expect(compareToBaseline(baselineOf(recorded), now)).toEqual(['notifications 360 px: new control under 44 px: Notifications › button "Mark all read" (120×30 px)']);
   });
 });
 
