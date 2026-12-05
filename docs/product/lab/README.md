@@ -76,6 +76,23 @@ A manager's parameter change is studied offline before anyone decides on it:
    It never merges, pushes to `main`, restarts a bot or sends an order.
    Metric: the count of lab PRs opened; guardrails: none touches a core policy without the product owner's approval reference, none has an amount or a name in its body.
 
+11. The 12-week history (#982): a done run gets a second pass, so one calm week does not decide a change.
+   The 7-day headline, its replay coverage and the confirm rules stay exactly as they are.
+   After the 7-day comparison, `cmd/labrun` calls `cmd/compare` once more with `-history-into <run folder>` over the last `compare.LabHistoryWeeks` (12, fixed in code, an assumption) whole ISO weeks, Monday to the last Sunday that is over (`compare.LabHistoryWindow`).
+   It runs `compare.RunWindows` by week (backtest and replay, each week from a flat book; stress not re-run) and writes the result into the run's `report.json` as `history` and into `report.md` as "History: week by week".
+   Per source (backtest; replay where books exist) `history` holds the weeks run of the 12, the weeks the proposal did better, worse or tied, each config's worst week and largest weekly drawdown, and the weeks with no data, named and never filled: a missing week is never counted as a tie or as zero.
+   `GET /api/lab/runs`, `/<id>` and the preview's `backtested` return `history` in percentages and week labels only (`historyOf`, `frontend/lib/lab.js`), labelled "backtested, not a forecast"; an older report returns `null`, and the preview's `history_note` says "the 12-week history was not run for this run".
+   The history never refuses a token: it is shown beside the headline, and the confirm token does not depend on it.
+   The pass is bounded by `-history-timeout` (`compare.LabHistoryTimeout`, 1 hour); past it the runner kills the whole process group (`compare.CommandRunner`), `go run`'s compiled child too, so a stopped pass never writes afterwards.
+   A failure or a time-out leaves the run `done`, with `history_note` ("history not run: <reason>") in its request file; a done request with a history carries `history_weeks`, the weeks its backtest history ran.
+   A week the backtest data has no day for is not run ("no backtest data between …"), so it is named in `missing` like a week without recorded books.
+   The run is published `done` with its report marked `history_status` `running` (`compare.MarkHistory`) and its request `history_note` "history running"; the preview then says "the 12-week history is still being computed: look again later".
+   A failed pass marks it `not_run` with the reason, and the preview says "the 12-week history was not run for this run: <reason>"; a written history removes the status.
+   A runner that stopped mid-pass is recorded as not run by the next runner pass; the preview treats a status still `running` after 90 minutes as stopped.
+   The AI analysis runs before the history pass, so it reads the 7-day report only.
+   The lab follow-up (`cmd/labfollow`) and `cmd/labpr`'s body carry one history line (`compare.HistoryLine`): counts and percentages, or "not run".
+   `cmd/labstats` reports the median minutes to a finished run before the history pass and with it, each against the 30-minute target, the done runs with a backtest history of 12 of 12 weeks (the metric) and those whose pass failed; a run whose pass is still running is counted apart, in neither median.
+
 No page shows them yet: that waits for E9's UI prototype. The AI never changes a setting, and neither tool, route, queue nor runner applies one: a change takes effect only after a manager confirms it.
 
 - [`lab-screens.md`](lab-screens.md) — the spec of the lab page for the prototype (#841): flow, comparison screen, states, copy, menu, phone, accessibility.
