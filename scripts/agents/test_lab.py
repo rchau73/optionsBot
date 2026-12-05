@@ -216,9 +216,13 @@ class Script(unittest.TestCase):
         """Scenario: a queued request and the runner idle → running, then done with a run id."""
         self.add(request(ID1, requested=datetime.datetime.now(datetime.timezone.utc)))
         self.assertEqual(self.run_lab("real_runner"), 0, self.output)
-        self.assertEqual(self.lines("compare"), ['"status": "running"'], self.output)
+        # The comparison runs while the request is running; the history pass
+        # (#982), a second call, after it is done.
+        self.assertEqual(self.lines("compare"), ['"status": "running"', '"status": "done"'], self.output)
         got = self.status(ID1)
         self.assertEqual((got["status"], got["run_id"]), ("done", "20261122T000000Z"), self.output)
+        # The fake comparison writes no history: the run stays done, with a note.
+        self.assertIn("history not run", got.get("history_note", ""))
         self.assertIn("analysis not written", got.get("note", ""))  # no key: no model call, a note
         self.assertIn("runner pass done, 1 request(s) taken", self.output)
         runs = self.ledger_lines()
