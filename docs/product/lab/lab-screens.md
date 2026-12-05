@@ -37,7 +37,7 @@ Each step names its route, the fields it shows and its role check; the role chec
    Shows each entry of `requests`: `settings`, `requested_at`, `status` (`queued`, `running`, `failed` with `reason`, `expired`), `updated_at`.
    A request whose report is listed moves to `runs`; its row there opens step 5.
    Role: manager or admin (`ROLE_GUARDED_READS`).
-5. **Read the comparison.** `GET /api/lab/runs/<id>`: the run's list row (`changed`, `backtest`, `replay`, `stress_ran`, `windows`, `cliffs`, `label`), `report` (its `disclaimer`) and `analysis`.
+5. **Read the comparison.** `GET /api/lab/runs/<id>`: the run's list row (`changed`, `backtest`, `replay`, `stress_ran`, `windows`, `cliffs`, `history`, `label`), `report` (its `disclaimer`) and `analysis`.
    Shows the comparison screen (section 3); `analysis` stays hidden (section 4).
    Role: manager or admin (`ROLE_GUARDED_READS`).
 6. **Preview the change.** `GET /api/lab/runs/<id>/preview`, on the button "Preview this change".
@@ -81,6 +81,15 @@ The heart of the page: current against proposed, risk beside return, for each so
 - Stress: `stress_ran` true → "Stress test ran: see the full report"; false → "Stress test not run for this request".
 
 **Windows** (`windows`, null → the block is left out): "Over {run} windows, the proposed setting did better in {proposed_wins} and the current one in {base_wins}." per source.
+
+**12-week history** (`history`, #982; input to the prototype, beside the 7-day figures and never above them):
+- Heading "Last 12 weeks, week by week", the label "Backtested, not a forecast" beside it, and the dates `from` → `to`.
+- Per source that ran: "In {run} of {of} weeks with data, the proposed setting did better in {better}, worse in {worse} and the same in {tied}."
+- Then two short rows, Current and Proposed: the worst week (`worst_week`, its `week` and `pct`) and the largest weekly drawdown (`largest_drawdown`), as percentages.
+- Weeks with no data (`missing`) are named: "No data for {n} weeks: {weeks}." They are never drawn as a zero or a tie.
+- A thin source, such as the replay with books for 2 of 12 weeks, says "2 of 12 weeks" in its sentence; no colour marks it better or worse.
+- `history: null` → the preview's `history_note`: "The 12-week history is still being computed: look again later." while `history_status.state` is `running`, else "The 12-week history was not run for this run." with its reason when known; the 7-day figures stand alone.
+- The history never disables Confirm: a worse history is read, not enforced.
 
 **Fragility** (`cliffs`, null → "Fragility check not run"):
 - 0 → "No sharp change found when the setting moves 10 % or 20 % either way."

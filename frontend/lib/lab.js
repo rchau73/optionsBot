@@ -70,6 +70,55 @@ function windowWins(windows) {
   return { backtest: one(s.backtest), replay: one(s.replay) };
 }
 
+/** One config's week of the history in percentages only: { week, pct }, or null. */
+const historyWeek = (w) => (w && typeof w.label === "string" ? { week: w.label, pct: num(w.pct) } : null);
+
+/** One source of the history: weeks counted and named, percentages only (amounts stay in the report). */
+function historySource(s) {
+  if (!s) return null;
+  return {
+    run: s.run ?? 0,
+    of: s.of ?? 0,
+    better: s.better ?? 0,
+    worse: s.worse ?? 0,
+    tied: s.tied ?? 0,
+    // Weeks with no data, named: never counted as a tie or a zero.
+    missing: Array.isArray(s.missing) ? s.missing : [],
+    worst_week: { base: historyWeek(s.worst_week_base), proposed: historyWeek(s.worst_week_proposed) },
+    largest_drawdown: { base: historyWeek(s.largest_drawdown_base), proposed: historyWeek(s.largest_drawdown_proposed) },
+  };
+}
+
+/**
+ * The run's 12-week history (#982), week by week: how many weeks the proposal did better, worse or tied,
+ * each config's worst week and largest weekly drawdown, the weeks with no data. Null for a report without
+ * one (written before #982, or its history pass failed).
+ */
+export function historyOf(h) {
+  if (!h || typeof h !== "object") return null;
+  return {
+    label: LAB_LABEL,
+    weeks: Number.isInteger(h.weeks) ? h.weeks : null,
+    from: typeof h.from === "string" ? h.from.slice(0, 10) : null,
+    to: typeof h.to === "string" ? h.to.slice(0, 10) : null,
+    backtest: historySource(h.backtest),
+    replay: historySource(h.replay),
+  };
+}
+
+/**
+ * Where the history stands when the report has none (#982, compare.HistoryStatus): { state, started_at, note }
+ * with state "running" (still being computed) or "not_run"; null for a report written before it.
+ */
+export function historyStatusOf(st) {
+  if (!st || (st.state !== "running" && st.state !== "not_run")) return null;
+  return {
+    state: st.state,
+    started_at: typeof st.started_at === "string" ? st.started_at : null,
+    note: typeof st.note === "string" && st.note !== "" ? st.note : null,
+  };
+}
+
 /** A count of days from the report, or null when it has none (a report written before #926). */
 const dayCount = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
 
@@ -84,6 +133,8 @@ export function headline(report) {
     replay: source(report.replay, replayFigures, report.replay?.equity),
     stress_ran: report.stress?.ran === true,
     windows: windowWins(report.windows),
+    history: historyOf(report.history),
+    history_status: report.history ? null : historyStatusOf(report.history_status),
     cliffs: Array.isArray(report.neighbours?.cliffs) ? report.neighbours.cliffs.length : null,
   };
 }

@@ -127,6 +127,9 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	if r.Neighbours != nil {
 		writeNeighbours(b, *r.Neighbours, u)
 	}
+	if r.History != nil {
+		b.WriteString(HistoryMarkdown(*r.History, u))
+	}
 	_, err := io.WriteString(w, b.String())
 	return err
 }

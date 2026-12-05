@@ -9,6 +9,9 @@
 // -set key=value (repeatable, #641) builds the proposed config from -base
 // (or -proposed) with only those values, on a temporary copy: the lab's run
 // requests (cmd/labrun) carry values, not a file.
+// -history-into <report folder> (#982) is the lab's second pass: the backtest
+// and the replay week by week over -from … -to (whole ISO weeks), written
+// into that report as its `history` section; no stress, no other report.
 // See README "Settings comparison".
 //
 //	go run ./cmd/compare -base config_btc.yaml -proposed my.yaml -from 2026-10-12 -to 2026-10-18 \
@@ -21,6 +24,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"time"
 
 	"optionsbot/internal/compare"
@@ -40,12 +44,13 @@ func main() {
 	out := flag.String("out", "data/compare", "reports folder: <out>/<UTC time>/report.md|json")
 	windows := flag.String("windows", "", "also compare per window: week (ISO weeks, UTC) or day (empty = the whole span only)")
 	neighbours := flag.String("neighbours", "", "also re-run the proposed config with this setting (a key as in the Differences, e.g. gamma_flip_buffer_sd) at −20, −10, +10 and +20 % and flag cliffs (empty = skip)")
+	historyInto := flag.String("history-into", "", "the lab's history pass (#982): compare week by week over -from … -to and write it into this report folder's report.json and report.md as history (no stress, no new report)")
 	var sets setFlags
 	flag.Var(&sets, "set", "key=value, repeatable: the proposed config is -proposed (or, without it, -base) with these values, on a temporary copy (#641); [] in a key = every element of the list")
 	flag.Parse()
 
 	paths := compare.Paths{Base: *base, Proposed: *proposed, CSV: *csv, Market: *market, GEX: *gexDir, Stress: *stress}
-	if err := run(paths, sets, *from, *to, *equity, *stressCmd, *out, *windows, *neighbours); err != nil {
+	if err := run(paths, sets, *from, *to, *equity, *stressCmd, *out, *windows, *neighbours, *historyInto); err != nil {
 		fmt.Fprintln(os.Stderr, "compare:", err)
 		os.Exit(1)
 	}
@@ -65,7 +70,7 @@ func (s *setFlags) Set(v string) error {
 	return nil
 }
 
-func run(p compare.Paths, sets []compare.Setting, fromStr, toStr string, equity float64, stressCmd, out, windows, neighbours string) error {
+func run(p compare.Paths, sets []compare.Setting, fromStr, toStr string, equity float64, stressCmd, out, windows, neighbours, historyInto string) error {
 	label := ""
 	if p.Base != "" && len(sets) > 0 {
 		from := p.Proposed
@@ -106,6 +111,13 @@ func run(p compare.Paths, sets []compare.Setting, fromStr, toStr string, equity 
 	}
 	// After Load, so a damaged day's warning reaches stderr (#661).
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil))) // the bot's rules log; the report says it all
+	if historyInto != "" {
+		if err := compare.AddHistory(historyInto, compare.RunHistory(in)); err != nil {
+			return fmt.Errorf("-history-into: %w", err)
+		}
+		fmt.Printf("%s, %s\n", filepath.Join(historyInto, "report.md"), filepath.Join(historyInto, "report.json"))
+		return nil
+	}
 	var plan compare.Neighbours
 	if neighbours != "" {
 		if plan, err = compare.PlanNeighbours(in.Proposed, neighbours); err != nil {
