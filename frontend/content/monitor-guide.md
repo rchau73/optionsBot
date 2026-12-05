@@ -450,6 +450,14 @@ It gives the perpetual's side and size as a percentage of the margin balance, th
 It also says how many days the trial has run and whether it needs more days or has not started, with its risks; whether to switch the hedge on is your decision, and the assistant does not advise it or predict its result.
 Percentages only, never an amount; when the bot does not answer, the hedge is called unknown.
 
+**What could I lose right now?**: ask, such as "what is the worst case now?" or "what happens on a bad day?", and the answer gives the bot's own modelled one-day moves, the same as its page.
+For each move (a fall or a rise of 2 or 3 times a typical day's swing, and no move) it gives the move of the coin's price and the book's result as a percentage of equity, with the DVOL the model used.
+It says this is a model of one day, not a limit and not a forecast: a larger move can lose more.
+With a perpetual open it gives the figures with it and the options alone.
+For a SOL or XRP bot it gives the moves but not yet the result as a share of the account; the page shows the results in USDC.
+When the bot holds nothing it says there is no open position, never a 0 % loss; when the model cannot be computed it says why; when the bot does not answer, the figures are called unknown.
+Percentages only, never an amount; its source link opens that page, and whether a loss will happen, or what to do about it, is still refused.
+
 **Why?** buttons on trade rows (Details and Activity) ask for the reason behind one trade, using the facts the journal recorded for it: the rule, its numbers, the instrument, the time and the market then.
 
 **A question from the team**: about once a month, a "1" on the Ask button means one optional question is waiting: how likely you are to recommend the monitor, from 0 to 10.

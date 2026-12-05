@@ -27,6 +27,7 @@ import {
   livePassages,
   perfPassages,
   pnlPassages,
+  worstCasePassage,
 } from "./service";
 
 const KEY = Symbol.for("optionsbot.monitor.assistant");
@@ -36,7 +37,7 @@ const JOURNAL_TIMEOUT_MS = 5000;
 const LIVE_TIMEOUT_MS = 3000;
 
 function shared() {
-  globalThis[KEY] ??= { index: null, limiter: new QuestionLimiter(), model: undefined, journals: new Map(), lives: new Map(), perfs: new Map(), hedges: new Map(), lab: null };
+  globalThis[KEY] ??= { index: null, limiter: new QuestionLimiter(), model: undefined, journals: new Map(), lives: new Map(), perfs: new Map(), hedges: new Map(), summaries: new Map(), lab: null };
   return globalThis[KEY];
 }
 
@@ -56,7 +57,7 @@ export function assistantModel() {
   return s.model === undefined ? anthropicClient() : s.model;
 }
 
-/** Tests: a fake model (undefined = back to the real client), a fresh limiter and no cached journal, live, performance, hedge or lab data. */
+/** Tests: a fake model (undefined = back to the real client), a fresh limiter and no cached journal, live, performance, hedge, summary or lab data. */
 export function setAssistantModel(model) {
   const s = shared();
   s.model = model;
@@ -65,6 +66,7 @@ export function setAssistantModel(model) {
   s.lives = new Map();
   s.perfs = new Map();
   s.hedges = new Map();
+  s.summaries = new Map();
   s.lab = null;
 }
 
@@ -159,6 +161,31 @@ export async function botHedge(bot, journal = [], nowMs = Date.now()) {
     }
   }
   return [hedgePassage(bot, { route, journal, nowMs })];
+}
+
+/**
+ * A configured bot's worst case now (#983) as one passage (worstCasePassage),
+ * from its GET /api/summary, read once and kept LIVE_CACHE_MS per bot. A bot
+ * that does not answer gets the passage that says the worst case is unknown
+ * and why, with a WARN (not cached: the next question tries again). null for
+ * a bot that is not configured.
+ */
+export async function botWorstCase(bot, nowMs = Date.now()) {
+  const target = configuredBots().find((b) => b.name === bot);
+  if (!target) return null;
+  const s = shared();
+  const cached = s.summaries.get(bot);
+  let summary = cached && nowMs - cached.at < LIVE_CACHE_MS ? cached.summary : null;
+  if (!summary) {
+    try {
+      summary = await readBot(target, "/api/summary");
+      s.summaries.set(bot, { at: nowMs, summary });
+    } catch (err) {
+      authLog("WARN", "assistant: bot summary unavailable", { component: "assistant", bot, error: err.message });
+      return [worstCasePassage(bot, { error: "the bot's summary route did not answer", nowMs })];
+    }
+  }
+  return [worstCasePassage(bot, { summary, nowMs })];
 }
 
 /**
