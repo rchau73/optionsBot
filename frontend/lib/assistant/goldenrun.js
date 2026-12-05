@@ -14,7 +14,7 @@
 // The bot data a question needs comes from the question's own fixture
 // (`bot`, `request`): invented figures, never a live account's.
 import path from "node:path";
-import { accessPassages, answerQuestion, bookPassage, explainPassages, hedgePassage, journalPassages, labPassages, livePassages, mergePassages, perfPassages } from "./service";
+import { accessPassages, answerQuestion, bookPassage, explainPassages, hedgePassage, journalPassages, labPassages, livePassages, mergePassages, perfPassages, worstCasePassage } from "./service";
 
 // The fixtures name one bot (their ids read "live:btc/…", "journal:btc/…").
 export const GOLDEN_BOT = "btc";
@@ -53,7 +53,8 @@ function journalItems(passages) {
  * from its fixture: `bot` (#427: the bot's routes' answers → live and journal
  * passages, plus /api/explain's facts for a Why?, #534, and /api/performance's
  * 7- and 30-day answers as `perf`, #648, the book now as `book`, #719, and
- * /api/hedge's answer as `hedge`, #877), `access` (#911: the asking person's
+ * /api/hedge's answer as `hedge`, #877, and /api/summary's answer as
+ * `summary`, #983), `access` (#911: the asking person's
  * role and account links → the you:role and you:can/… passages), `lab` (#742:
  * /api/lab/runs's runs and requests → the lab passages) or `request` (#409:
  * journal facts and P&L history points); none → a question with no bot.
@@ -73,7 +74,9 @@ export function goldenInputs(q) {
     // A fixture with `hedge` (#877): /api/hedge's answer, null = the route did not answer; read at the status's as_of, so the trial's days stay fixed.
     const nowMs = Date.parse(b.status?.as_of ?? "") || Date.now();
     const hedge = "hedge" in b ? [hedgePassage(GOLDEN_BOT, { route: b.hedge, journal, nowMs, error: b.hedge ? "" : "the bot's hedge route did not answer" })] : [];
-    return { bot: GOLDEN_BOT, live: livePassages(GOLDEN_BOT, b), journal, perf, book, hedge, reportPassages: async () => [] };
+    // A fixture with `summary` (#983): /api/summary's answer, null = the route did not answer.
+    const worstCase = "summary" in b ? [worstCasePassage(GOLDEN_BOT, { summary: b.summary, nowMs, error: b.summary ? "" : "the bot's summary route did not answer" })] : [];
+    return { bot: GOLDEN_BOT, live: livePassages(GOLDEN_BOT, b), journal, perf, book, hedge, worstCase, reportPassages: async () => [] };
   }
   const passages = q.request?.passages ?? [];
   if (passages.length) {
