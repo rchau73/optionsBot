@@ -215,13 +215,17 @@ describe("Scenario: the findings are ranked", () => {
   });
 });
 
+// #992: on the light Activity page, not Income — Income's charts made each of
+// the two axe runs 14 s on the night's loaded run (Go -race beside jest), past
+// the 30 s timeout; Activity's took 0.5 s there. The guard is the same on any page.
 describe("Scenario: a new violation fails", () => {
   test("an unnamed button added to a page fails naming the page, the rule and the node count", async () => {
-    PAGES.Income();
+    PAGES.Activity();
+    await screen.findByRole("navigation", { name: "Main" });
     const today = await pageAxeCounts(PAGE_RULES);
     document.querySelector("main").appendChild(document.createElement("button"));
-    const problems = compareToBaseline("Income", await pageAxeCounts(PAGE_RULES), today);
-    expect(problems).toEqual(["Income: new violation button-name (1 node)"]);
+    const problems = compareToBaseline("Activity", await pageAxeCounts(PAGE_RULES), today);
+    expect(problems).toEqual(["Activity: new violation button-name (1 node)"]);
   });
 });
 
