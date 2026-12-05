@@ -202,7 +202,7 @@ describe("Scenario: nothing held — why the bot is not trading", () => {
 
   test("idle waiting: the sentence says what the bot waits for, not a pause", () => {
     const note = within(renderOverview(idleFixture(WAIT_IDLE))).getByRole("region", { name: "Why it is not trading" });
-    expect(note).toHaveTextContent("Waiting. The bot waits for fresh data on how market makers are positioned.");
+    expect(note).toHaveTextContent("Waiting. The bot waits on purpose for fresh data on how market makers are positioned.");
     expect(within(note).getByText(/^Waiting\./)).not.toHaveClass("text-warn");
   });
 

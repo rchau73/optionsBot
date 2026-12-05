@@ -46,9 +46,10 @@ Folder notes for `CLAUDE.md`; UI/UX documentation lives in `frontend/README.md` 
   The run also measures `notifications` and `reset` (signed out), the overview with the consent notice it waits for, and every dialog of `DIALOG_NAMES` for fit; what each needs is answered in the browser (`DIALOGS` in the spec), nothing reaches a bot.
   Any other write to `/api` while the dialogs are open is refused and fails the run (`isApiWrite`).
   A dialog that cannot open at a viewport goes in `DIALOGS_NOT_MEASURED` with its reason; a new dialog gets its `DIALOGS` entry and a locally recorded baseline line (`frontend/docs/testing.md`).
-- **The four answers on the demo scenarios** (#743, epic E3): `__tests__/scenario-answers.test.jsx` renders the investor summary and the phone overview on `test/demoScenarios.json` (the demo's data for baseline, mixed, drawdown, hedged)
+- **The four answers on the demo scenarios** (#743, epic E3): `__tests__/scenario-answers.test.jsx` renders the investor summary and the phone overview on `test/demoScenarios.json` (the demo's data for baseline, mixed, drawdown, hedged, frozen)
   and fails, naming the scenario, the layout and the question, when the first screen stops answering a question of the usability kit's key (docs/usability/e3-investor-monitor-test.md).
   On hedged (#827, the kit's section 6c) it also fails when the Last action is not the hedge trade or the worst case shown is not the one with the perpetual.
+  On frozen (#975, section 6d) it also fails when the idle note is missing, folded away or in place of the holdings; the three guards (and `loss-visibility.test.jsx`) also run it idle for every reason `/api/summary` can give (`test/idleScenarios.js`).
 - **The first screen in plain words** (#844, epic E3): `__tests__/first-screen-words.test.jsx` reads the four sections of the investor summary and the phone overview on every demo scenario with `longSentences` and `undefinedJargon` (`test/plainWords.js`)
   and fails naming the scenario, the layout, the section and the sentence or term; fix the wording in the component or its word map, or put a term that must stay in its `ALLOW` with a one-line reason.
   A long sentence the bot writes itself (Go) sits in `KNOWN_LONG` until fixed there; a fixed one must leave it.
