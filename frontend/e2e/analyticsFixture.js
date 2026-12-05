@@ -2,7 +2,8 @@
 // answer in the browser during `npm run test:phone`, so the Analytics page's
 // usage cards and the Delivery topic's tiles and release train render and are
 // measured. The demo bots serve no analytics and the monitor runs without
-// ANALYTICS_SALT (it would put the consent notice on every page), so the spec
+// ANALYTICS_SALT (nothing is collected; the consent notice still shows, since
+// the throwaway admin has never answered, #990), so the spec
 // answers these two routes itself (phone.spec.js serveAnalytics); nothing is
 // read from a file or an environment.
 //
