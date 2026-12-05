@@ -35,7 +35,11 @@ export function parseReleaseNote(file, text) {
       .filter(Boolean)
       .map(([, k, v]) => [k, v.trim()]),
   );
-  const body = m[2].trim().replace(/\s+/g, " ");
+  // An HTML comment is the draft's candidate list (#979, release_notes.py): never shown.
+  const body = m[2]
+    .replace(/<!--[\s\S]*?(-->|$)/g, "")
+    .trim()
+    .replace(/\s+/g, " ");
   if (!DATE.test(head.date ?? "") || !head.title || !body) return null;
   const date = new Date(`${head.date}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return null;
