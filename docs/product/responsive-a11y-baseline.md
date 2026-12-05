@@ -63,6 +63,32 @@ The Delivery table's "PR ↕" sort button, shown only with data, entered `e2e/ph
 | Small text in the usage cards (`UsageCards`: Q1 "Who is active", the day bars' counts and dates at 10 px) | 14 texts under 12 px (2 kinds), 1 control under 44 px and under 24 px (the "← Monitor" link); the cohort table's caption is clipped and the page overflows by 259 px at 200 % text and by 5 px at 320 px | admin: Analytics | as #4, and a cohort table that scrolls in its own box or wraps at large text | designer |
 | Inputs 34 px (Username, Password), Sign in 38 px; 14 px inputs zoom on iOS | 3 controls under 44 px, none under 24 px; no overflow, nothing clipped at 200 % or 320 px | sign-in | as #1, and 16 px inputs | designer, then developer |
 
+### Chart labels, off-menu pages and dialogs (#990)
+
+Since #990 `small_text` reports a chart label at the size it is drawn on screen: its font size × the SVG's scale (a `viewBox` wider than its box shrinks it), with its CSS size (`css_font_px`) and the chart named.
+The same run measures Notifications (on a fixed list) and Set a new password (signed out, with a made-up token so its form shows), and checks eleven dialogs for fit at 360 × 640 and 640 × 360.
+The consent notice is on every signed-in page measured (the throwaway admin has never answered); the overview waits for it before it is measured, so it is not counted as a page of its own.
+First reviewed run: 2026-12-04, demo data, at 360 px; recorded in `frontend/e2e/phone-baseline.json`, no existing entry changed.
+
+| # | Finding | Measured (360 px) | Pages or dialogs affected | What the fix needs | Owner |
+|---|---|---|---|---|---|
+| 1 | Regime chart labels at 11 px (Recharts draws them at their own size: ceiling, floor, flip, now, swing high and low, the axis prices) | 11 px drawn, 11 px CSS; 8 kinds | 2: Overview (phone), the assistant over it | as #4: a smallest type size of 12 px for chart labels | designer |
+| 2 | Payoff chart labels drawn at about 5 px: the SVG's `viewBox` is 640 wide, shown about 330 px wide | 5.2 px (break-even, floor, ceiling, call and put stop, CSS 11 px), 5.7 px ("now …", CSS 12 px) | 1: Positions | labels sized for the drawn width (or fewer labels on a phone, the figures staying in the words under the chart) | designer, then developer |
+| 3 | The three setting checkboxes 20 × 20 px | 3 controls under 24 px | 1: Notifications | the 44 px row as the target (the label already wraps the box) | designer, then developer |
+| 4 | The "Unread:" label clipped at large text | `clipped_text` 2 at 200 % and at 320 px | 1: Notifications | a label box that grows with its text | developer |
+| 5 | New password, Confirm new password and Set password 34 px tall; 14 px inputs zoom on iOS | 3 controls under 44 px, none under 24 px; no overflow, nothing clipped | 1: Set a new password | as sign-in: 44 px fields and 16 px inputs | designer, then developer |
+
+Every listed dialog fits both viewports: Active sessions, Download my data, Delete my account (its first screen; it is never confirmed), the payoff modal (full screen on a phone), the futures hedge's switch-off (on a canned preview), Reset link and the account links (for a manager added to the Users list in the browser), and the notification bell's dropdown at 640 × 360.
+Nothing these dialogs could send reaches a bot or the user database: the run answers or refuses every close, rebalance, hedge switch and user change in the browser, and any other write to `/api` while they are open is refused and fails the run.
+
+Not measured, with the reason:
+- the bell's dropdown at 360 × 640: under 640 px the bell opens the Notifications page instead (`dialogs.notification_bell.portrait.not_measured`); that page is measured;
+- the overview's band chart (estimated about 5 px labels at 330 px): not on a phone at all, so that estimate does not apply.
+  It is in the desktop overview (`hidden sm:block` in `Monitor.jsx`); the phone overview has none, and its menu's Details (pro) opens `/details`, which has none either.
+  From 640 px up its drawn label size is not measured yet (`small_text` is taken at 360 px only; a follow-up);
+- How it works' pictures: on demo data the page asks to choose a bot first, so no picture is on screen when it is measured;
+- the Users page's confirmation dialog (`UserActionDialog`) and Delete my account's final screen: outside this story's list, and the final screen is one click from deleting the account.
+
 ## Screen-reader structure
 
 What a screen reader meets on each whole page (#840): landmarks, regions, heading order, the names of buttons, links and fields, table headers and dialog names.
@@ -104,7 +130,7 @@ Measured by `npm run test:phone` into `keyboard` of `frontend/e2e/a11y-report.js
 - **Dialog pass:** Close (on Details), Rebalance (on Account) and the assistant (on the Overview), each opened with Enter on its focused button.
   The steps: focus moved inside, Tab stays inside, Escape (or Cancel) closes it, focus back on the button that opened it; each pass or fail.
 
-Counts of the first reviewed run (2026-12-02, demo data), also kept under `keyboard` in `frontend/e2e/phone-baseline.json` (never compared: the run exits 0 whatever it finds).
+Counts of the first reviewed run (2026-12-02, demo data; the rows marked #990 from the run of 2026-12-04), also kept under `keyboard` in `frontend/e2e/phone-baseline.json` (never compared: the run exits 0 whatever it finds).
 "Not computed" is the browser's own two-tone ring (outline style `auto`), visible but not measurable as one colour.
 
 | Page | Tab stops | No visible focus | Indicator under 3:1 | Not computed | Out of reading order |
@@ -122,6 +148,8 @@ Counts of the first reviewed run (2026-12-02, demo data), also kept under `keybo
 | Analytics (admin) | 18 | 0 | 1 | 3 | 0 |
 | Analytics · Delivery (admin) | 32 | 0 | 1 | 3 | 0 |
 | Sign in | 3 | 0 | 0 | 0 | 0 |
+| Notifications (#990) | 17 | 0 | 1 | 0 | 0 |
+| Set a new password (#990) | 3 | 0 | 0 | 0 | 0 |
 
 | Dialog | Focus moved inside | Tab stays inside | Escape closes | Focus returned |
 |---|---|---|---|---|
@@ -135,7 +163,7 @@ Ranked by pages affected, with what each fix needs:
 
 | # | Finding | Measured | Pages or dialogs affected | What the fix needs | Owner |
 |---|---|---|---|---|---|
-| 1 | Focus ring 2.9:1: Chrome's default ring colour (`#005fcc`) on the panel (`#111a2e`), on controls with `focus-visible:outline-2` and no colour of their own — the "Change it in Account" link of "Help us improve the monitor", the phone overview's ☰ Menu, BTC, ETH and its three "→" links, Income's "← Overview", coin, USD and "% of start" | focus contrast | 12: every signed-in page | one focus colour for every control (the controls with `outline-testnet` already pass) | designer (token), then developer |
+| 1 | Focus ring 2.9:1: Chrome's default ring colour (`#005fcc`) on the panel (`#111a2e`), on controls with `focus-visible:outline-2` and no colour of their own — the "Change it in Account" link of "Help us improve the monitor", the phone overview's ☰ Menu, BTC, ETH and its three "→" links, Income's "← Overview", coin, USD and "% of start" | focus contrast | 13: every signed-in page (Notifications since #990) | one focus colour for every control (the controls with `outline-testnet` already pass) | designer (token), then developer |
 | 2 | Close and Rebalance: focus stays on the opener, Tab leaves the dialog for the page behind it, and focus does not come back to the opener | dialog steps | 2: Close, Rebalance | which control takes focus when each opens (Cancel, the safe choice, or the title) and the trap the assistant's phone sheet already has | designer, then developer |
 | 3 | Assistant off: nothing inside the sheet takes focus | dialog steps | 1: the assistant (only while it is off) | where focus goes when the input is disabled (the close button or the off notice) | designer |
 | 4 | Details has 80 or more Tab stops before its end (each row's controls) | Tab stops | 1: Details | whether rows need a skip link or fewer stops per row | designer |
