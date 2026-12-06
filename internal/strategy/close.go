@@ -68,6 +68,9 @@ func (s *Strategy) buyToCloseNote(ctx context.Context, pos *orders.Position, qty
 	if qty = s.capToExchange(pos.Instrument, qty); qty <= qtyEpsilon {
 		return 0, nil // nothing short on the exchange: the position check adopts that
 	}
+	if qty = s.capToLateOpen(pos, qty); qty <= qtyEpsilon {
+		return 0, nil // an earlier market buy-back is still filling it (lateclose.go)
+	}
 	slot := s.slotOf(pos.ID) // before the close can remove the strangle
 	order := orders.Order{
 		Instrument:    pos.Instrument,

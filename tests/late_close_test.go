@@ -38,6 +38,19 @@ func positionCheckLines(f *strategyFixture, instrument string) []journalEntry {
 	return out
 }
 
+// waitCycles waits until n more position checks (one per cycle) have run.
+func waitCycles(t *testing.T, f *strategyFixture, n int) {
+	t.Helper()
+	f.exch.mu.Lock()
+	target := f.exch.positionReads + n
+	f.exch.mu.Unlock()
+	eventually(t, 2*time.Second, "more cycles", func() bool {
+		f.exch.mu.Lock()
+		defer f.exch.mu.Unlock()
+		return f.exch.positionReads >= target
+	})
+}
+
 func sumQty(es []journalEntry) float64 {
 	total := 0.0
 	for _, e := range es {
@@ -81,7 +94,7 @@ func TestLateClose_StopFilledAfterReplyIsBooked(t *testing.T) {
 	f.startRun()
 
 	eventually(t, 2*time.Second, "call closed", func() bool { return f.position(f.call) == nil })
-	time.Sleep(50 * time.Millisecond) // a few more cycles: nothing else may happen to the call
+	waitCycles(t, f, 3) // a few more cycles: nothing else may happen to the call
 	closes := callCloses(f, f.call)
 	if len(closes) != 2 {
 		t.Fatalf("want the reply's part and the late part journaled, got %+v", closes)
@@ -132,22 +145,39 @@ func TestLateClose_OpenOrderFollowedUntilFilled(t *testing.T) {
 			first = id
 			return orders.Fill{Qty: 1.9, FillPrice: 0.04}
 		}
-		return orders.Fill{} // the book is empty: a re-fired stop fills nothing
+		// A second market buy fills for real: sent while the first still
+		// has 0.66 to fill, both would fill and the call would go long.
+		return orders.Fill{Qty: o.Qty, FillPrice: 0.04}
 	}
 	f.startRun()
 
 	eventually(t, 2*time.Second, "reply's part booked", func() bool { return len(callCloses(f, f.call)) == 1 })
-	time.Sleep(50 * time.Millisecond) // several cycles with the order open
-	if p := f.position(f.call); p == nil || math.Abs(p.Qty-0.66) > 1e-9 {
-		t.Fatalf("the unfilled 0.66 must stay tracked while the order works, got %+v", p)
-	}
 	mu.Lock()
 	id := first
 	mu.Unlock()
+	// The stop rule still fires on every cycle (mid 0.04): wait until the
+	// order has been read back on several of them while still open.
+	eventually(t, 2*time.Second, "several cycles with the order open", func() bool {
+		f.exch.mu.Lock()
+		defer f.exch.mu.Unlock()
+		return f.exch.stateReads[id] >= 5
+	})
+	callBuys := func() []orders.Order {
+		return f.exch.ordersWhere(func(o orders.Order) bool { return o.Direction == orders.DirectionBuy && o.Instrument == f.call })
+	}
+	if buys := callBuys(); len(buys) != 1 {
+		t.Fatalf("while the stop's order is open no second buy may go out, got %d: %+v", len(buys), buys)
+	}
+	if p := f.position(f.call); p == nil || math.Abs(p.Qty-0.66) > 1e-9 {
+		t.Fatalf("the unfilled 0.66 must stay tracked while the order works, got %+v", p)
+	}
 	f.exch.fill(id, 2.56, (1.9*0.04+0.66*0.10)/2.56) // the exchange is now flat on the call
 
 	eventually(t, 2*time.Second, "late part booked", func() bool { return f.position(f.call) == nil })
-	time.Sleep(50 * time.Millisecond)
+	waitCycles(t, f, 3) // nothing else may happen to the call
+	if buys := callBuys(); len(buys) != 1 {
+		t.Errorf("the stop must be one market buy in all, got %d: %+v", len(buys), buys)
+	}
 	closes := callCloses(f, f.call)
 	if got := sumQty(closes); math.Abs(got-2.56) > 1e-9 {
 		t.Fatalf("closes cover %g, want 2.56 booked once: %+v", got, closes)

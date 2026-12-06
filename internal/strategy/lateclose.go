@@ -22,7 +22,9 @@ import (
 // before the position check, which does not take the exchange being less
 // short on that instrument as drift meanwhile. Nothing is sent, cancelled or
 // delayed: the stop's market order goes out exactly as before, and a later
-// close of the leg still goes through buyToClose, capped by the exchange.
+// close of the leg still goes through buyToClose, capped by the exchange and
+// by what the followed order may still fill (capToLateOpen), so a re-fired
+// stop never buys the same contracts twice.
 
 // lateCloseFollow is how long an open market buy-back is followed. A market
 // order is over in moments; past this the position check takes over.
@@ -52,6 +54,42 @@ func (s *Strategy) lateOn(instrument string) bool {
 		}
 	}
 	return false
+}
+
+// lateOpenQty is what the followed market buy-backs on instrument may still
+// fill: asked less booked. A non-empty posID counts only that position's.
+func (s *Strategy) lateOpenQty(instrument, posID string) float64 {
+	open := 0.0
+	for _, lc := range s.lateCloses {
+		if lc.instrument == instrument && (posID == "" || lc.posID == posID) {
+			open += math.Max(lc.qty-lc.filledQty, 0)
+		}
+	}
+	return open
+}
+
+// capToLateOpen keeps a close from buying what a followed market buy-back may
+// still fill (#999 review): with 66 of a stop still open, a re-fired stop for
+// 66 would fill too and leave the account long 66. The room is the position
+// less its own open remainder, and the exchange's short less every open
+// remainder on the instrument; a close is sent only for what lies beyond.
+// Nothing open → qty unchanged.
+func (s *Strategy) capToLateOpen(pos *orders.Position, qty float64) float64 {
+	open := s.lateOpenQty(pos.Instrument, "")
+	if open <= qtyEpsilon {
+		return qty
+	}
+	room := pos.Qty - s.lateOpenQty(pos.Instrument, pos.ID)
+	if s.exchSnap != nil {
+		room = math.Min(room, s.exchSnap.short[pos.Instrument]-open)
+	}
+	room = math.Max(room, 0)
+	if qty <= room+qtyEpsilon {
+		return qty
+	}
+	slog.Warn("buy back capped: an earlier market buy-back on the instrument is still filling",
+		"instrument", pos.Instrument, "requested_qty", qty, "open_qty", open, "sent_qty", room)
+	return room
 }
 
 // followMarketClose reads back a market buy-back whose reply filled less than

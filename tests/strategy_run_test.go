@@ -62,6 +62,11 @@ type fakeExchange struct {
 	// afterSubmit, when set, runs inside Submit with mu held once the reply's
 	// fill is applied: the order may keep filling after its reply (#999).
 	afterSubmit func(o orders.Order, id string)
+	// stateReads counts GetOrderState calls per order id, so a test can wait
+	// for cycles to pass instead of sleeping (#999).
+	stateReads map[string]int
+	// positionReads counts GetPositions calls: one per cycle's position check.
+	positionReads int
 
 	// Like a real exchange, positions follow fills (byID/applied track how
 	// much of each order is already in positions).
@@ -277,6 +282,10 @@ func (f *fakeExchange) GetOrderState(_ context.Context, id string) (orders.Order
 	if err := f.downErr("private/get_order_state"); err != nil {
 		return orders.OrderStateInfo{}, err
 	}
+	if f.stateReads == nil {
+		f.stateReads = map[string]int{}
+	}
+	f.stateReads[id]++
 	return f.orderStates[id], nil
 }
 
@@ -313,6 +322,7 @@ func (f *fakeExchange) GetPositions(context.Context, string) ([]orders.RawPositi
 	if err := f.downErr("private/get_positions"); err != nil {
 		return nil, err
 	}
+	f.positionReads++
 	// kind=option, as the executor asks: a perpetual hedge is not listed (#657).
 	out := []orders.RawPosition{}
 	for _, p := range f.positions {
@@ -1064,6 +1074,15 @@ func TestStrategy_StopLossPartialFillKeepsRemainder(t *testing.T) {
 			return orders.Fill{Qty: 0.1, FillPrice: 0.04} // thin book: one lot
 		}
 		return orders.Fill{Qty: o.Qty, FillPrice: 0.04}
+	}
+	// The exchange cancels the first order's unfilled rest: it is over, so
+	// the stop re-fires on the remainder. (An order still open is followed
+	// instead and nothing more is bought meanwhile: late_close_test.go, #999.)
+	f.exch.afterSubmit = func(o orders.Order, id string) {
+		if st := f.exch.orderStates[id]; st.State == "open" && o.OrderType == orders.TypeMarket {
+			st.State = "cancelled"
+			f.exch.orderStates[id] = st
+		}
 	}
 	f.startRun()
 

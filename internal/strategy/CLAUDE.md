@@ -59,7 +59,7 @@ Read both before changing a rule.
 - **Late fills of a market buy-back** (`lateclose.go`, #999; 2026-12-04 stable ETH: a stop answered 190 of 256, the other 66 filled after the reply and left the book unbooked, ~6.9 ETH):
   - a market close whose reply filled less than asked is read back (`GetOrderState`) and every fill past the reply's is booked once on the position, at that part's price (`LatePartPrice`), its detail ending "filled after the reply";
   - an order still open is followed each cycle for up to 10 min (`checkLateCloses`, also in the kill switch before each sync); meanwhile the position check does not take the exchange being less short on that instrument as drift;
-  - nothing about the orders changes: the stop goes out as before, a re-fired close is still capped by the exchange.
+  - the stop goes out as before; a re-fired close is capped by the exchange and by what the followed order may still fill (`capToLateOpen`: the exchange's short less every open remainder), so it never buys the same contracts twice and leaves the account long.
   - Every size the position check sets is journaled `reconciled` with a `position check:` detail (`PositionCheckDetail`), a removal as size 0 naming the contracts removed and "price unknown": no close, no P&L is booked for them.
 - **Even legs** — a leg an exit closed in part (`closinglegs.go`, #554): a piece of a stop-loss, DTE roll, delta exit, drift or take-profit that leaves a remainder marks the leg closing (`bookClose` → `noteClosingPiece`).
   - Leg balancing skips the strangle while either leg is marked; the mark holds while the leg's rule fires and `ClosingHold` (30 min, `config.FixedClosingHoldMinutes`) after the last piece once it stops, and goes with the position.
