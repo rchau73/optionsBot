@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { ACCESS_COOKIE, authKey, sessionRequired, verifyAccess } from "@/lib/auth/tokens";
-import { withSecurityHeaders } from "@/lib/securityHeaders";
+import { newNonce, securityHeadersFor, withSecurityHeaders } from "@/lib/securityHeaders";
 
 /** Routes reachable without a session. */
 const PUBLIC_API = new Set(["/api/auth/login", "/api/auth/refresh", "/api/auth/reset"]);
@@ -28,19 +28,33 @@ export function serviceTokenOk(request, token = process.env.MONITOR_API_TOKEN) {
 /**
  * Every response the proxy returns or lets through carries the browser
  * security headers (#980): pages, API answers, the 401 and the redirect.
+ * A fresh nonce per request (#1006) goes in the response's script policy and,
+ * on a request let through, in the request's own headers, where Next reads it
+ * and adds it to the page's scripts.
  */
 export async function proxy(request) {
-  return withSecurityHeaders(await guard(request), request.nextUrl.pathname);
+  const nonce = newNonce();
+  const { pathname } = request.nextUrl;
+  return withSecurityHeaders(await guard(request, () => passThrough(request, pathname, nonce)), pathname, nonce);
+}
+
+/** Lets the request through with the nonce and its policy on it (x-nonce for a server component that needs it). */
+function passThrough(request, pathname, nonce) {
+  const headers = new Headers(request.headers);
+  headers.set("x-nonce", nonce);
+  headers.set("Content-Security-Policy", securityHeadersFor(pathname, nonce)["Content-Security-Policy"]);
+  return NextResponse.next({ request: { headers } });
 }
 
 /**
  * Every page needs a session (else → /login?next=…) and every /api route
  * answers 401 without one, except sign-in, refresh and the reset link's page
  * and route. Route handlers that change trading state check the session again.
+ * `next()` lets the request through.
  */
-async function guard(request) {
+async function guard(request, next) {
   const { pathname, search } = request.nextUrl;
-  if (PUBLIC_API.has(pathname) || PUBLIC_PAGES.has(pathname)) return NextResponse.next();
+  if (PUBLIC_API.has(pathname) || PUBLIC_PAGES.has(pathname)) return next();
 
   let key;
   try {
@@ -51,11 +65,11 @@ async function guard(request) {
   const user = await verifyAccess(request.cookies.get(ACCESS_COOKIE)?.value, key);
 
   if (pathname === LOGIN_PAGE) {
-    return user ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
+    return user ? NextResponse.redirect(new URL("/", request.url)) : next();
   }
-  if (user) return NextResponse.next();
+  if (user) return next();
   if (pathname.startsWith("/api/")) {
-    if (serviceTokenOk(request)) return NextResponse.next();
+    if (serviceTokenOk(request)) return next();
     return sessionRequired();
   }
   const login = new URL(LOGIN_PAGE, request.url);

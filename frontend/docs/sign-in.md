@@ -129,8 +129,16 @@ Never a page, a close or a rebalance
 ### Security headers
 
 Every response of the monitor tells the browser it may not be framed, sniffed or leak its address (#980): pages, API answers, the 401, the 500 and the redirect to sign-in.
-The list is one module, `lib/securityHeaders.js` (`SECURITY_HEADERS`), and `proxy.js` sets it on every response it returns or lets through (`withSecurityHeaders`); Next's own static files (`/_next/static`) are outside the proxy and carry none.
-- `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'` — no other site can put the monitor in a hidden frame and make a person click Close or Delete.
+The list is one module, `lib/securityHeaders.js` (`SECURITY_HEADERS`, `contentSecurityPolicy`), and `proxy.js` sets it on every response it returns or lets through (`withSecurityHeaders`); Next's own static files (`/_next/static`) are outside the proxy and carry none.
+- `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; connect-src 'self'`.
+  The first four (`BASE_POLICY`, #980): no other site can put the monitor in a hidden frame and make a person click Close or Delete.
+  `script-src` (#1006): the browser runs only the scripts the monitor sent with this request's nonce, and the scripts those load; an injected script has no nonce and does not run, so a flaw in one page cannot act with a manager's session.
+  `connect-src 'self'`: the page's requests go to the monitor only.
+- **The nonce:** `proxy.js` makes a fresh one per request (`newNonce`, 128 random bits) and puts it in the response's policy and, on a request it lets through, in the request's own `Content-Security-Policy` (and `x-nonce`) header.
+  Next reads it there and adds it to every script of the page; every page already renders on demand (the root layout reads the session cookie), so the build is unchanged.
+  The redirects, the 401 and the API answers carry a nonce too, though nothing on them runs.
+- **Never `'unsafe-inline'` or `'unsafe-eval'` in production.**
+  The one exception is `'unsafe-eval'` under `next dev` (`isDevelopment`: `NODE_ENV=development`; React's development build evaluates code for its call stacks); `next build` sets `NODE_ENV=production`, and the tests check that production, test and an unset `NODE_ENV` send no unsafe source.
 - `X-Frame-Options: DENY` — the same for browsers that ignore `frame-ancestors`.
 - `X-Content-Type-Options: nosniff` — a JSON or CSV answer is never run as a script.
 - `Referrer-Policy: same-origin` — the monitor's addresses never leave in a `Referer` header; the `/reset` page sends `no-referrer`, stricter, since its token is in its URL.
@@ -139,8 +147,10 @@ The list is one module, `lib/securityHeaders.js` (`SECURITY_HEADERS`), and `prox
   The proxy's value replaces a route's own: on a response it lets through, Next sends the proxy's header and drops the route's of the same name.
   Every route sets plain `no-store` today; a route that needs more directives is handled in `lib/securityHeaders.js`, and the test fails on a route file that sets another value.
 - No `X-Powered-By` (`poweredByHeader: false` in `next.config.mjs`).
-`__tests__/security-headers.test.js` checks each case through `proxy.js`, and `e2e/headers.spec.js` checks them on the production build (`npm run test:phone`); a failure names the path and the header (`headerProblems`).
-Not set: HSTS (the monitor is plain http on localhost) and a `script-src` policy, which would need a per-request nonce that Next adds to its inline scripts (the proxy generates it, sets it in the request headers and the policy, and every page renders dynamically) — a follow-up.
+`__tests__/security-headers.test.js` checks each case through `proxy.js`, and `e2e/headers.spec.js` checks them on the production build (`npm run test:phone`); a failure names the path and the header (`headerProblems`, which compares the policy with the one its own nonce gives).
+The browser check also opens every page and dialog and fails on any policy violation, naming the page, the directive and the blocked source ([`testing.md`](testing.md) "Viewport check").
+No violation is reported anywhere outside the monitor: the policy has no `report-uri`.
+Not set: HSTS and `style-src` (the monitor is plain http on localhost; its styles are out of this policy's scope).
 
 ### Logs
 

@@ -743,7 +743,7 @@ describe("Scenario: the off-menu pages are measured", () => {
   test("the consent notice is measured on the overview, which waits for it on screen (no second copy of the overview)", () => {
     const spec = read("e2e/phone.spec.js");
     expect(spec).toMatch(/overview: \{ routes: CONSENT_ROUTES, shown: \(page\) => page\.locator\("#consent-notice-title"\) \}/);
-    expect(spec).toMatch(/consent: null/);
+    expect(read("e2e/dialogs.js")).toMatch(/consent: null/);
     expect(spec).not.toMatch(/STATE_PAGES/);
     expect(viewportPages().map((p) => p.name)).not.toContain("consent-notice");
     expect(JSON.parse(read("e2e/phone-baseline.json")).pages).not.toHaveProperty("consent-notice");
@@ -767,7 +767,8 @@ describe("Scenario: the off-menu pages are measured", () => {
 });
 
 describe("Scenario: the dialogs are measured safely", () => {
-  const spec = read("e2e/phone.spec.js");
+  // The dialogs and the routes answered for them live in e2e/dialogs.js (#1006: shared with headers.spec.js).
+  const spec = `${read("e2e/phone.spec.js")}\n${read("e2e/dialogs.js")}`;
   const NEW = ["active_sessions", "download_my_data", "delete_account", "payoff", "hedge_switch_off", "reset_link", "account_links", "notification_bell"];
 
   test("every listed dialog is checked at both dialog viewports", () => {
@@ -901,7 +902,7 @@ describe("Scenario: nothing private", () => {
   test("the analytics fixture is served in the browser only: the monitor keeps analytics off", () => {
     const spec = read("e2e/phone.spec.js");
     expect(spec).toMatch(/await serveAnalytics\(page\);/);
-    expect(spec).toMatch(/route\.fulfill\(\{ json: ANALYTICS_ROUTES\[/);
+    expect(read("e2e/dialogs.js")).toMatch(/route\.fulfill\(\{ json: ANALYTICS_ROUTES\[/);
     expect(config).not.toMatch(/USAGE_REPORTS_DIR|DORA_DIR/);
   });
 
