@@ -220,6 +220,9 @@ test("keyboard measure: a row in a box that scrolls sideways is in order, though
 
 test("keyboard measure: a dialog opened by keyboard keeps focus inside and returns it to its opener", async ({ page }) => {
   await page.setViewportSize(KEYBOARD_VIEWPORT);
+  // Off the monitor's origin: the fixture page is signed in on it, and its script policy (#1006)
+  // refuses this fixture's inline script, which has no nonce.
+  await page.goto("about:blank");
   // A minimal dialog in the monitor's manner: focus moves to its first button, Tab wraps, Escape closes and refocuses the opener.
   await page.setContent(`<html><body><button id="open">Close…</button><script>
     const opener = document.getElementById("open");
