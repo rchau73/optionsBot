@@ -28,6 +28,7 @@ import (
 	"optionsbot/internal/history"
 	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
+	"optionsbot/internal/replay"
 	"optionsbot/internal/risk"
 	"optionsbot/internal/strategy"
 )
@@ -211,6 +212,14 @@ var shocks = map[string][]day{
 		{+5, 100, true, 2.6}, {-3, 95, true, 2.2}, {+2, 88, true, 1.9}, {+1, 82, true, 1.7}, {-2, 78, true, 1.6},
 		{+3, 74, false, 1.4}, {0, 70, false, 1.3}, {+1, 67, false, 1.2}, {-1, 64, false, 1.1},
 	},
+	// MODEL (#1000): a three-day crash with DVOL near doubling (as 2026-12-04),
+	// then a rally that takes back most of it — the path where a held call
+	// stop meets a real reversal.
+	"crashrally": {
+		{-8, 55, true, 2.5}, {-12, 80, true, 3.5}, {-6, 95, true, 3.2}, {+6, 90, true, 2.8}, {+8, 85, true, 2.6},
+		{+7, 75, true, 2.2}, {+5, 68, false, 1.9}, {+4, 62, false, 1.7}, {+3, 58, false, 1.5}, {+2, 55, false, 1.4},
+		{+1, 52, false, 1.3}, {0, 50, false, 1.2}, {+1, 48, false, 1.1}, {-1, 46, false, 1.1},
+	},
 	"rally40": {
 		{+7, 45, false, 2.2}, {+9, 60, true, 3.0}, {+8, 70, true, 3.2}, {+7, 75, true, 3.0}, {+5, 78, true, 2.8},
 		{-4, 74, true, 2.3}, {+2, 70, true, 2.0}, {-2, 66, true, 1.8}, {+1, 63, false, 1.6}, {+1, 60, false, 1.4},
@@ -358,6 +367,8 @@ type book struct {
 	stops, gex, rolls, wings int
 	closeOnly                int                     // drifts and take-profits closed only under the floor (#753)
 	closed                   strategy.ClosedExpiries // their expiries, held per slot
+	stopHeld                 map[string]bool         // legs whose stop the -stopvariant rule held (#1000)
+	stopsHeld                int
 }
 
 func (st *strangle) all() []*leg {
@@ -502,7 +513,7 @@ func newLeg(typ string, k float64, exp time.Time, qty float64, side string, m ma
 	}
 	return &leg{
 		ID: fmt.Sprintf("%s-%.0f-%s", exp.Format("Jan02"), k, typ), Instrument: fmt.Sprintf("%.0f%s", k, typ), Underlying: underlying,
-		Strike: k, Expiry: exp, OptionType: typ, Side: side, Qty: qty, EntryPrice: fill, EntryTime: m.now,
+		Strike: k, Expiry: exp, OptionType: typ, Side: side, Qty: qty, EntryPrice: fill, EntryTime: m.now, UnderlyingPrice: m.spot,
 		PremiumReceived: fill * qty, CurrentMid: mid, CurrentGreeks: orders.Greeks{Delta: d}, MarkLive: true,
 	}
 }
@@ -580,7 +591,9 @@ func wingStrike(short *leg, m market, insts []*marketdata.Instrument) (*marketda
 }
 
 func main() {
-	name := flag.String("shock", "crash", "path after the calm days: crash | rally | crash40 | rally40 | chop | quiet | flash | normalN | longN (N = random seed)")
+	name := flag.String("shock", "crash", "path after the calm days: crash | rally | crash40 | rally40 | crashrally | chop | quiet | flash | normalN | longN (N = random seed)")
+	stopVariantFlag := flag.String("stopvariant", "today", "STUDY (#1000): the stop-loss rule — today (the bot: stop_loss_multiplier for every leg) | deltagate:M (no premium stop while |Δ| < the slot's entry delta + M; the delta exit still acts) | fallcall:K (a call's stop at K× while spot is below its sale's spot); also with -replay")
+	replayStopVariants := flag.String("stopvariants", "", "STUDY, with -replay: replay once per stop-loss rule in this list (all = today,deltagate:0.05,deltagate:0.1,deltagate:0.14,fallcall:3,fallcall:4, #1000) and print one table — net, worst week, drawdown, peak IM, max MM, stops and their cost against the mid a day later, stops held, delta exits, MM cuts, re-entries")
 	flag.Float64Var(&roiTP, "tp", 0.50, "take-profit: roll a leg once this share of its premium is earned (roi_take_profit; 1 = off)")
 	flag.Float64Var(&drift, "drift", 0.10, "delta drift: roll a leg whose |delta| falls below this (delta_drift_threshold; 0 = off)")
 	pairStrikes := flag.Bool("pairstrikes", true, "entries pick the call and put as a pair (SelectStrikePair, the bot); false = each leg alone at the target delta")
@@ -704,12 +717,21 @@ func main() {
 			regimeHold: *replayRegimeHold, regimeHolds: *replayRegimeHolds, shed: *replayShed, sheds: *replaySheds,
 			fullStrangle: *replayFullStrangle, hedgeModes: *replayHedgeModes, deltaExits: *replayDeltaExits, costs: *replayCosts, perpFundingPct: *replayPerpFunding,
 			rebalance: *replayRebalance, rebalances: *replayRebalances, limits: *replayLimits, pnlHistory: *replayPnLHistory,
-			chainIVDays: *replayChainIVDays, set: set})
+			chainIVDays: *replayChainIVDays, stopVariant: *stopVariantFlag, stopVariants: *replayStopVariants, set: set})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "replay:", err)
 			os.Exit(1)
 		}
 		return
+	}
+	if *replayStopVariants != "" {
+		fmt.Fprintln(os.Stderr, "-stopvariants needs -replay; on a modelled path run one -stopvariant per run")
+		os.Exit(2)
+	}
+	stopVariant, err := replay.ParseStopVariant(*stopVariantFlag)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
 	}
 	underlying = *currency
 	if underlying != "BTC" {
@@ -850,7 +872,8 @@ func main() {
 		s := &strangle{slot: slot{st.Slot.DTE, st.Slot.Delta}}
 		for _, l := range st.Legs {
 			p := &leg{ID: fmt.Sprintf("%s-%.0f", l.Expiry.Format("Jan02"), l.Strike), Underlying: underlying, Strike: l.Strike, Expiry: l.Expiry,
-				OptionType: l.OptionType, Side: orders.DirectionSell, Qty: l.Qty, EntryPrice: l.Entry, PremiumReceived: l.Entry * l.Qty, MarkLive: true}
+				OptionType: l.OptionType, Side: orders.DirectionSell, Qty: l.Qty, EntryPrice: l.Entry, PremiumReceived: l.Entry * l.Qty, MarkLive: true,
+				UnderlyingPrice: m.spot} // the sale's spot is not in positions.json: today's stands in
 			p.CurrentMid, p.CurrentGreeks.Delta = m.mark(p)
 			if l.OptionType == "call" {
 				s.call = p
@@ -1375,6 +1398,17 @@ func main() {
 				if *scaled {
 					legDrift, legBreach = s.slot.delta*0.10/0.16, s.slot.delta*0.30/0.16
 				}
+				if pair.wing == nil { // the stop-loss study's rule (#1000); today = stopMult
+					stop = replay.StopMultiple(stopVariant, l, s.slot.delta, stop, m.spot)
+					if stop > stopMult && l.LossPct() >= stopMult && l.LossPct() < stop && !b.stopHeld[l.ID] {
+						if b.stopHeld == nil {
+							b.stopHeld = map[string]bool{}
+						}
+						b.stopHeld[l.ID] = true
+						b.stopsHeld++
+						act("STOP held (%s) %s: loss %.2f× Δ%.2f", stopVariant, short(l), l.LossPct(), l.CurrentGreeks.Delta)
+					}
+				}
 				dec := strategy.EvaluateLeg(l, m.now, rolloutDTE, legDrift, roiTP, stop, legBreach, *closeOnlyDTE)
 				if dec.Action != strategy.ActionStopLoss {
 					delete(s.deferSince, l.OptionType) // the stop no longer applies
@@ -1802,11 +1836,11 @@ func main() {
 		100*float64(shared)/float64(max(held, 1)), float64(held)/float64(max(nIM, 1)), sheds, resells, negReleases)
 	u := underlying
 	usd0, usd1, hold1 := eq0USD, eq*m.spot, b.mb0*m.spot
-	fmt.Printf("\n**%s, %s:** **vs holding the coin: %+.4f %s · $%+.0f** (worst %s $%+.0f) · %s: %.4f → %.4f (%+.1f%%) · USD: $%.0f → $%.0f (%+.1f%%), holding → $%.0f (%+.1f%%) · %s %.0f → %.0f (%+.1f%%) · realised %+.4f %s net (fees paid %.4f) · wings bought %d (cost %.4f %s) · stops %d · GEX sheds %d · rolls %d · avg |net Δ| %.2f %s · max IM %.1f%% · max MM %.1f%% · worst day $%+.0f on %s · squeeze trigger on %d days · close-only exits %d\n",
+	fmt.Printf("\n**%s, %s:** **vs holding the coin: %+.4f %s · $%+.0f** (worst %s $%+.0f) · %s: %.4f → %.4f (%+.1f%%) · USD: $%.0f → $%.0f (%+.1f%%), holding → $%.0f (%+.1f%%) · %s %.0f → %.0f (%+.1f%%) · realised %+.4f %s net (fees paid %.4f) · wings bought %d (cost %.4f %s) · stops %d · GEX sheds %d · rolls %d · avg |net Δ| %.2f %s · max IM %.1f%% · max MM %.1f%% · worst day $%+.0f on %s · squeeze trigger on %d days · close-only exits %d · delta exits %d · stop rule %s, stops held %d\n",
 		mode, *name, eq-b.mb0, u, (eq-b.mb0)*m.spot, worstVsDay, worstVsHold,
 		u, b.mb0, eq, (eq/b.mb0-1)*100, usd0, usd1, (usd1/usd0-1)*100, hold1, (hold1/usd0-1)*100,
 		u, s0, m.spot, (m.spot/s0-1)*100,
-		b.realised, u, b.fees, b.wings, b.wingCost, u, b.stops, b.gex, b.rolls, sumAbsDelta/float64(max(nDays, 1)), u, maxIM, maxMM, worstUSD, worstDay, triggerDays, b.closeOnly)
+		b.realised, u, b.fees, b.wings, b.wingCost, u, b.stops, b.gex, b.rolls, sumAbsDelta/float64(max(nDays, 1)), u, maxIM, maxMM, worstUSD, worstDay, triggerDays, b.closeOnly, breaches, stopVariant, b.stopsHeld)
 }
 
 type flipAt struct {

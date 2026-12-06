@@ -68,6 +68,9 @@ type Settings struct {
 	// FullStrangle is the rule set of the full-strangle study (fullstrangle.go,
 	// #677): the zero value is today's.
 	FullStrangle FullStrangleVariant
+	// Stop is the stop-loss rule (stopvariant.go, #1000): the zero value is
+	// the bot's (stop_loss_multiplier for every leg).
+	Stop StopVariant
 	// ChainIVMinDays is, for a coin without DVOL (SOL, XRP: its book's chain
 	// ATM IV stands in, #834), how many daily closes it needs before the
 	// bands apply; the lowest band until then. 0 = none; the bot's is
@@ -148,11 +151,14 @@ type Result struct {
 	// against the premium it had received, and the closed legs sold again.
 	DeltaExitPnL, DeltaExitPremium float64 // realised net of fees; premium received by the legs closed
 	StopPnL, StopPremium           float64
-	ReEntries                      int     // repairs of a leg a stop, delta exit or MM cut closed
-	MaxMMPct                       float64 // MM as % of the margin balance, highest over the decisions
-	AvgIM                          float64 // IM in the coin, averaged over the decisions
-	Linear                         bool    // USDC-settled options (#837): every amount is in USDC
-	MaxGapLossPct                  float64 // the worst loss of the held book if spot gapped GapMove at a decision, % of the margin balance
+	ReEntries                      int // repairs of a leg a stop, delta exit or MM cut closed
+	// The stop-loss study (#1000, stopvariant.go).
+	StopsHeld     int        // legs whose stop at stop_loss_multiplier the Stop rule held at least once
+	StopLog       []StopFill // every stop-loss buy-back
+	MaxMMPct      float64    // MM as % of the margin balance, highest over the decisions
+	AvgIM         float64    // IM in the coin, averaged over the decisions
+	Linear        bool       // USDC-settled options (#837): every amount is in USDC
+	MaxGapLossPct float64    // the worst loss of the held book if spot gapped GapMove at a decision, % of the margin balance
 	// The full-strangle study (#677, fullstrangle.go).
 	MissingLegHours    float64 // one-legged strangles × hours they were so, every rule set
 	PerpTradedUSD      float64 // the perpetual's turnover, USD
@@ -240,6 +246,7 @@ type engine struct {
 	closed     strategy.ClosedExpiries
 	anchors    map[string]*strategy.ShedAnchor
 	deferSince map[string]time.Time // position → when its stop was first deferred
+	stopHeld   map[string]bool      // position → the Stop rule held its stop (StopsHeld counts it once)
 	rb         rebalanceState
 	hedge      perpHedge   // the shed study's perp hedge (shed.go)
 	shedding   bool        // the last decision shed (ShedBreaks)
@@ -273,7 +280,7 @@ func Run(snaps []recorder.Snapshot, set Settings) (Result, error) {
 		dvol:    marketdata.NewDVOLTracker(cfg.IVPercentileWindow),
 		policy:  strategy.IVPolicy(cfg.RiskPolicy(true), marketdata.VolSource(cfg.Underlying), set.ChainIVMinDays),
 		stopped: map[string]time.Time{}, anchors: map[string]*strategy.ShedAnchor{}, deferSince: map[string]time.Time{},
-		closeOnly: map[string]bool{}, closed: strategy.ClosedExpiries{},
+		stopHeld: map[string]bool{}, closeOnly: map[string]bool{}, closed: strategy.ClosedExpiries{},
 		cash: set.Equity}
 	e.regimes, _ = history.OpenRegimes("") // in memory; cannot fail
 	e.gamma = strategy.NewGammaMonitor(cfg.GammaTrendLookbackDays, cfg.SwingPivotN)
@@ -370,7 +377,8 @@ func (e *engine) openBook(snap recorder.Snapshot) {
 		}
 		p := &orders.Position{ID: fmt.Sprintf("%s#start", l.Instrument), Instrument: l.Instrument, Strike: strike,
 			Expiry: expiry, OptionType: typ, Side: orders.DirectionSell, Qty: l.Qty, EntryPrice: l.Price,
-			EntryTime: snap.At, PremiumReceived: l.Price * l.Qty, CurrentMid: l.Price}
+			UnderlyingPrice: snap.Spot(), // the sale's spot is not in the journal's book: From's stands in
+			EntryTime:       snap.At, PremiumReceived: l.Price * l.Qty, CurrentMid: l.Price}
 		if q, ok := quotes[l.Instrument]; ok {
 			p.CurrentMid, p.CurrentGreeks.Delta, p.CurrentGreeks.IV, p.MarkLive = q.LiveMid(), q.Delta, q.IV, true
 		}
@@ -593,7 +601,13 @@ func (e *engine) exits(at time.Time, quotes map[string]recorder.Quote) (stopsDef
 			if p.Qty <= 0 {
 				continue
 			}
-			d := strategy.EvaluateLeg(p, at, c.RolloutDTE, c.DeltaDriftThreshold, c.ROITakeProfit, c.StopLossMultiplier, c.DeltaExitThreshold, c.CloseOnlyBelowDTE)
+			stop := StopMultiple(e.set.Stop, p, s.slot.EntryDelta, c.StopLossMultiplier, e.spot)
+			if loss := p.LossPct(); loss >= c.StopLossMultiplier && loss < stop && !e.stopHeld[p.ID] {
+				e.stopHeld[p.ID] = true
+				e.res.StopsHeld++
+				e.act(at, "stop held (%s) %s: loss %.2f× the premium, |Δ| %.3f", e.set.Stop, p.Instrument, p.LossPct(), math.Abs(p.CurrentGreeks.Delta))
+			}
+			d := strategy.EvaluateLeg(p, at, c.RolloutDTE, c.DeltaDriftThreshold, c.ROITakeProfit, stop, c.DeltaExitThreshold, c.CloseOnlyBelowDTE)
 			if d.Action != strategy.ActionStopLoss {
 				delete(e.deferSince, p.ID)
 			}
@@ -611,7 +625,12 @@ func (e *engine) exits(at time.Time, quotes map[string]recorder.Quote) (stopsDef
 				}
 				delete(e.deferSince, p.ID)
 				premium, realised := p.PremiumReceived, e.res.Realised
+				fill := StopFill{At: at, Instrument: p.Instrument, Qty: p.Qty, Premium: premium, Delta: math.Abs(p.CurrentGreeks.Delta)}
 				if e.buyBack(at, s, p, p.Qty, quotes, "STOP") {
+					if n := len(e.res.Fills); n > 0 {
+						fill.Price = e.res.Fills[n-1].Price
+					}
+					e.res.StopLog = append(e.res.StopLog, fill)
 					e.stopped[key(s, p.OptionType)] = at
 					e.res.Stops++
 					e.res.StopPremium += premium
