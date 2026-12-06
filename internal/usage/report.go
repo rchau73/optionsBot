@@ -42,6 +42,7 @@ type Report struct {
 	// return per device of the first session. No alert reads it.
 	DeviceSplit  *DeviceSplit  `json:"device_split,omitempty"`
 	Panels       *Panels       `json:"panels,omitempty"`        // Q3
+	Bell         *Bell         `json:"bell,omitempty"`          // Q3, Q5: the notification bell (#1005)
 	FirstAnswers *FirstAnswers `json:"first_answers,omitempty"` // Q4
 	Help         *Help         `json:"help,omitempty"`          // Q5
 	Assistant    *Assistant    `json:"assistant,omitempty"`     // Q5
@@ -127,6 +128,11 @@ type Panels struct {
 	Drill       map[string]int `json:"drill"`        // drill_opened per level
 	Filters     map[string]int `json:"filters"`      // filter_changed per filter
 	Screens     map[string]int `json:"screens"`      // screen_viewed per screen
+	// #1005: the planned Q3 events no section read before.
+	Collapsed map[string]int `json:"collapsed"` // panel_collapsed per panel
+	Sections  map[string]int `json:"sections"`  // details_section_jump per section
+	Layers    map[string]int `json:"layers"`    // overview_layer_toggle per layer
+	Units     map[string]int `json:"units"`     // overview_unit_toggle per unit
 }
 
 // FirstAnswers is Q4: did a new person see E3's four answers in their first
@@ -181,6 +187,9 @@ type Rebalance struct {
 type Trust struct {
 	Stale     map[string]int `json:"stale"`      // data_stale_shown per source
 	SignedOut map[string]int `json:"signed_out"` // per reason
+	// #1005: the planned Q7 events no section read before.
+	MyData          map[string]int `json:"my_data"`          // my_data_downloaded per outcome
+	SecuritySummary map[string]int `json:"security_summary"` // security_summary_seen per failed_since bucket; "unset" = a first sign-in
 }
 
 // BuildLog is Build on a loaded file, with its Source.
@@ -241,6 +250,7 @@ func Build(events []Event, from, to time.Time) Report {
 	r.ActivationRetention = buildActivationRetention(past, from, to)
 	r.DeviceSplit = buildDeviceSplit(past, from, to)
 	r.Panels = buildPanels(week)
+	r.Bell = buildBell(past, from)
 	r.FirstAnswers = buildFirstAnswers(past, from)
 	r.Help = buildHelp(week)
 	r.Assistant = buildAssistant(week)
@@ -350,11 +360,24 @@ func buildPanels(week []Event) *Panels {
 		Drill:   zeroMap(Properties["level"].Values),
 		Filters: zeroMap(Properties["filter"].Values),
 		Screens: zeroMap(Properties["screen"].Values),
+
+		Collapsed: zeroMap(Properties["panel"].Values),
+		Sections:  zeroMap(Properties["section"].Values),
+		Layers:    zeroMap(Properties["layer"].Values),
+		Units:     zeroMap(Properties["unit"].Values),
 	}
 	for _, e := range week {
 		switch e.Name {
 		case "panel_expanded":
 			inc(p.Opens, e.Props["panel"])
+		case "panel_collapsed":
+			inc(p.Collapsed, e.Props["panel"])
+		case "details_section_jump":
+			inc(p.Sections, e.Props["section"])
+		case "overview_layer_toggle":
+			inc(p.Layers, e.Props["layer"])
+		case "overview_unit_toggle":
+			inc(p.Units, e.Props["unit"])
 		case "drill_opened":
 			inc(p.Drill, e.Props["level"])
 		case "filter_changed":
@@ -501,9 +524,18 @@ func buildFunnels(week []Event) (*ManualClose, *Rebalance) {
 }
 
 func buildTrust(week []Event) *Trust {
-	t := &Trust{Stale: zeroMap(Properties["source"].Values), SignedOut: zeroMap(Properties["reason"].Values)}
+	t := &Trust{
+		Stale:           zeroMap(Properties["source"].Values),
+		SignedOut:       zeroMap(Properties["reason"].Values),
+		MyData:          zeroMap(Properties["outcome"].Values),
+		SecuritySummary: zeroMap(Properties["failed_since"].Values),
+	}
 	for _, e := range week {
 		switch e.Name {
+		case "my_data_downloaded":
+			inc(t.MyData, e.Props["outcome"])
+		case "security_summary_seen":
+			inc(t.SecuritySummary, e.Props["failed_since"])
 		case "data_stale_shown":
 			inc(t.Stale, e.Props["source"])
 		case "signed_out":

@@ -2,6 +2,7 @@ import ActivationCard from "./ActivationCard";
 import Badge from "./Badge";
 import Panel from "./Panel";
 import {
+  BELL_ABSENT,
   COHORT_NOT_JUDGED,
   COHORT_TOO_FEW,
   FIRST_ANSWERS_TARGET_MS,
@@ -9,6 +10,7 @@ import {
   NPS_MIN_ANSWERS,
   SMALL_SAMPLE,
   attentionItems,
+  bellView,
   cohortCaption,
   cohortView,
   countRows,
@@ -252,7 +254,41 @@ function Panels({ p, report }) {
           <Tag tag="NEVER" /> panels: {p.never_opened.join(", ")}
         </p>
       ) : null}
+      <Bell report={report} />
     </Card>
+  );
+}
+
+/** The notification bell inside Q3 (#1005): one line per week as the report wrote its figures. */
+function Bell({ report }) {
+  const v = bellView(report);
+  const caption = <h3 className="text-xs uppercase tracking-wide text-muted">Notification bell</h3>;
+  if (!v) {
+    return (
+      <div>
+        {caption}
+        <p className="text-sm text-muted">{BELL_ABSENT}</p>
+      </div>
+    );
+  }
+  return (
+    <div>
+      {caption}
+      <ul className="space-y-1 text-sm">
+        {v.weeks.map((w) => (
+          <li key={w.week}>
+            <strong className="font-medium">{w.week}</strong>: {w.text}
+            {w.tooFew ? (
+              <>
+                {" "}
+                <Badge tone="muted">too few to judge</Badge> under {v.minUsers} active people: counts only, no shares
+              </>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {v.needsYou ? <p className="text-sm text-muted">Needs you items acted on within 7 days: {v.needsYou}</p> : null}
+    </div>
   );
 }
 
