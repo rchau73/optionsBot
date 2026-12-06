@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import AuditPage from "@/app/admin/audit/page";
 import AuditTrail from "@/components/AuditTrail";
 import { viewer } from "@/lib/auth/viewer";
@@ -97,7 +97,12 @@ describe("Scenario: admin exports a filtered period", () => {
     global.fetch = routes(LIST, () => csv());
     render(<AuditTrail />);
     expect(screen.getByRole("button", { name: "Export CSV" })).toBeDisabled();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Export CSV" })).toBeEnabled());
+    // #1008: wait for the loaded list with the cheap test-id query, then check
+    // the button once. Polling getByRole (slow on this form's long action list)
+    // inside waitFor's 1 s ran out of time on a loaded machine before React
+    // rendered the list.
+    await screen.findByTestId("audit-row");
+    expect(screen.getByRole("button", { name: "Export CSV" })).toBeEnabled();
   });
 
   test("a refused export is said in words, nothing is saved and the button stays", async () => {
