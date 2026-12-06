@@ -81,6 +81,11 @@ type LabRequest struct {
 	// history ran in (nil: not run), and why it was not run, when it failed.
 	HistoryWeeks *int   `json:"history_weeks,omitempty"`
 	HistoryNote  string `json:"history_note,omitempty"`
+	// How many standard shocks ran for each config (#998), copied from the
+	// report (ReportStressShocks): counts only; nil for a report without a
+	// stress section.
+	StressShocksBase     *int `json:"stress_shocks_base,omitempty"`
+	StressShocksProposed *int `json:"stress_shocks_proposed,omitempty"`
 }
 
 // ReportCoverage reads replay_days and window_days from a report.json; nil
@@ -376,6 +381,7 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 		}
 		sum.Done++
 		next.ReplayDays, next.WindowDays = ReportCoverage(filepath.Join(o.OutDir, id, "report.json"))
+		next.StressShocksBase, next.StressShocksProposed = ReportStressShocks(filepath.Join(o.OutDir, id, "report.json"))
 		log := slog.With("component", "lab", "request_id", next.ID, "run_id", id)
 		reportDir := filepath.Join(o.OutDir, id)
 		if o.History {

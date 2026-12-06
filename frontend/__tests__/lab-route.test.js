@@ -9,6 +9,7 @@ import * as listModule from "@/app/api/lab/runs/route";
 import * as oneModule from "@/app/api/lab/runs/[id]/route";
 import { ANALYSIS_WITHHELD, L10_ANALYSIS_GATE_OPEN, LAB_LABEL, readRun } from "@/lib/lab";
 import { signedIn, useTestAuth } from "@/test/auth";
+import labStress from "@/content/lab-stress.json";
 
 // #539: the strategy-change lab's read-only API, managers and admins.
 
@@ -89,6 +90,7 @@ describe("Scenario: list runs", () => {
       },
       // Percentages only: drawdown and fees as % of the starting equity; a failed run is null.
       replay: { base: { return_pct: 0.5, worst_week_pct: -0.3, max_drawdown_pct: 1, fees_pct: 0.2 }, proposed: null },
+      stress: { label: LAB_LABEL, ran: false, note: labStress.not_run, book_at: null, shocks: [], not_modelled: null },
       stress_ran: false,
       windows: null,
       cliffs: null,
@@ -215,6 +217,108 @@ describe("Scenario: list runs", () => {
   });
 });
 
+// #998: the standard shocks beside the backtest, current against proposed in percent.
+describe("stress shocks", () => {
+  // One outcome as cmd/compare writes it (evidence.StressOutcome): amounts and the command beside the percentages.
+  const outcome = (shock, over = {}) => ({
+    shock,
+    equity_end: 1.8765,
+    return_pct: -6.5,
+    vs_hold_coin: 0.4321,
+    vs_hold_usd: 43210,
+    realised: -0.1234,
+    stops: 2,
+    delta_exits: 1,
+    rolls: 0,
+    worst_mm_pct: 41.5,
+    worst_equity_pct: -12.25,
+    command: "go run ./cmd/stress -dir /Users/someone/data/stress/btc -shock " + shock,
+    ...over,
+  });
+  const shocks = labStress.shocks.map((s) => s.shock);
+  const stress = (over = {}) => ({
+    ran: true,
+    source: "/Users/someone/data/stress/btc (scripts/stress_inputs.sh) through cmd/stress",
+    book_at: "2026-12-01T10:00:00Z",
+    base: shocks.map((s) => outcome(s)),
+    proposed: shocks.map((s) => outcome(s, { return_pct: -5, worst_mm_pct: 38, worst_equity_pct: -10 })),
+    ...over,
+  });
+  const read = async (stored) => {
+    put(A, report({ stress: stored, diffs: [{ key: "repair_cooldown_hours", base: "72", proposed: "48" }] }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const listed = (await (await list(req(cookie, "/api/lab/runs"))).json()).runs[0];
+    const detailText = await (await one(req(cookie, `/api/lab/runs/${A}`), ctx(A))).text();
+    return { listed, detailText, detail: JSON.parse(detailText) };
+  };
+
+  test("every standard shock has a title (content/lab-stress.json, from evidence.ShockTitles)", () => {
+    expect(shocks).toEqual(["crash", "rally", "crash40", "rally40", "chop"]);
+    for (const s of labStress.shocks) expect(s.title).toMatch(/\w/);
+  });
+
+  test("Scenario: shocks side by side — base and proposed return, lowest equity and highest MM in percent, labelled", async () => {
+    const { listed, detail } = await read(stress());
+    expect(listed.stress.label).toBe("backtested, not a forecast");
+    expect(listed.stress.ran).toBe(true);
+    expect(listed.stress.note).toBeNull();
+    expect(listed.stress.book_at).toBe("2026-12-01T10:00:00Z");
+    expect(listed.stress.shocks.map((s) => s.shock)).toEqual(shocks);
+    expect(listed.stress.shocks[0]).toEqual({
+      shock: "crash",
+      title: labStress.shocks[0].title,
+      base: { return_pct: -6.5, worst_equity_pct: -12.25, worst_mm_pct: 41.5 },
+      proposed: { return_pct: -5, worst_equity_pct: -10, worst_mm_pct: 38 },
+    });
+    expect(listed.stress_ran).toBe(true);
+    expect(detail.stress).toEqual(listed.stress);
+  });
+
+  test("Scenario: a setting the stress cannot see — not_modelled names it with its title and says so", async () => {
+    const { listed } = await read(stress({ not_modelled: ["repair_cooldown_hours"] }));
+    expect(listed.stress.not_modelled).toEqual({
+      settings: [{ key: "repair_cooldown_hours", title: expect.stringMatching(/\w/) }],
+      note: labStress.not_modelled,
+    });
+    expect(listed.stress.not_modelled.note).toBe("the stress test does not model these settings, so its figures cannot show their change");
+  });
+
+  test("Scenario: stress did not run — ran false, one plain sentence, no path and no zero figure", async () => {
+    const { listed, detailText } = await read({ ran: false, note: "no captured book in /Users/someone/data/stress/btc", source: "/Users/someone/x", base: null, proposed: null });
+    expect(listed.stress).toMatchObject({ ran: false, note: labStress.not_run, book_at: null, shocks: [] });
+    expect(listed.stress.note).not.toMatch(/\//);
+    expect(detailText).not.toContain("/Users/someone");
+  });
+
+  test("Scenario: one shock failed — that side is null, the other still shown, the error not served", async () => {
+    const proposed = shocks.map((s) => (s === "rally40" ? outcome(s, { error: "exit status 1: panic at /Users/someone/x.go", return_pct: 0 }) : outcome(s)));
+    const { listed, detailText } = await read(stress({ proposed }));
+    const rally40 = listed.stress.shocks.find((s) => s.shock === "rally40");
+    expect(rally40.proposed).toBeNull();
+    expect(rally40.base).toEqual({ return_pct: -6.5, worst_equity_pct: -12.25, worst_mm_pct: 41.5 });
+    expect(detailText).not.toContain("panic");
+  });
+
+  test("Scenario: older report — no stress section answers as before with ran false", async () => {
+    put(A, report({ stress: undefined }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const listed = (await (await list(req(cookie, "/api/lab/runs"))).json()).runs[0];
+    expect(listed.stress).toMatchObject({ ran: false, shocks: [], not_modelled: null });
+    expect(listed.stress_ran).toBe(false);
+    const res = await one(req(cookie, `/api/lab/runs/${A}`), ctx(A));
+    expect(res.status).toBe(200);
+  });
+
+  test("Scenario: no amounts leak — no stress amount, command or path in either route's answer", async () => {
+    const { listed, detailText } = await read(stress({ not_modelled: ["repair_cooldown_hours"] }));
+    for (const text of [JSON.stringify(listed), detailText]) {
+      for (const leak of ["equity_end", "realised", "vs_hold", "command", "1.8765", "43210", "0.4321", "/Users/someone", "through cmd/stress", "run ./cmd", "source\":\"/"]) {
+        expect(text).not.toContain(leak);
+      }
+    }
+  });
+});
+
 describe("Scenario: a user may not", () => {
   test("403 on either lab route for the role user, 401 without a session", async () => {
     put(A, report());
@@ -249,7 +353,8 @@ describe("Scenario: analysis withheld", () => {
     put(A, stored);
     const { cookie } = await signedIn("boss", "admin");
     const body = await (await one(req(cookie, `/api/lab/runs/${A}`), ctx(A))).json();
-    expect(body.report).toEqual(stored);
+    // As stored, but for the stress section (#998): its percentages only, never its source, note or amounts.
+    expect(body.report).toEqual({ ...stored, stress: { ran: false, book_at: null, not_modelled: [] } });
     expect(body.report.disclaimer).toBe(stored.disclaimer);
     expect(body.label).toBe(LAB_LABEL);
     expect(body.backtest.proposed.return_pct).toBe(1.8);

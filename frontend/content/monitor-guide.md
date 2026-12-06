@@ -722,6 +722,11 @@ In both cases, or when the run has no numbers for the proposed value, it cannot 
 The preview also shows how many of the run's 7 days the replay on recorded market data covered.
 A run whose replay covered fewer than 4 of the 7 days cannot be confirmed either: the preview says the replay covered too few days and gives no confirm token.
 A run made before the lab counted those days says "coverage unknown" and gives no confirm token; ask for a new comparison run to confirm the change.
+The run and its preview also show the stress test: five standard shocks, such as a crash or a rally of about 30 % in two weeks, played on the account's captured order book.
+For each shock they show the return, the lowest equity and the highest maintenance margin of the current and of the proposed settings, in percent, and the time the book was captured.
+Some settings, such as the repair cool-down, are not part of the stress test: the preview names them and says the stress figures cannot show their change, so two equal rows do not mean no extra risk.
+If no captured order book was found, the stress test says it did not run and shows no figure; a shock that failed for one setting shows only the other.
+The stress figures are shown beside the others and do not change what may be confirmed.
 The preview also says whether you may confirm it for this account, before you click: a manager linked only to other accounts sees why not, and gets no confirm token.
 The audit trail records one line with your username, the account, the run and both values.
 The preview changes nothing: no config file or bot setting is touched.
