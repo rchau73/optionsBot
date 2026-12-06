@@ -5,7 +5,10 @@
 // here applies a setting: a change takes effect only after a manager confirms.
 import fs from "node:fs";
 import path from "node:path";
+import labSettings from "@/content/lab-settings.json";
+import labStress from "@/content/lab-stress.json";
 import { LIST_LIMIT, listReports, readReport } from "@/lib/compare";
+import { catalogueKey } from "@/lib/labvalidate";
 
 /**
  * The L10 gate (docs/legal/preliminary-answers.md, question L10): the AI
@@ -119,6 +122,50 @@ export function historyStatusOf(st) {
   };
 }
 
+/** One config's outcome of a shock in percentages only, or null when it is missing or failed (its error is never served). */
+function shockFigures(outcomes, shock) {
+  const o = Array.isArray(outcomes) ? outcomes.find((x) => x?.shock === shock) : null;
+  if (!o || o.error) return null;
+  return { return_pct: num(o.return_pct), worst_equity_pct: num(o.worst_equity_pct), worst_mm_pct: num(o.worst_mm_pct) };
+}
+
+/** The catalogue title of a report key (dte_delta_matrix[0].dte → its "[]" entry), or null. */
+function settingTitle(key) {
+  const k = catalogueKey(String(key));
+  return labSettings.settings.find((s) => s.key === k)?.title ?? null;
+}
+
+/**
+ * The run's stress block (#998): each standard shock (content/lab-stress.json, from evidence.ShockTitles) with
+ * the current and the proposed settings' return, lowest equity and highest maintenance margin in percent, the
+ * captured book's time, and the changed settings the stress cannot see. Percentages only: never the outcome's
+ * amounts, command or error, nor the report's source or note (they hold amounts or file paths); a stress that
+ * did not run says so in one fixed sentence and shows no figure.
+ */
+export function stressOf(stress) {
+  const ran = stress?.ran === true;
+  const keys = Array.isArray(stress?.not_modelled) ? stress.not_modelled.filter((k) => typeof k === "string") : [];
+  return {
+    label: LAB_LABEL,
+    ran,
+    note: ran ? null : labStress.not_run,
+    book_at: ran && typeof stress.book_at === "string" ? stress.book_at : null,
+    shocks: ran
+      ? labStress.shocks.map(({ shock, title }) => ({ shock, title, base: shockFigures(stress.base, shock), proposed: shockFigures(stress.proposed, shock) }))
+      : [],
+    not_modelled: keys.length ? { settings: keys.map((key) => ({ key, title: settingTitle(key) })), note: labStress.not_modelled } : null,
+  };
+}
+
+/** The report as served (#998): its stress section reduced to what stressOf shows, so no amount, command or path leaves. */
+function servedReport(report) {
+  if (!report.stress) return report;
+  const keep = (outcomes) =>
+    Array.isArray(outcomes) ? outcomes.map((o) => ({ shock: o?.shock ?? null, ...shockFigures([o], o?.shock), failed: Boolean(o?.error) })) : outcomes;
+  const s = report.stress;
+  return { ...report, stress: { ran: s.ran === true, book_at: s.book_at ?? null, base: keep(s.base), proposed: keep(s.proposed), not_modelled: s.not_modelled ?? [] } };
+}
+
 /** A count of days from the report, or null when it has none (a report written before #926). */
 const dayCount = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
 
@@ -131,6 +178,8 @@ export function headline(report) {
     window_days: dayCount(report.window_days),
     backtest: source(report.backtest, backtestFigures, report.backtest?.equity_usd),
     replay: source(report.replay, replayFigures, report.replay?.equity),
+    stress: stressOf(report.stress),
+    // Kept for older readers (#998): the same as stress.ran.
     stress_ran: report.stress?.ran === true,
     windows: windowWins(report.windows),
     history: historyOf(report.history),
@@ -168,5 +217,5 @@ export function readRun(dir, id, gateOpen = L10_ANALYSIS_GATE_OPEN) {
   const r = readReport(dir, id);
   if (!r.text) return r;
   const report = JSON.parse(r.text);
-  return { run: { ...runRow(id, report), analysis: analysisOf(dir, id, gateOpen), report } };
+  return { run: { ...runRow(id, report), analysis: analysisOf(dir, id, gateOpen), report: servedReport(report) } };
 }

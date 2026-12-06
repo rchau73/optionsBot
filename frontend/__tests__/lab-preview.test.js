@@ -9,6 +9,7 @@ import { ANALYSIS_WITHHELD, LAB_LABEL, readRun } from "@/lib/lab";
 import { AUDIT_ACTIONS, parseAuditQuery } from "@/lib/audit";
 import { buildPreview, confirmToken, HISTORY_NOT_RUN, HISTORY_RUNNING, HISTORY_RUNNING_MAX_MINUTES, NOTHING_APPLIED, PREVIEW_AUDIT_ACTION, PREVIEW_MAX_AGE_DAYS, PREVIEW_MIN_REPLAY_DAYS } from "@/lib/labpreview";
 import { signedIn, useTestAuth } from "@/test/auth";
+import labStress from "@/content/lab-stress.json";
 
 // #682: the apply preview, read-only on the configuration.
 
@@ -100,6 +101,26 @@ describe("Scenario: manager previews a non-core change", () => {
 
   test("the route exports GET and no state-changing method", () => {
     for (const m of ["POST", "PUT", "PATCH", "DELETE"]) expect(previewModule[m]).toBeUndefined();
+  });
+
+  test("Scenario (#998): a setting the stress cannot see — the preview's backtested.stress names it; the confirm rules are unchanged", () => {
+    const stress = {
+      ran: true,
+      book_at: "2026-11-05T10:00:00Z",
+      base: [{ shock: "crash", return_pct: -4, worst_equity_pct: -9, worst_mm_pct: 30, equity_end: 1.9, command: "go run ./cmd/stress" }],
+      proposed: [{ shock: "crash", error: "exit status 1", return_pct: 0 }],
+      not_modelled: [FILLS],
+    };
+    const p = previewOf({ stress });
+    expect(p.backtested.stress.label).toBe(LAB_LABEL);
+    expect(p.backtested.stress.not_modelled.settings).toEqual([{ key: FILLS, title: expect.stringMatching(/\w/) }]);
+    expect(p.backtested.stress.not_modelled.note).toBe(labStress.not_modelled);
+    const crash = p.backtested.stress.shocks.find((s) => s.shock === "crash");
+    expect(crash).toMatchObject({ base: { return_pct: -4, worst_equity_pct: -9, worst_mm_pct: 30 }, proposed: null });
+    expect(JSON.stringify(p.backtested)).not.toMatch(/equity_end|command|exit status/);
+    // Shown, never a reason: the same confirmable and reasons as without the stress block.
+    const without = previewOf({});
+    expect([p.confirmable, p.reasons]).toEqual([without.confirmable, without.reasons]);
   });
 
   test("a run without the fragility check says so", () => {
