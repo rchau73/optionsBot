@@ -65,7 +65,7 @@ var replayOwnFlags = map[string]bool{"replay": true, "from": true, "to": true, "
 	"journal": true, "start": true, "dir": true, "quiet": true, "currency": true, "biasflipwindow": true, "trace": true,
 	"gex": true, "liqcaps": true, "regimehold": true, "regimeholds": true, "shed": true, "sheds": true, "costs": true, "perpfunding": true,
 	"fullstrangle": true, "hedgemodes": true, "deltaexits": true, "rebalance": true, "rebalances": true, "limits": true, "pnlhistory": true,
-	"chainivdays": true}
+	"chainivdays": true, "stopvariant": true, "stopvariants": true}
 
 func floatField(f func(*config.Config) *float64) func(*config.Config, string) error {
 	return func(c *config.Config, v string) (err error) {
@@ -93,6 +93,8 @@ type replayOpts struct {
 	fullStrangle                                      string // the full-strangle study's rule sets (e.g. "today,hedged", #677); "" = one replay
 	hedgeModes                                        string // the one-sided hedge study's modes (e.g. "bot,onesided,trend+after", #812); "" = one replay
 	deltaExits                                        string // the delta-exit study's thresholds (e.g. "0.25,0.30,0.35,off", #769); "" = one replay
+	stopVariant                                       string // the stop-loss rule of one replay (#1000): today (the bot) | deltagate:M | fallcall:K
+	stopVariants                                      string // the stop-loss study's rules (e.g. "today,deltagate:0.10", or all); "" = one replay
 	rebalance                                         string // the rebalance model's downsize rule (#638): off | prorata (the bot) | cheapest | winners
 	rebalances                                        string // the downsize study's rules (e.g. "prorata,cheapest,winners"); "" = one replay
 	limits                                            string // the IM limit, freeze and restarts: replay (rebuilt) | journal (the bot's risk_limit lines)
@@ -223,14 +225,20 @@ func runReplay(o replayOpts) error {
 	if set.Shed.String() != replay.ShedToday {
 		changed = append(changed, "-shed="+set.Shed.String())
 	}
+	if set.Stop, err = replay.ParseStopVariant(o.stopVariant); err != nil {
+		return err
+	}
+	if set.Stop.String() != replay.StopToday {
+		changed = append(changed, "-stopvariant="+set.Stop.String())
+	}
 	studies := 0
-	for _, s := range []string{o.liqCaps, o.regimeHolds, o.sheds, o.rebalances, o.fullStrangle, o.hedgeModes, o.deltaExits} {
+	for _, s := range []string{o.liqCaps, o.regimeHolds, o.sheds, o.rebalances, o.fullStrangle, o.hedgeModes, o.deltaExits, o.stopVariants} {
 		if s != "" {
 			studies++
 		}
 	}
 	if studies > 1 {
-		return fmt.Errorf("-liqcaps, -regimeholds, -sheds, -rebalances, -fullstrangle, -hedgemodes and -deltaexits are seven studies: run one at a time")
+		return fmt.Errorf("-liqcaps, -regimeholds, -sheds, -rebalances, -fullstrangle, -hedgemodes, -deltaexits and -stopvariants are eight studies: run one at a time")
 	}
 	if o.trace {
 		set.Trace = func(at time.Time, line string) { fmt.Printf("%s  %s\n", at.UTC().Format("Jan 02 15:04"), line) }
@@ -255,6 +263,9 @@ func runReplay(o replayOpts) error {
 	}
 	if o.deltaExits != "" {
 		return runDeltaExitStudy(snaps, set, o, changed)
+	}
+	if o.stopVariants != "" {
+		return runStopStudy(snaps, set, o, changed)
 	}
 	res, err := replay.Run(snaps, set)
 	if err != nil {
@@ -528,6 +539,31 @@ func runDeltaExitStudy(snaps []recorder.Snapshot, set replay.Settings, o replayO
 	fmt.Printf(". 0.30 = the bot; off = the %g× stop alone. Re-entries = repairs of a leg a stop, delta exit or MM cut closed (after repair_cooldown_hours %d). Return on margin = net ÷ the average IM.\n\n",
 		set.Cfg.StopLossMultiplier, set.Cfg.RepairCooldownHours)
 	fmt.Print(replay.DeltaExitMarkdown(set.Cfg.Underlying, rows, replay.MissingDays(snaps, set.From, set.To)))
+	return nil
+}
+
+// runStopStudy is -stopvariants (#1000): one replay per stop-loss rule on the
+// same books and settings, printed as one table.
+func runStopStudy(snaps []recorder.Snapshot, set replay.Settings, o replayOpts, changed []string) error {
+	if _, ok := o.set["stopvariant"]; ok {
+		return fmt.Errorf("-stopvariants varies the stop itself: drop -stopvariant")
+	}
+	variants, err := replay.ParseStopVariants(o.stopVariants)
+	if err != nil {
+		return err
+	}
+	rows, err := replay.StopStudy(snaps, set, variants)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Stop-loss study (#1000), REPLAYED on recorded books, %s, direction %s, start %s", set.Cfg.Underlying, set.Cfg.GEXDirection, o.start)
+	if len(changed) > 0 {
+		fmt.Printf(", %s", strings.Join(changed, " "))
+	}
+	fmt.Printf(". today = the bot's %g× stop; deltagate:M = no premium stop while |Δ| < entry delta + M (the delta exit at %.2f still acts); fallcall:K = a call's stop at K× while spot is below its sale's spot."+
+		" Stops held = legs whose %g× stop the rule held. Paid over the mid a day later = Σ (stop price − the option's recorded mid 24 h later) × qty as %% of those legs' premium, stops under the delta exit with a mid a day later (of all such stops).\n\n",
+		set.Cfg.StopLossMultiplier, set.Cfg.DeltaExitThreshold, set.Cfg.StopLossMultiplier)
+	fmt.Print(replay.StopStudyMarkdown(config.SettlementCurrency(set.Cfg.Underlying), rows, replay.MissingDays(snaps, set.From, set.To)))
 	return nil
 }
 

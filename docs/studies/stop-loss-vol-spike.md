@@ -1,0 +1,153 @@
+# Study: the 2× stop on far calls in a volatility spike (#1000)
+
+**Question.** On 2026-12-04 at about 23:20 UTC both stable bots' 2× stop bought back a 29JAN27 call about 50 % out of the money (BTC 67000-C, ETH 2100-C) while price was falling away from the strike.
+Both legs had |Δ| 0.22–0.24; implied volatility had roughly doubled (DVOL 64 → 142 on BTC, 64 → 110 on ETH).
+Would a stop that tells a move towards the strike from a jump in implied volatility have done better, and what would it risk?
+
+**The rule is unchanged.** This is a study.
+A change to the exits is a core policy and the product owner's call.
+Every new `cmd/stress` option defaults to today's behaviour.
+
+## Variants
+
+| Rule | What it does |
+|---|---|
+| `today` | the bot: a leg whose loss reaches `stop_loss_multiplier` (2×) its premium is bought back at market (after the spread guard) |
+| `deltagate:M` | (a) of the issue: no premium stop while the leg has a live mark and \|Δ\| < its slot's entry delta + M; the delta exit at 0.30 still acts; a stale mark stops as today |
+| `fallcall:K` | (b) of the issue: a **call**'s stop is at K× while spot is below the spot it was sold at; puts, and calls once spot is back above, stop at 2× |
+
+At the entry delta 0.16: `deltagate:0.05` gates up to |Δ| 0.21 (it would still have stopped both 12-04 calls), `deltagate:0.10` up to 0.26 (it would have held them), `deltagate:0.14` up to 0.30 (only the delta exit is left).
+The rule is the pure `replay.StopMultiple`; the replay passes its multiple to the bot's own `strategy.EvaluateLeg`, so the order of the exit rules is unchanged.
+
+## Method
+
+Two tools, labelled in every table:
+- **Replayed** — `cmd/stress -replay` runs the bot's pure rules on stable's recorded **mainnet** books (`internal/replay`).
+  `-stopvariants all` replays the same books once per rule (`replay/stopvariant.go`).
+- **Modelled** — `cmd/stress`'s scripted shocks on the book captured in `data/stress/<coin>/` with `-stopvariant <rule>`, one run per rule.
+  `-shock crashrally` (new) is a three-day crash of about −25 % with DVOL near doubling, then a rally that takes most of it back: the issue's "rally after a crash".
+
+```bash
+go run ./cmd/stress -currency BTC -replay data/btc/data/market -from 2026-10-12 -dir data/stress/btc -equity 1 -stopvariants all
+go run ./cmd/stress -currency BTC -replay data/btc/data/market -from 2026-10-12 -dir data/stress/btc -equity 1 -gex none -stopvariants all
+go run ./cmd/stress -currency ETH -replay data/eth/data/market -from 2026-10-12 -dir data/stress/eth -config config_eth.yaml -equity 500 -stopvariants all
+go run ./cmd/stress -currency ETH -replay data/eth/data/market -from 2026-10-12 -dir data/stress/eth -config config_eth.yaml -equity 500 -gex none -stopvariants all
+go run ./cmd/stress -currency ETH -replay data/eth/data/market -from 2026-12-03 -dir data/stress/eth -config config_eth.yaml -journal data/eth/orders.log -start journal -limits journal -gex none -stopvariants all
+go run ./cmd/stress -dir data/stress/btc -shock crashrally -stopvariant deltagate:0.1 -quiet
+go run ./cmd/stress -dir data/stress/eth -currency ETH -volscale 1.4 -slots 30,50 -shock crashrally -stopvariant fallcall:3 -quiet
+```
+
+The columns:
+- **Net, worst week, max drawdown, peak IM, max MM:** % of the starting margin balance (worst week = the worst 7 consecutive replayed days).
+- **Stop P&L:** what the stops realised, net of fees, as % of the premium their legs received.
+- **Paid over the mid a day later:** Σ (stop price − the option's recorded mid 24 h later) × size, as % of those legs' premium, for stops under the delta exit (the ones the variants could hold).
+- **Stops held:** legs whose 2× stop the rule held at least once (the leg may still be stopped or exited later).
+
+## What the bots did: every stop in the journals
+
+The issue's metric, over all recorded history (stable and mvp, BTC and ETH journals, every `closed` line with `close_reason` `stop_loss`), against stable's recorded mainnet book a day later.
+
+| Env | Coin | When (UTC) | Leg | \|Δ\| | DVOL | Spread at the stop (%) | Stop P&L (% of premium) | Paid over the mid a day later (% of premium) |
+|---|---|---|---|---|---|---|---|---|
+| stable | BTC | 2026-12-04 23:17 | 29JAN27-67000-C | 0.24 | 142 | 5.4 | −228 | +266 |
+| stable | ETH | 2026-12-04 23:22 | 29JAN27-2100-C | 0.22 | 110 | 12.4 | −250 | +254 |
+| mvp | ETH | 2026-12-04 23:22 | 29JAN27-2000-C | 0.25 | 110 | 12.0 | −231 | +230 |
+
+- **All the stops the bots ever made are these three, on one night**, all under the delta exit, all calls, all in a fall.
+- Each paid about 2.3–2.7× the leg's premium more than the option's mid a day later: the spike reverted within hours.
+- The stops filled on **testnet**, whose book showed a normal spread (5–12 %), so the spread guard (20 %) did not wait.
+  Stable's mainnet recording shows the BTC call at 0.0105 / 0.0695 (Δ 0.247) in the next hourly book (00:00 UTC), and at 0.0085 / 0.0105 three hours later.
+- The ETH figures are for the size the journal booked; #999 says part of the position was not booked.
+
+## Results — replayed
+
+### The 12-04 episode, from the journal's book (2026-12-03 → 12-06, hourly)
+
+The recorded books for 2026-12-04 are available and were used; the replay starts from each bot's journal book and its own IM limits.
+
+| Coin | Rule | Net | Worst week | Max drawdown | Peak IM | Max MM | Stops | Stop P&L | Stops held | Paid over the mid a day later |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ETH | today | −0.00 | −0.00 | 3.09 | 4.3 | 3.4 | 1 | −252 | 0 | +259 (1 of 1) |
+| ETH | deltagate:0.05 | −0.00 | −0.00 | 3.09 | 4.3 | 3.4 | 1 | −252 | 0 | +259 (1 of 1) |
+| ETH | deltagate:0.10 | +0.35 | +0.35 | 2.92 | 4.3 | 3.4 | 0 | — | 1 | — |
+| ETH | deltagate:0.14 | +0.35 | +0.35 | 2.92 | 4.3 | 3.4 | 0 | — | 1 | — |
+| ETH | fallcall:3 | +0.35 | +0.35 | 2.92 | 4.3 | 3.4 | 0 | — | 1 | — |
+| ETH | fallcall:4 | +0.35 | +0.35 | 2.92 | 4.3 | 3.4 | 0 | — | 1 | — |
+
+- **ETH reproduces the stop**: the 2100-C at the 00:00 UTC book (mid 0.0505, 2.7× the premium), −252 % of premium, +259 % over the mid a day later.
+  `deltagate:0.10` and up and both `fallcall` rules hold it, +0.35 pt of the balance and a smaller drawdown; `deltagate:0.05` does not (|Δ| 0.24 ≥ 0.21).
+- **BTC does not reproduce it.** At the recorded hourly mid the 67000-C peaked at 1.76× its premium (mid 0.04 at 00:00 UTC, the ask 0.0695): under the stop.
+  Testnet marked it 0.0462 (2.19×) at 23:17; an hourly mainnet book cannot show that minute. Every BTC rule gives the same result.
+  The BTC journal book at 12-03 also holds 27NOV legs the journal never closed at expiry; they settle at the first step, so the BTC net (−27 %) is that artefact and the same in every row.
+
+### All recorded history (flat book from 2026-10-12 to 12-06, about 8 weeks)
+
+| Coin, decisions | Rule | Net | Worst week | Max drawdown | Peak IM | Max MM | Stops | Stop P&L | Stops held | Paid over the mid a day later | Delta exits | Delta exit P&L |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ETH, hourly | today | +0.07 | −5.31 | 9.52 | 19.5 | 15.6 | 1 | −227 | 0 | +234 (1 of 1) | 3 | −180 |
+| ETH, hourly | deltagate:0.05 | +0.07 | −5.31 | 9.52 | 19.5 | 15.6 | 1 | −227 | 1 | +234 (1 of 1) | 3 | −180 |
+| ETH, hourly | deltagate:0.10 | +0.07 | −5.31 | 9.52 | 19.5 | 15.6 | 1 | −227 | 1 | +234 (1 of 1) | 3 | −180 |
+| ETH, hourly | deltagate:0.14 | +0.51 | −5.31 | 9.52 | 19.5 | 15.6 | 0 | — | 2 | — | 3 | −180 |
+| ETH, hourly | fallcall:3 | +0.51 | −5.31 | 9.52 | 19.5 | 15.6 | 0 | — | 1 | — | 3 | −180 |
+| ETH, hourly | fallcall:4 | +0.51 | −5.31 | 9.52 | 19.5 | 15.6 | 0 | — | 1 | — | 3 | −180 |
+| ETH, minute | today | −12.13 | −16.80 | 19.72 | 23.6 | 18.9 | 2 | −608 | 0 | +601 (2 of 2) | 3 | −178 |
+| ETH, minute | deltagate:0.05 | +0.06 | −5.30 | 9.50 | 23.6 | 18.9 | 1 | −227 | 1 | +232 (1 of 1) | 3 | −180 |
+| ETH, minute | deltagate:0.10 | +0.06 | −5.30 | 9.50 | 23.6 | 18.9 | 1 | −227 | 1 | +232 (1 of 1) | 3 | −180 |
+| ETH, minute | deltagate:0.14 | +0.50 | −5.30 | 9.50 | 23.6 | 18.9 | 0 | — | 2 | — | 3 | −180 |
+| ETH, minute | fallcall:3 | −11.70 | −16.80 | 19.72 | 23.6 | 18.9 | 1 | −707 | 1 | +697 (1 of 1) | 3 | −178 |
+| ETH, minute | fallcall:4 | −11.70 | −16.80 | 19.72 | 23.6 | 18.9 | 1 | −707 | 1 | +697 (1 of 1) | 3 | −178 |
+| BTC, hourly | every rule | +5.18 | −1.35 | 5.14 | 38.8 | 31.0 | 0 | — | 0 | — | 3 | −139 |
+| BTC, minute | every rule | +5.83 | −1.35 | 5.14 | 40.4 | 32.3 | 0 | — | 0 | — | 2 | −143 |
+
+- The replay sells its own strikes and times, so its legs are not the bots' (on 12-05 00:00 ETH's replay held a 29JAN27 2000-C at |Δ| 0.27, the same night's spike).
+- **ETH hourly:** the one stop (that 2000-C) is held by `deltagate:0.14` and both `fallcall` rules, +0.44 pt; worst week, drawdown, peak IM and max MM are unchanged.
+  `deltagate:0.05`/`0.10` "held" a 2800-C on 2026-11-03 08:00 that today's spread guard also let go (the book was empty and had recovered an hour later), so their rows equal today's.
+- **ETH minute:** today's −12 % is the stale-book stop of `docs/studies/delta-exit.md` (11-03 08:00, a 25DEC 2800-C on an empty book: the 5-minute guard runs out on the same hourly book).
+  The live bot sees a fresh book within the 5 minutes; read the hourly rows.
+- **BTC:** no stop in 8 weeks at the recorded mids; the variants change nothing.
+
+## Results — modelled (scripted shocks, the book of `data/stress/<coin>/`)
+
+Every rule gave the **same** result on every shock, for both coins (no stop held anywhere), so one row per shock:
+
+| Coin | Shock | Net (% of balance) | Stops | Delta exits | Worst equity (% vs start) | Max MM (%) |
+|---|---|---|---|---|---|---|
+| BTC | crash | +0.49 | 0 | 3 | −4.09 | 29.6 |
+| BTC | crash40 | +4.99 | 0 | 3 | −8.09 | 26.1 |
+| BTC | crashrally | −3.34 | 0 | 5 | −12.44 | 30.8 |
+| BTC | flash | +9.25 | 1 | 0 | −8.65 | 16.2 |
+| BTC | rally | +1.18 | 0 | 4 | −2.37 | 17.7 |
+| BTC | chop | +6.53 | 0 | 0 | −0.39 | 33.9 |
+| ETH | crash | +20.63 | 0 | 0 | −0.53 | 25.7 |
+| ETH | crash40 | −10.48 | 0 | 2 | −22.95 | 33.5 |
+| ETH | crashrally | −8.29 | 0 | 2 | −22.90 | 33.5 |
+| ETH | rally | +6.00 | 0 | 4 | −0.53 | 25.7 |
+| ETH | chop | +14.64 | 0 | 0 | −0.53 | 25.7 |
+
+(ETH `flash`, the 80 % wick, liquidates the book under every rule, as before this study.)
+
+- **The model cannot make the 12-04 case.** Its option prices are Black–Scholes on DVOL with a fixed skew, so a far leg's price and delta move together: a 16-delta leg reaches |Δ| 0.30 (the delta exit) before a 2× loss, and no rule is ever asked to hold a stop.
+  The flash wick's one BTC stop is a put in a fall with |Δ| past every gate.
+- So the modelled runs show the variants do not change the shocks the stop was tuned on, but they **cannot measure the tail the issue names**: a far call held through a volatility jump that is followed by a real rally.
+
+## What the numbers say
+
+- **Every stop in the bots' history was this case.** Three stops, one night, far calls in a fall at |Δ| 0.22–0.25, each paying about 2.5× its premium above the price a day later.
+- **Where the replay reproduces it (ETH), holding it was better**: +0.35 to +0.44 pt of the balance, with the same or a smaller worst week, drawdown, peak IM and max MM.
+  `deltagate:0.05` is too tight to hold the 12-04 legs; `deltagate:0.10` holds the journal's leg but not the replay's own (|Δ| 0.27); `deltagate:0.14` and `fallcall:3`/`4` hold both.
+- **BTC shows nothing either way**: no stop in 8 weeks of replay, and its 12-04 spike falls between hourly books.
+- **The sample is one episode.** Two to three stops in all, one reverting spike; the variants never met a reversal in the recording, and the model cannot make one.
+
+**Indicative:** about 8 weeks of recording with one gap day for ETH (2026-11-20), hourly prices (a spike shorter than an hour is seen only if a book lands in it), the replay's own margin scan rather than Deribit's simulator, fills at the recorded ask.
+The 12-04 fills were on testnet, the day-later prices are mainnet's.
+
+## Recommendation (for the product owner)
+
+- **No change from this study alone**, as the ticket asked: the variants won in the one episode the data holds, but nothing here tests their risk.
+- If the product owner wants to go further, the evidence favours `fallcall:3` over a delta gate:
+  - it held every 12-04-type stop in the replay;
+  - it keeps a stop on every leg (3× instead of 2× on a call only while spot is below its sale, 2× again once spot is back above it);
+  - the delta exit at 0.30 is unchanged.
+  `deltagate:0.14` removes the premium stop below the delta exit for every leg, puts included, and leaves only the delta exit; that is a larger change for the same result here.
+- Before any change, measure the tail the model misses: add a scripted implied-volatility jump to `cmd/stress` (prices up 3× at constant delta for a few hours, then either back or a real rally through the strike), and re-run on a longer recording.
+- A narrower, separate question: the mainnet book's spread (0.0105 / 0.0695) would have made the spread guard wait, but the testnet book the stop traded on looked normal; see Follow-ups in the PR.
