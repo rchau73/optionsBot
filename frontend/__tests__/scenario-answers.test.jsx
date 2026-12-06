@@ -4,7 +4,9 @@ import PhoneOverview from "@/components/PhoneOverview";
 import { formatCoin, formatDate, formatDateTime, formatNumber, formatUSD } from "@/lib/format";
 import { hedgeActionWhat, isHedgeAction } from "@/lib/hedgeWords";
 import { clockHM } from "@/lib/overview";
+import { idleReasons, withIdle } from "@/test/idleScenarios";
 import { HEDGE_FILL, withLastAction } from "@/test/resultFixtures";
+import { IDLE_WORDS } from "@/lib/idleWords";
 import { formatSignedUSD, monthLabel } from "@/lib/summary";
 import DEMO from "@/test/demoScenarios.json";
 import { assertNotFolded, sizeAndWeight } from "@/test/lossVisibility";
@@ -20,7 +22,7 @@ import { assertNotFolded, sizeAndWeight } from "@/test/lossVisibility";
 jest.mock("@/components/RegimeChart", () => () => null);
 
 // The kit's scenario names → the fixture's (the no-flag demo is "default").
-const SCENARIOS = { baseline: "default", mixed: "mixed", drawdown: "drawdown", hedged: "hedged" };
+const SCENARIOS = { baseline: "default", mixed: "mixed", drawdown: "drawdown", hedged: "hedged", frozen: "frozen" };
 
 const botOf = (scenario) => {
   const served = DEMO[SCENARIOS[scenario]];
@@ -188,11 +190,29 @@ const HEDGED = {
   },
 };
 
+// The frozen scenario's own check (#975, section 6d of the kit): the idle
+// note says why nothing new opens, in the open, inside "What it holds" and
+// beside the holdings (question 1's own check still reads them).
+const FROZEN = {
+  1: (c, s, layout) => {
+    need(s.idle, "the demo serves no idle note (no summary.idle)");
+    const words = IDLE_WORDS[s.idle.reason];
+    need(words, `the idle reason "${s.idle.reason}" has no sentence in idleWords`);
+    const el = block(c, layout, 1);
+    const note = within(el).queryByTestId("idle-note-btc");
+    need(note, 'the idle note is not inside "What it holds"');
+    assertNotFolded("the idle note", note, c, "the idle note");
+    includes(note, words.text, "why no new trades open");
+    includes(note, words.act ?? "You need to do nothing.", "what the person needs to do");
+  },
+};
+
 /** Runs one question's check, naming the scenario, the layout and the question when it fails. */
 function check(scenario, layout, q, container, summary = botOf(scenario).summary) {
   try {
     CHECKS[layout][q](container, summary);
     if (scenario === "hedged" && HEDGED[q]) HEDGED[q](container, summary, layout);
+    if (scenario === "frozen" && FROZEN[q]) FROZEN[q](container, summary, layout);
   } catch (e) {
     throw new Error(`scenario ${scenario} · layout ${layout} · question ${q}: ${e.message}`);
   }
@@ -207,6 +227,41 @@ const CASES = Object.keys(SCENARIOS).flatMap((scenario) => Object.keys(LAYOUTS).
 describe("Scenario: each demo scenario answers the four questions on the first screen", () => {
   test.each(CASES)("%s · %s · question %d", (scenario, layout, q) => {
     check(scenario, layout, q, LAYOUTS[layout](botOf(scenario)));
+  });
+});
+
+// #975: the frozen demo idle for each reason the API can give — the four
+// answers still hold, the idle note beside them and not in their place.
+describe("Scenario: the idle bot still answers the four questions", () => {
+  const cases = idleReasons().flatMap((reason) => Object.keys(LAYOUTS).map((layout) => [reason, layout]));
+
+  test("the frozen demo is idle for a risk freeze, holding strangles", () => {
+    expect(botOf("frozen").summary.idle).toMatchObject({ reason: "risk_frozen", blocked: true, held: true });
+  });
+
+  test.each(cases)("idle %s · %s: what it holds, the month, the worst case, the last action, and why it waits", (reason, layout) => {
+    const bot = withIdle(botOf("frozen"), reason);
+    const c = LAYOUTS[layout](bot);
+    for (const q of [1, 2, 3, 4]) {
+      try {
+        CHECKS[layout][q](c, bot.summary);
+        FROZEN[q]?.(c, bot.summary, layout);
+      } catch (e) {
+        throw new Error(`scenario frozen (idle ${reason}) · layout ${layout} · question ${q}: ${e.message}`);
+      }
+    }
+  });
+
+  test.each(Object.keys(LAYOUTS))("frozen · %s: an idle note in place of the holdings fails naming question 1", (layout) => {
+    const c = LAYOUTS[layout](botOf("frozen"));
+    for (const held of within(block(c, layout, 1)).getAllByText(layout === "desktop" ? /strangles/ : /positions/)) held.remove();
+    expect(() => check("frozen", layout, 1, c)).toThrow(new RegExp(`^scenario frozen · layout ${layout} · question 1: `));
+  });
+
+  test.each(Object.keys(LAYOUTS))("frozen · %s: an idle note folded away fails naming question 1", (layout) => {
+    const c = LAYOUTS[layout](botOf("frozen"));
+    within(c).getByTestId("idle-note-btc").hidden = true;
+    expect(() => check("frozen", layout, 1, c)).toThrow(new RegExp(`^scenario frozen · layout ${layout} · question 1: .*idle note`));
   });
 });
 

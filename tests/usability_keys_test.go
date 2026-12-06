@@ -112,7 +112,7 @@ var requiredKeyFields = map[string][]string{
 	"Q4": {"last_action_kinds", "last_action_reason_in_q4_table"},
 }
 
-var usabilityScenarios = []string{"default", "mixed", "drawdown", "hedged"}
+var usabilityScenarios = []string{"default", "mixed", "drawdown", "hedged", "frozen"}
 
 // keyMatches compares one quoted value with the demo's.
 func keyMatches(want string, got any) bool {
@@ -467,7 +467,8 @@ func TestUsabilityKeys_EveryScenarioAndQuestionHasOneKey(t *testing.T) {
 // demo, so it cannot drift from the round's answers.
 // Rewrite it from the demo: go test ./tests -run TestUsabilityKeys_FrontendScenariosAnswerTheKeys -args -update-scenarios
 // (or UPDATE_GOLDEN=1), then commit it with the key change that needed it.
-// -only-scenarios=hedged,… rewrites those and keeps the others as they are (#827).
+// -only-scenarios=hedged,… rewrites those and keeps the others as they are (#827);
+// frozen (#975) was added with -only-scenarios=frozen.
 const demoScenariosFile = "../frontend/test/demoScenarios.json"
 
 var (

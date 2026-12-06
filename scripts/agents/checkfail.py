@@ -89,8 +89,11 @@ GO_READS = (
 FRONTEND_READS = (
     "OptionStrategy.md", "config_", "docs/parameters.md", "docs/product/",
     "cmd/labrun/main.go", "frontend/README.md", "frontend/content/", "frontend/docs/",
-    "internal/api/", "internal/assistant/guard/", "internal/compare/requests.go", "scripts/lab_runner.sh", "tests/testdata/",
+    "internal/api/", "internal/assistant/guard/", "internal/compare/requests.go", "internal/strategy/",
+    "scripts/lab_runner.sh", "tests/testdata/",
 )  # internal/api/: role-matrix.test.js checks every bot POST route is in the monitor's role table (#490)
+# internal/strategy/: idle-words.test.jsx and test/idleScenarios.js read every strategy.Skip* word, so a new skip
+# reason fails the monitor's tests until lib/idleWords.js words it (#781, #975)
 # cmd/labrun, internal/compare/requests.go, scripts/lab_runner.sh: lab-requests.test.js checks none writes a config (#641)
 # What the scripts job tests (shellcheck, the Python unit tests) and what those tests read.
 SCRIPTS_READS = (".githooks/", ".github/", "cmd/", "docs/legal/", "docs/product/", "docs/usability/", "go.mod",

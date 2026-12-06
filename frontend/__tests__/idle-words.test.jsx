@@ -3,7 +3,8 @@ import path from "path";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import IdleNote from "@/components/IdleNote";
 import PhoneOverview from "@/components/PhoneOverview";
-import { IDLE_FALLBACK, IDLE_WORDS, idleLine } from "@/lib/idleWords";
+import { IDLE_FALLBACK, IDLE_WORDS, NOT_ON_PURPOSE, idleLine } from "@/lib/idleWords";
+import { idleReasons, notIdleReasons } from "@/test/idleScenarios";
 import { longSentences, undefinedJargon } from "@/test/plainWords";
 
 // #781 (epic E3): why the bot is not trading, one sentence per reason of
@@ -36,6 +37,13 @@ describe("Scenario: a skip reason that has no sentence in the map", () => {
     expect(Object.keys(IDLE_WORDS).sort()).toEqual(goReasons());
   });
 
+  // #975: the first-screen guards render the frozen demo idle for each of these.
+  test("the reasons the API can give as idle are read from internal/api/idle.go", () => {
+    expect(notIdleReasons().sort()).toEqual(["bias_warmup", "manual_close_refused", "shed_hedged"]);
+    expect(idleReasons()).toEqual(expect.arrayContaining(["risk_frozen", "gex_wait", "repair_held", "no_free_expiry", "regime_side", "halted"]));
+    for (const r of notIdleReasons()) expect(idleReasons()).not.toContain(r);
+  });
+
   test("an unknown reason falls back to the waiting sentence", () => {
     expect(idleLine({ reason: "something_new" })).toEqual({ text: IDLE_FALLBACK, act: null, blocked: false, known: false });
     expect(idleLine(null)).toBeNull();
@@ -48,6 +56,21 @@ describe("the sentences are plain words", () => {
     expect([reason, longSentences(all)]).toEqual([reason, []]);
     expect([reason, undefinedJargon(all, reason)]).toEqual([reason, []]);
     expect([reason, /will (resume|trade|restart)|soon|guarantee/i.test(all)]).toEqual([reason, false]);
+  });
+
+  // #975: the person is most worried when the bot stops. Each sentence says
+  // the pause is on purpose, never "error", never a loss, never a return.
+  test.each(Object.entries(IDLE_WORDS))("%s: says it is on purpose, with no error, loss or return", (reason, w) => {
+    const all = `${w.text} ${w.act ?? ""}`;
+    expect([reason, /\bon purpose\b/i.test(all)]).toEqual([reason, !NOT_ON_PURPOSE[reason]]);
+    expect([reason, all.match(/\berrors?\b|(?<!stop-)\blos(?:s|ses|ing|t)\b|\bfail/gi)]).toEqual([reason, null]);
+    expect([reason, all.match(/\d+\s*%|\breturns?\b|\bprofits?\b|\bearn/gi)]).toEqual([reason, null]);
+  });
+
+  test("every exception to on purpose has a sentence and a reason", () => {
+    for (const [reason, why] of Object.entries(NOT_ON_PURPOSE)) {
+      expect([reason, Boolean(IDLE_WORDS[reason]), String(why).trim().length > 0]).toEqual([reason, true, true]);
+    }
   });
 
   test("only the kill switch asks a person to act", () => {

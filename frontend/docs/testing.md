@@ -69,9 +69,11 @@ Its checks (size and weight, folded away) are in `test/lossVisibility.js`, share
 
 ## The four answers on the demo scenarios
 
-**The four answers on the demo scenarios (#743).** `__tests__/scenario-answers.test.jsx` renders the desktop investor summary and the phone overview on the demo's own data for each usability scenario (baseline, mixed, drawdown), from `test/demoScenarios.json`.
+**The four answers on the demo scenarios (#743).** `__tests__/scenario-answers.test.jsx` renders the desktop investor summary and the phone overview on the demo's own data for each usability scenario (baseline, mixed, drawdown, hedged, frozen), from `test/demoScenarios.json`.
 It checks, from the rendered text, one answer per question of the usability kit's answer key: what is held, making or losing (each month's sign, a losing month named "· loss" on desktop and "down" in the phone's month bars), the worst case in money with its unit, and the last action with its reason.
 In drawdown each loss must be in the same element, place and size as the baseline's gain, and not folded away; in mixed the open positions stay apart from the month's result.
+In frozen (#975, the kit's section 6d: new risk frozen, a stopped put's repair held) the idle note must also be inside *What it holds*, shown, with its reason's sentence and what the person needs to do, beside the holdings and not in their place.
+The same four checks run on the frozen demo idle for every reason `/api/summary` can give (`test/idleScenarios.js`); `first-screen-words.test.jsx` reads each of them for long sentences and undefined terms, and `loss-visibility.test.jsx` checks the frozen demo's losses against the baseline's gains.
 A failure names the scenario, the layout (desktop or phone) and the question.
 `test/demoScenarios.json` is what `cmd/monitor-demo` serves on `/api/positions`, `/api/status` and `/api/summary`; `tests/usability_keys_test.go` checks it against the kit's keys and rewrites it with `go test ./tests -run TestUsabilityKeys_FrontendScenariosAnswerTheKeys -args -update-scenarios` when the demo changes.
 

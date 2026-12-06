@@ -86,6 +86,8 @@ On your first visit there is no card, only a line saying what it will show next 
 One sentence, from the bot's latest decision in its journal, says what it is waiting for, such as a free expiry date or fresh market-maker data.
 "Not opening new positions" in amber means new risk is paused, for example while a change in volatility waits to be confirmed; "Waiting" means the bot looks again each cycle.
 It also says whether you must do anything: usually nothing; after the kill switch a person must restart the bot.
+When a rule holds the bot back, its sentence says the pause is on purpose, and not trading is not a loss: what the bot holds, the month's result and the worst case still show beside it.
+A sale that could not be sent, for example one the exchange refused, says so instead, and the bot tries again each cycle.
 *Why?* opens the journal line itself, its numbers and when it was recorded; *All actions, explained* opens the Activity page.
 When no journal line says why, it reads "The bot is waiting. Details in Activity."
 It says what holds the bot back now, not when trading starts again.

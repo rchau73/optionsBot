@@ -6,15 +6,19 @@
 //	go run ./cmd/monitor-demo -underlying ETH -addr 127.0.0.1:8082
 //	go run ./cmd/monitor-demo -scenario mixed     # a losing month among winning ones (#203)
 //	go run ./cmd/monitor-demo -scenario hedged    # the futures hedge on (#827)
+//	go run ./cmd/monitor-demo -scenario frozen    # new risk frozen, nothing new sold (#975)
 //	go run ./cmd/monitor-demo -steady             # no random rolls: the trade log stays as seeded (#896)
 //
-// -scenario good|mixed|drawdown|hedged shapes the investor summary for design
-// and user tests: steady income, a losing month, an open loss near its stop
-// with a worst case large next to the month's income, or the same book as the
-// default demo with the futures hedge on — a perpetual that offsets the
+// -scenario good|mixed|drawdown|hedged|frozen shapes the investor summary for
+// design and user tests: steady income, a losing month, an open loss near its
+// stop with a worst case large next to the month's income, the same book as
+// the default demo with the futures hedge on — a perpetual that offsets the
 // book's lean, traded now and then (journaled hedge_fill lines, so the Last
 // action can be a hedge trade, and served on /api/hedge; the worst case
-// counts it as the real API does). Without it the demo is as before. A
+// counts it as the real API does) — or a bot that opens nothing new: new
+// risk frozen by a gamma regime turning negative, a put just stopped out and
+// its repair held, and a losing month (the idle note's round,
+// section 6d of the usability kit). Without it the demo is as before. A
 // scenario reports deployment "demo" and version "scenario <name>" in
 // /api/status, so it is never mistaken for a track record.
 //
@@ -56,12 +60,12 @@ import (
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8081", "listen address")
 	underlying := flag.String("underlying", "BTC", "BTC or ETH")
-	scenario := flag.String("scenario", "", "investor-summary scenario: good | mixed | drawdown | hedged (default: the usual demo)")
+	scenario := flag.String("scenario", "", "investor-summary scenario: good | mixed | drawdown | hedged | frozen (default: the usual demo)")
 	steady := flag.Bool("steady", false, "no random rolls: the trade log keeps its seeded rows (the phone check, #896)")
 	tick := flag.Duration("tick", time.Second, "how often the simulation moves")
 	flag.Parse()
 	if !validScenario(*scenario) {
-		fmt.Fprintf(os.Stderr, "unknown -scenario %q: want good, mixed, drawdown or hedged\n", *scenario)
+		fmt.Fprintf(os.Stderr, "unknown -scenario %q: want good, mixed, drawdown, hedged or frozen\n", *scenario)
 		os.Exit(2)
 	}
 	if *tick <= 0 {
@@ -114,7 +118,7 @@ type simulation struct {
 	started    time.Time
 	base       float64 // starting spot: the simulated SMAs and swings sit around it
 	trend      string  // last SMA trend, so a change is journaled once
-	scenario   string  // "" | good | mixed | drawdown | hedged
+	scenario   string  // "" | good | mixed | drawdown | hedged | frozen
 	steps      int     // ticks so far: the first always journals an order
 	steady     bool    // no random rolls: the trade log stays as seeded (#896)
 	tick       time.Duration
@@ -123,19 +127,23 @@ type simulation struct {
 	perp        hedge.PerpBook
 	hedgeSince  time.Time
 	hedgeTrades []time.Time
+	// The frozen scenario's stop-loss on the 60-day put (#975): its repair is
+	// held, served as held_legs.
+	stoppedAt time.Time
 }
 
-// The investor-summary scenarios (#203, #827).
+// The investor-summary scenarios (#203, #827, #975).
 const (
 	scenarioGood     = "good"     // steady monthly income
 	scenarioMixed    = "mixed"    // a losing month among winning ones
 	scenarioDrawdown = "drawdown" // an open loss near its stop, a large worst case
 	scenarioHedged   = "hedged"   // the default book with the futures hedge on
+	scenarioFrozen   = "frozen"   // new risk frozen: nothing new sold, a repair held
 )
 
 func validScenario(s string) bool {
 	switch s {
-	case "", scenarioGood, scenarioMixed, scenarioDrawdown, scenarioHedged:
+	case "", scenarioGood, scenarioMixed, scenarioDrawdown, scenarioHedged, scenarioFrozen:
 		return true
 	}
 	return false
@@ -291,6 +299,11 @@ func newSimulation(underlying, scenario string) *simulation {
 		put := s.legs[1] // the 25-day put
 		put.pinned, put.mark = true, put.entry*drawdownMarkMultiple
 	}
+	if scenario == scenarioFrozen {
+		s.legs = s.legs[:5] // the 60-day put was stopped out (demoTrades' last close)
+		s.stoppedAt = time.Now().Add(-frozenStopAgo)
+		s.journalFrozen(time.Now())
+	}
 	if scenario == scenarioHedged {
 		// The same strikes, sold before a 3 % fall; the hedge was switched on
 		// an hour ago and sells the perpetual against the lean now, after the
@@ -307,7 +320,8 @@ func newSimulation(underlying, scenario string) *simulation {
 // and /api/trades have history from the start. The scenarios change the
 // mix: good has no stop-loss, mixed and drawdown turn every close of the
 // month two months back into a stop-loss (a losing month), and drawdown
-// earns little this month.
+// earns little this month; so does frozen, whose stop-loss turns its month
+// into a loss (the loss-visibility guard reads it, #975).
 func demoTrades(spot float64, scenario string, now time.Time) orders.Replay {
 	rp := orders.Replay{FirstAt: now.AddDate(0, -6, 0)}
 	reasons := []string{"roi_target", "roi_target", "delta_drift", "roi_target", "stop_loss", "dte_rollout"}
@@ -320,12 +334,12 @@ func demoTrades(spot float64, scenario string, now time.Time) orders.Replay {
 	for i, at := 0, rp.FirstAt; at.Before(now.Add(-time.Hour)); i, at = i+1, at.Add(40*time.Hour) {
 		reason := reasons[i%len(reasons)]
 		month := at.UTC().Format("2006-01")
-		if (scenario == scenarioMixed || scenario == scenarioDrawdown) && month == losingMonth {
+		if (scenario == scenarioMixed || scenario == scenarioDrawdown || scenario == scenarioFrozen) && month == losingMonth {
 			reason = "stop_loss"
 		}
 		pnl := 0.002 + rand.Float64()*0.002
-		if scenario == scenarioDrawdown && month == thisMonth {
-			pnl = 0.0003 + rand.Float64()*0.0002 // a thin month so far
+		if (scenario == scenarioDrawdown || scenario == scenarioFrozen) && month == thisMonth {
+			pnl = 0.0003 + rand.Float64()*0.0002 // a thin month so far: frozen's stop-loss below makes it a loss, whatever the day
 		}
 		detail := ""
 		if reason == "stop_loss" {
@@ -336,7 +350,67 @@ func demoTrades(spot float64, scenario string, now time.Time) orders.Replay {
 		rp.Trades = append(rp.Trades, orders.Trade{Seq: rp.Events, At: at, Kind: "close", Instrument: "demo-" + typ,
 			OptionType: typ, Qty: 0.3, Reason: reason, Detail: detail, PnL: pnl, PnLUSD: pnl * spot, Spot: spot})
 	}
+	if scenario == scenarioFrozen {
+		// The last action: the 60-day put stopped out 50 minutes ago; its
+		// repair is held (journalFrozen), so the book is one-sided there.
+		rp.Events++
+		rp.Trades = append(rp.Trades, orders.Trade{Seq: rp.Events, At: now.Add(-frozenStopAgo), Kind: "close", Instrument: "demo-put",
+			OptionType: "put", Qty: 0.3, Reason: "stop_loss", Detail: "stop-loss: loss 2.05× the premium ≥ 2.00× (demo)",
+			PnL: -0.0084, PnLUSD: -0.0084 * spot, Spot: spot})
+	}
 	return rp
+}
+
+// frozenStopAgo is how long before the start the frozen scenario's put was
+// stopped out.
+const frozenStopAgo = 50 * time.Minute
+
+// regime is the live gamma regime and flip the demo serves: positive with the
+// flip under spot, except the frozen scenario, whose freeze comes from the
+// regime turning negative (riskStatus), so its flip sits above spot.
+func (s *simulation) regime() (string, float64) {
+	if s.scenario == scenarioFrozen {
+		return "NEGATIVE/ACCELERATION", s.spot * 1.04
+	}
+	return "POSITIVE/PINNING", s.spot * 0.96
+}
+
+// heldLegs is the frozen scenario's one-legged strangle: st-3's put, stopped
+// out and held by RepairBlockReason (entries frozen, then the cooldown), as
+// the bot serves it. Other scenarios hold none. Call with s.mu held.
+func (s *simulation) heldLegs(now time.Time, st risk.Status) []strategy.HeldLegView {
+	if s.scenario != scenarioFrozen {
+		return []strategy.HeldLegView{}
+	}
+	call := s.legs[4] // st-3's call, the leg still held
+	regime, flip := s.regime()
+	buffer := strategy.FlipBufferPct(1, s.dvol)
+	stopped, until := s.stoppedAt, s.stoppedAt.Add(time.Duration(demoRepairCooldownHours)*time.Hour)
+	return []strategy.HeldLegView{{
+		StrangleID: call.strangle, Slot: call.slot, Missing: "put", OpenLeg: s.name(call), OpenQty: call.qty, Expiry: call.expiry,
+		Rule:   strategy.HoldStopped,
+		Reason: strategy.RepairBlockReason(stopped, now, time.Duration(demoRepairCooldownHours)*time.Hour, st),
+		Trend:  s.smaLevels().Trend, SMATrend: s.smaLevels().Trend, ConfirmedNegative: st.RegimeUsed && st.RegimeNegative,
+		LiveRegime: regime, Spot: s.spot, LiveFlip: flip, BufferPct: buffer, AboveFlipLevel: flip * (1 + buffer/100),
+		StoppedAt: &stopped, CooldownUntil: &until,
+	}}
+}
+
+// demoRepairCooldownHours is the shipped repair_cooldown_hours.
+const demoRepairCooldownHours = 72
+
+// journalFrozen writes the frozen scenario's journal at startup, as the bot
+// would after a restart into a negative regime: entries waited for the first
+// GEX snapshot, then the regime turning negative froze new risk, and the
+// stopped put's repair is held. The freeze is the newest line that blocks
+// entries, so it is the idle note's reason (api.IdleOf). Call before run.
+func (s *simulation) journalFrozen(now time.Time) {
+	vacant := orders.SlotRef{DTE: 60, Delta: 0.18} // the stopped put's slot
+	s.journal.LogSkipped(strategy.SkipGEXWait+": no GEX snapshot yet (demo)", s.ctx(nil, &vacant))
+	st := s.riskStatus(now)
+	s.journal.LogRisk(orders.RiskRecord{Timestamp: now, StrategyID: strategy.DefaultStrategyID, Change: orders.RiskFrozen,
+		Detail: st.FreezeReason, LimitIMPct: st.LimitIMPct, BandLimitPct: st.BandLimitPct, MaxMMPct: st.MaxMMPct, DVOL: s.dvol, IVPercentile: 55})
+	s.journal.LogSkipped(strategy.SkipRepairHeld+": put stopped out, entries frozen: "+st.FreezeReason, s.ctx(nil, &vacant))
 }
 
 func roundStrike(k, spot float64) float64 {
@@ -391,6 +465,9 @@ func (s *simulation) step() {
 		s.rebalanceHedge(time.Now())
 	}
 	s.steps++
+	if s.scenario == scenarioFrozen {
+		return // new risk frozen: nothing is sold, nothing rolls (exits would still run)
+	}
 	if s.steps == 1 {
 		// The first tick always sends an order, so the Activity feed is
 		// never empty for long; afterwards events come at random (a minute
@@ -455,7 +532,8 @@ func (s *simulation) greeks(l *simLeg) orders.Greeks {
 }
 
 func (s *simulation) ctx(l *simLeg, slot *orders.SlotRef) orders.EventContext {
-	m := orders.MarketSnapshot{AsOf: time.Now(), Spot: s.spot, DVOL: s.dvol, IVPercentile: 55, GEXRegime: "POSITIVE/PINNING"}
+	regime, _ := s.regime()
+	m := orders.MarketSnapshot{AsOf: time.Now(), Spot: s.spot, DVOL: s.dvol, IVPercentile: 55, GEXRegime: regime}
 	if l != nil {
 		m.Strike = l.strike
 		m.Moneyness, m.DistanceToStrikePct = strategy.Moneyness(l.typ, s.spot, l.strike)
@@ -473,14 +551,16 @@ func (s *simulation) View() strategy.View {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sma := s.smaLevels()
+	regime, flip := s.regime()
 	v := strategy.View{
 		AsOf: now, StrategyID: strategy.DefaultStrategyID, Underlying: s.underlying, Environment: "testnet (demo)",
 		LoopAt: now, Trend: sma.Trend, Direction: strategy.DirectionSMA, SMATrend: sma.Trend, SMA: strategy.SMAView{SMALevels: sma, Candles: s.demoCandles()},
-		Market:        orders.MarketSnapshot{AsOf: now, Spot: s.spot, DVOL: s.dvol, IVPercentile: 55, GEXRegime: "POSITIVE/PINNING", GammaFlip: s.spot * 0.96},
+		Market:        orders.MarketSnapshot{AsOf: now, Spot: s.spot, DVOL: s.dvol, IVPercentile: 55, GEXRegime: regime, GammaFlip: flip},
 		FlipBufferPct: strategy.FlipBufferPct(1, s.dvol),
 		Account:       strategy.AccountView{Equity: 2.5, MarginUsed: 0.42, AsOf: now},
 		Risk:          rv,
 		Pending:       s.pending(now),
+		HeldLegs:      s.heldLegs(now, rv.Status),
 	}
 	var unrealised, delta float64
 	v.Strangles, unrealised, delta = s.strangleViews(now)
@@ -600,8 +680,12 @@ func (s *simulation) SetFuturesHedge(context.Context, bool, orders.Actor) (strat
 
 // pending simulates one working repair order on the 45-day put, re-sent
 // every five minutes, so the Working orders panel always has a row (the
-// phone-width check, #309, measures that table). Call with s.mu held.
+// phone-width check, #309, measures that table). The frozen scenario works
+// none: its repair is held. Call with s.mu held.
 func (s *simulation) pending(now time.Time) []strategy.PendingView {
+	if s.scenario == scenarioFrozen {
+		return nil
+	}
 	l := s.legs[3] // st-2's put
 	sent := now.Truncate(5 * time.Minute)
 	return []strategy.PendingView{{
@@ -614,15 +698,24 @@ func (s *simulation) pending(now time.Time) []strategy.PendingView {
 // middle band (35 %), one close in the high band so far, so new entries are
 // frozen and the change is 1 of 2 daily closes from confirmation.
 func (s *simulation) riskView(now time.Time) strategy.RiskView {
-	today := now.UTC().Truncate(24 * time.Hour)
-	var closes []risk.Day
-	for i, pct := range []float64{50, 52, 55, 78} {
-		closes = append(closes, risk.Day{Date: today.AddDate(0, 0, i-4), IVPct: pct, IVKnown: true, RegimeKnown: true})
-	}
-	st := risk.Evaluate((&config.Config{}).RiskPolicy(true), closes,
-		risk.Day{Date: today, IVPct: 81, IVKnown: true, RegimeKnown: true})
+	st := s.riskStatus(now)
 	acct := s.Status().Snapshot.Totals
 	return strategy.RiskView{Status: st, IMPct: acct.IMPct, MMPct: acct.MMPct, Unit: "USD", MarginBalance: acct.MarginBalanceUSD, AsOf: now}
+}
+
+// riskStatus is the margin policy's decision on the simulated daily closes.
+// The frozen scenario's gamma regime turned negative on the last close and
+// is still negative live: 1 of 2 closes, which always freezes new risk. It
+// reads no simulation state, so it needs no lock.
+func (s *simulation) riskStatus(now time.Time) risk.Status {
+	today := now.UTC().Truncate(24 * time.Hour)
+	frozen := s.scenario == scenarioFrozen
+	var closes []risk.Day
+	for i, pct := range []float64{50, 52, 55, 78} {
+		closes = append(closes, risk.Day{Date: today.AddDate(0, 0, i-4), IVPct: pct, IVKnown: true, RegimeKnown: true, Negative: frozen && i == 3})
+	}
+	return risk.Evaluate((&config.Config{}).RiskPolicy(true), closes,
+		risk.Day{Date: today, IVPct: 81, IVKnown: true, RegimeKnown: true, Negative: frozen})
 }
 
 // Status implements api.AccountSource with a simulated cross-collateral
