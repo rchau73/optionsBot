@@ -7,8 +7,8 @@ This sheet decides nothing: it is for the designer, and each fix waits for the a
 
 ## The metric
 
-- Desktop items: 59 (25 on the phone overview, 20 elsewhere, 14 missing).
-- **Missing on a phone: 14**, of which **risk items: 5** (target after the prototype's stories: 0).
+- Desktop items: 59 (25 on the phone overview, 24 elsewhere, 10 missing).
+- **Missing on a phone: 10**, of which **risk items: 2** (target after the prototype's stories: 0).
 - A risk item is one about a halt, something held back, margin, the worst case, direction, or stale or unread data.
 - Source: the inventory; owner: PM.
 
@@ -18,11 +18,8 @@ Risk items first. The options for each: **show** (show it on the phone overview)
 
 | Item | Risk | On desktop | Options | Recommendation | Why |
 | --- | --- | --- | --- | --- | --- |
-| Kill switch fired on a bot other than the one shown (`halted-other`) | yes | Red banner, status line, that bot's chip | show · link · accept | **show** | A halted bot is the most urgent state there is; today it shows only after switching to its coin. |
-| A bot other than the one shown is stale or offline (`stale-other`) | yes | Status line and that bot's chip | show · link · accept | **show** | Its figures stop updating with no sign on the screen; one line for the other bots' warnings covers this and a halt. |
 | How old the market's gamma reading (GEX) is (`gex-age`) | yes | Bot band badge | show · link · accept | **show** | Without a fresh GEX the bot opens nothing; no phone page says how old the reading is. |
 | How far the price is from each strangle's nearest break-even (`break-even-distance`) | yes | Strangle row | show · link · accept | **show** | It is the one number that says how close a strangle is to losing; Positions draws it but never states it. |
-| The strangle list could not be read (`strangles-unknown`) | yes | Alert in place of the rows | show · link · accept | **link** | The phone's cards come from the summary and stay true; a link to Positions, which shows the failure, is enough. |
 | How many positions closed this month (`month-closes`) | no | Note under the month's figure | show · link · accept | **accept** | A count beside a result the phone shows; Details lists every close but does not total the month's. |
 | All bots together in dollars (month, open, worst case, net delta) (`totals-usd`) | no | Footer of each money tile | show · link · accept | **accept** | A sum across coins is a reading aid; the phone shows one bot at a time, each with its own dollars. |
 | What net delta means (the i button) (`net-delta-tip`) | no | Tile: Net delta | show · link · accept | **accept** | The phone has no Net delta tile; the term is in the glossary and the assistant explains it. |
@@ -31,7 +28,6 @@ Risk items first. The options for each: **show** (show it on the phone overview)
 | The trend (bull, bear, neutral) and why (`trend`) | no | Bot band badge and its i button | show · link · accept | **show** | With the regime it decides which side the bot sells; it fits on the market regime card. |
 | The numbers behind the last trade's rule (`last-trade-detail`) | no | Inside Why? | show · link · accept | **link** | A trader's detail: the Activity link beside the card is the place for it. |
 | On a new bot's first day: the price, its chart and the chart's levels (`first-day-chart`) | no | Bot band, beside the first-day steps | show · link · accept | **show** | A new person sees the steps but not the market the bot is reading; the chart card fits under them. |
-| How often the page refreshes, the time zone, and where history comes from (`footer`) | no | Foot of the page | show · link · accept | **show** | Times on the phone carry no time zone; one short footer line fixes it. |
 
 ## Elsewhere
 
@@ -41,6 +37,8 @@ On another page; taps are counted from the phone overview, through its links or 
 | --- | --- | --- | --- | --- | --- |
 | The monitor server does not answer (`monitor-error`) | yes | Header, red badge | Account | 2 | The phone overview itself is blank in this state: only the menu bar shows. |
 | How fresh each bot's figures are (age and time of the last update) (`data-age`) | yes | Header chip (● 5s ago) and the status line (updated 14:02) | Account | 2 |  |
+| Kill switch fired on a bot other than the one shown (`halted-other`) | yes | Red banner, status line, that bot's chip | Details (pro) | 1 | The overview itself shows nothing, and Details says a bot halted without naming which one; the Account header's chip names it, 2 taps. |
+| A bot other than the one shown is stale or offline (`stale-other`) | yes | Status line and that bot's chip | Account | 2 | The overview itself shows nothing about the other bot; the Account header carries its chip. |
 | What the bot holds back and why (a side it does not sell) (`held-back`) | yes | Amber line under the status line | Details (pro) | 1 |  |
 | Why new trades are paused (`freeze-reason`) | yes | Amber line under the status line | Account | 2 | When the journal has a line, the phone's idle note says it in general words only. |
 | Margin used against its limit, and the room left (`margin`) | yes | Tile: Margin used, and the bar on each bot band | Account | 2 | Account shows used and limit; the room left is the difference. |
@@ -48,6 +46,7 @@ On another page; taps are counted from the phone overview, through its links or 
 | A side shed past the gamma flip (`shed`) | yes | Bot band badge (puts shed) | Details (pro) | 1 |  |
 | Each strangle: slot, expiry and P&L (`strangles`) | yes | Strangle rows | Positions | 2 |  |
 | A strangle with a side not held (`missing-side`) | yes | Amber note on the row | Positions | 2 |  |
+| The strangle list could not be read (`strangles-unknown`) | yes | Alert in place of the rows | Positions | 2 | The phone's cards come from the summary and stay true; Positions shows the failure. |
 | Which local environment and version run (STABLE or MVP) (`deployment`) | no | Header chip | Account | 2 |  |
 | DVOL, the market's expected swing (`dvol`) | no | Header chip and each bot band | Account | 2 |  |
 | IV percentile (how high DVOL is against its own past) (`iv-percentile`) | no | Header chip | Account | 2 |  |
@@ -59,6 +58,7 @@ On another page; taps are counted from the phone overview, through its links or 
 | Open a strangle's payoff chart (`payoff-open`) | no | Click a strangle row | Positions | 2 | Positions draws every strangle's chart, with no further tap. |
 | The last trade: sold or bought back, how much, which option (`last-trade-what`) | no | Last trade line | Activity | 1 |  |
 | Go to Details (pro) (`details-link`) | no | Link at the foot, and the menu bar | Details (pro) | 1 |  |
+| How often the page refreshes, the time zone, and where history comes from (`footer`) | no | Foot of the page | Details (pro) | 1 | The phone overview's times carry no time zone; Details states it. |
 
 ## On the phone overview
 

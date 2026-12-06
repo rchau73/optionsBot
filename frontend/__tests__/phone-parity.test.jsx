@@ -17,7 +17,7 @@ import { PositionsScreen } from "@/components/PositionsPage";
 import { useMonitor } from "@/hooks/useMonitor";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  buildSheet, counts, ITEMS, OPTIONS, read, SHEET_PATH, UPDATE_COMMAND, unmapped, WIDTH_BRANCHES, widthProblems,
+  buildSheet, counts, ITEMS, OPTIONS, read, SHEET_PATH, snapshot, UPDATE_COMMAND, unmapped, WIDTH_BRANCHES, widthProblems,
 } from "@/test/phoneParity";
 import { monitorData, NOW, rememberVisit, STATES } from "@/test/phoneParityStates";
 
@@ -89,7 +89,9 @@ const PAGES = {
   "Phone overview: other coin": () => {
     const view = render(<Monitor bot="btc" />);
     const phone = screen.getByTestId("phone-overview");
-    fireEvent.click([...phone.querySelectorAll("button")].find((b) => b.textContent === "ETH")); // the one tap
+    const eth = [...phone.querySelectorAll("button")].find((b) => b.textContent === "ETH");
+    if (!eth) return { ...view, container: phone }; // a state with one bot has no other coin: nothing to read
+    fireEvent.click(eth); // the one tap
     return { ...view, container: screen.getByTestId("phone-overview") };
   },
 };
@@ -97,35 +99,59 @@ const PAGES = {
 /** The states an item is checked in: those it names, where the desktop shows it. */
 const statesOf = (item) => item.states ?? Object.keys(STATES);
 
+// One render per state and page, read once (#996 review): every item's probe runs on the snapshots.
+const cache = new Map();
+const entryOf = (state) => {
+  if (!cache.has(state)) {
+    const o = overview(state);
+    cache.set(state, { data: o.data, ctx: o.ctx, desktop: snapshot(o.desktop), phone: snapshot(o.phone), pages: {} });
+    o.unmount();
+  }
+  return cache.get(state);
+};
+const pageOf = (e, page) => {
+  if (!e.pages[page]) {
+    useMonitor.mockReturnValue(e.data);
+    rememberVisit(e.data.bots);
+    window.localStorage.removeItem("monitor.panel.pnl");
+    const view = PAGES[page](e);
+    e.pages[page] = snapshot(view.container);
+    view.unmount();
+  }
+  return e.pages[page];
+};
+
 /**
  * Checks one claim on every state of the item where the desktop shows it.
+ * damage: changes the live phone layout first (a fresh render, not the cache).
+ * A missing item must be on neither the phone overview nor any page of PAGES.
  * Returns { problems, checked } — checked: how many states the desktop showed it in.
  */
 function checkItem(item, { damage } = {}) {
   const problems = [];
   let checked = 0;
   for (const state of statesOf(item)) {
-    const o = overview(state);
-    window.localStorage.removeItem("monitor.panel.pnl");
-    if (!item.desktop(read(o.desktop), o.ctx)) {
+    let e = entryOf(state);
+    if (damage) {
+      const o = overview(state);
+      damage(o);
+      e = { ...e, phone: snapshot(o.phone) };
       o.unmount();
-      continue;
     }
+    if (!item.desktop(e.desktop, e.ctx)) continue;
     checked += 1;
-    damage?.(o);
     const { status, shows, page } = item.phone;
-    const onPhone = () => shows(read(o.phone), o.ctx);
-    if (status === "on_screen" && !onPhone()) problems.push(`${item.id}: not on the phone overview in state "${state}"`);
-    if (status === "missing" && onPhone()) {
-      problems.push(`${item.id}: marked missing but the phone overview now shows it (state "${state}"): update its entry in frontend/test/phoneParity.js`);
+    const onPhone = shows(e.phone, e.ctx);
+    if (status === "on_screen" && !onPhone) problems.push(`${item.id}: not on the phone overview in state "${state}"`);
+    if (status === "missing") {
+      if (onPhone) problems.push(`${item.id}: marked missing but the phone overview now shows it (state "${state}"): update its entry in frontend/test/phoneParity.js`);
+      // Every page, on the first state that shows the item (the P&L panel variant is Details again).
+      const pages = checked === 1 ? Object.keys(PAGES).filter((p) => !p.includes("panel opened")) : [];
+      for (const p of pages) {
+        if (shows(pageOf(e, p), e.ctx)) problems.push(`${item.id}: marked missing but the page "${p}" shows it (state "${state}"): mark it elsewhere in frontend/test/phoneParity.js`);
+      }
     }
-    o.unmount();
-    if (status === "elsewhere") {
-      rememberVisit(o.data.bots);
-      const view = PAGES[page](o);
-      if (!shows(read(view.container), o.ctx)) problems.push(`${item.id}: the page "${page}" does not show it (state "${state}")`);
-      view.unmount();
-    }
+    if (status === "elsewhere" && !shows(pageOf(e, page), e.ctx)) problems.push(`${item.id}: the page "${page}" does not show it (state "${state}")`);
   }
   return { problems, checked };
 }
@@ -217,6 +243,14 @@ describe("Scenario: a claimed phone location is checked", () => {
   });
 });
 
+describe("Scenario: a false missing claim fails", () => {
+  test("a missing item another page shows fails naming the item and the page", () => {
+    const claim = { ...item("footer"), states: ["profit"], phone: { status: "missing", recommend: "show", why: "claimed missing although Details states it", shows: (d) => d.has("refreshes every") } };
+    const { problems } = checkItem(claim);
+    expect(problems).toEqual(['footer: marked missing but the page "Details (pro)" shows it (state "profit"): mark it elsewhere in frontend/test/phoneParity.js']);
+  });
+});
+
 describe("Scenario: a lost item fails", () => {
   test("an on_screen item the phone overview stops showing fails naming the item and the state", () => {
     const lose = ({ phone }) => phone.querySelector("[aria-label='Worst case right now']").remove();
@@ -264,6 +298,12 @@ describe("Scenario: a new width-dependent branch is listed", () => {
     ["a new file hiding content below sm", "components/New.jsx", '<p className="hidden sm:block">x</p>', "sm:block ×1"],
     ["hidden above a breakpoint", "components/New.jsx", '<p className="md:hidden">x</p>', "md:hidden ×1"],
     ["a max- variant", "components/New.jsx", '<p className="max-sm:sr-only">x</p>', "max-sm:sr-only ×1"],
+    ["a table-row", "components/New.jsx", '<tr className="hidden sm:table-row">x</tr>', "sm:table-row ×1"],
+    ["sr-only to visible", "components/New.jsx", '<p className="sr-only sm:not-sr-only">x</p>', "sm:not-sr-only ×1"],
+    ["invisible to visible", "components/New.jsx", '<p className="invisible sm:visible">x</p>', "sm:visible ×1"],
+    ["an arbitrary min- breakpoint", "components/New.jsx", '<p className="hidden min-[640px]:block">x</p>', "min-[640px]:block ×1"],
+    ["an arbitrary max- breakpoint", "components/New.jsx", '<p className="max-[600px]:hidden">x</p>', "max-[600px]:hidden ×1"],
+    ["a CSS media query", "components/New.css", "@media (min-width: 640px) { .a { display: none } }", "@media (min-width ×1"],
     ["a media query in code", "components/New.jsx", 'window.matchMedia("(max-width: 639px)")', "matchMedia ×1"],
   ])("%s fails naming the file", (_, file, source, found) => {
     expect(widthProblems({ ...sources(), [file]: source })).toEqual([expect.stringContaining(`${file}: width-dependent code ${found}, listed none`)]);

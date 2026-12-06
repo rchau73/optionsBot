@@ -4,7 +4,7 @@
 // from both (buildSheet). `__tests__/phone-parity.test.jsx` checks every claim
 // against the rendered pages. It measures only; fixing a gap is an E12 UI story.
 import { formatMoney, summaryUnit } from "@/lib/details";
-import { formatNumber, formatUSD } from "@/lib/format";
+import { formatCoin, formatUSD } from "@/lib/format";
 import { clockHM, stateWords } from "@/lib/overview";
 import { formatSignedUSD } from "@/lib/summary";
 import { FREEZE_REASON, STATES, TRADE_DETAIL } from "@/test/phoneParityStates";
@@ -42,12 +42,19 @@ export function landmarks(root) {
   return Object.entries(KINDS).flatMap(([kind, selector]) => [...root.querySelectorAll(selector)].map((el) => ({ kind, name: accessibleName(el) })));
 }
 
+/** A layout kept readable after its page unmounts (a copy of the DOM, read while mounted). */
+export function snapshot(live) {
+  const r = read(live);
+  r.root = live.cloneNode(true);
+  return r;
+}
+
 /** A layout as the probes read it. */
 export function read(root) {
   const text = visibleText(root);
   const all = landmarks(root);
   const named = (kind) => (re) => all.some((l) => l.kind === kind && re.test(l.name));
-  return {
+  const out = {
     root,
     text,
     has: (x) => (x instanceof RegExp ? x.test(text) : text.includes(x)),
@@ -56,8 +63,9 @@ export function read(root) {
     button: named("button"),
     link: named("link"),
     alert: named("alert"),
-    one: (selector) => root.querySelector(selector),
+    one: (selector) => out.root.querySelector(selector),
   };
+  return out;
 }
 
 /** The elements of the desktop overview no inventory entry covers, as `region "name"`. */
@@ -121,7 +129,7 @@ export const ITEMS = [
     risk: true,
     states: ["other bot halted"],
     desktop: (d) => d.alert(/^Kill switch fired/),
-    phone: missing((d) => d.has(/halted|kill switch/i), "show", "A halted bot is the most urgent state there is; today it shows only after switching to its coin."),
+    phone: elsewhere("Details (pro)", 1, (d) => d.alert(/^Kill switch fired/), "The overview itself shows nothing, and Details says a bot halted without naming which one; the Account header's chip names it, 2 taps."),
   },
   {
     id: "stale-other",
@@ -130,7 +138,7 @@ export const ITEMS = [
     risk: true,
     states: ["other bot offline"],
     desktop: (d) => d.has("OFFLINE"),
-    phone: missing((d) => d.has(/offline|stale/i), "show", "Its figures stop updating with no sign on the screen; one line for the other bots' warnings covers this and a halt."),
+    phone: elsewhere("Account", 2, (d) => d.has("OFFLINE"), "The overview itself shows nothing about the other bot; the Account header carries its chip."),
   },
   { id: "bot-state",name: "Whether the bot trades normally", where: "Status line", risk: true, desktop: (d) => d.one("[data-testid='overview-status']") != null, states: ["profit", "loss", "nothing held", "halted", "frozen", "warnings", "stale", "bot down"], phone: onScreen((d, c) => d.has(stateWords(c.bot)) || d.one("[data-testid='phone-warnings']") != null) },
   { id: "held-back", name: "What the bot holds back and why (a side it does not sell)", where: "Amber line under the status line", risk: true, states: ["held back", "put side shed"], desktop: (d) => d.one("[data-testid^='held-back-']") != null, phone: elsewhere("Details (pro)", 1, (d) => d.has("Missing legs: why repair holds them") && !d.has("Every strangle has both legs")) },
@@ -150,13 +158,13 @@ export const ITEMS = [
   { id: "month-coin", name: "Coins earned this month, net of fees", where: "Tile: Coins earned this month", covers: [["region", /^Coins earned this month$/]], desktop: (d, c) => d.region(/^Coins earned this month$/) && closedThisMonth(c), phone: onScreen((d, c) => d.has(formatMoney(inc(c).this_month.realised_coin, summaryUnit(c.bot.summary)))) },
   { id: "month-usd", name: "This month's result in dollars", where: "Footer of Coins earned this month", desktop: (d, c) => d.region(/^Coins earned this month$/) && closedThisMonth(c), states: ["profit", "loss"], phone: onScreen((d, c) => d.has(`About ${formatSignedUSD(inc(c).this_month.realised_usd)}`)) },
   { id: "month-closes", name: "How many positions closed this month", where: "Note under the month's figure", states: ["profit", "loss"], desktop: (d) => d.has("2 closes"), phone: missing((d) => /Making or losing.{0,200}\d+ closes?\b/.test(d.text), "accept", "A count beside a result the phone shows; Details lists every close but does not total the month's.") },
-  { id: "open-coin", name: "Open positions' result now (not realised)", where: "Tile: Open now", covers: [["region", /^Open now$/]], desktop: (d) => d.region(/^Open now$/), states: ["profit", "loss", "nothing held"], phone: onScreen((d) => d.region(/^Making or losing$/) && d.has("Open now")) },
+  { id: "open-coin", name: "Open positions' result now (not realised)", where: "Tile: Open now", covers: [["region", /^Open now$/]], desktop: (d) => d.region(/^Open now$/), states: ["profit", "loss", "nothing held"], phone: onScreen((d, c) => d.region(/^Making or losing$/) && d.has("Open now") && d.has(c.state === "nothing held" ? "nothing open" : formatMoney(inc(c).unrealised_coin, summaryUnit(c.bot.summary)))) },
   { id: "open-usd", name: "Open positions' result in dollars", where: "Footer of Open now", states: ["profit", "loss"], desktop: (d) => d.has(/Open now.*≈ [+−]\$/), phone: elsewhere("Details (pro)", 1, (d) => /≈ [+−]\$\d/.test(d.one("#positions")?.textContent ?? "")) },
   { id: "totals-usd", name: "All bots together in dollars (month, open, worst case, net delta)", where: "Footer of each money tile", states: ["two bots"], desktop: (d) => d.has("≈ +$820"), phone: missing((d) => d.has("+$820"), "accept", "A sum across coins is a reading aid; the phone shows one bot at a time, each with its own dollars.") },
   { id: "worst", name: "Worst case: one very bad day, in coin, dollars and % of the account", where: "Tile: Worst case", risk: true, covers: [["region", /^Worst case$/]], states: ["profit", "loss", "halted", "frozen"], desktop: (d) => d.region(/^Worst case$/), phone: onScreen((d) => d.region(/^Worst case right now$/) && d.has("$4,935") && d.has("4.2 % of the account")) },
   { id: "margin", name: "Margin used against its limit, and the room left", where: "Tile: Margin used, and the bar on each bot band", risk: true, covers: [["region", /^Margin used$/]], desktop: (d) => d.has(/\d% of limit/), phone: elsewhere("Account", 2, (d) => d.has("Margin policy per bot") && d.has(/IM used \/ limit.*\d+(\.\d)? ?% \/ \d+ ?%/), "Account shows used and limit; the room left is the difference.") },
-  { id: "net-delta", name: "The book's direction (net delta of the options)", where: "Tile: Net delta", risk: true, covers: [["region", /^Net delta$/]], states: ["profit", "loss", "held back"], desktop: (d) => d.has(/Net delta.*options only/), phone: elsewhere("Details (pro)", 1, (d) => d.has("All options")) },
-  { id: "net-delta-hedged", name: "Net delta with the futures hedge", where: "Tile: Net delta", risk: true, states: ["demo hedged"], desktop: (d) => d.has(/hedge [+−]?\d/), phone: onScreen((d) => d.has(/net delta/)) },
+  { id: "net-delta", name: "The book's direction (net delta of the options)", where: "Tile: Net delta", risk: true, covers: [["region", /^Net delta$/]], states: ["profit", "loss", "held back"], desktop: (d) => d.has(/Net delta.*options only/), phone: elsewhere("Details (pro)", 1, (d) => d.has("All options") && /\d\.\d{3,}/.test(d.one("[data-testid^='book-options-']")?.textContent ?? "")) },
+  { id: "net-delta-hedged", name: "Net delta with the futures hedge", where: "Tile: Net delta", risk: true, states: ["demo hedged"], desktop: (d) => d.has(/hedge [+−]?\d/), phone: onScreen((d, c) => d.has(`net delta ${formatCoin(c.bot.hedge.net_delta_coin, "BTC", 4)}`)) },
   { id: "net-delta-tip", name: "What net delta means (the i button)", where: "Tile: Net delta", covers: [["button", /^About Net delta$/]], desktop: (d) => d.button(/^About Net delta$/), phone: missing((d) => d.button(/Net delta/), "accept", "The phone has no Net delta tile; the term is in the glossary and the assistant explains it.") },
   { id: "hedge-line", name: "The futures hedge's state, size and P&L, linking to its row", where: "Line under the tiles", risk: true, covers: [["link", /Futures hedge/]], desktop: (d) => d.one("[data-testid^='hedge-line-']") != null, phone: onScreen((d) => d.one("[data-testid^='hedge-line-']") != null) },
 
@@ -189,7 +197,7 @@ export const ITEMS = [
   { id: "break-even-distance", name: "How far the price is from each strangle's nearest break-even", where: "Strangle row", risk: true, states: ["profit", "loss"], desktop: (d) => d.has(/from a break-even/), phone: missing((d) => d.has(/from a break-even|past a break-even/), "show", "It is the one number that says how close a strangle is to losing; Positions draws it but never states it.") },
   { id: "missing-side", name: "A strangle with a side not held", where: "Amber note on the row", risk: true, states: ["held back"], desktop: (d) => d.one("[data-testid='held-note']") != null, phone: elsewhere("Positions", 2, (d) => d.has("no put held")) },
   { id: "payoff-open", name: "Open a strangle's payoff chart", where: "Click a strangle row", covers: [["button", /open the payoff chart$/]], states: ["profit", "loss"], desktop: (d) => d.button(/open the payoff chart$/), phone: elsewhere("Positions", 2, (d) => d.one("[data-testid^='payoff-card-']") != null, "Positions draws every strangle's chart, with no further tap.") },
-  { id: "strangles-unknown", name: "The strangle list could not be read", where: "Alert in place of the rows", risk: true, covers: [["alert", /^Strangles unknown/]], states: ["strangle list unknown"], desktop: (d) => d.alert(/^Strangles unknown/), phone: missing((d) => d.has(/Strangles unknown|payoff timed out/), "link", "The phone's cards come from the summary and stay true; a link to Positions, which shows the failure, is enough.") },
+  { id: "strangles-unknown", name: "The strangle list could not be read", where: "Alert in place of the rows", risk: true, covers: [["alert", /^Strangles unknown/]], states: ["strangle list unknown"], desktop: (d) => d.alert(/^Strangles unknown/), phone: elsewhere("Positions", 2, (d) => d.has(/Unknown: payoff timed out/), "The phone's cards come from the summary and stay true; Positions shows the failure.") },
 
   // --- the last trade ---
   { id: "last-trade", name: "The last trade: when and why", where: "Last trade line and its Why?", covers: [["region", /· last trade$/], ["button", /^Why\?$/]], states: ["profit", "loss"], desktop: (d) => d.region(/· last trade$/), phone: onScreen((d, c) => lastActionCard(d) && d.has(clockHM(action(c).at)) && d.has(action(c).reason)) },
@@ -223,13 +231,22 @@ export const ITEMS = [
   },
   { id: "first-day-chart", name: "On a new bot's first day: the price, its chart and the chart's levels", where: "Bot band, beside the first-day steps", states: ["first day"], desktop: (d) => d.one("[data-testid='candle']") != null, phone: missing((d) => d.one("[data-testid^='regime-chart-']") != null, "show", "A new person sees the steps but not the market the bot is reading; the chart card fits under them.") },
   { id: "details-link", name: "Go to Details (pro)", where: "Link at the foot, and the menu bar", covers: [["link", /^Details \(pro\)/]], desktop: (d) => d.link(/^Details \(pro\)/), phone: elsewhere("Details (pro)", 1, (d) => d.heading(/^Details \(pro\)$/)) },
-  { id: "footer", name: "How often the page refreshes, the time zone, and where history comes from", where: "Foot of the page", desktop: (d) => d.has("refreshes every"), phone: missing((d) => d.has(/refreshes every|times in/), "show", "Times on the phone carry no time zone; one short footer line fixes it.") },
+  { id: "footer", name: "How often the page refreshes, the time zone, and where history comes from", where: "Foot of the page", desktop: (d) => d.has("refreshes every"), phone: elsewhere("Details (pro)", 1, (d) => d.has("refreshes every") && d.has("times in"), "The phone overview's times carry no time zone; Details states it.") },
 ];
 
 // --- code that depends on the width ----------------------------------------------
 
 /** What makes a screen differ by width: a class that shows or hides at a breakpoint, or a media query in code. */
-export const WIDTH_PATTERN = /(?<![\w-])(?:max-)?(?:sm|md|lg|xl|2xl):(?:hidden|block|inline-block|inline-flex|inline|flex|grid|table-cell|table|contents)(?![\w-])|(?<![\w-])max-(?:sm|md|lg|xl|2xl):[\w[\]-]+|\bPHONE_QUERY\b|\bmatchMedia\b/g;
+const SHOWN = "hidden|block|inline-block|inline-flex|inline|flex|grid|table-cell|table-row|table|list-item|flow-root|contents|visible|invisible|sr-only|not-sr-only";
+const BREAKPOINT = "(?:sm|md|lg|xl|2xl|min-\\[[^\\]]+\\]|max-\\[[^\\]]+\\])";
+export const WIDTH_PATTERN = new RegExp(
+  `(?<![\\w-])(?:max-)?${BREAKPOINT}:(?:${SHOWN})(?![\\w-])` + // a class shown or hidden at a breakpoint
+    `|(?<![\\w-])max-(?:sm|md|lg|xl|2xl):[\\w[\\]-]+` + // anything under a max- breakpoint
+    `|(?<![\\w-])max-\\[[^\\]]+\\]:[\\w[\\]-]+` +
+    `|@media[^{]*(?:min|max)-width` + // a CSS width query
+    `|\\bPHONE_QUERY\\b|\\bmatchMedia\\b`,
+  "g",
+);
 
 /** The tokens of one source file and how often each appears. */
 export function widthTokens(source) {
