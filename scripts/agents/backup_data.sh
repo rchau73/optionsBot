@@ -2,7 +2,8 @@
 # backup_data.sh — the nightly backup of the bots' history, with a restore
 # check (#328). tick.sh starts it every tick; it does nothing once today's
 # (UTC) done-marker exists, so the first tick after 00:00 UTC runs it:
-#   for each environment (stable, mvp) and bot (BACKUP_BOTS, "btc eth") whose
+#   for each environment (stable, mvp) and bot it runs (env_bots: btc eth,
+#   plus sol xrp with BOT_LINEAR=1, #1004; BACKUP_BOTS overrides it) whose
 #   folder <clone>/data/<bot> exists, copy orders.log, data/pnl_history.jsonl,
 #   data/regime_history.jsonl, data/direction_history.jsonl, data/shadow_legs.jsonl and data/archive/
 #   to <envs>/history/backups/<date>/<env>/<bot>/ (orders.log, the four
@@ -32,7 +33,7 @@ set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$AGENT_REPO_DIR"
-BOTS="${BACKUP_BOTS:-btc eth}"
+BOTS="${BACKUP_BOTS:-}" # empty: each environment's own bots (env_bots, #1004)
 KEEP="${BACKUP_KEEP_DAYS:-14}"
 day="$(date -u +%Y-%m-%d)"
 state="$AGENT_STATE_DIR/backup"
@@ -65,7 +66,7 @@ done
 # What there is to copy: "env bot" lines. Nothing at all → no backup, no run.
 sources=""
 for env in $ENV_NAMES; do
-  for bot in $BOTS; do
+  for bot in ${BOTS:-$(env_bots "$env")}; do
     if [[ -d "$(env_dir "$env")/data/$bot" ]] || [[ -n "$prev" && -d "$prev/$env/$bot" ]]; then
       sources="$sources$env $bot"$'\n'
     fi

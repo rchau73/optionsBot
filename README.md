@@ -412,6 +412,9 @@ Pure core: `usdcstudy.Build` in `internal/usdcstudy`.
 
 `cmd/evidence` (#176, epic E2) writes the weekly evidence a sceptical investor asks for — does the bot earn its risk? — per bot of an environment, to `data/evidence/<week>/<bot>.md` and `.json` in that environment's clone (amounts stay in `data/`, gitignored).
 It reads the environment's files only: no Deribit call, no order.
+The weekly job runs it for every bot the environment runs: BTC and ETH, plus SOL and XRP with `BOT_LINEAR=1` (#1004, `env_bots`).
+A SOL or XRP bot's amounts are **USDC** (its history's `pnl_unit`), labelled USDC in the report, the track record, the pack and the E2 comment, never SOL or XRP; holding the coin stays the benchmark.
+Its stress section reads `Not run` with the reason (cmd/stress's shocks are validated for BTC and ETH only), and its replay says why while no environment records its books.
 
 ```bash
 scripts/stress_inputs.sh btc data/stress/btc                    # the week-end book for the stress section (monitor up)

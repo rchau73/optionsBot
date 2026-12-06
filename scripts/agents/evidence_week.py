@@ -22,7 +22,10 @@ comment from the reports it wrote.
 scripts/env_lib.sh lays them out); each report is
 <env>/data/evidence/<week>/<bot>.json (cmd/evidence). <failures.tsv> has one
 line per failed step: env <TAB> bot <TAB> step <TAB> detail (bot "-" for the
-whole env). <bots> is comma-separated; [envs] defaults to "stable,mvp".
+whole env). <bots> is comma-separated, or empty for each environment's own
+bots (env_registry.py: btc eth, plus sol xrp with BOT_LINEAR=1, #1004);
+[envs] defaults to "stable,mvp". A SOL/XRP report's amounts are USDC (its
+"unit"), labelled so.
 
 Live accounts: an env whose .env says DERIBIT_ENV=live gets percentages and
 the report's path only — never a coin or USD amount, nor a failure's detail
@@ -44,7 +47,22 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from metrics import previous_week  # noqa: E402  the same "last complete week"
+from env_registry import bot_names  # noqa: E402  the bots an environment runs (#1004)
+
+
+def env_bot_list(bots, env_root):
+    """The bots to read for one environment: <bots> when given (EVIDENCE_BOTS),
+    else the bots its stack runs — btc eth, plus sol xrp with BOT_LINEAR=1
+    (env_registry.py, #1004), so an env without them reports nothing missing."""
+    return list(bots) if bots else bot_names(env_root)
+
+
+def unit_of(r, bot):
+    """The unit of a report's amounts: its "unit" (USDC for a SOL/XRP bot,
+    #1004), else the bot's coin. A USDC amount is never labelled SOL or XRP."""
+    return r.get("unit") or bot.upper()
 
 HEADER = "🤖 **Evidence report**"
 
@@ -280,7 +298,7 @@ def notices(week, envs_dir, bots, envs=("stable", "mvp")):
     """Every env × bot's gap notices, as "env bot: notice" lines."""
     out = []
     for env in envs:
-        for bot in bots:
+        for bot in env_bot_list(bots, os.path.join(envs_dir, env)):
             try:
                 with open(os.path.join(envs_dir, env, "data", "evidence", week, f"{bot}.json")) as f:
                     r = json.load(f)
@@ -568,7 +586,7 @@ def comment(week, envs_dir, failures_path, bots, envs=("stable", "mvp")):
         live = is_live(root)
         if live:
             live_envs.add(env)
-        for bot in bots:
+        for bot in env_bot_list(bots, root):
             rel = f"data/evidence/{week}/{bot}.json"
             path = os.path.join(root, rel)
             label = env + (" (live)" if live else "")
@@ -578,7 +596,7 @@ def comment(week, envs_dir, failures_path, bots, envs=("stable", "mvp")):
             except (OSError, ValueError):
                 out.append(f"| {label} | {bot} | no report | | | | | | | | | | — |")
                 continue
-            cur = bot.upper()
+            cur = unit_of(r, bot)
             out.append("| " + " | ".join([
                 label, bot, net_cell(r, live, cur), rom_cell(r), bridge_cell(r), recon_cell(r), excess_cell(r), worst_week_cell(r, live, cur),
                 gap_cell(r, live, cur), stress_cell(r), e1_cell(r, live), missing_cell(r), f"`{env}/{rel[:-5]}.md`"]) + " |")

@@ -97,8 +97,12 @@ func (s *attrSum) add(coin, rate float64) {
 }
 
 // attrRate is the USD per coin of a trade: its own spot, else what its USD
-// P&L implies, else the history's spot.
+// P&L implies, else the history's spot. A USDC trade (SOL/XRP, #1004) is
+// worth its amount in USD: never multiplied by the coin's spot.
 func attrRate(t orders.Trade, points []history.Point) float64 {
+	if t.Unit == history.LinearPnLUnit {
+		return 1
+	}
 	if t.Spot > 0 {
 		return t.Spot
 	}

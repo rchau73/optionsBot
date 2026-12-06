@@ -3,7 +3,8 @@
 # every tick; it does nothing once yesterday's (UTC) done-marker exists, so the
 # first tick of a UTC day runs it:
 #   for each environment that records the market (deploy.env without
-#   BOT_RECORD_MARKET=0: stable) and bot (RECORDING_BOTS, "btc eth") whose
+#   BOT_RECORD_MARKET=0: stable) and bot it runs (env_bots: btc eth, plus sol
+#   xrp with BOT_LINEAR=1, #1004; RECORDING_BOTS overrides it) whose
 #   folder <clone>/data/<bot> exists,
 #     go run ./cmd/datacoverage -dir <clone>/data/<bot> -yesterday -json
 #     → data/agents/recording/<day>/<env>-<bot>.json: yesterday's covered hours
@@ -22,7 +23,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$AGENT_REPO_DIR"
 REC_PY="$AGENT_REPO_DIR/scripts/agents/recording_day.py"
-BOTS="${RECORDING_BOTS:-btc eth}"
+BOTS="${RECORDING_BOTS:-}" # empty: each environment's own bots (env_bots, #1004)
 day="$(python3 "$REC_PY" yesterday)"
 state="$AGENT_STATE_DIR/recording"
 done_marker="$state/$day.done"
@@ -36,7 +37,7 @@ mkdir -p "$dir"
 # What there is to check: "env bot" lines. Nothing → no run.
 sources=""
 while IFS= read -r env; do
-  for bot in $BOTS; do
+  for bot in ${BOTS:-$(env_bots "$env")}; do
     [[ -d "$(env_dir "$env")/data/$bot" ]] && sources="$sources$env $bot"$'\n'
   done
 done < <(python3 "$REC_PY" recorders "$ENVS_DIR" "$(echo $ENV_NAMES | tr ' ' ',')")
