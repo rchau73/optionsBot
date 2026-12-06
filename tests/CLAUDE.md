@@ -27,6 +27,9 @@ Notable files:
   no sentence over 25 words, no jargon word without a glossary entry, no promised return; a new tunable needs its tip in the same PR.
 - `assistant_coverage_test.go` (#936): each page of `frontend/lib/menu.js` (bar and admin pages), each `hedgeTerms` term, each role of `frontend/docs/users-and-roles.md` and each `notificationTerms` term (#950) has a golden question citing its source passage;
   a failure names the item; an item in `coverageAllowList` (alphabetical, a reason each) passes until it gets a question, then must leave the list.
+- `help_numbers_test.go` (#981): every figure in the glossary, tips, captions, empty states, confirm notes and monitor guide has a line in `testdata/help_numbers.json` naming its source
+  (a setting, a Go or JS constant, a pattern, or `example:` with a reason); a stale value, an untied figure or a line whose quote left the text fails, naming it.
+  The rules of the lines are at the top of the test (a figure that claims several values names every source); a new figure in the help needs its line in the same PR.
 - `tip_placement_test.go` (#728): `docs/product/education/tip-placement.md` has a section per menu page, every term and setting in it has a tip, every video id is in `videos.json`, keys are in order and nothing is dropped (placed or listed with a reason); a problem names the page and the key.
 - `personal_data_inventory_test.go` (#647): `frontend/docs/personal-data.md` names every column of `auth.db` (from `store.js`) with a purpose and a retention, no column that is gone, every audit action of `lib/audit.js`;
   a new column or audit action needs its row in the same PR.
