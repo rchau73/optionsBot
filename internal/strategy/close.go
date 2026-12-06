@@ -93,7 +93,10 @@ func (s *Strategy) buyToCloseNote(ctx context.Context, pos *orders.Position, qty
 		}
 		return 0, fmt.Errorf("buy to close %s: %w", pos.Instrument, err)
 	}
-	return s.bookClose(pos, fill, reason, order.OrderType, note, slot, true), nil
+	booked := s.bookClose(pos, fill, reason, order.OrderType, note, slot, true)
+	// A market order the reply left short may still be filling: read it back
+	// and book the rest once (lateclose.go, #999).
+	return booked + s.followMarketClose(ctx, pos, order, fill, slot, note), nil
 }
 
 // bookClose books a buy-back fill on pos: the journal's close line with the

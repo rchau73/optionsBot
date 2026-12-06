@@ -56,6 +56,11 @@ Read both before changing a rule.
     and so does a shutdown (`settleRestingCloses` when Run's context ends, on a detached 5 s context; `main` keeps the trading gateway open until Run returns);
     a failed cancel or read-back goes to the unknown-outcome path (cancel by label).
   - While it rests, leg balancing skips the strangle and the position check does not adopt the exchange being less short on that instrument.
+- **Late fills of a market buy-back** (`lateclose.go`, #999; 2026-12-04 stable ETH: a stop answered 190 of 256, the other 66 filled after the reply and left the book unbooked, ~6.9 ETH):
+  - a market close whose reply filled less than asked is read back (`GetOrderState`) and every fill past the reply's is booked once on the position, at that part's price (`LatePartPrice`), its detail ending "filled after the reply";
+  - an order still open is followed each cycle for up to 10 min (`checkLateCloses`, also in the kill switch before each sync); meanwhile the position check does not take the exchange being less short on that instrument as drift;
+  - nothing about the orders changes: the stop goes out as before, a re-fired close is still capped by the exchange.
+  - Every size the position check sets is journaled `reconciled` with a `position check:` detail (`PositionCheckDetail`), a removal as size 0 naming the contracts removed and "price unknown": no close, no P&L is booked for them.
 - **Even legs** — a leg an exit closed in part (`closinglegs.go`, #554): a piece of a stop-loss, DTE roll, delta exit, drift or take-profit that leaves a remainder marks the leg closing (`bookClose` → `noteClosingPiece`).
   - Leg balancing skips the strangle while either leg is marked; the mark holds while the leg's rule fires and `ClosingHold` (30 min, `config.FixedClosingHoldMinutes`) after the last piece once it stops, and goes with the position.
   - In memory: a restart forgets it (the strangle is balanced at once if still uneven).

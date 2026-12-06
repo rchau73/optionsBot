@@ -293,6 +293,11 @@ A long episode is written again every 30 minutes; without option prices to compa
 When DVOL still disagrees with the option prices after 2 hours, the bot stops keeping the old value and uses the options' own at-the-money volatility instead, until DVOL agrees with them again.
 That switch is written once, in the same line, with DVOL, the options' volatility and the value it replaces.
 
+**A position the exchange no longer holds** has its own line: the bot checks its book against the exchange every cycle, and a short the exchange no longer holds on two checks in a row is taken out of the book.
+The line names the option, the size on the exchange and in the book, and the contracts removed.
+No buy-back price was recorded for them, so their result is missing from the realised profit and loss; the line says so.
+A stop-loss whose market order goes on filling after the exchange's first answer is not such a line: the bot reads the order back and books every part with its own price.
+
 **When something looks wrong**: a long run of Waiting entries means a rule is holding the bot back; the sentence names it.
 "Show earlier days" adds three more days.
 An empty journal says so.

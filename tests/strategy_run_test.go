@@ -59,6 +59,9 @@ type fakeExchange struct {
 	// onSubmit decides each fill. Default: sells rest unfilled on the book,
 	// buys fill completely at once.
 	onSubmit func(o orders.Order, id string) orders.Fill
+	// afterSubmit, when set, runs inside Submit with mu held once the reply's
+	// fill is applied: the order may keep filling after its reply (#999).
+	afterSubmit func(o orders.Order, id string)
 
 	// Like a real exchange, positions follow fills (byID/applied track how
 	// much of each order is already in positions).
@@ -232,6 +235,9 @@ func (f *fakeExchange) Submit(_ context.Context, o orders.Order) (orders.Fill, e
 	}
 	f.orderStates[id] = orders.OrderStateInfo{OrderID: id, State: state, FilledAmount: fill.Qty, AvgPrice: fill.FillPrice}
 	f.applyFillLocked(o, id, fill.Qty, fill.FillPrice)
+	if f.afterSubmit != nil {
+		f.afterSubmit(o, id)
+	}
 	return fill, nil
 }
 
@@ -633,7 +639,7 @@ type journalEntry struct {
 	trigger    string
 	orderType  string
 	reason     string
-	qty        float64 // opens and closes: the fill; cancels: the requested size
+	qty        float64 // opens and closes: the fill; cancels: the requested size; reconciled: the book's new size
 	targetQty  float64 // opens: the order's requested size
 	filledQty  float64 // cancels: what filled before the cancel
 	fillPrice  float64 // closes: the fill price
@@ -665,7 +671,7 @@ func (j *recordingJournal) LogClose(pos *orders.Position, fill orders.Fill, trig
 		qty: fill.Qty, fillPrice: fill.FillPrice, ctx: ctx})
 }
 func (j *recordingJournal) LogReconciled(pos *orders.Position, ctx orders.EventContext) {
-	j.add(journalEntry{event: orders.EventReconciled, instrument: pos.Instrument, ctx: ctx})
+	j.add(journalEntry{event: orders.EventReconciled, instrument: pos.Instrument, qty: pos.Qty, ctx: ctx})
 }
 func (j *recordingJournal) LogSkipped(reason string, ctx orders.EventContext) {
 	j.add(journalEntry{event: orders.EventSkipped, reason: reason, ctx: ctx})
