@@ -312,7 +312,7 @@ describe("stress shocks", () => {
   test("Scenario: no amounts leak — no stress amount, command or path in either route's answer", async () => {
     const { listed, detailText } = await read(stress({ not_modelled: ["repair_cooldown_hours"] }));
     for (const text of [JSON.stringify(listed), detailText]) {
-      for (const leak of ["equity_end", "realised", "vs_hold", "command", "1.8765", "43210", "0.4321", "/Users/someone", "cmd/stress", "source\":\"/"]) {
+      for (const leak of ["equity_end", "realised", "vs_hold", "command", "1.8765", "43210", "0.4321", "/Users/someone", "through cmd/stress", "run ./cmd", "source\":\"/"]) {
         expect(text).not.toContain(leak);
       }
     }

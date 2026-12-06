@@ -77,7 +77,8 @@ A manager's parameter change is studied offline before anyone decides on it:
 
 10. `cmd/labpr` (#862) opens the draft pull request of a ready candidate, run by hand only (`docs/operations.md` "Lab candidates").
    Branch `lab/<run id>` from `origin/main` changes only the recorded values, in the shipped config and its twin (`config_btc.yaml` and `config_btc.mvp.yaml` stay different only in `gex_direction`), and the generated files `scripts/regen.sh` rewrites.
-   The PR body carries the run id, the old and new values, the headline numbers in percentages labelled "backtested, not a forecast" (with, since #998, each standard shock's current and proposed return, lowest equity and highest maintenance margin, and the not-modelled line), the fragility flags, the risks, the requester as the 8-character hash and a line that the merge is the approval; no name, account or amount, and not the AI analysis.
+   The PR body carries the run id, the old and new values, the headline numbers in percentages labelled "backtested, not a forecast", the fragility flags, the risks, the requester as the 8-character hash and a line that the merge is the approval; no name, account or amount, and not the AI analysis.
+   Since #998 the headline numbers include each standard shock's current and proposed return, lowest equity and highest maintenance margin, and the not-modelled line.
    A refused or missing candidate exits 2 and opens nothing, `-dry-run` prints the branch, the diff and the body and touches nothing, and a second run reports the PR already open (one per run id).
    It never merges, pushes to `main`, restarts a bot or sends an order.
    Metric: the count of lab PRs opened; guardrails: none touches a core policy without the product owner's approval reference, none has an amount or a name in its body.
