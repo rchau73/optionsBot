@@ -18,6 +18,31 @@ export const PREVIEW_MAX_AGE_DAYS = 7;
  */
 export const PREVIEW_MIN_REPLAY_DAYS = 4;
 
+/** What the preview says of a run without a 12-week history (#982): compare.HistoryNotRun, the same words. */
+export const HISTORY_NOT_RUN = "the 12-week history was not run for this run";
+
+/** What the preview says while the history pass is still running (#982). */
+export const HISTORY_RUNNING = "the 12-week history is still being computed: look again later";
+
+/**
+ * A history marked running for longer than this has stopped (the runner died): the pass's own limit is
+ * 60 minutes (compare.LabHistoryTimeout), plus room for the analysis before it.
+ */
+export const HISTORY_RUNNING_MAX_MINUTES = 90;
+
+/** Why the run has no history in plain words; null when it has one. Never a reason to refuse. */
+export function historyNote(run, now) {
+  if (run.history) return null;
+  const st = run.history_status;
+  if (st?.state === "running") {
+    const age = now - Date.parse(st.started_at);
+    if (age <= HISTORY_RUNNING_MAX_MINUTES * 60 * 1000) return HISTORY_RUNNING;
+    return `${HISTORY_NOT_RUN}: the history pass stopped before it finished`;
+  }
+  if (st?.state === "not_run" && st.note) return `${HISTORY_NOT_RUN}: ${st.note}`;
+  return HISTORY_NOT_RUN;
+}
+
 /** The audit action of a preview read (auth.recordAction). */
 export const PREVIEW_AUDIT_ACTION = "parameter_change_previewed";
 
@@ -142,6 +167,9 @@ export function buildPreview(run, person, now) {
       window_days: run.window_days,
       stress_ran: run.stress_ran,
       windows: run.windows,
+      // The 12-week history (#982): shown, never a reason to refuse; null with a note when it is still running or was not run.
+      history: run.history ?? null,
+      history_note: historyNote(run, now),
     },
     fragility: fragility(report),
     needs_product_owner: coreKeys.length > 0,

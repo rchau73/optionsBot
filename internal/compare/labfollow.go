@@ -100,6 +100,7 @@ type LabFollow struct {
 	StateText    string             `json:"state_text"`
 	BacktestNote string             `json:"backtest_note,omitempty"` // why the backtested figures are missing
 	BacktestDays int                `json:"backtest_days"`           // the run's span; return and fees are scaled from it to Days
+	History      string             `json:"history"`                 // the run's 12-week history in one line (#982), HistoryLine
 	Points       int                `json:"points"`                  // P&L history points in the window
 	Closes       int                `json:"closes"`                  // journal closes in the window
 	DaysCovered  int                `json:"days_covered"`
@@ -158,6 +159,10 @@ func BuildLabFollow(in LabFollowInput) LabFollow {
 	}
 
 	bt := labBacktestFigures(in, days, &f)
+	f.History = "12-week history not known: the run's report cannot be read"
+	if in.Report != nil {
+		f.History = HistoryLine(in.Report.History)
+	}
 	s := perf.Summarize(in.Points, in.Equity, f.From, f.To.Add(-time.Nanosecond))
 	f.Points, f.DaysCovered = s.Points, s.DaysCovered
 	fees := 0.0
@@ -300,6 +305,7 @@ func LabFollowMarkdown(f LabFollow) string {
 		equity = f.EquitySource
 	}
 	fmt.Fprintf(&b, "Realised figures are of the account's equity at the start (%s).\n\n", equity)
+	fmt.Fprintf(&b, "History before the change: %s.\n\n", f.History)
 	for _, fl := range f.Flags {
 		fmt.Fprintf(&b, "- %s\n", fl)
 	}

@@ -76,6 +76,12 @@ type Report struct {
 	// Neighbours is the fragility check of one proposed setting
 	// (-neighbours); nil without it.
 	Neighbours *Neighbours `json:"neighbours,omitempty"`
+	// History is the lab's second pass (#982): the last LabHistoryWeeks
+	// whole ISO weeks, week by week; nil when it was not run.
+	History *History `json:"history,omitempty"`
+	// HistoryStatus says the history is still being computed or why it was
+	// not run (MarkHistory); nil once it is written, or for an older report.
+	HistoryStatus *HistoryStatus `json:"history_status,omitempty"`
 }
 
 // Backtest is both configs through the daily backtest.
@@ -180,6 +186,9 @@ func Run(in Inputs) Report {
 
 const noBacktestData = "no backtest data (-csv)"
 
+// noBacktestDays is a backtest run's error when the CSV has no day in its span.
+const noBacktestDays = "no backtest data between"
+
 func runBacktests(in Inputs) Backtest {
 	b := Backtest{Source: in.CSV, EquityUSD: BacktestEquityUSD}
 	if in.CSV == "" {
@@ -203,6 +212,11 @@ func runBacktest(cfg *config.Config, csv string, from, to time.Time) BacktestRun
 		return BacktestRun{Error: err.Error()}
 	}
 	snaps := engine.Snapshots()
+	if len(snaps) == 0 {
+		// No row of the CSV in the span: not run, never a run that made 0
+		// (#982: a missing week is not a tie).
+		return BacktestRun{Error: fmt.Sprintf("%s %s – %s", noBacktestDays, from.Format(time.DateOnly), to.Format(time.DateOnly))}
+	}
 	r := BacktestRun{RealisedUSD: s.TotalPnLUSD, FeesUSD: s.TotalCommissionUSD,
 		MaxDrawdownUSD: s.MaxDrawdownUSD, MaxDrawdownPct: s.MaxDrawdownPct, Trades: s.TotalTrades,
 		Stops: s.StopLossTriggers, DeltaExits: s.DeltaExits, Sheds: s.GammaCloseTriggers,
