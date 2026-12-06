@@ -166,6 +166,8 @@ export function buildPreview(run, person, now) {
       replay_days: run.replay_days,
       window_days: run.window_days,
       stress_ran: run.stress_ran,
+      // The standard shocks, current against proposed in percent (#998): shown, never a reason to refuse.
+      stress: run.stress,
       windows: run.windows,
       // The 12-week history (#982): shown, never a reason to refuse; null with a note when it is still running or was not run.
       history: run.history ?? null,

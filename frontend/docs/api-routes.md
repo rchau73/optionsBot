@@ -206,6 +206,8 @@ Managers and admins.
 - Each setting's current and proposed value, the account, the person, the numbers labelled as backtested, the fragility flags and the text of the audit line.
 - `confirm_token` is null when `needs_product_owner` or `stale` is true, or the run has no numbers for the proposal; `reasons` says why.
 - It is null too when the replay covered fewer than `PREVIEW_MIN_REPLAY_DAYS` (4) of the run's days, or the report has no count (written before #926: "coverage unknown"); `backtested` carries `replay_days` and `window_days` (#926).
+- `backtested.stress` (#998) is the run's stress block, as on `GET /api/lab/runs` (`stressOf`, `lib/lab.js`): each standard shock's current and proposed return, lowest equity and highest maintenance margin in percent, the book's time and the changed settings the stress does not see; shown only, never a reason to refuse.
+  The shock titles and its two fixed sentences come from `content/lab-stress.json`, which `go run ./cmd/paramdocs` writes from `evidence.ShockTitles` (`tests/lab_stress_test.go` fails when stale).
 - `may_confirm` (#890) says whether this person may confirm for this account; when false, `may_confirm_reason` says why in plain words and `confirm_token` is null.
   It is the apply route's own role and account-link check (`decisionRefusal`, `lib/labapply.js`), so the field and the refusal cannot disagree.
 - Each answered preview writes one audit line, `parameter_change_previewed`; a refusal writes none.

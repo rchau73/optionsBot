@@ -20,7 +20,7 @@ go run ./cmd/analyze -report data/compare/<time>/report.json   # AI analysis of 
   `Report.ReplayDays`/`WindowDays` (`replay_days`, `window_days`, #926; pure `ReplayCoverage`) count the window's UTC days with a recorded book, `report.md` says `CoverageLine` ("Replay covered 3 of 7 days", none when no book);
   - `RunLabQueue` copies both into the done record (`ReportCoverage`), the preview refuses a token under `PREVIEW_MIN_REPLAY_DAYS` (`frontend/lib/labpreview.js`) = `LabMinReplayDays` (labstats; `tests/lab_coverage_test.go` pins both).
   The monitor reads them back, read-only: `/api/compare` (#302) and the lab's `/api/lab/runs` (#539, `frontend/lib/lab.js`: headline in percentages, analysis withheld until legal question L10)
-  — a renamed or removed `report.json` field used there (`diffs`, `return_pct`, `worst_week_pct`, `max_drawdown*`, `fees*`, `equity*`, `windows.summary`, `neighbours.cliffs`, `replay_days`, `window_days`) updates `lib/lab.js` too.
+  — a renamed or removed `report.json` field used there (`diffs`, `return_pct`, `worst_week_pct`, `max_drawdown*`, `fees*`, `equity*`, `windows.summary`, `neighbours.cliffs`, `replay_days`, `window_days`, `stress.*`) updates `lib/lab.js` too.
   A new figure in `backtest.Summary` or `replay.Result` worth comparing needs a line in `BacktestRun`/`ReplayRun` and `markdown.go`.
   `RunWindows` (`windows.go`, #301, `-windows week|day`) re-runs `Run` per ISO week or day (stress not windowed) into `Report.Windows`;
   - pure `Windows` and `SummarizeWindows` (wins, median, spread, worst window, replay/backtest order flips; a window that did not run is listed, counted nowhere).
@@ -54,4 +54,8 @@ go run ./cmd/analyze -report data/compare/<time>/report.json   # AI analysis of 
   - the run is published done with `history_note` `HistoryRunning` and report.json's `history_status` running (`MarkHistory`), the analysis runs first (it reads the 7-day report), a stopped runner's pass is marked not run by the next pass;
   - `CommandRunner` (cmd/labrun) kills the whole process group at the limit, `go run`'s child too; a backtest span without a CSV day is an error, so such a week is missing, never a tie;
   - a failure or time-out leaves the run done with `history_note` and `history_status` not_run, a success sets `history_weeks`; `HistoryLine` is the one line of `cmd/labpr`'s body and the follow-up; `lib/lab.js` `historyOf` serves it in percentages (`tests/lab_history_test.go`).
+  The lab's stress block (`labstress.go`, #998): `lib/lab.js` `stressOf` serves each standard shock's current and proposed return, lowest equity and highest MM in %, `book_at` and `not_modelled` with catalogue titles;
+  - never an outcome's amounts, `command`, `error`, nor the section's `source`/`note`; the served `report`'s stress section is reduced the same way; `stress_ran` stays;
+  - shock titles have one definition, `evidence.ShockTitles`; `go run ./cmd/paramdocs` copies them and `StressNotRun`/`StressNotModelled` into `frontend/content/lab-stress.json` (`LabStressJSON`, generated);
+  - `labPRStress` puts the same lines in `cmd/labpr`'s body; `RunLabQueue` copies `ReportStressShocks` into the done record, `cmd/labstats` reports `full_stress` (target `LabTargetFullStressPct`, 90 %) (`tests/lab_stress_test.go`).
   Never name a Go file `*_windows.go`/`*_windows_test.go`: Go builds it on Windows only.
