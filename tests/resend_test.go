@@ -174,6 +174,38 @@ func TestResends_ChainEnds(t *testing.T) {
 			j.submit(rsMin(3), "put", orders.TriggerEntry, "ETH-29JAN27-1500-P", 0.02)
 			j.submit(rsMin(4), "call", orders.TriggerRepair, rsCall, 0.02)
 		}, []string{"not_filled", "working", "working"}, []int{0, 0, 0}},
+		{"a top-up re-sent after its back-off is one chain", func(j *rsJournal) {
+			// rearmRebalance waits 15, 15, 15, then 30 and 60 min after each unfilled pass.
+			at := rsStart
+			for _, wait := range []int{15, 15, 15, 30, 60, 60, 0} {
+				id := j.submit(at, "put", orders.TriggerRebalanceUpsize, "ETH-29JAN27-1500-P", 0.02)
+				j.cancel(at.Add(90*time.Second), id, orders.TriggerTimeout, 0)
+				at = at.Add(90*time.Second + time.Duration(wait)*time.Minute + time.Minute) // the next pass runs a cycle later
+			}
+		}, []string{"not_filled"}, []int{6}},
+		{"two strangles of one slot re-sending one side keep their chains", func(j *rsJournal) {
+			at := rsStart
+			for round := 0; round < 6; round++ {
+				a := j.submit(at, "put", orders.TriggerRepair, "ETH-29JAN27-1500-P", 0.02)
+				b := j.submit(at.Add(10*time.Second), "put", orders.TriggerRepair, "ETH-26FEB27-1500-P", 0.02)
+				j.cancel(at.Add(100*time.Second), a, orders.TriggerTimeout, 0)
+				j.cancel(at.Add(110*time.Second), b, orders.TriggerTimeout, 0)
+				at = at.Add(3 * time.Minute)
+			}
+		}, []string{"not_filled", "not_filled"}, []int{5, 5}},
+		{"a sell the journal never settles is re-sent, not a new chain", func(j *rsJournal) {
+			for i := 0; i < 3; i++ {
+				id := j.submit(rsMin(2*i), "call", orders.TriggerEntry, rsCall, 0.02)
+				j.cancel(rsMin(2*i+2), id, orders.TriggerTimeout, 0)
+			}
+			j.submit(rsMin(6), "call", orders.TriggerEntry, rsCall, 0.02) // a deploy's cancel_all writes no line
+			last := j.submit(rsMin(10), "call", orders.TriggerEntry, rsCall, 0.02)
+			j.fill(rsMin(11), last, orders.TriggerEntry, 0.02)
+		}, []string{"filled"}, []int{4}},
+		{"a sell still resting is not re-sent by a new one", func(j *rsJournal) {
+			j.submit(rsMin(0), "call", orders.TriggerEntry, rsCall, 0.02)
+			j.submit(rsMin(1), "call", orders.TriggerEntry, rsCall, 0.02) // within UnsettledAfter
+		}, []string{"working", "working"}, []int{0, 0}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -189,6 +221,34 @@ func TestResends_ChainEnds(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The unsettled attempt is counted, and the report names both gaps; a -gap
+// above TopUpGap applies to top-ups too.
+func TestResends_UnsettledAndGaps(t *testing.T) {
+	j := &rsJournal{}
+	a := j.submit(rsMin(0), "call", orders.TriggerEntry, rsCall, 0.02)
+	j.cancel(rsMin(2), a, orders.TriggerTimeout, 0)
+	j.submit(rsMin(3), "call", orders.TriggerEntry, rsCall, 0.02) // cut off by a restart
+	j.submit(rsMin(8), "call", orders.TriggerEntry, rsCall, 0.02)
+	cs := rsChains(t, j)
+	if len(cs) != 1 || cs[0].Unsettled != 1 || cs[0].Timeouts != 1 || cs[0].Resends != 2 {
+		t.Fatalf("chains %+v, want one with 2 re-sends, 1 timeout, 1 unsettled", cs)
+	}
+	from := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	r := resend.Build(cs, from, from.AddDate(0, 0, 7), 0, 0)
+	if r.GapMinutes != 30 || r.TopUpGapMinutes != 90 {
+		t.Errorf("gaps %g / %g, want 30 / 90", r.GapMinutes, r.TopUpGapMinutes)
+	}
+	if md := r.Markdown(""); !strings.Contains(md, "within 30 min of the timeout (90 min for a rebalance top-up") {
+		t.Errorf("Markdown header:\n%s", md)
+	}
+	if g := resend.GapFor(orders.TriggerRebalanceUpsize, 2*time.Hour); g != 2*time.Hour {
+		t.Errorf("top-up gap with -gap 2h = %s, want 2h", g)
+	}
+	if g := resend.GapFor(orders.TriggerRepair, 0); g != resend.DefaultGap {
+		t.Errorf("repair gap = %s, want the default", g)
 	}
 }
 
@@ -253,13 +313,32 @@ func TestResends_PriceProtectionStays(t *testing.T) {
 	f.cfg.MinPremiumBTC = 0.02 // the mid of bid 0.019 / ask 0.021
 	f.startRun()
 
-	eventually(t, 5*time.Second, "the entry re-sent twice", func() bool { return len(f.exch.sells()) >= 6 })
+	// Wait on the journal itself: a sell is journaled only after Submit returns,
+	// so the exchange can hold a sell the journal does not have yet.
+	var data []byte
+	var cs []*resend.Chain
+	eventually(t, 5*time.Second, "the entry re-sent twice in the journal", func() bool {
+		data = buf.snapshot()
+		lines, _, err := resend.ReadJournal(bytes.NewReader(data))
+		if err != nil {
+			return false
+		}
+		cs = resend.Chains(lines, 0)
+		if len(cs) != 2 {
+			return false
+		}
+		for _, c := range cs {
+			if c.Resends < 2 || c.Timeouts < 2 {
+				return false
+			}
+		}
+		return true
+	})
 	for _, o := range f.exch.sells() {
 		if o.LimitPrice < 0.02-1e-12 {
 			t.Errorf("sell sent at %g, under the mid floor and min premium 0.02", o.LimitPrice)
 		}
 	}
-	data := buf.snapshot()
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
 	amends := 0
@@ -277,14 +356,6 @@ func TestResends_PriceProtectionStays(t *testing.T) {
 		t.Error("the entry must step down while resting")
 	}
 
-	lines, _, err := resend.ReadJournal(bytes.NewReader(data))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cs := resend.Chains(lines, 0)
-	if len(cs) != 2 {
-		t.Fatalf("want one chain per leg, got %d: %+v", len(cs), cs)
-	}
 	for _, c := range cs {
 		if c.Trigger != orders.TriggerEntry || c.Resends < 2 || c.Timeouts < 2 || c.Outcome == resend.OutcomeFilled {
 			t.Errorf("chain %+v: want an entry re-sent at least twice after timeouts, unfilled", c)

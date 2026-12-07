@@ -26,7 +26,7 @@ func main() {
 	toStr := flag.String("to", "", "window end, YYYY-MM-DD or RFC 3339 (default: now)")
 	days := flag.Int("days", 7, "window length when -from is not set")
 	minResends := flag.Int("min", resend.DefaultMinResends, "a sell counts as looped when re-sent this many times or more")
-	gap := flag.Duration("gap", resend.DefaultGap, "a new sell of the same leg within this time of a timeout is its re-send")
+	gap := flag.Duration("gap", resend.DefaultGap, "a new entry or repair sell of the same leg within this time of a timeout is its re-send (a rebalance top-up: at least resend.TopUpGap)")
 	asJSON := flag.Bool("json", false, "print the report as JSON instead of Markdown")
 	flag.Parse()
 

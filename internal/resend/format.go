@@ -15,8 +15,9 @@ func (r Report) Markdown(name string) string {
 		title += " — " + name
 	}
 	fmt.Fprintf(&b, "# %s\n\n", title)
-	fmt.Fprintf(&b, "Window %s → %s (UTC). A sell is looped when re-sent %d times or more after a fill timeout; a re-send counts within %.0f min of the timeout.\n\n",
-		r.From.UTC().Format("2006-01-02 15:04"), r.To.UTC().Format("2006-01-02 15:04"), r.MinResends, r.GapMinutes)
+	fmt.Fprintf(&b, "Window %s → %s (UTC). A sell is looped when re-sent %d times or more after a fill timeout; "+
+		"a re-send counts within %.0f min of the timeout (%.0f min for a rebalance top-up, whose retry backs off).\n\n",
+		r.From.UTC().Format("2006-01-02 15:04"), r.To.UTC().Format("2006-01-02 15:04"), r.MinResends, r.GapMinutes, r.TopUpGapMinutes)
 	fmt.Fprintf(&b, "Looped: %d of %d sells.\n\n", r.Looped, r.Chains)
 
 	b.WriteString("| Week | Sells | Looped | Looped % | Filled | Median min to fill | Max min to fill | Most re-sends |\n")

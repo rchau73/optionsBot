@@ -4,10 +4,15 @@
 // changes no pricing, floor or timeout.
 //
 // A chain is one leg's attempts: the first sell of a (strategy, slot, option
-// type, trigger) and every sell of the same key sent within Gap of the
-// previous attempt's order_timeout cancel that filled nothing. It ends at the
-// first fill (whole or partial), at a cancel for another reason (a freeze, a
-// shed, the kill switch), or when no re-send follows within Gap.
+// type, trigger) and every sell of the same key sent within the gap of the
+// previous attempt's order_timeout cancel that filled nothing (Gap for entries
+// and repairs, TopUpGap for rebalance top-ups, whose retry backs off up to an
+// hour). An attempt the journal never settles (a restart's cancel_all, an
+// exchange cancel or reject write no line) counts as ended once a new sell of
+// its key comes more than UnsettledAfter after it: that sell is its re-send,
+// counted in Chain.Unsettled. A chain ends at the first fill (whole or
+// partial), at a cancel for another reason (a freeze, a shed, the kill
+// switch), or when no re-send follows within the gap.
 package resend
 
 import (
@@ -15,13 +20,26 @@ import (
 	"sort"
 	"time"
 
+	"optionsbot/internal/config"
 	"optionsbot/internal/orders"
 )
 
-// DefaultGap is how long after a timeout a new sell of the same leg still
-// counts as its re-send. The fill timeout is minutes; a re-send held longer
-// (a skip, a freeze) is a new attempt, not the loop #1002 is about.
+// DefaultGap is how long after a timeout a new entry or repair sell of the
+// same leg still counts as its re-send. The fill timeout is minutes; a
+// re-send held longer (a skip, a freeze) is a new attempt, not the loop #1002
+// is about.
 const DefaultGap = 30 * time.Minute
+
+// TopUpGap is the same for a rebalance top-up: its retry backs off to
+// rebalance_retry_max_minutes (60) after unfilled passes in a row, and the
+// pass runs on a later cycle, so the gap is the longest wait plus a margin.
+const TopUpGap = time.Duration(config.FixedRebalanceRetryMaxMinutes)*time.Minute + 30*time.Minute
+
+// UnsettledAfter is how long a resting sell lasts at most: twice the fill
+// timeout (order_fill_timeout_sec), leaving room for the cycle that cancels
+// it. A sell older than that with no cancel or fill line was settled off the
+// journal.
+const UnsettledAfter = 2 * time.Duration(config.FixedOrderFillTimeoutSec) * time.Second
 
 // DefaultMinResends is the issue's threshold: a chain re-sent 5 times or more.
 const DefaultMinResends = 5
@@ -30,7 +48,7 @@ const DefaultMinResends = 5
 const (
 	OutcomeFilled    = "filled"     // an attempt filled (whole or in part)
 	OutcomeCancelled = "cancelled"  // cancelled for another reason (Chain.CancelReason)
-	OutcomeNotFilled = "not_filled" // timed out and was not sent again within Gap
+	OutcomeNotFilled = "not_filled" // timed out and was not sent again within the gap
 	OutcomeWorking   = "working"    // the last attempt was still resting when the journal ends
 )
 
@@ -65,6 +83,7 @@ type Chain struct {
 	Orders       int             `json:"orders"`      // attempts sent
 	Resends      int             `json:"resends"`     // Orders − 1
 	Timeouts     int             `json:"timeouts"`    // attempts cancelled by order_timeout with no fill
+	Unsettled    int             `json:"unsettled"`   // attempts with no cancel or fill line, re-sent after UnsettledAfter
 	Outcome      string          `json:"outcome"`
 	CancelReason string          `json:"cancel_reason,omitempty"`
 	FillPrice    float64         `json:"fill_price,omitempty"`
@@ -76,7 +95,15 @@ type Chain struct {
 
 	waiting    bool      // the last attempt timed out unfilled: a re-send may follow
 	lastCancel time.Time // when it did
+	lastSubmit time.Time
 	closed     bool
+}
+
+func (c *Chain) lastInstrument() string {
+	if n := len(c.Instruments); n > 0 {
+		return c.Instruments[n-1]
+	}
+	return ""
 }
 
 type chainKey struct {
@@ -91,17 +118,26 @@ var sellTriggers = map[string]bool{
 	orders.TriggerEntry: true, orders.TriggerRepair: true, orders.TriggerRebalanceUpsize: true,
 }
 
-// Chains groups the journal's sells into chains, ordered by start. lines may
-// come in any order; gap ≤ 0 uses DefaultGap.
-func Chains(lines []Line, gap time.Duration) []*Chain {
+// GapFor is the re-send gap of a trigger: at least TopUpGap for a rebalance
+// top-up, gap otherwise; gap ≤ 0 uses DefaultGap.
+func GapFor(trigger string, gap time.Duration) time.Duration {
 	if gap <= 0 {
 		gap = DefaultGap
 	}
+	if trigger == orders.TriggerRebalanceUpsize && gap < TopUpGap {
+		return TopUpGap
+	}
+	return gap
+}
+
+// Chains groups the journal's sells into chains, ordered by start. lines may
+// come in any order; gap ≤ 0 uses DefaultGap (top-ups: GapFor).
+func Chains(lines []Line, gap time.Duration) []*Chain {
 	ls := append([]Line(nil), lines...)
 	sort.SliceStable(ls, func(i, j int) bool { return ls[i].At.Before(ls[j].At) })
 
 	var all []*Chain
-	open := map[chainKey]*Chain{}
+	open := map[chainKey][]*Chain{} // a key's chains not closed yet: two strangles of one slot can each have one
 	byOrder := map[string]*Chain{}
 	for _, l := range ls {
 		switch l.Event {
@@ -110,18 +146,27 @@ func Chains(lines []Line, gap time.Duration) []*Chain {
 				continue
 			}
 			k := keyOf(l)
-			c := open[k]
-			if c == nil || c.closed || !c.waiting || l.At.Sub(c.lastCancel) > gap {
+			var live []*Chain
+			for _, c := range open[k] {
+				if !c.closed {
+					live = append(live, c)
+				}
+			}
+			c := pickChain(live, l, GapFor(l.Trigger, gap))
+			if c == nil {
 				c = &Chain{StrategyID: l.StrategyID, Slot: l.Slot, OptionType: l.OptionType, Trigger: l.Trigger,
 					Qty: l.Qty, Start: l.At, FirstPrice: l.LimitPrice}
 				all = append(all, c)
-				open[k] = c
+				live = append(live, c)
+			} else if !c.waiting {
+				c.Unsettled++ // its last attempt never settled in the journal
 			}
+			open[k] = live
 			c.waiting = false
 			c.Orders++
-			c.End = l.At
+			c.End, c.lastSubmit = l.At, l.At
 			c.LastPrice = l.LimitPrice
-			if n := len(c.Instruments); n == 0 || c.Instruments[n-1] != l.Instrument {
+			if c.lastInstrument() != l.Instrument {
 				c.Instruments = append(c.Instruments, l.Instrument)
 			}
 			byOrder[l.OrderID] = c
@@ -170,6 +215,44 @@ func Chains(lines []Line, gap time.Duration) []*Chain {
 	return all
 }
 
+// pickChain is the open chain the new sell l re-sends, or nil for a new
+// chain. A chain whose last attempt timed out within gap comes first; then
+// one whose last attempt was never settled and is older than UnsettledAfter
+// (by at most gap more). Among several, the one that last sent l's
+// instrument wins, then the one waiting longest.
+func pickChain(live []*Chain, l Line, gap time.Duration) *Chain {
+	rank := func(c *Chain) (int, time.Time) { // lower is better
+		r, since := 0, c.lastCancel
+		if !c.waiting {
+			r, since = 2, c.lastSubmit
+		}
+		if c.lastInstrument() != l.Instrument {
+			r++
+		}
+		return r, since
+	}
+	var best *Chain
+	for _, c := range live {
+		if c.waiting {
+			if l.At.Sub(c.lastCancel) > gap {
+				continue
+			}
+		} else if age := l.At.Sub(c.lastSubmit); age <= UnsettledAfter || age > UnsettledAfter+gap {
+			continue // still resting, or too long ago
+		}
+		if best == nil {
+			best = c
+			continue
+		}
+		rc, tc := rank(c)
+		rb, tb := rank(best)
+		if rc < rb || (rc == rb && tc.Before(tb)) {
+			best = c
+		}
+	}
+	return best
+}
+
 func (c *Chain) fill(at time.Time, price float64) {
 	c.Outcome, c.closed = OutcomeFilled, true
 	c.MinutesToFill = at.Sub(c.Start).Minutes()
@@ -200,13 +283,14 @@ type Week struct {
 
 // Report is the measure over a window.
 type Report struct {
-	From       time.Time `json:"from"`
-	To         time.Time `json:"to"`
-	MinResends int       `json:"min_resends"`
-	GapMinutes float64   `json:"gap_minutes"`
-	Chains     int       `json:"chains"`
-	Looped     int       `json:"looped"`
-	Weeks      []Week    `json:"weeks"`
+	From            time.Time `json:"from"`
+	To              time.Time `json:"to"`
+	MinResends      int       `json:"min_resends"`
+	GapMinutes      float64   `json:"gap_minutes"`       // entries and repairs
+	TopUpGapMinutes float64   `json:"topup_gap_minutes"` // rebalance top-ups
+	Chains          int       `json:"chains"`
+	Looped          int       `json:"looped"`
+	Weeks           []Week    `json:"weeks"`
 	// Loops lists every looped chain, oldest first.
 	Loops []*Chain `json:"loops"`
 }
@@ -218,10 +302,10 @@ func Build(chains []*Chain, from, to time.Time, minResends int, gap time.Duratio
 	if minResends <= 0 {
 		minResends = DefaultMinResends
 	}
-	if gap <= 0 {
-		gap = DefaultGap
-	}
-	r := Report{From: from, To: to, MinResends: minResends, GapMinutes: gap.Minutes(), Loops: []*Chain{}}
+	r := Report{From: from, To: to, MinResends: minResends,
+		GapMinutes:      GapFor(orders.TriggerEntry, gap).Minutes(),
+		TopUpGapMinutes: GapFor(orders.TriggerRebalanceUpsize, gap).Minutes(),
+		Loops:           []*Chain{}}
 	idx := map[string]int{}
 	for d := weekStart(from); d.Before(to); d = d.AddDate(0, 0, 7) {
 		idx[weekName(d)] = len(r.Weeks)
