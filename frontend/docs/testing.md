@@ -5,8 +5,8 @@ The commands are in its "Develop" section.
 
 ## Viewport check
 
-**Viewport check (#309, every page since #425).** `npm run test:phone` has its config and tests in `e2e/`, runs Chromium only, and needs Go for `cmd/monitor-demo`.
-It starts two demo bots (BTC on 127.0.0.1:18191, ETH on :18192).
+**Viewport check (#309, every page since #425).** `npm run test:phone` has its config and tests in `e2e/`, runs Chromium only (the WebKit pass is apart, below), and needs Go for `cmd/monitor-demo`.
+It starts two demo bots (BTC on 127.0.0.1:18191, ETH on :18192), and a third, SOL (USDC-settled, :18193), that only the content states read (below).
 It builds and starts the monitor on 127.0.0.1:3290, wired to those two bots only.
 The monitor runs with a throwaway admin and a random `AUTH_SECRET` on an in-memory user database.
 It has no audit, analytics or service token, and a `.env.local` cannot redirect it.
@@ -39,6 +39,33 @@ A page not yet in the baseline is held to what the recorded pages accept at that
 What it measures and why: [`docs/responsive-audit.md`](responsive-audit.md) "Measured in a browser".
 Not part of `npm test` (Jest only).
 `__tests__/phone-check.test.jsx` covers its measuring and comparing code in Jest.
+
+### Content states
+
+**Content states (#1018), report-only.** After the dialogs, the same run measures the screens a person sees with content, which the pages above show empty, at 360 × 800 and 390 × 844 (`STATE_WIDTHS`).
+The list is `CONTENT_STATES` in `e2e/phoneStates.js`, in alphabetical order; how each is reached is `STATE_SETUP` in `e2e/contentStates.js`.
+- The assistant panel with an answer and its source chips (`assistant-answer`), a report's request check (`assistant-request-check`), a draft request card (`assistant-draft`), the My requests tab (`assistant-my-requests`) and the monthly NPS card (`assistant-survey`).
+  The question is typed in the panel as a person would; the reply is the fixed fixture of `e2e/assistantFixture.js`, answered in the browser: no model call (the run's monitor has no key), nothing stored.
+  Flag, Did this help?, Send for review and the survey's answers are refused there.
+- How it works with the BTC bot chosen (`how-it-works-bot`, `/how-it-works?bot=btc`): its pictures and cards, which the menu page (a bot picker on demo data) does not show.
+- A USDC-settled bot (`usdc-overview`, `usdc-positions`, `usdc-income`, `usdc-worst-case`): a third demo bot, `cmd/monitor-demo -underlying SOL` on 127.0.0.1:18193, with every amount in USDC.
+  The monitor stays wired to BTC and ETH only (`BOT_APIS`), so every other page is measured as before; while a USDC state is measured the browser is told the one bot is `sol` and its reads go to that demo (`PHONE_SOL_API`), GET only.
+Each state is measured for page overflow and its cause, controls under 44 px, form fields under 16 px (iOS zooms on focus; `measureFields` in `e2e/measure.js`) and clipped text (`measureResize`).
+The results go under `content_states` in `docs/responsive-measured.json`: `states.<name>.widths.<360|390>`, `screens_with` per finding kind, `ranked` (each finding by the number of screens it is on) and `not_rendered`.
+A state whose content never shows (its element, e.g. the draft card, not on screen within 20 s) is listed in `not_rendered` with the reason and has no figures: it is never counted as measured or clean.
+Screenshots: `test-results/phone/state-<name>-<width>.png`.
+None of it is compared with `e2e/phone-baseline.json`: the baseline's pass and fail rules are unchanged, and a content state fails no run.
+The write guard covers the states too: any write to `/api` no route answers is refused and fails the run, as for the dialogs.
+`__tests__/phone-states.test.js` covers the summariser, the report, the field measure and the fixture in Jest.
+
+### WebKit pass
+
+**WebKit pass (#1018), report-only, a local run.** iPhone Safari draws with WebKit, the check with Chromium.
+`npm run test:phone:webkit` (`PHONE_WEBKIT=1`, the `webkit` project; `npx playwright install webkit` once) opens every page above and every content state in WebKit at 360 × 800 and 390 × 844 (`e2e/webkit.spec.js`).
+It measures the same four findings and writes `e2e/webkit-report.json` (git-ignored, `engine: "webkit"`), apart from Chromium's figures; a page or state that does not render is listed in `not_rendered` with the reason.
+No finding fails it and it reads no baseline; only a write to `/api` no route answers fails it, as in the Chromium run.
+It is not in CI: the WebKit browser and its system libraries are a second install of the job, and its run time has not been measured on CI's runner yet; `npm run test:phone` stays Chromium only.
+The ranked findings of a reviewed run go in `docs/product/responsive-a11y-baseline.md` "Content states and the WebKit pass".
 
 ### In CI
 

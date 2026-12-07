@@ -815,8 +815,9 @@ describe("Scenario: the dialogs are measured safely", () => {
     // Delete my account is left on its first screen: Continue and Delete are never clicked.
     expect(spec).not.toMatch(/Continue|"Delete my account", exact: true \}\)\.click|Skip and delete/);
     // Any other write while the dialogs are opened is refused in the browser and fails the run.
-    expect(spec).toMatch(/guardWrites = true;\s*for \(const name of DIALOG_NAMES\)/);
-    expect(spec).toMatch(/if \(!guardWrites \|\| !isApiWrite\(req\.method\(\), req\.url\(\)\)\) return route\.fallback\(\);\s*unanswered\.push/);
+    // The guard is e2e/contentStates.js guardApiWrites since #1018, shared with the WebKit pass.
+    expect(spec).toMatch(/guard\.on = true;\s*for \(const name of DIALOG_NAMES\)/);
+    expect(read("e2e/contentStates.js")).toMatch(/if \(!guard\.on \|\| !isApiWrite\(req\.method\(\), req\.url\(\)\)\) return route\.fallback\(\);\s*guard\.unanswered\.push/);
     expect(spec).toMatch(/expect\(unanswered, /);
     // Every dialog is left with Escape.
     expect(spec).toMatch(/await page\.keyboard\.press\("Escape"\);\s*await expect\(page\.getByRole\("dialog"\)\)\.toHaveCount\(0\)/);

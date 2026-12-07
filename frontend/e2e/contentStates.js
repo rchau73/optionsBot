@@ -1,0 +1,188 @@
+// The content states (#1018), driven in the browser for both passes
+// (e2e/phone.spec.js in Chromium, e2e/webkit.spec.js in WebKit): each opens
+// its page, gets its content answered in the browser (e2e/assistantFixture.js,
+// the demo's USDC bot), waits for the element that shows it and measures it at
+// STATE_WIDTHS. A state whose content never shows is listed as not rendered
+// with the reason. Nothing reaches a bot or the user database: every write
+// these routes see is refused, and guardApiWrites records any other.
+import path from "node:path";
+import { expect } from "@playwright/test";
+import { ANSWERS_NOT_DUE, ASSISTANT_REPLIES, ASSISTANT_STATE, MY_REQUESTS, NPS_DUE } from "./assistantFixture.js";
+import { measureFields, measurePage, measureResize } from "./measure.js";
+import { isApiWrite } from "./phone.js";
+import { CONTENT_STATES, STATE_WIDTHS, USDC_BOT, measuredState, notRenderedState, summarisePhoneState } from "./phoneStates.js";
+
+/** What every write answered in the browser gets: refused, nothing is sent. */
+export const REFUSED = { status: 403, json: { error: "phone check: nothing is sent" } };
+
+/**
+ * Routes answered in the browser for a while (#990): installed, then removed
+ * once `fn` is done, so the screens measured before and after see the demo's own answers.
+ */
+export async function withRoutes(page, routes, fn) {
+  for (const [url, handler] of routes) await page.route(url, handler);
+  try {
+    return await fn();
+  } finally {
+    for (const [url, handler] of routes) await page.unroute(url, handler);
+  }
+}
+
+/**
+ * Registered before any other route, so it runs last (#990): while `on`, a
+ * write to /api that no route answered is refused and recorded in
+ * `unanswered`; the spec fails the run on any.
+ */
+export async function guardApiWrites(page) {
+  const guard = { on: false, unanswered: [] };
+  await page.route(
+    (url) => url.pathname.startsWith("/api/"),
+    (route) => {
+      const req = route.request();
+      if (!guard.on || !isApiWrite(req.method(), req.url())) return route.fallback();
+      guard.unanswered.push(`${req.method()} ${new URL(req.url()).pathname}`);
+      return route.fulfill(REFUSED);
+    },
+  );
+  return guard;
+}
+
+const json = (body) => (route) => route.fulfill({ json: body, headers: { "Cache-Control": "no-store" } });
+// A GET answered with `body`; any other method refused.
+const readOnly = (body) => (route) => (route.request().method() === "GET" ? json(body)(route) : route.fulfill(REFUSED));
+const refuse = (route) => route.fulfill(REFUSED);
+
+// The assistant on, with `reply` to every question (none: refused); its flag,
+// feedback and request writes refused; My requests the fixed list.
+const assistantRoutes = (reply) => [
+  ["**/api/assistant", (route) => (route.request().method() === "GET" ? json(ASSISTANT_STATE)(route) : reply ? json(reply)(route) : route.fulfill(REFUSED))],
+  ["**/api/assistant/requests", readOnly(MY_REQUESTS)],
+  ["**/api/assistant/flag", refuse],
+  ["**/api/assistant/feedback", refuse],
+];
+
+// The NPS card due (or not) whatever the user database holds; the four answers
+// card not due. Due also needs a week that is not losing (lib/analytics/nps.js
+// losingWeek), so each bot's 7-day result is answered as a gain while it is measured.
+const isPerformance = (url) => /^\/api\/bots\/[^/]+\/performance$/.test(url.pathname);
+const surveyRoutes = (due) => [
+  ["**/api/survey/nps", readOnly(due ? NPS_DUE : { ...NPS_DUE, due: false })],
+  ["**/api/survey/answers", readOnly(ANSWERS_NOT_DUE)],
+  ...(due ? [[isPerformance, readOnly({ range: "7d", net_pnl_known: true, net_pnl: 1 })]] : []),
+];
+
+// The demo's USDC bot (cmd/monitor-demo -underlying SOL, PHONE_SOL_API): the
+// monitor is wired to BTC and ETH only, so the browser is told the one bot is
+// sol and its reads go to the SOL demo directly, as the monitor's read-only
+// proxy would send them (/api/bots/<bot>/<path> → <bot>/api/<path>).
+const isUsdcBot = (url) => url.pathname.startsWith(`/api/bots/${USDC_BOT}/`);
+const usdcRoutes = () => [
+  ["**/api/bots", readOnly({ bots: [{ name: USDC_BOT }], pollMs: 1000 })],
+  [
+    isUsdcBot,
+    async (route) => {
+      if (route.request().method() !== "GET") return route.fulfill(REFUSED);
+      const url = new URL(route.request().url());
+      const rest = url.pathname.slice(`/api/bots/${USDC_BOT}`.length);
+      return route.fulfill({ response: await route.fetch({ url: `${process.env.PHONE_SOL_API}/api${rest}${url.search}` }) });
+    },
+  ],
+];
+
+const askButton = (page) => page.getByRole("button", { name: /^Ask\b/ }).first();
+const panel = (page) => page.getByLabel("Assistant", { exact: true }).first();
+
+// Opens the panel and asks the state's question, as a person types it.
+const askQuestion = (name) => async (page) => {
+  await askButton(page).click();
+  const box = panel(page).getByLabel("Your question");
+  await box.fill(ASSISTANT_REPLIES[name].question);
+  await box.press("Enter");
+};
+
+/**
+ * How each content state (phoneStates.js CONTENT_STATES) is reached: the
+ * routes it needs, what is clicked after the page loads, and the element that
+ * shows its content is on screen.
+ */
+export const STATE_SETUP = {
+  "assistant-answer": {
+    routes: [...assistantRoutes(ASSISTANT_REPLIES["assistant-answer"].reply), ...surveyRoutes(false)],
+    open: askQuestion("assistant-answer"),
+    shown: (page) => page.getByTestId("assistant-answer").getByRole("list", { name: "Sources" }),
+  },
+  "assistant-draft": {
+    routes: [...assistantRoutes(ASSISTANT_REPLIES["assistant-draft"].reply), ...surveyRoutes(false)],
+    open: askQuestion("assistant-draft"),
+    shown: (page) => page.getByTestId("request-draft"),
+  },
+  "assistant-my-requests": {
+    routes: [...assistantRoutes(null), ...surveyRoutes(false)],
+    open: async (page) => {
+      await askButton(page).click();
+      await panel(page).getByRole("tab", { name: "My requests" }).click();
+    },
+    shown: (page) => page.getByRole("list", { name: "My requests" }),
+  },
+  "assistant-request-check": {
+    routes: [...assistantRoutes(ASSISTANT_REPLIES["assistant-request-check"].reply), ...surveyRoutes(false)],
+    open: askQuestion("assistant-request-check"),
+    shown: (page) => page.getByRole("list", { name: "Request check" }),
+  },
+  "assistant-survey": {
+    routes: [...assistantRoutes(null), ...surveyRoutes(true)],
+    open: (page) => askButton(page).click(),
+    shown: (page) => page.getByLabel("Optional question from the team"),
+  },
+  "how-it-works-bot": {
+    shown: (page) => page.locator('article[aria-label="How it works"] svg[role=img]').first(),
+  },
+  "usdc-income": { routes: usdcRoutes(), shown: (page) => page.getByText(/USDC/).first() },
+  "usdc-overview": { routes: usdcRoutes(), shown: (page) => page.getByText(/USDC/).first() },
+  "usdc-positions": { routes: usdcRoutes(), shown: (page) => page.getByText(/USDC/).first() },
+  "usdc-worst-case": { routes: usdcRoutes(), shown: (page) => page.getByText(/USDC/).first() },
+};
+
+/** One screen as it is now: what measurePage, measureResize and measureFields read. */
+export async function measurePhoneScreen(page) {
+  return { page: await page.evaluate(measurePage), resize: await page.evaluate(measureResize), fields: await page.evaluate(measureFields) };
+}
+
+/** The screen at each of STATE_WIDTHS → { width name: summarisePhoneState }; screenshots under `shots` when given. */
+export async function measureAtStateWidths(page, name, shots = null) {
+  const widths = {};
+  for (const vp of STATE_WIDTHS) {
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await page.waitForTimeout(500);
+    widths[vp.name] = summarisePhoneState(await measurePhoneScreen(page));
+    if (shots) await page.screenshot({ path: path.join(shots, `${name}-${vp.name}.png`), fullPage: true });
+  }
+  return widths;
+}
+
+/**
+ * Every content state, each measured or listed as not rendered with its
+ * reason (a timeout, a missing element): { name: measuredState | notRenderedState }.
+ * `prefix` names the screenshots (state-, webkit-state-).
+ */
+export async function measureContentStates(page, { shots = null, prefix = "state-" } = {}) {
+  const states = {};
+  for (const s of CONTENT_STATES) {
+    const setup = STATE_SETUP[s.name];
+    const at = s.path;
+    try {
+      states[s.name] = await withRoutes(page, setup.routes ?? [], async () => {
+        await page.setViewportSize({ width: STATE_WIDTHS[0].width, height: STATE_WIDTHS[0].height });
+        await page.goto(at);
+        await page.locator("main").first().waitFor({ timeout: 30_000 });
+        await page.waitForTimeout(2000); // the first poll of the bot arrives, the page hydrates
+        if (setup.open) await setup.open(page);
+        await expect(setup.shown(page), `${s.name}: its content is not on screen`).toBeVisible({ timeout: 20_000 });
+        return measuredState(s.what, at, await measureAtStateWidths(page, `${prefix}${s.name}`, shots));
+      });
+    } catch (err) {
+      states[s.name] = notRenderedState(s.what, at, err);
+    }
+  }
+  return states;
+}
