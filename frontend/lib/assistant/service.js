@@ -22,6 +22,7 @@ import { AI_NOTICE, DONT_KNOW, FALLBACK_REPLY, REFUSAL } from "./phrases";
 import { REQUEST_ANSWERED, REQUEST_DRAFT, REQUEST_NONE, checkRequest, emptyChecklist, looksLikeReport } from "./request";
 import { HelpIndex, noAnswer } from "./search";
 import { DRAFT_TEXT, NEEDS_INFO_TEXT } from "@/lib/assistantRequests";
+import { settlementUnit } from "@/lib/details";
 import { formatAge, formatCoin, formatDateTime, formatPct, formatPrice } from "@/lib/format";
 import { L10_ANALYSIS_GATE_OPEN } from "@/lib/lab";
 import { plainFreeze } from "@/lib/overview";
@@ -215,7 +216,7 @@ function legPassage(bot, strangle, leg, chart, holds, unit) {
 export function livePassages(bot, { status = null, positions = null, payoff = null } = {}) {
   if (!status && !positions) return [];
   const out = status ? [marketPassage(bot, status)] : [];
-  const unit = status?.unit || status?.underlying || positions?.underlying || ""; // USDC for SOL/XRP (#837)
+  const unit = status?.unit || settlementUnit(status?.underlying || positions?.underlying || ""); // USDC for SOL/XRP (#837), also from an older bot (#1016)
   const charts = new Map((payoff?.strangles ?? []).map((s) => [s.strangle_id, s]));
   for (const st of positions?.strangles ?? []) {
     const chart = charts.get(st.id);
@@ -601,36 +602,47 @@ const PERF_WINDOWS = { "7d": "Last 7 days", "30d": "Last 30 days" };
 /** "−1.3%", "+2.0%": a % as the monitor signs it; "unknown" when it is not a number. */
 const signedPct = (v) => fig(v, (x) => formatSignedPct(x));
 
-/** Net P&L after fees, in coin and in USD at the window's last spot. */
+/** An amount in its unit: USDC in cents (as the monitor's formatMoney), a coin with 5 decimals. */
+const perfAmount = (v, unit) => formatCoin(v, unit, unit === "USDC" ? 2 : 5);
+
+/**
+ * Net P&L after fees, in coin and in USD at the window's last spot; a USDC
+ * bot's is already in dollars, so no conversion is added (#1016).
+ */
 function perfNet(p, unit) {
   if (!p.net_pnl_known) return "Net P&L after fees: unknown: no P&L history point in the window.";
+  if (unit === "USDC") return `Net P&L after fees: ${perfAmount(p.net_pnl, unit)}.`;
   const usd = isNum(p.net_pnl_usd) ? `${formatSignedUSD(p.net_pnl_usd)} at the window's last spot` : "USD unknown: no spot recorded in the window";
-  return `Net P&L after fees: ${formatCoin(p.net_pnl, unit, 5)} (${usd}).`;
+  return `Net P&L after fees: ${perfAmount(p.net_pnl, unit)} (${usd}).`;
 }
 
 /** Return on equity, or why it is unknown (the route's equity_reason). */
 function perfReturn(p, unit) {
   if (!p.equity_known || !isNum(p.return_pct)) return `Return on equity: unknown: ${p.equity_reason || "no equity recorded"}.`;
-  return `Return on equity: ${signedPct(p.return_pct)} (equity ${fig(p.equity, (v) => v.toFixed(5))} ${unit} at the start).`;
+  return `Return on equity: ${signedPct(p.return_pct)} (equity ${fig(p.equity, (v) => v.toFixed(unit === "USDC" ? 2 : 5))} ${unit} at the start).`;
 }
 
-/** The return of holding the coin over the same window, and the bot's against it. */
+/**
+ * The return of holding the coin over the same window, and the bot's against
+ * it. "0 % in coin" only for a coin bot: a USDC result is not counted in coins (#1016).
+ */
 function perfHold(p, unit) {
   if (!p.hold_known) return "Holding the coin over the same window: unknown: no spot recorded at the window's start and end.";
   const bot = isNum(p.return_usd_pct)
     ? ` The bot's return in USD: ${signedPct(p.return_usd_pct)}, ${fig(p.excess_return_pct, (v) => formatSignedPct(v).replace("%", " percentage points"))} against holding.`
     : ` The bot's return in USD: unknown: ${p.equity_reason || "no equity recorded"}.`;
-  return `Holding the coin over the same window: ${signedPct(p.hold_return_usd_pct)} in USD, ${formatPct(p.hold_return_coin_pct ?? 0)} in ${unit} (a held coin stays one coin).${bot}`;
+  const inCoin = unit === "USDC" ? "" : `, ${formatPct(p.hold_return_coin_pct ?? 0)} in ${unit} (a held coin stays one coin)`;
+  return `Holding the coin over the same window: ${signedPct(p.hold_return_usd_pct)} in USD${inCoin}.${bot}`;
 }
 
 /** Max drawdown and the worst week, each with its % of equity or why that is unknown. */
 function perfRisk(p, unit) {
   const ofEquity = (pct, note) => (isNum(pct) ? `${signedPct(pct)} of equity` : `% of equity unknown: ${note || p.equity_reason || "no equity recorded"}`);
   const dd = p.max_drawdown ?? {};
-  const drawdown = p.net_pnl_known ? `Max drawdown: ${fig(dd.coin, (v) => formatCoin(v, unit, 5))} (${ofEquity(dd.pct)}).` : "Max drawdown: unknown: no P&L history point in the window.";
+  const drawdown = p.net_pnl_known ? `Max drawdown: ${fig(dd.coin, (v) => perfAmount(v, unit))} (${ofEquity(dd.pct)}).` : "Max drawdown: unknown: no P&L history point in the window.";
   const ww = p.worst_week ?? {};
   const week = ww.known
-    ? `Worst week: ${day(ww.start)} to ${day(ww.end)}, ${fig(ww.coin, (v) => formatCoin(v, unit, 5))} (${ofEquity(ww.pct, ww.pct_note)}).`
+    ? `Worst week: ${day(ww.start)} to ${day(ww.end)}, ${fig(ww.coin, (v) => perfAmount(v, unit))} (${ofEquity(ww.pct, ww.pct_note)}).`
     : "Worst week: unknown: the window does not hold 7 days of P&L history yet.";
   return `${drawdown} ${week}`;
 }
@@ -641,6 +653,15 @@ function perfMissing(p) {
   const of = isNum(p.days) ? ` of ${p.days}` : "";
   if (!missing.length) return `Days with no P&L history: none${of}.`;
   return `Days with no P&L history: ${missing.length}${of} (${missing.join(", ")}), not filled in.`;
+}
+
+/**
+ * The unit of a bot's /api/performance amounts (#1016): the route's `unit`
+ * (the coin for BTC and ETH, USDC for SOL and XRP), else, for an older bot,
+ * the settlement unit of the bot's name in capitals.
+ */
+export function perfUnit(bot, perf7, perf30) {
+  return perf7?.unit || perf30?.unit || settlementUnit(String(bot ?? "").toUpperCase());
 }
 
 /** One window's /api/performance answer as a citable passage. */
@@ -666,9 +687,9 @@ function perfPassage(bot, range, p, unit) {
  * with no history. The route's own figures, signed and with their unit as
  * the monitor shows them, nothing recomputed; an unknown figure reads
  * "unknown" with the route's reason. A window not read (null) is left out.
- * unit: the coin, the bot's name in capitals unless given.
+ * unit: the amounts' unit, perfUnit's unless given.
  */
-export function perfPassages(bot, perf7, perf30, unit = String(bot ?? "").toUpperCase()) {
+export function perfPassages(bot, perf7, perf30, unit = perfUnit(bot, perf7, perf30)) {
   return [
     ["7d", perf7],
     ["30d", perf30],

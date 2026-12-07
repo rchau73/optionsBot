@@ -64,7 +64,7 @@ func TestPerformance_ThirtyDaySummary(t *testing.T) {
 	pts := perfPoints(start, totals, ramp(30, 60000, 100), 2, "BTC")
 	from, to := start.Add(-time.Hour), start.AddDate(0, 0, 29).Add(time.Hour)
 
-	got := api.BuildPerformance(pts, from, to, "30d", "testnet")
+	got := api.BuildPerformance(pts, from, to, "30d", "testnet", "BTC")
 	want := perf.Summarize(pts, 2, from, to)
 
 	if got.Points != 30 || !got.NetPnLKnown || got.NetPnL != want.NetPnL {
@@ -99,7 +99,7 @@ func TestPerformance_ThirtyDaySummary(t *testing.T) {
 func TestPerformance_EquityUnknown(t *testing.T) {
 	start := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
 	pts := perfPoints(start, ramp(10, 0, -0.001), ramp(10, 60000, 100), 0, "")
-	got := api.BuildPerformance(pts, start, start.AddDate(0, 0, 9), "30d", "testnet")
+	got := api.BuildPerformance(pts, start, start.AddDate(0, 0, 9), "30d", "testnet", "BTC")
 
 	if got.EquityKnown || got.Equity != nil || got.EquityReason == "" {
 		t.Fatalf("equity known %v %v reason %q, want unknown with a reason", got.EquityKnown, got.Equity, got.EquityReason)
@@ -123,7 +123,7 @@ func TestPerformance_MissingDaysListed(t *testing.T) {
 	start := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
 	pts := perfPoints(start, ramp(5, 0, 0.001), ramp(5, 60000, 0), 2, "BTC")
 	pts = append(pts[:2], pts[3:]...) // drop 2026-09-03
-	got := api.BuildPerformance(pts, start, start.AddDate(0, 0, 4), "7d", "testnet")
+	got := api.BuildPerformance(pts, start, start.AddDate(0, 0, 4), "7d", "testnet", "BTC")
 
 	if len(got.MissingDays) != 1 || got.MissingDays[0] != "2026-09-03" {
 		t.Fatalf("missing days %v, want [2026-09-03]", got.MissingDays)
@@ -148,6 +148,76 @@ func TestPerformance_EquityFromUSDBalanceAtThatSpot(t *testing.T) {
 	}
 }
 
+// usdcPoints is perfPoints for a SOL bot whose P&L is USDC (#832): the
+// totals in USDC, the spot SOL's, the balance in unit.
+func usdcPoints(start time.Time, totals []float64, balance float64, unit string) []history.Point {
+	pts := perfPoints(start, totals, ramp(len(totals), 150, 1), balance, unit)
+	for i := range pts {
+		pts[i].PnLUnit = history.LinearPnLUnit
+	}
+	return pts
+}
+
+// Scenario: percentages for a USDC account (#1016) — a USD margin balance is
+// taken as USDC, never divided by the coin's spot, so return, drawdown and
+// worst week in % of equity are the USDC P&L ÷ the USDC equity.
+func TestPerformance_USDCBotEquityNotScaledBySpot(t *testing.T) {
+	start := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	// 10 000 USD of margin; a fall of 300 USDC over a week, then a rise.
+	totals := []float64{0, -100, -200, -300, -300, -300, -300, -300, -200, 100}
+	for _, unit := range []string{"USD", "USDC"} {
+		pts := usdcPoints(start, totals, 10000, unit)
+		got := api.BuildPerformance(pts, start, start.AddDate(0, 0, 9), "30d", "testnet", "SOL")
+		if got.Unit != "USDC" {
+			t.Errorf("%s: unit %q, want USDC", unit, got.Unit)
+		}
+		if !got.EquityKnown {
+			t.Fatalf("%s: equity unknown: %s", unit, got.EquityReason)
+		}
+		perfApprox(t, unit+" equity", got.Equity, 10000)
+		perfApprox(t, unit+" return_pct", got.ReturnPct, 1) // +100 of 10 000
+		perfApprox(t, unit+" max_drawdown.pct", got.MaxDrawdown.Pct, -3)
+		perfApprox(t, unit+" worst_week.pct", got.WorstWeek.Pct, -3)
+		// The USD return of a USDC account is its USDC return; only the hold benchmark uses the spot.
+		perfApprox(t, unit+" return_usd_pct", got.ReturnUSDPct, 1)
+		perfApprox(t, unit+" hold_return_usd_pct", got.HoldReturnUSDPct, (159.0/150-1)*100)
+	}
+}
+
+// A USDC bot's balance in the coin (not seen on Deribit today) is valued at its line's spot, never left in coin.
+func TestPerformance_USDCBotCoinBalanceValuedAtSpot(t *testing.T) {
+	start := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	pts := usdcPoints(start, []float64{0, 50}, 20, "SOL")
+	eq, reason, ok := api.EquityInPnLUnit(pts)
+	if !ok || math.Abs(eq-20*150) > 1e-9 || reason == "" {
+		t.Fatalf("equity %v ok %v reason %q, want 3000", eq, ok, reason)
+	}
+	pts[0].MarginBalance, pts[1].MarginBalance = nil, nil
+	if _, reason, ok := api.EquityInPnLUnit(pts); ok || reason == "" {
+		t.Errorf("no balance: ok %v reason %q, want unknown with a reason", ok, reason)
+	}
+}
+
+// Scenario: a coin bot is unchanged — its equity is EquityAtStart and its unit the coin.
+func TestPerformance_CoinBotUnitAndEquityUnchanged(t *testing.T) {
+	start := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	pts := perfPoints(start, ramp(3, 0, 0.001), []float64{50000, 51000, 52000}, 100000, "USD")
+	eq, _, _ := api.EquityAtStart(pts)
+	got, _, _ := api.EquityInPnLUnit(pts)
+	if got != eq {
+		t.Errorf("coin bot equity %v, want EquityAtStart's %v", got, eq)
+	}
+	if p := api.BuildPerformance(pts, start, start.AddDate(0, 0, 2), "7d", "testnet", "BTC"); p.Unit != "BTC" {
+		t.Errorf("unit %q, want BTC", p.Unit)
+	}
+	// No point: the unit is the settlement currency of the underlying.
+	for under, want := range map[string]string{"BTC": "BTC", "ETH": "ETH", "SOL": "USDC", "XRP": "USDC"} {
+		if p := api.BuildPerformance(nil, start, start.AddDate(0, 0, 7), "7d", "testnet", under); p.Unit != want {
+			t.Errorf("%s with no point: unit %q, want %q", under, p.Unit, want)
+		}
+	}
+}
+
 func TestPerformance_LabelIsLiveOnlyForLive(t *testing.T) {
 	for env, want := range map[string]string{"live": "live", "testnet": "testnet", "testnet (demo)": "testnet", "": "testnet"} {
 		if got := api.PerformanceLabel(env); got != want {
@@ -158,7 +228,7 @@ func TestPerformance_LabelIsLiveOnlyForLive(t *testing.T) {
 
 func TestPerformance_EmptyWindow(t *testing.T) {
 	now := time.Date(2026, 9, 10, 0, 0, 0, 0, time.UTC)
-	got := api.BuildPerformance(nil, now.AddDate(0, 0, -7), now, "7d", "testnet")
+	got := api.BuildPerformance(nil, now.AddDate(0, 0, -7), now, "7d", "testnet", "BTC")
 	if got.NetPnLKnown || got.NetPnLUSD != nil || got.EquityKnown || got.WorstWeek.Known || got.MissingDays == nil || len(got.MissingDays) != got.Days {
 		t.Errorf("empty window: %+v", got)
 	}
@@ -182,7 +252,7 @@ func TestAPI_PerformanceRoute(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("status %d", code)
 	}
-	if body["range"] != "30d" || body["label"] != "testnet" || body["equity_known"] != true || body["points"] != float64(20) {
+	if body["range"] != "30d" || body["label"] != "testnet" || body["unit"] != "BTC" || body["equity_known"] != true || body["points"] != float64(20) {
 		t.Errorf("body %v", body)
 	}
 	if math.Abs(body["net_pnl"].(float64)-0.019) > 1e-12 {
