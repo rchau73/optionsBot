@@ -71,6 +71,16 @@ func ParseStopVariant(v string) (StopVariant, error) {
 	return StopVariant{}, fmt.Errorf("stop rule %q: want today, deltagate:M (|Δ| margin over the entry delta, 0–1) or fallcall:K (the call's multiple in a fall)", v)
 }
 
+// Check refuses a fallcall multiple at or under base (stop_loss_multiplier):
+// the variant is a higher multiple, and K ≤ base would tighten the stop or
+// change nothing while its row read as a looser rule (#1000 review).
+func (v StopVariant) Check(base float64) error {
+	if v.Kind == StopFallCall && v.Multiple <= base {
+		return fmt.Errorf("stop rule %s: K must be above the stop multiple %g× (a higher multiple for calls in a fall)", v, base)
+	}
+	return nil
+}
+
 // ParseStopVariants reads a comma-separated list, or "all".
 func ParseStopVariants(v string) ([]StopVariant, error) {
 	if strings.TrimSpace(v) == "all" {

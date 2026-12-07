@@ -228,6 +228,9 @@ func runReplay(o replayOpts) error {
 	if set.Stop, err = replay.ParseStopVariant(o.stopVariant); err != nil {
 		return err
 	}
+	if err = set.Stop.Check(set.Cfg.StopLossMultiplier); err != nil {
+		return err
+	}
 	if set.Stop.String() != replay.StopToday {
 		changed = append(changed, "-stopvariant="+set.Stop.String())
 	}
@@ -551,6 +554,11 @@ func runStopStudy(snaps []recorder.Snapshot, set replay.Settings, o replayOpts, 
 	variants, err := replay.ParseStopVariants(o.stopVariants)
 	if err != nil {
 		return err
+	}
+	for _, v := range variants {
+		if err := v.Check(set.Cfg.StopLossMultiplier); err != nil {
+			return err
+		}
 	}
 	rows, err := replay.StopStudy(snaps, set, variants)
 	if err != nil {

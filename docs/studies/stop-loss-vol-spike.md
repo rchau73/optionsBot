@@ -53,6 +53,12 @@ The issue's metric, over all recorded history (stable and mvp, BTC and ETH journ
 | stable | ETH | 2026-12-04 23:22 | 29JAN27-2100-C | 0.22 | 110 | 12.4 | −250 | +254 |
 | mvp | ETH | 2026-12-04 23:22 | 29JAN27-2000-C | 0.25 | 110 | 12.0 | −231 | +230 |
 
+How it was computed (by hand, no tool):
+- the legs, fills, |Δ|, DVOL and spread are the `stop_loss` `closed` lines of `data/{btc,eth}/orders.log` in each environment and their market snapshot; the premium is the price of the leg's entry `filled` line;
+- "a day later" is the option's mid (bid + ask) ÷ 2 in stable's first hourly mainnet book at least 24 h after the stop: `data/<coin>/data/market/2026-12-06.csv.gz`, 00:00 UTC (BTC 67000-C 0.0085 / 0.0095, ETH 2100-C 0.0125 / 0.0135, ETH 2000-C 0.0155 / 0.017);
+- Stop P&L = (premium − stop price) ÷ premium; paid over the mid a day later = (stop price − that mid) ÷ the premium per option (sizes cancel).
+  The replay's own column uses the same formula (`replay.StopsDayLater`).
+
 - **All the stops the bots ever made are these three, on one night**, all under the delta exit, all calls, all in a fall.
 - Each paid about 2.3–2.7× the leg's premium more than the option's mid a day later: the spike reverted within hours.
 - The stops filled on **testnet**, whose book showed a normal spread (5–12 %), so the spread guard (20 %) did not wait.

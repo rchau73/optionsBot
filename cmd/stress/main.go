@@ -592,7 +592,7 @@ func wingStrike(short *leg, m market, insts []*marketdata.Instrument) (*marketda
 
 func main() {
 	name := flag.String("shock", "crash", "path after the calm days: crash | rally | crash40 | rally40 | crashrally | chop | quiet | flash | normalN | longN (N = random seed)")
-	stopVariantFlag := flag.String("stopvariant", "today", "STUDY (#1000): the stop-loss rule — today (the bot: stop_loss_multiplier for every leg) | deltagate:M (no premium stop while |Δ| < the slot's entry delta + M; the delta exit still acts) | fallcall:K (a call's stop at K× while spot is below its sale's spot); also with -replay")
+	stopVariantFlag := flag.String("stopvariant", "today", "STUDY (#1000): the stop-loss rule — today (the bot: stop_loss_multiplier for every leg) | deltagate:M (no premium stop while |Δ| < the slot's entry delta + M; the delta exit still acts) | fallcall:K (a call's stop at K× while spot is below its sale's spot; K above the stop multiple, 2); also with -replay")
 	replayStopVariants := flag.String("stopvariants", "", "STUDY, with -replay: replay once per stop-loss rule in this list (all = today,deltagate:0.05,deltagate:0.1,deltagate:0.14,fallcall:3,fallcall:4, #1000) and print one table — net, worst week, drawdown, peak IM, max MM, stops and their cost against the mid a day later, stops held, delta exits, MM cuts, re-entries")
 	flag.Float64Var(&roiTP, "tp", 0.50, "take-profit: roll a leg once this share of its premium is earned (roi_take_profit; 1 = off)")
 	flag.Float64Var(&drift, "drift", 0.10, "delta drift: roll a leg whose |delta| falls below this (delta_drift_threshold; 0 = off)")
@@ -729,6 +729,9 @@ func main() {
 		os.Exit(2)
 	}
 	stopVariant, err := replay.ParseStopVariant(*stopVariantFlag)
+	if err == nil {
+		err = stopVariant.Check(stopMult)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)

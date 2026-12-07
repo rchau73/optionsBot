@@ -23,6 +23,13 @@ import (
 // and is back to normal the hour after. A day later the calls trade where
 // they did before the spike.
 func spikeBooks(t *testing.T) ([]recorder.Snapshot, replay.Settings, time.Time) {
+	return spikeBooksOn(t, -0.02, 0)
+}
+
+// spikeBooksOn is spikeBooks with spot moving by move over the day before
+// the spike, and every expiry but the nearest (whose future is the replay's
+// spot) quoting its future basis above spot — a contango.
+func spikeBooksOn(t *testing.T, move, basis float64) ([]recorder.Snapshot, replay.Settings, time.Time) {
 	t.Helper()
 	dir := t.TempDir()
 	start := time.Date(2026, 10, 7, 0, 0, 0, 0, time.UTC)
@@ -30,7 +37,7 @@ func spikeBooks(t *testing.T) ([]recorder.Snapshot, replay.Settings, time.Time) 
 		if h < 4*24 {
 			return 100000
 		}
-		return 100000 * (1 - 0.02*min(1, float64(h-4*24)/24))
+		return 100000 * (1 + move*min(1, float64(h-4*24)/24))
 	})
 	snaps, err := recorder.ReadDir(dir, time.Time{}, time.Time{})
 	if err != nil {
@@ -38,14 +45,20 @@ func spikeBooks(t *testing.T) ([]recorder.Snapshot, replay.Settings, time.Time) 
 	}
 	spike := start.Add(5*24*time.Hour + 2*time.Hour)
 	for i := range snaps {
-		if !snaps[i].At.Equal(spike) {
-			continue
+		nearest := time.Time{}
+		for _, q := range snaps[i].Quotes {
+			if nearest.IsZero() || q.Expiry.Before(nearest) {
+				nearest = q.Expiry
+			}
 		}
 		for j, q := range snaps[i].Quotes {
-			if q.OptionType == "call" {
-				q.Bid, q.Ask, q.Mid, q.Mark = 8*q.Bid, 8*q.Ask, 8*q.Mid, 8*q.Mark
-				snaps[i].Quotes[j] = q
+			if !q.Expiry.Equal(nearest) {
+				q.UnderlyingPrice *= 1 + basis
 			}
+			if q.OptionType == "call" && snaps[i].At.Equal(spike) {
+				q.Bid, q.Ask, q.Mid, q.Mark = 8*q.Bid, 8*q.Ask, 8*q.Mid, 8*q.Mark
+			}
+			snaps[i].Quotes[j] = q
 		}
 	}
 	closes, dvol := flatHistory(start)
@@ -56,7 +69,7 @@ func spikeBooks(t *testing.T) ([]recorder.Snapshot, replay.Settings, time.Time) 
 // spike, when the replays finish, then each rule reports net, worst week,
 // drawdown and peak margin against today's, and the rules that hold a far
 // call's stop hold it.
-func TestStopStudy_ComparesTheVariants(t *testing.T) {
+func TestReplay_StopStudyComparesTheVariants(t *testing.T) {
 	t.Parallel()
 	snaps, set, spike := spikeBooks(t)
 	shipped := set.Cfg.StopLossMultiplier
@@ -115,7 +128,7 @@ func TestStopStudy_ComparesTheVariants(t *testing.T) {
 // premium is bought back at market as today: the replay's default rule (the
 // zero value, cmd/stress's default "today") is the bot's stop, with the
 // same result as the explicit rule.
-func TestStopStudy_TodayIsTheBotsStop(t *testing.T) {
+func TestReplay_StopStudyTodayIsTheBotsStop(t *testing.T) {
 	t.Parallel()
 	snaps, set, spike := spikeBooks(t)
 	def, err := replay.Run(snaps, set)
@@ -142,6 +155,48 @@ func TestStopStudy_TodayIsTheBotsStop(t *testing.T) {
 	}
 	if !stopped {
 		t.Error("the default rule did not buy the calls back at the spike")
+	}
+}
+
+// fallcall measures the fall from the spot at the sale, not from the sold
+// expiry's future: with far futures 1 % over spot and spot up 0.5 % at the
+// spike, price moved towards the calls, so they are stopped at 2× as today
+// (#1000 review: the sale's future made it count as a fall and held them).
+func TestReplay_StopStudyFallMeasuredFromSpot(t *testing.T) {
+	t.Parallel()
+	snaps, set, spike := spikeBooksOn(t, 0.005, 0.01)
+	rows, err := replay.StopStudy(snaps, set, []replay.StopVariant{{}, {Kind: replay.StopFallCall, Multiple: 8}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	today, fall := rows[0].Result, rows[1].Result
+	if today.Stops == 0 {
+		t.Fatal("today: want the spike to stop the calls")
+	}
+	var nearest time.Time
+	byName := map[string]recorder.Quote{}
+	for _, s := range snaps {
+		if s.At.Equal(spike) {
+			byName = s.ByName()
+			for _, q := range s.Quotes {
+				if nearest.IsZero() || q.Expiry.Before(nearest) {
+					nearest = q.Expiry
+				}
+			}
+		}
+	}
+	far := 0
+	for _, s := range today.StopLog {
+		if q, ok := byName[s.Instrument]; ok && !q.Expiry.Equal(nearest) {
+			far++
+		}
+	}
+	if far == 0 {
+		t.Fatalf("no stopped call on a far expiry (stops %+v): the test needs one whose future is over spot", today.StopLog)
+	}
+	if fall.Stops != today.Stops || fall.StopsHeld != 0 || fall.Net != today.Net {
+		t.Errorf("fallcall:8: stops %d held %d net %.6f; today stops %d net %.6f — spot rose since the sale, want the 2× stop as today",
+			fall.Stops, fall.StopsHeld, fall.Net, today.Stops, today.Net)
 	}
 }
 
@@ -210,6 +265,24 @@ func TestParseStopVariants(t *testing.T) {
 		}
 		if strings.Join(names, ",") != strings.Join(c.want, ",") {
 			t.Errorf("%q = %v, want %v", c.in, names, c.want)
+		}
+	}
+}
+
+// fallcall:K is a higher multiple: K at or under the stop multiple is
+// refused, every other rule passes.
+func TestStopVariantCheck(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		in  string
+		bad bool
+	}{{"today", false}, {"deltagate:0.1", false}, {"fallcall:3", false}, {"fallcall:2.01", false}, {"fallcall:2", true}, {"fallcall:1", true}} {
+		v, err := replay.ParseStopVariant(c.in)
+		if err != nil {
+			t.Fatalf("%s: %v", c.in, err)
+		}
+		if err := v.Check(2); (err != nil) != c.bad {
+			t.Errorf("%s: Check(2) = %v, want error %v", c.in, err, c.bad)
 		}
 	}
 }

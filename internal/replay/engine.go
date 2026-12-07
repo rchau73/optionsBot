@@ -948,9 +948,11 @@ func (e *engine) sell(at time.Time, s *strangle, q recorder.Quote, qty, price fl
 func (e *engine) sellInto(at time.Time, s *strangle, q recorder.Quote, qty, price float64, why string) {
 	fee := e.fee(price, qty)
 	e.res.Fills = append(e.res.Fills, LegFill{At: at, Instrument: q.Instrument, Kind: "open", Qty: qty, Price: price, Fee: fee, Why: why})
+	// UnderlyingPrice is the spot at the sale (as openBook's), not q's expiry
+	// future: the stop study's fallcall compares it with e.spot (#1000).
 	p := &orders.Position{ID: fmt.Sprintf("%s#%d", q.Instrument, at.Unix()), Instrument: q.Instrument, Strike: q.Strike,
 		Expiry: q.Expiry, OptionType: q.OptionType, Side: orders.DirectionSell, Qty: qty, EntryPrice: price,
-		UnderlyingPrice: q.UnderlyingPrice, EntryTime: at, PremiumReceived: price * qty, Fees: fee,
+		UnderlyingPrice: e.spot, EntryTime: at, PremiumReceived: price * qty, Fees: fee,
 		CurrentMid: q.LiveMid(), CurrentGreeks: orders.Greeks{Delta: q.Delta, IV: q.IV}, MarkLive: true}
 	s.set(q.OptionType, p)
 	e.cash += price*qty - fee
