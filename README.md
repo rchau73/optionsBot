@@ -374,11 +374,12 @@ go run ./cmd/resends -journal data/eth/orders.log -days 7
 go run ./cmd/resends -journal data/eth/orders.log -from 2026-11-30 -to 2026-12-07 -min 5 -json
 ```
 
-- **A chain** (`internal/resend`, pure `Chains`) is one leg's attempts: sells of the same strategy, slot, option type and trigger, each sent within `-gap` (30 min) of the previous one's `order_timeout` cancel that filled nothing (the strike may move between attempts).
+- **A chain** (`internal/resend`, pure `Chains`) is one leg's attempts: sells of the same strategy, slot, option type and trigger (a repair may continue an entry or top-up, below), each sent within `-gap` (30 min) of the previous one's `order_timeout` cancel that filled nothing (the strike may move between attempts).
   - A rebalance top-up's gap is at least `TopUpGap` (90 min): its retry backs off to 60 min after unfilled passes in a row, so a 30-min gap would split its loop.
   - Two strangles of one slot can each have a chain on the same side: a re-send joins the waiting chain that last sent its instrument, else the one waiting longest.
+  - When one leg of an entry or top-up fills and the other times out, the bot re-sends the missing leg as a `repair`: a repair sell with no repair chain to join continues the timed-out entry or top-up chain of its slot and option type (within the gap), which keeps its first trigger, so the loop and its minutes to fill start at the first sell.
   - A sell the journal never settles (a restart's `cancel_all`, an exchange cancel or reject write no line) counts as ended once a new sell of its key comes more than `UnsettledAfter` (2 × the 90 s fill timeout) after it: that sell is its re-send, counted in `unsettled`.
-  It ends `filled` (the first fill, whole or partial), `cancelled` (another cancel reason: a freeze, a shed, the kill switch), `not_filled` (no re-send within the gap) or `working` (still resting when the journal ends).
+  It ends `filled` (the first fill, whole or partial), `cancelled` (another cancel reason: a freeze, a shed, the kill switch), `not_filled` (no re-send within the gap), `working` (sent less than `UnsettledAfter` before the journal's last line, so still resting) or `unknown` (never settled in the journal and older than that).
 - **Per ISO week** (`Build`): the chains started, those re-sent `-min` (5) times or more, their share, how many filled and their median and longest minutes from the first sell to the fill, and the most re-sends; every looped chain is listed with its instruments, size, first and last price and fill price.
   A week with no sell still has its row.
 

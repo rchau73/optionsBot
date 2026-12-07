@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -71,21 +73,27 @@ func rsChains(t *testing.T, j *rsJournal) []*resend.Chain {
 	if err != nil || bad != 0 {
 		t.Fatalf("ReadJournal: %v, %d bad lines", err, bad)
 	}
-	return resend.Chains(lines, 0)
+	return resend.Chains(lines, 0, time.Time{})
 }
 
 func rsMin(m int) time.Time { return rsStart.Add(time.Duration(m) * time.Minute) }
 
 // The 2026-12-05 ETH call: sent 11 times two minutes apart, filled at 26 min.
+// The first is the entry; once the entry's other leg filled, the bot re-sends
+// the missing call as a repair (finalizePending, repairIncompleteStrangles).
 func rsLoop(j *rsJournal) {
 	var id string
 	for i := 0; i < 11; i++ {
-		id = j.submit(rsMin(2*i), "call", orders.TriggerEntry, rsCall, 0.019)
+		trigger := orders.TriggerRepair
+		if i == 0 {
+			trigger = orders.TriggerEntry
+		}
+		id = j.submit(rsMin(2*i), "call", trigger, rsCall, 0.019)
 		if i < 10 {
 			j.cancel(rsMin(2*i+2), id, orders.TriggerTimeout, 0)
 		}
 	}
-	j.fill(rsMin(26), id, orders.TriggerEntry, 0.0175)
+	j.fill(rsMin(26), id, orders.TriggerRepair, 0.0175)
 }
 
 // Scenario: the loop is measured — a week of journal lines gives the number
@@ -119,7 +127,7 @@ func TestResends_TheLoopIsMeasured(t *testing.T) {
 		t.Errorf("week = %+v, want 1 looped, filled, 10 re-sends, 26 min to fill", w)
 	}
 	c := r.Loops[0]
-	if c.Resends != 10 || c.Timeouts != 10 || c.Outcome != resend.OutcomeFilled || c.FillPrice != 0.0175 ||
+	if c.Trigger != orders.TriggerEntry || c.Resends != 10 || c.Timeouts != 10 || c.Outcome != resend.OutcomeFilled || c.FillPrice != 0.0175 ||
 		c.MinutesToFill != 26 || c.Instruments[0] != rsCall || len(c.Instruments) != 1 {
 		t.Errorf("loop = %+v", c)
 	}
@@ -141,6 +149,7 @@ func TestResends_ChainEnds(t *testing.T) {
 		build   func(j *rsJournal)
 		outcome []string // per chain, by start
 		resends []int
+		end     time.Time // the journal's end; zero = its last sell line
 	}{
 		{"another cancel reason ends the chain", func(j *rsJournal) {
 			a := j.submit(rsMin(0), "call", orders.TriggerEntry, rsCall, 0.02)
@@ -149,12 +158,12 @@ func TestResends_ChainEnds(t *testing.T) {
 			j.cancel(rsMin(4), b, orders.TriggerRiskFrozen, 0)
 			c := j.submit(rsMin(5), "call", orders.TriggerEntry, rsCall, 0.02)
 			j.fill(rsMin(6), c, orders.TriggerEntry, 0.02)
-		}, []string{"cancelled", "filled"}, []int{1, 0}},
+		}, []string{"cancelled", "filled"}, []int{1, 0}, time.Time{}},
 		{"a re-send after the gap is a new chain", func(j *rsJournal) {
 			a := j.submit(rsMin(0), "call", orders.TriggerEntry, rsCall, 0.02)
 			j.cancel(rsMin(2), a, orders.TriggerTimeout, 0)
 			j.submit(rsMin(40), "call", orders.TriggerEntry, rsCall, 0.02)
-		}, []string{"not_filled", "working"}, []int{0, 0}},
+		}, []string{"not_filled", "working"}, []int{0, 0}, time.Time{}},
 		{"a partial fill at the cancel is a fill", func(j *rsJournal) {
 			a := j.submit(rsMin(0), "call", orders.TriggerEntry, rsCall, 0.02)
 			j.cancel(rsMin(2), a, orders.TriggerTimeout, 0)
@@ -162,18 +171,51 @@ func TestResends_ChainEnds(t *testing.T) {
 			j.cancel(rsMin(5), b, orders.TriggerTimeout, 40)
 			j.fill(rsMin(6), b, orders.TriggerEntry, 0.0195)
 			j.submit(rsMin(7), "call", orders.TriggerEntry, rsCall, 0.02) // after a fill: a new chain
-		}, []string{"filled", "working"}, []int{1, 0}},
+		}, []string{"filled", "working"}, []int{1, 0}, time.Time{}},
 		{"the strike can move between attempts", func(j *rsJournal) {
 			a := j.submit(rsMin(0), "call", orders.TriggerEntry, rsCall, 0.02)
 			j.cancel(rsMin(2), a, orders.TriggerTimeout, 0)
 			j.submit(rsMin(3), "call", orders.TriggerEntry, "ETH-29JAN27-2100-C", 0.02)
-		}, []string{"working"}, []int{1}},
-		{"call, put and trigger are separate legs", func(j *rsJournal) {
+		}, []string{"working"}, []int{1}, time.Time{}},
+		{"call and put are separate legs; a repair continues its entry", func(j *rsJournal) {
 			a := j.submit(rsMin(0), "call", orders.TriggerEntry, rsCall, 0.02)
 			j.cancel(rsMin(2), a, orders.TriggerTimeout, 0)
 			j.submit(rsMin(3), "put", orders.TriggerEntry, "ETH-29JAN27-1500-P", 0.02)
 			j.submit(rsMin(4), "call", orders.TriggerRepair, rsCall, 0.02)
-		}, []string{"not_filled", "working", "working"}, []int{0, 0, 0}},
+		}, []string{"working", "working"}, []int{1, 0}, time.Time{}},
+		{"the missing leg of an entry re-sent as a repair is one chain", func(j *rsJournal) {
+			c := j.submit(rsMin(0), "call", orders.TriggerEntry, rsCall, 0.02)
+			p := j.submit(rsMin(0), "put", orders.TriggerEntry, "ETH-29JAN27-1500-P", 0.02)
+			j.fill(rsMin(1), p, orders.TriggerEntry, 0.02)
+			j.cancel(rsMin(2), c, orders.TriggerTimeout, 0)
+			for i := 0; i < 5; i++ {
+				r := j.submit(rsMin(3+3*i), "call", orders.TriggerRepair, rsCall, 0.02)
+				if i < 4 {
+					j.cancel(rsMin(5+3*i), r, orders.TriggerTimeout, 0)
+				} else {
+					j.fill(rsMin(16), r, orders.TriggerRepair, 0.02)
+				}
+			}
+		}, []string{"filled", "filled"}, []int{5, 0}, time.Time{}},
+		{"the missing leg of a top-up re-sent as a repair is one chain", func(j *rsJournal) {
+			c := j.submit(rsMin(0), "call", orders.TriggerRebalanceUpsize, rsCall, 0.02)
+			p := j.submit(rsMin(0), "put", orders.TriggerRebalanceUpsize, "ETH-29JAN27-1500-P", 0.02)
+			j.cancel(rsMin(2), p, orders.TriggerTimeout, 30) // the put filled in part
+			j.cancel(rsMin(2), c, orders.TriggerTimeout, 0)
+			r := j.submit(rsMin(4), "call", orders.TriggerRepair, rsCall, 0.02)
+			j.cancel(rsMin(6), r, orders.TriggerTimeout, 0)
+		}, []string{"not_filled", "filled"}, []int{1, 0}, time.Time{}},
+		{"a repair long after its entry's timeout is a new chain", func(j *rsJournal) {
+			c := j.submit(rsMin(0), "call", orders.TriggerEntry, rsCall, 0.02)
+			j.cancel(rsMin(2), c, orders.TriggerTimeout, 0)
+			j.submit(rsMin(60), "call", orders.TriggerRepair, rsCall, 0.02)
+		}, []string{"not_filled", "working"}, []int{0, 0}, time.Time{}},
+		{"a never-settled sell old at the journal's end is unknown", func(j *rsJournal) {
+			j.submit(rsMin(0), "call", orders.TriggerEntry, rsCall, 0.02)
+		}, []string{"unknown"}, []int{0}, rsMin(60)},
+		{"a sell sent just before the journal's end is still working", func(j *rsJournal) {
+			j.submit(rsMin(0), "call", orders.TriggerEntry, rsCall, 0.02)
+		}, []string{"working"}, []int{0}, rsMin(1)},
 		{"a top-up re-sent after its back-off is one chain", func(j *rsJournal) {
 			// rearmRebalance waits 15, 15, 15, then 30 and 60 min after each unfilled pass.
 			at := rsStart
@@ -182,7 +224,7 @@ func TestResends_ChainEnds(t *testing.T) {
 				j.cancel(at.Add(90*time.Second), id, orders.TriggerTimeout, 0)
 				at = at.Add(90*time.Second + time.Duration(wait)*time.Minute + time.Minute) // the next pass runs a cycle later
 			}
-		}, []string{"not_filled"}, []int{6}},
+		}, []string{"not_filled"}, []int{6}, time.Time{}},
 		{"two strangles of one slot re-sending one side keep their chains", func(j *rsJournal) {
 			at := rsStart
 			for round := 0; round < 6; round++ {
@@ -192,7 +234,7 @@ func TestResends_ChainEnds(t *testing.T) {
 				j.cancel(at.Add(110*time.Second), b, orders.TriggerTimeout, 0)
 				at = at.Add(3 * time.Minute)
 			}
-		}, []string{"not_filled", "not_filled"}, []int{5, 5}},
+		}, []string{"not_filled", "not_filled"}, []int{5, 5}, time.Time{}},
 		{"a sell the journal never settles is re-sent, not a new chain", func(j *rsJournal) {
 			for i := 0; i < 3; i++ {
 				id := j.submit(rsMin(2*i), "call", orders.TriggerEntry, rsCall, 0.02)
@@ -201,17 +243,21 @@ func TestResends_ChainEnds(t *testing.T) {
 			j.submit(rsMin(6), "call", orders.TriggerEntry, rsCall, 0.02) // a deploy's cancel_all writes no line
 			last := j.submit(rsMin(10), "call", orders.TriggerEntry, rsCall, 0.02)
 			j.fill(rsMin(11), last, orders.TriggerEntry, 0.02)
-		}, []string{"filled"}, []int{4}},
+		}, []string{"filled"}, []int{4}, time.Time{}},
 		{"a sell still resting is not re-sent by a new one", func(j *rsJournal) {
 			j.submit(rsMin(0), "call", orders.TriggerEntry, rsCall, 0.02)
 			j.submit(rsMin(1), "call", orders.TriggerEntry, rsCall, 0.02) // within UnsettledAfter
-		}, []string{"working", "working"}, []int{0, 0}},
+		}, []string{"working", "working"}, []int{0, 0}, time.Time{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			j := &rsJournal{}
 			tc.build(j)
-			cs := rsChains(t, j)
+			lines, bad, err := resend.ReadJournal(bytes.NewReader(j.bytes(t)))
+			if err != nil || bad != 0 {
+				t.Fatalf("ReadJournal: %v, %d bad lines", err, bad)
+			}
+			cs := resend.Chains(lines, 0, tc.end)
 			if len(cs) != len(tc.outcome) {
 				t.Fatalf("%d chains, want %d: %+v", len(cs), len(tc.outcome), cs)
 			}
@@ -264,8 +310,33 @@ func TestResends_ReadsOnlySells(t *testing.T) {
 	if err != nil || bad != 1 {
 		t.Fatalf("err %v, bad %d, want one unreadable line", err, bad)
 	}
-	if cs := resend.Chains(lines, 0); len(cs) != 1 {
+	if cs := resend.Chains(lines, 0, time.Time{}); len(cs) != 1 {
 		t.Errorf("a buy is not a sell chain: got %d chains", len(cs))
+	}
+}
+
+// The file reader gives the journal's end from its last line of any event, so
+// a sell no line settled is unknown once the bot has written on past it.
+func TestResends_JournalEndFromLastLine(t *testing.T) {
+	j := &rsJournal{}
+	j.submit(rsMin(0), "call", orders.TriggerEntry, rsCall, 0.02)
+	raw := string(j.bytes(t)) + `{"timestamp":"2026-12-05T05:35:00Z","event":"pnl","total":1}` + "\n"
+	path := filepath.Join(t.TempDir(), "orders.log")
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	lines, bad, end, err := resend.ReadJournalFile(path)
+	if err != nil || bad != 0 {
+		t.Fatalf("ReadJournalFile: %v, %d bad", err, bad)
+	}
+	if !end.Equal(rsMin(60)) {
+		t.Fatalf("end = %s, want the pnl line's %s", end, rsMin(60))
+	}
+	if cs := resend.Chains(lines, 0, end); len(cs) != 1 || cs[0].Outcome != resend.OutcomeUnknown {
+		t.Errorf("chains %+v, want one unknown", cs)
+	}
+	if cs := resend.Chains(lines, 0, time.Time{}); cs[0].Outcome != resend.OutcomeWorking {
+		t.Errorf("without an end the last sell line ends the journal: %+v, want working", cs[0])
 	}
 }
 
@@ -323,7 +394,7 @@ func TestResends_PriceProtectionStays(t *testing.T) {
 		if err != nil {
 			return false
 		}
-		cs = resend.Chains(lines, 0)
+		cs = resend.Chains(lines, 0, time.Time{})
 		if len(cs) != 2 {
 			return false
 		}

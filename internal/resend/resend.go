@@ -10,9 +10,13 @@
 // hour). An attempt the journal never settles (a restart's cancel_all, an
 // exchange cancel or reject write no line) counts as ended once a new sell of
 // its key comes more than UnsettledAfter after it: that sell is its re-send,
-// counted in Chain.Unsettled. A chain ends at the first fill (whole or
-// partial), at a cancel for another reason (a freeze, a shed, the kill
-// switch), or when no re-send follows within the gap.
+// counted in Chain.Unsettled. When one leg of an entry or top-up fills and the
+// other times out, the bot re-sends the missing leg as a repair: a repair sell
+// with no repair chain to join joins the timed-out entry or top-up chain of
+// its strategy, slot and option type (within the repair's gap), keeping that
+// chain's first trigger. A chain ends at the first fill (whole or partial), at
+// a cancel for another reason (a freeze, a shed, the kill switch), or when no
+// re-send follows within the gap.
 package resend
 
 import (
@@ -50,6 +54,10 @@ const (
 	OutcomeCancelled = "cancelled"  // cancelled for another reason (Chain.CancelReason)
 	OutcomeNotFilled = "not_filled" // timed out and was not sent again within the gap
 	OutcomeWorking   = "working"    // the last attempt was still resting when the journal ends
+	// OutcomeUnknown: the last attempt has no cancel or fill line and was sent
+	// more than UnsettledAfter before the journal ends (a restart's cancel_all,
+	// an exchange cancel or reject), so it no longer rests but its end is unknown.
+	OutcomeUnknown = "unknown"
 )
 
 // Line is one journal line the measure reads: a submitted, cancelled or
@@ -131,13 +139,28 @@ func GapFor(trigger string, gap time.Duration) time.Duration {
 }
 
 // Chains groups the journal's sells into chains, ordered by start. lines may
-// come in any order; gap ≤ 0 uses DefaultGap (top-ups: GapFor).
-func Chains(lines []Line, gap time.Duration) []*Chain {
+// come in any order; gap ≤ 0 uses DefaultGap (top-ups: GapFor). end is when
+// the journal ends (its last line, of any event); zero uses the latest of
+// lines. An unsettled last attempt older than UnsettledAfter at end is
+// OutcomeUnknown, not OutcomeWorking.
+func Chains(lines []Line, gap time.Duration, end time.Time) []*Chain {
 	ls := append([]Line(nil), lines...)
 	sort.SliceStable(ls, func(i, j int) bool { return ls[i].At.Before(ls[j].At) })
+	if n := len(ls); end.IsZero() && n > 0 {
+		end = ls[n-1].At
+	}
 
 	var all []*Chain
 	open := map[chainKey][]*Chain{} // a key's chains not closed yet: two strangles of one slot can each have one
+	live := func(k chainKey) []*Chain {
+		var out []*Chain
+		for _, c := range open[k] {
+			if !c.closed {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
 	byOrder := map[string]*Chain{}
 	for _, l := range ls {
 		switch l.Event {
@@ -146,22 +169,24 @@ func Chains(lines []Line, gap time.Duration) []*Chain {
 				continue
 			}
 			k := keyOf(l)
-			var live []*Chain
-			for _, c := range open[k] {
-				if !c.closed {
-					live = append(live, c)
+			own := live(k)
+			c := pickChain(own, l, GapFor(l.Trigger, gap))
+			if c == nil && l.Trigger == orders.TriggerRepair {
+				// The missing leg of an entry or top-up whose other leg filled:
+				// the same loop, moved to the repair key from here on.
+				if c = handOver(open, live, k, l, GapFor(l.Trigger, gap)); c != nil {
+					own = append(own, c)
 				}
 			}
-			c := pickChain(live, l, GapFor(l.Trigger, gap))
 			if c == nil {
 				c = &Chain{StrategyID: l.StrategyID, Slot: l.Slot, OptionType: l.OptionType, Trigger: l.Trigger,
 					Qty: l.Qty, Start: l.At, FirstPrice: l.LimitPrice}
 				all = append(all, c)
-				live = append(live, c)
+				own = append(own, c)
 			} else if !c.waiting {
 				c.Unsettled++ // its last attempt never settled in the journal
 			}
-			open[k] = live
+			open[k] = own
 			c.waiting = false
 			c.Orders++
 			c.End, c.lastSubmit = l.At, l.At
@@ -205,14 +230,49 @@ func Chains(lines []Line, gap time.Duration) []*Chain {
 	for _, c := range all {
 		c.Resends = c.Orders - 1
 		if c.Outcome == "" {
-			if c.waiting {
+			switch {
+			case c.waiting:
 				c.Outcome = OutcomeNotFilled
-			} else {
+			case end.Sub(c.lastSubmit) > UnsettledAfter:
+				c.Outcome = OutcomeUnknown
+			default:
 				c.Outcome = OutcomeWorking
 			}
 		}
 	}
 	return all
+}
+
+// handOver finds, for a repair sell l of key k with no repair chain to join,
+// the entry or top-up chain of the same strategy, slot and option type whose
+// last attempt timed out unfilled within gap, and moves it to k's open list
+// (it keeps its first trigger). nil when there is none.
+func handOver(open map[chainKey][]*Chain, live func(chainKey) []*Chain, k chainKey, l Line, gap time.Duration) *Chain {
+	var waiting []*Chain
+	from := map[*Chain]chainKey{}
+	for _, t := range []string{orders.TriggerEntry, orders.TriggerRebalanceUpsize} {
+		src := k
+		src.trigger = t
+		for _, c := range live(src) {
+			if c.waiting {
+				waiting = append(waiting, c)
+				from[c] = src
+			}
+		}
+	}
+	c := pickChain(waiting, l, gap)
+	if c == nil {
+		return nil
+	}
+	src := from[c]
+	var rest []*Chain
+	for _, o := range open[src] {
+		if o != c {
+			rest = append(rest, o)
+		}
+	}
+	open[src] = rest
+	return c
 }
 
 // pickChain is the open chain the new sell l re-sends, or nil for a new

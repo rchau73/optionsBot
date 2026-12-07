@@ -66,14 +66,14 @@ func run(w io.Writer, journal, name, fromStr, toStr string, days, minResends int
 		return fmt.Errorf("window %s → %s is empty", from, to)
 	}
 
-	lines, bad, err := resend.ReadJournalFile(journal)
+	lines, bad, end, err := resend.ReadJournalFile(journal)
 	if err != nil {
 		return err
 	}
 	if bad > 0 {
 		fmt.Fprintf(os.Stderr, "resends: skipped %d unreadable journal lines\n", bad)
 	}
-	r := resend.Build(resend.Chains(lines, gap), from, to, minResends, gap)
+	r := resend.Build(resend.Chains(lines, gap, end), from, to, minResends, gap)
 	if asJSON {
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
