@@ -33,6 +33,7 @@ A concurrent Go service that sells BTC/ETH option strangles on [Deribit](https:/
 - [Backtesting](#backtesting)
 - [Stress test](#stress-test)
 - [Idle-margin attribution](#idle-margin-attribution)
+- [Re-sent sells](#re-sent-sells)
 - [Recorded-history coverage](#recorded-history-coverage)
 - [Evidence report](#evidence-report)
 - [Usage report](#usage-report)
@@ -360,6 +361,21 @@ go run ./cmd/idlemargin -journal data/eth/orders.log -history data/eth/pnl_histo
 
 Output holds hours, shares and percentages of the IM limit only — no amounts.
 Approximations: occupation follows the journal (opens, closes, startup `reconciled` lines; a leg held to settlement ends at 08:00 UTC of its expiry; a working entry order the journal never settled counts for at most 15 min); `occupied_liquidity_cap` cannot tell an order sent at the cap from a later uncapped one after a blocking `liquidity_cap` skip.
+
+## Re-sent sells
+
+`cmd/resends` (#1002, epic E1) counts the sells — entries, repairs, rebalance top-ups — that timed out unfilled and were sent again and again.
+It reads one bot's `orders.log` only (no Deribit call, nothing written) and changes no pricing, floor or timeout:
+
+```bash
+go run ./cmd/resends -journal data/eth/orders.log -days 7
+go run ./cmd/resends -journal data/eth/orders.log -from 2026-11-30 -to 2026-12-07 -min 5 -json
+```
+
+- **A chain** (`internal/resend`, pure `Chains`) is one leg's attempts: sells of the same strategy, slot, option type and trigger, each sent within `-gap` (30 min) of the previous one's `order_timeout` cancel that filled nothing (the strike may move between attempts).
+  It ends `filled` (the first fill, whole or partial), `cancelled` (another cancel reason: a freeze, a shed, the kill switch), `not_filled` (no re-send within the gap) or `working` (still resting when the journal ends).
+- **Per ISO week** (`Build`): the chains started, those re-sent `-min` (5) times or more, their share, how many filled and their median and longest minutes from the first sell to the fill, and the most re-sends; every looped chain is listed with its instruments, size, first and last price and fill price.
+  A week with no sell still has its row.
 
 ## Recorded-history coverage
 
@@ -723,6 +739,8 @@ cmd/bot/              main: wiring, flags, signals
 cmd/gendata/          synthetic historical data generator
 cmd/stress/           stress test of the live book through scripted shocks, and -replay of recorded books (see Stress test)
 cmd/idlemargin/       why approved margin went unused, per slot and book state (see Idle-margin attribution)
+cmd/resends/          sells re-sent again and again after their fill timeout, per week (see Re-sent sells)
+internal/resend/      that count (pure Chains, Build) and its journal reader
 cmd/datacoverage/     days, gaps and spans of a bot's recorded history (see Recorded-history coverage)
 internal/coverage/    that report (pure Coverage) and its readers
 cmd/evidence/         the weekly evidence report: live, replay, gap, stress, hold (see Evidence report)
