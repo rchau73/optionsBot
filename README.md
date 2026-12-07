@@ -277,6 +277,7 @@ scripts/stress_inputs.sh eth && go run ./cmd/stress -dir data/stress/eth -curren
 |---|---|
 | `crash` / `rally` | two weeks, about −25 % / +25 %, DVOL spikes, volume surges |
 | `crash40` / `rally40` | the same, about −40 % / +40 % |
+| `crashrally` | a three-day crash of about −25 % with DVOL near doubling, then a rally that takes most of it back (#1000) |
 | `chop` | two weeks of violent back-and-forth with no trend |
 | `quiet` | the squeeze was a false alarm: two more quiet weeks |
 | `normalN` / `longN` | ordinary random days (seed N), realised vol = `-vrp` × DVOL |
@@ -317,6 +318,7 @@ The settings are the bot's config (`-config`, default `config_<currency>.yaml`);
 `-rebalance prorata` (#638; default `off`) adds the bot's rebalance: downsizes on a confirmed limit change and on retries of a short top-up, top-ups below the slot targets; `-limits journal` takes the IM limit, freeze and restarts from the journal's `risk_limit` lines instead of rebuilding them.
 `-rebalances prorata,cheapest,winners` compares which strangle a downsize cuts (`docs/studies/downsize-cut.md`).
 `-deltaexits 0.25,0.30,0.35,off` (or `all`) compares delta-exit thresholds with the 2× stop alone (`docs/studies/delta-exit.md`, #769).
+`-stopvariants today,deltagate:0.1,fallcall:3` (or `all`) compares stop-loss rules with today's 2× stop (`docs/studies/stop-loss-vol-spike.md`, #1000); `-stopvariant` runs one, also on the modelled paths (default `today`, the bot's).
 Output: one line per day (spot, DVOL, live/confirmed regime, direction, limit, IM %, equity, day P&L, fees, trades, sheds, repairs, actions), a summary (net, realised, fees, trades, entries, repairs, sheds, stops, delta exits, rolls, MM cuts, unfilled orders, worst drawdown, IM max/avg) and a tab-separated `REPLAY` line for scripts.
 
 **GEX at the bot's pace** (#122).
