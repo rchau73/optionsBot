@@ -39,5 +39,8 @@ go run ./cmd/stress -replay data/btc/data/market -from 2026-10-12 -dir data/stre
     none → an error, never a 1-coin default (it priced ETH's ~489 ETH book on 1 ETH).
   - `-deltaexits 0.25,0.30,0.35,off` (study, #769, `replay/deltaexit.go`; `all` = those four): one replay per `delta_exit_threshold`, `off` = the 2× stop alone, one table:
     net, return on margin (net ÷ avg IM), worst week, delta exits and stops with their P&L as % of premium, MM cuts, re-entries (repairs of a stopped or exited leg) (`docs/studies/delta-exit.md`).
+  - `-stopvariants all` (study, #1000, `replay/stopvariant.go`; pure `StopMultiple`): one replay per stop rule — `today` (the bot), `deltagate:M` (no premium stop while |Δ| < entry delta + M, a live mark only), `fallcall:K` (a call's stop at K× while spot is below its sale's spot) — one table:
+    net, worst week, drawdown, peak IM, max MM, stops with their P&L and what they paid over the recorded mid a day later (% of premium), stops held, delta exits, MM cuts, re-entries (`docs/studies/stop-loss-vol-spike.md`).
+    `-stopvariant` runs one rule, on a replay or a modelled path (default `today`); `-shock crashrally` is a three-day crash with DVOL near doubling, then a rally.
   - `-rebalances prorata,cheapest,winners` (study, #638): which strangle a downsize cuts — downsize P&L, IM freed, cost per pp, IM and slot balance after the cut, top-ups (`docs/studies/downsize-cut.md`).
   Not modelled there: leg balancing, churn breaker, journal-restored holds; margin is the replay's scan, not Deribit's simulator.
