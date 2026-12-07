@@ -67,46 +67,50 @@ How it was computed (by hand, no tool):
 
 ## Results — replayed
 
-### The 12-04 episode, from the journal's book (2026-12-03 → 12-06, hourly)
+All replayed tables were re-run on 2026-12-07 after review round 1 fixed the replay's `fallcall`: a sale's spot is now the replay's spot, as in the bot's book, not the sold expiry's future (in contango a small rally had counted as a fall).
+Which stops each rule holds did not change; the figures moved only because the recording now reaches 2026-12-07 03:00, which shifts every row of a table alike.
+
+### The 12-04 episode, from the journal's book (2026-12-03 → 12-07 03:00, hourly)
 
 The recorded books for 2026-12-04 are available and were used; the replay starts from each bot's journal book and its own IM limits.
 
 | Coin | Rule | Net | Worst week | Max drawdown | Peak IM | Max MM | Stops | Stop P&L | Stops held | Paid over the mid a day later |
 |---|---|---|---|---|---|---|---|---|---|---|
-| ETH | today | −0.00 | −0.00 | 3.09 | 4.3 | 3.4 | 1 | −252 | 0 | +259 (1 of 1) |
-| ETH | deltagate:0.05 | −0.00 | −0.00 | 3.09 | 4.3 | 3.4 | 1 | −252 | 0 | +259 (1 of 1) |
-| ETH | deltagate:0.10 | +0.35 | +0.35 | 2.92 | 4.3 | 3.4 | 0 | — | 1 | — |
-| ETH | deltagate:0.14 | +0.35 | +0.35 | 2.92 | 4.3 | 3.4 | 0 | — | 1 | — |
-| ETH | fallcall:3 | +0.35 | +0.35 | 2.92 | 4.3 | 3.4 | 0 | — | 1 | — |
-| ETH | fallcall:4 | +0.35 | +0.35 | 2.92 | 4.3 | 3.4 | 0 | — | 1 | — |
+| ETH | today | −0.08 | −0.08 | 3.09 | 4.3 | 3.4 | 1 | −252 | 0 | +259 (1 of 1) |
+| ETH | deltagate:0.05 | −0.08 | −0.08 | 3.09 | 4.3 | 3.4 | 1 | −252 | 0 | +259 (1 of 1) |
+| ETH | deltagate:0.10 | +0.30 | +0.30 | 2.92 | 4.3 | 3.4 | 0 | — | 1 | — |
+| ETH | deltagate:0.14 | +0.30 | +0.30 | 2.92 | 4.3 | 3.4 | 0 | — | 1 | — |
+| ETH | fallcall:3 | +0.30 | +0.30 | 2.92 | 4.3 | 3.4 | 0 | — | 1 | — |
+| ETH | fallcall:4 | +0.30 | +0.30 | 2.92 | 4.3 | 3.4 | 0 | — | 1 | — |
 
 - **ETH reproduces the stop**: the 2100-C at the 00:00 UTC book (mid 0.0505, 2.7× the premium), −252 % of premium, +259 % over the mid a day later.
-  `deltagate:0.10` and up and both `fallcall` rules hold it, +0.35 pt of the balance and a smaller drawdown; `deltagate:0.05` does not (|Δ| 0.24 ≥ 0.21).
+  `deltagate:0.10` and up and both `fallcall` rules hold it, +0.38 pt of the balance and a smaller drawdown; `deltagate:0.05` does not (|Δ| 0.24 ≥ 0.21).
+  This leg comes from the journal's book, whose sale spot was always the snapshot's spot, so the review fix cannot change this table.
 - **BTC does not reproduce it.** At the recorded hourly mid the 67000-C peaked at 1.76× its premium (mid 0.04 at 00:00 UTC, the ask 0.0695): under the stop.
   Testnet marked it 0.0462 (2.19×) at 23:17; an hourly mainnet book cannot show that minute. Every BTC rule gives the same result.
   The BTC journal book at 12-03 also holds 27NOV legs the journal never closed at expiry; they settle at the first step, so the BTC net (−27 %) is that artefact and the same in every row.
 
-### All recorded history (flat book from 2026-10-12 to 12-06, about 8 weeks)
+### All recorded history (flat book from 2026-10-12 to 12-07 03:00, about 8 weeks)
 
 | Coin, decisions | Rule | Net | Worst week | Max drawdown | Peak IM | Max MM | Stops | Stop P&L | Stops held | Paid over the mid a day later | Delta exits | Delta exit P&L |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ETH, hourly | today | +0.07 | −5.31 | 9.52 | 19.5 | 15.6 | 1 | −227 | 0 | +234 (1 of 1) | 3 | −180 |
-| ETH, hourly | deltagate:0.05 | +0.07 | −5.31 | 9.52 | 19.5 | 15.6 | 1 | −227 | 1 | +234 (1 of 1) | 3 | −180 |
-| ETH, hourly | deltagate:0.10 | +0.07 | −5.31 | 9.52 | 19.5 | 15.6 | 1 | −227 | 1 | +234 (1 of 1) | 3 | −180 |
-| ETH, hourly | deltagate:0.14 | +0.51 | −5.31 | 9.52 | 19.5 | 15.6 | 0 | — | 2 | — | 3 | −180 |
-| ETH, hourly | fallcall:3 | +0.51 | −5.31 | 9.52 | 19.5 | 15.6 | 0 | — | 1 | — | 3 | −180 |
-| ETH, hourly | fallcall:4 | +0.51 | −5.31 | 9.52 | 19.5 | 15.6 | 0 | — | 1 | — | 3 | −180 |
-| ETH, minute | today | −12.13 | −16.80 | 19.72 | 23.6 | 18.9 | 2 | −608 | 0 | +601 (2 of 2) | 3 | −178 |
-| ETH, minute | deltagate:0.05 | +0.06 | −5.30 | 9.50 | 23.6 | 18.9 | 1 | −227 | 1 | +232 (1 of 1) | 3 | −180 |
-| ETH, minute | deltagate:0.10 | +0.06 | −5.30 | 9.50 | 23.6 | 18.9 | 1 | −227 | 1 | +232 (1 of 1) | 3 | −180 |
-| ETH, minute | deltagate:0.14 | +0.50 | −5.30 | 9.50 | 23.6 | 18.9 | 0 | — | 2 | — | 3 | −180 |
-| ETH, minute | fallcall:3 | −11.70 | −16.80 | 19.72 | 23.6 | 18.9 | 1 | −707 | 1 | +697 (1 of 1) | 3 | −178 |
-| ETH, minute | fallcall:4 | −11.70 | −16.80 | 19.72 | 23.6 | 18.9 | 1 | −707 | 1 | +697 (1 of 1) | 3 | −178 |
-| BTC, hourly | every rule | +5.18 | −1.35 | 5.14 | 38.8 | 31.0 | 0 | — | 0 | — | 3 | −139 |
-| BTC, minute | every rule | +5.83 | −1.35 | 5.14 | 40.4 | 32.3 | 0 | — | 0 | — | 2 | −143 |
+| ETH, hourly | today | −0.00 | −5.31 | 9.52 | 19.5 | 15.6 | 1 | −227 | 0 | +234 (1 of 1) | 3 | −180 |
+| ETH, hourly | deltagate:0.05 | −0.00 | −5.31 | 9.52 | 19.5 | 15.6 | 1 | −227 | 1 | +234 (1 of 1) | 3 | −180 |
+| ETH, hourly | deltagate:0.10 | −0.00 | −5.31 | 9.52 | 19.5 | 15.6 | 1 | −227 | 1 | +234 (1 of 1) | 3 | −180 |
+| ETH, hourly | deltagate:0.14 | +0.43 | −5.31 | 9.52 | 19.5 | 15.6 | 0 | — | 2 | — | 3 | −180 |
+| ETH, hourly | fallcall:3 | +0.43 | −5.31 | 9.52 | 19.5 | 15.6 | 0 | — | 1 | — | 3 | −180 |
+| ETH, hourly | fallcall:4 | +0.43 | −5.31 | 9.52 | 19.5 | 15.6 | 0 | — | 1 | — | 3 | −180 |
+| ETH, minute | today | −12.21 | −16.80 | 19.72 | 23.6 | 18.9 | 2 | −608 | 0 | +601 (2 of 2) | 3 | −178 |
+| ETH, minute | deltagate:0.05 | −0.01 | −5.30 | 9.50 | 23.6 | 18.9 | 1 | −227 | 1 | +232 (1 of 1) | 3 | −180 |
+| ETH, minute | deltagate:0.10 | −0.01 | −5.30 | 9.50 | 23.6 | 18.9 | 1 | −227 | 1 | +232 (1 of 1) | 3 | −180 |
+| ETH, minute | deltagate:0.14 | +0.42 | −5.30 | 9.50 | 23.6 | 18.9 | 0 | — | 2 | — | 3 | −180 |
+| ETH, minute | fallcall:3 | −11.77 | −16.80 | 19.72 | 23.6 | 18.9 | 1 | −707 | 1 | +697 (1 of 1) | 3 | −178 |
+| ETH, minute | fallcall:4 | −11.77 | −16.80 | 19.72 | 23.6 | 18.9 | 1 | −707 | 1 | +697 (1 of 1) | 3 | −178 |
+| BTC, hourly | every rule | +3.56 | −1.35 | 5.14 | 38.8 | 31.0 | 0 | — | 0 | — | 3 | −139 |
+| BTC, minute | every rule | +4.21 | −1.35 | 5.14 | 40.4 | 32.3 | 0 | — | 0 | — | 2 | −143 |
 
 - The replay sells its own strikes and times, so its legs are not the bots' (on 12-05 00:00 ETH's replay held a 29JAN27 2000-C at |Δ| 0.27, the same night's spike).
-- **ETH hourly:** the one stop (that 2000-C) is held by `deltagate:0.14` and both `fallcall` rules, +0.44 pt; worst week, drawdown, peak IM and max MM are unchanged.
+- **ETH hourly:** the one stop (that 2000-C) is held by `deltagate:0.14` and both `fallcall` rules (ETH fell from about 1,580 at the sale, so it is a real fall), +0.43 pt; worst week, drawdown, peak IM and max MM are unchanged.
   `deltagate:0.05`/`0.10` "held" a 2800-C on 2026-11-03 08:00 that today's spread guard also let go (the book was empty and had recovered an hour later), so their rows equal today's.
 - **ETH minute:** today's −12 % is the stale-book stop of `docs/studies/delta-exit.md` (11-03 08:00, a 25DEC 2800-C on an empty book: the 5-minute guard runs out on the same hourly book).
   The live bot sees a fresh book within the 5 minutes; read the hourly rows.
@@ -139,7 +143,7 @@ Every rule gave the **same** result on every shock, for both coins (no stop held
 ## What the numbers say
 
 - **Every stop in the bots' history was this case.** Three stops, one night, far calls in a fall at |Δ| 0.22–0.25, each paying about 2.5× its premium above the price a day later.
-- **Where the replay reproduces it (ETH), holding it was better**: +0.35 to +0.44 pt of the balance, with the same or a smaller worst week, drawdown, peak IM and max MM.
+- **Where the replay reproduces it (ETH), holding it was better**: +0.38 to +0.43 pt of the balance, with the same or a smaller worst week, drawdown, peak IM and max MM.
   `deltagate:0.05` is too tight to hold the 12-04 legs; `deltagate:0.10` holds the journal's leg but not the replay's own (|Δ| 0.27); `deltagate:0.14` and `fallcall:3`/`4` hold both.
 - **BTC shows nothing either way**: no stop in 8 weeks of replay, and its 12-04 spike falls between hourly books.
 - **The sample is one episode.** Two to three stops in all, one reverting spike; the variants never met a reversal in the recording, and the model cannot make one.
@@ -151,7 +155,7 @@ The 12-04 fills were on testnet, the day-later prices are mainnet's.
 
 - **No change from this study alone**, as the ticket asked: the variants won in the one episode the data holds, but nothing here tests their risk.
 - If the product owner wants to go further, the evidence favours `fallcall:3` over a delta gate:
-  - it held every 12-04-type stop in the replay;
+  - it held every 12-04-type stop in the replay (re-checked after the round-1 fix: the fall is measured from the spot at the sale);
   - it keeps a stop on every leg (3× instead of 2× on a call only while spot is below its sale, 2× again once spot is back above it);
   - the delta exit at 0.30 is unchanged.
   `deltagate:0.14` removes the premium stop below the delta exit for every leg, puts included, and leaves only the delta exit; that is a larger change for the same result here.
