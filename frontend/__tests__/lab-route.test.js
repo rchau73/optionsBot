@@ -94,6 +94,7 @@ describe("Scenario: list runs", () => {
       stress_ran: false,
       windows: null,
       cliffs: null,
+      fragility: null,
       history: null,
       history_status: null,
     });
@@ -126,6 +127,29 @@ describe("Scenario: list runs", () => {
     expect(runs[0].cliffs).toBe(1);
     const text = JSON.stringify(runs);
     for (const amount of ["net_usd", "fees_usd", "worst_week_usd", "max_drawdown_usd", '"net"', '"fees"']) expect(text).not.toContain(amount);
+  });
+
+  // #1017: the fragility check of every changed setting.
+  const nb = (key, cliffs) => ({ key, title: `${key} title`, rows: [{ value: 1, backtest: { fees: 123.45 } }], cliffs });
+  test("Scenario: two numbers changed — the cliffs are counted across both checks, each setting named", async () => {
+    put(A, report({ neighbours: nb("gamma_flip_buffer_sd", [{ detail: "a" }]), neighbours_more: [nb("roi_take_profit", [{ detail: "b" }, { detail: "c" }])] }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
+    expect(runs[0].cliffs).toBe(3);
+    expect(runs[0].fragility).toEqual({ checked: ["gamma_flip_buffer_sd", "roi_take_profit"], not_checked: [] });
+    expect(JSON.stringify(runs)).not.toContain("123.45");
+    const single = await (await one(req(cookie, `/api/lab/runs/${A}`), ctx(A))).json();
+    expect(single).toMatchObject({ cliffs: 3, fragility: { checked: ["gamma_flip_buffer_sd", "roi_take_profit"] } });
+  });
+
+  test("Scenario: the check runs out of time — the unfinished setting is named as not checked, never counted as no cliff", async () => {
+    const late = { key: "roi_take_profit", title: "Take-profit", number: true, reason: "the check did not finish within its 20m0s time limit" };
+    put(A, report({ neighbours_not_checked: [late] }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
+    // Nothing checked: no count of cliffs (null, not 0), the setting named with its reason.
+    expect(runs[0].cliffs).toBeNull();
+    expect(runs[0].fragility).toEqual({ checked: [], not_checked: [{ key: "roi_take_profit", title: "Take-profit", reason: late.reason }] });
   });
 
   // #982: the report's history section as cmd/compare -history-into writes it (compare.History).

@@ -124,8 +124,16 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	if r.Windows != nil {
 		writeWindows(b, *r.Windows, u)
 	}
-	if r.Neighbours != nil {
-		writeNeighbours(b, *r.Neighbours, u)
+	for _, nb := range r.FragilityChecks() {
+		writeNeighbours(b, nb, u)
+	}
+	if len(r.NeighboursNotChecked) > 0 {
+		b.WriteString("## Fragility not checked\n\n")
+		b.WriteString("These settings were asked for and not checked: no cliff is known for them either way.\n\n")
+		for _, nc := range r.NeighboursNotChecked {
+			fmt.Fprintf(b, "- `%s`: %s.\n", nc.Key, nc.Reason)
+		}
+		b.WriteString("\n")
 	}
 	if r.History != nil {
 		b.WriteString(HistoryMarkdown(*r.History, u))
