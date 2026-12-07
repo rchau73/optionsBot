@@ -669,7 +669,9 @@ func main() {
 	scaled := flag.Bool("scaled", false, "drift and delta-exit thresholds scale with each slot's entry delta (today's ratios: 0.10 and 0.30 at 0.16)")
 	closeOnlyDTE := flag.Int("closeonly", config.FixedCloseOnlyBelowDTE, "under this DTE, delta drift and take-profit buy the leg back without re-selling it on that expiry, and the slot re-enters on another (the bot: 25, #753; 0 = the rule before: the roll from 25 DTE, nothing under it)")
 	closeOnlyEntry := flag.String("closeonlyentry", "held", "with -closeonly: how the slot re-enters after a close-only exit — held (the bot: that expiry counts as held for the slot until it expires) | floor (STUDY, #753's alternative: while the slot holds one, its window starts at the close-only floor instead)")
-	distinct := flag.String("distinct", "farther-wait", "expiry per slot: farther-wait (the bot: nearest free expiry up to 1.5× target, else wait) | farther-share | wait | off")
+	distinct := flag.String("distinct", "farther-wait", "expiry per slot: farther-wait (the bot: nearest free expiry up to -stretch × target, else wait) | farther-share | wait | off")
+	stretch := flag.Float64("stretch", config.FixedExpiryStretch, "STUDY (#1003): expiry_stretch — a slot whose own expiry is held (by another slot, or closed under the close-only floor) may take the nearest free one up to target DTE × this, else it waits (the bot: 1.5); also with -replay")
+	replayStretches := flag.String("stretches", "", "STUDY, with -replay: replay once per expiry_stretch in this list (all = 1.5,2.2, #1003) and print one table — net, worst week, drawdown, IM, return on margin, slot-hours and days waiting for a free expiry (no_free_expiry), empty slot-hours; the bot's stretch stays 1.5")
 	flat := flag.Bool("flat", false, "start with no positions (same equity)")
 	days := flag.Int("days", 28, "length of normal paths")
 	warm := flag.Int("warm", 0, "ordinary days (seed 99) before the shock")
@@ -717,7 +719,7 @@ func main() {
 			regimeHold: *replayRegimeHold, regimeHolds: *replayRegimeHolds, shed: *replayShed, sheds: *replaySheds,
 			fullStrangle: *replayFullStrangle, hedgeModes: *replayHedgeModes, deltaExits: *replayDeltaExits, costs: *replayCosts, perpFundingPct: *replayPerpFunding,
 			rebalance: *replayRebalance, rebalances: *replayRebalances, limits: *replayLimits, pnlHistory: *replayPnLHistory,
-			chainIVDays: *replayChainIVDays, stopVariant: *stopVariantFlag, stopVariants: *replayStopVariants, set: set})
+			chainIVDays: *replayChainIVDays, stopVariant: *stopVariantFlag, stopVariants: *replayStopVariants, stretches: *replayStretches, set: set})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "replay:", err)
 			os.Exit(1)
@@ -726,6 +728,14 @@ func main() {
 	}
 	if *replayStopVariants != "" {
 		fmt.Fprintln(os.Stderr, "-stopvariants needs -replay; on a modelled path run one -stopvariant per run")
+		os.Exit(2)
+	}
+	if *replayStretches != "" {
+		fmt.Fprintln(os.Stderr, "-stretches needs -replay; on a modelled path run one -stretch per run")
+		os.Exit(2)
+	}
+	if *stretch < 1 {
+		fmt.Fprintln(os.Stderr, "-stretch: want 1 or more (a multiple of the slot DTE)")
 		os.Exit(2)
 	}
 	stopVariant, err := replay.ParseStopVariant(*stopVariantFlag)
@@ -1663,9 +1673,9 @@ func main() {
 					}
 					if ok && held[exp] {
 						alt, found := time.Time{}, false
-						if *distinct != "wait" { // the nearest later free expiry, up to 1.5× the target DTE
+						if *distinct != "wait" { // the nearest later free expiry, up to -stretch × the target DTE (the bot: 1.5)
 							lo, _ := marketdata.ExpiryWindow(sl.dte, 10, lowRoll)
-							alt, found = marketdata.NearestExpiry(insts, m.now, lo, sl.dte*3/2, held)
+							alt, found = marketdata.NearestExpiry(insts, m.now, lo, marketdata.StretchHi(sl.dte, 10, *stretch), held)
 						}
 						switch {
 						case found:
