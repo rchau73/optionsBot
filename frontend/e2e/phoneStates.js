@@ -65,7 +65,8 @@ export function summarisePhoneState(raw) {
     overflow_causes: (overflow.causes ?? []).map((c) => `${normaliseLabel(c.panel)} › ${c.element}`).sort(),
     small_controls: small.map((k) => ({ key: k.key, width: k.width, height: k.height, count: k.count })),
     small_fields: byKey(fields, (f) => `${normaliseLabel(f.panel) || "Page"} › ${f.kind} "${normaliseLabel(f.label) || "(no label)"}"`),
-    clipped_text: byKey(raw?.resize?.clipped ?? [], (c) => `${c.tag} "${normaliseLabel(c.text) || "(no text)"}"`),
+    // Screen-reader-only text is clipped on purpose (measureResize marks it srOnly): not a finding.
+    clipped_text: byKey((raw?.resize?.clipped ?? []).filter((c) => !c.srOnly), (c) => `${c.tag} "${normaliseLabel(c.text) || "(no text)"}"`),
   };
 }
 

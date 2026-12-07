@@ -65,6 +65,18 @@ describe("Scenario: content states are measured", () => {
     expect(w.clipped_text).toEqual([{ key: 'span "Unread: # items"', selector: "span", count: 1 }]);
   });
 
+  test("screen-reader-only text is clipped on purpose: not a finding", () => {
+    const w = summarisePhoneState(
+      raw({
+        clipped: [
+          { tag: "label", text: "Your question", selector: "label", srOnly: true },
+          { tag: "span", text: "Unread:", selector: "span", srOnly: false },
+        ],
+      }),
+    );
+    expect(w.clipped_text.map((c) => c.key)).toEqual(['span "Unread:"']);
+  });
+
   test("a clean screen has no finding, and nothing missing reads as a finding", () => {
     expect(clean()).toEqual({ overflow_px: 0, overflow_causes: [], small_controls: [], small_fields: [], clipped_text: [] });
     expect(summarisePhoneState(null)).toEqual(clean());

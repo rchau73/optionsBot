@@ -89,6 +89,9 @@ const usdcRoutes = () => [
   ],
 ];
 
+// A USDC amount on screen (a page may also hold hidden text, a chart's title, naming USDC).
+const usdcShown = (page) => page.getByText(/USDC/).filter({ visible: true }).first();
+
 const askButton = (page) => page.getByRole("button", { name: /^Ask\b/ }).first();
 const panel = (page) => page.getByLabel("Assistant", { exact: true }).first();
 
@@ -137,10 +140,15 @@ export const STATE_SETUP = {
   "how-it-works-bot": {
     shown: (page) => page.locator('article[aria-label="How it works"] svg[role=img]').first(),
   },
-  "usdc-income": { routes: usdcRoutes(), shown: (page) => page.getByText(/USDC/).first() },
-  "usdc-overview": { routes: usdcRoutes(), shown: (page) => page.getByText(/USDC/).first() },
-  "usdc-positions": { routes: usdcRoutes(), shown: (page) => page.getByText(/USDC/).first() },
-  "usdc-worst-case": { routes: usdcRoutes(), shown: (page) => page.getByText(/USDC/).first() },
+  "usdc-income": { routes: usdcRoutes(), shown: usdcShown },
+  "usdc-overview": { routes: usdcRoutes(), shown: usdcShown },
+  // Positions names the coin in its title, not the unit: its SOL cards, once its loading line is gone.
+  "usdc-positions": {
+    routes: usdcRoutes(),
+    open: (page) => expect(page.getByText(/Not yet: loading/)).toHaveCount(0, { timeout: 20_000 }),
+    shown: (page) => page.getByRole("heading", { level: 1, name: /Positions · SOL/i }),
+  },
+  "usdc-worst-case": { routes: usdcRoutes(), shown: usdcShown },
 };
 
 /** One screen as it is now: what measurePage, measureResize and measureFields read. */

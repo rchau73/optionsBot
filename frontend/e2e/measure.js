@@ -176,7 +176,11 @@ export function measureResize() {
       if (!hides(s.overflowX) && !hides(s.overflowY)) return false;
       return (hides(s.overflowX) && el.scrollWidth > el.clientWidth + 1) || (hides(s.overflowY) && el.scrollHeight > el.clientHeight + 1);
     })
-    .map((el) => ({ tag: el.tagName.toLowerCase(), text: text(el), selector: selectorOf(el) }));
+    .map((el) => {
+      // Screen-reader-only text (`sr-only`: a 1 × 1 px box that hides its text on purpose) is marked, #1018.
+      const r = el.getBoundingClientRect();
+      return { tag: el.tagName.toLowerCase(), text: text(el), selector: selectorOf(el), srOnly: r.width <= 1 && r.height <= 1 };
+    });
 
   const CONTROLS = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=menuitem], [tabindex]:not([tabindex='-1'])";
   const scrollsSideways = (el) => {
