@@ -143,7 +143,7 @@ describe("Scenario: list runs", () => {
   });
 
   test("Scenario: the check runs out of time — the unfinished setting is named as not checked, never counted as no cliff", async () => {
-    const late = { key: "roi_take_profit", title: "Take-profit", number: true, reason: "the check did not finish within its 20m0s time limit" };
+    const late = { key: "roi_take_profit", title: "Take-profit", number: true, reason: "the check did not finish within its 20-minute time limit" };
     put(A, report({ neighbours_not_checked: [late] }));
     const { cookie } = await signedIn("mgr", "manager");
     const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();

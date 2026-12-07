@@ -163,7 +163,7 @@ describe("Scenario: manager previews a non-core change", () => {
   });
 
   test("Scenario: the check runs out of time — the unfinished setting reads as not checked, never as no sharp change", () => {
-    const reason = "the check did not finish within its 20m0s time limit: not checked, which says nothing about a sharp change";
+    const reason = "the check did not finish within its 20-minute time limit: not checked, which says nothing about a sharp change";
     const f = previewOf({ neighbours_not_checked: [{ key: FILLS, number: true, reason }] }).fragility;
     expect(f).toMatchObject({ checked: false, key: null, cliffs: null, checks: [] });
     expect(f.note).toContain(`${FILLS} (${reason})`);

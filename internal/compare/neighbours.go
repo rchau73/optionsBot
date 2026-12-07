@@ -223,7 +223,25 @@ func PlanFragility(proposed *config.Config, keys []string) FragilityPlan {
 
 // NotFinishedReason is a check the time limit stopped (#1017).
 func NotFinishedReason(limit time.Duration) string {
-	return fmt.Sprintf("the check did not finish within its %s time limit: not checked, which says nothing about a sharp change", limit)
+	return fmt.Sprintf("the check did not finish within its %s time limit: not checked, which says nothing about a sharp change", limitWords(limit))
+}
+
+// NoNeighbourReason is a number setting none of whose neighbours could be
+// tried (each rounded or clipped onto a value already in the table, or
+// refused by Validate): no cliff can be looked for, so it is not checked.
+const NoNeighbourReason = "no value 10 % or 20 % away could be tried: not checked, which says nothing about a sharp change"
+
+// limitWords is a time limit in words ("20-minute"), not Go's "20m0s".
+func limitWords(d time.Duration) string {
+	switch {
+	case d > 0 && d%time.Hour == 0:
+		return fmt.Sprintf("%d-hour", d/time.Hour)
+	case d > 0 && d%time.Minute == 0:
+		return fmt.Sprintf("%d-minute", d/time.Minute)
+	case d > 0 && d%time.Second == 0:
+		return fmt.Sprintf("%d-second", d/time.Second)
+	}
+	return d.String()
 }
 
 // RunFragility runs every plan (RunNeighbours) until the deadline (zero =
@@ -234,11 +252,15 @@ func RunFragility(in Inputs, r Report, fp FragilityPlan, deadline time.Time, lim
 	notChecked = append(notChecked, fp.NotChecked...)
 	for _, plan := range fp.Plans {
 		stop := func() bool { return !deadline.IsZero() && now().After(deadline) }
-		if nb, ok := runNeighbours(in, r, plan, stop); ok {
+		nb, why := runNeighbours(in, r, plan, stop)
+		switch why {
+		case "":
 			checked = append(checked, nb)
-			continue
+		case whyStopped:
+			notChecked = append(notChecked, NotChecked{Key: plan.Key, Title: plan.Title, Number: true, Reason: NotFinishedReason(limit)})
+		default:
+			notChecked = append(notChecked, NotChecked{Key: plan.Key, Title: plan.Title, Number: true, Reason: why})
 		}
-		notChecked = append(notChecked, NotChecked{Key: plan.Key, Title: plan.Title, Number: true, Reason: NotFinishedReason(limit)})
 	}
 	return checked, notChecked
 }
@@ -349,9 +371,14 @@ func RunNeighbours(in Inputs, r Report, nb Neighbours) Neighbours {
 	return out
 }
 
-// runNeighbours is RunNeighbours, asking stop before each neighbour it runs;
-// false when stop ended it before every row ran.
-func runNeighbours(in Inputs, r Report, nb Neighbours, stop func() bool) (Neighbours, bool) {
+// whyStopped is runNeighbours' reason when stop ended it.
+const whyStopped = "stopped"
+
+// runNeighbours is RunNeighbours, asking stop before each neighbour it runs.
+// The reason is empty when the setting was checked, whyStopped when stop
+// ended it before every row ran, NoNeighbourReason when no row other than
+// the proposed value was left to run (#1017: never read as "no sharp change").
+func runNeighbours(in Inputs, r Report, nb Neighbours, stop func() bool) (Neighbours, string) {
 	rows := append([]NeighbourRow(nil), nb.Rows...)
 	for i := range rows {
 		row := &rows[i]
@@ -363,7 +390,7 @@ func runNeighbours(in Inputs, r Report, nb Neighbours, stop func() bool) (Neighb
 			continue
 		}
 		if stop() {
-			return nb, false
+			return nb, whyStopped
 		}
 		cfg, err := loadWith(in.ProposedPath, nb.Key, row.Value)
 		if err != nil {
@@ -374,7 +401,21 @@ func runNeighbours(in Inputs, r Report, nb Neighbours, stop func() bool) (Neighb
 	}
 	nb.Rows = rows
 	nb.Cliffs = FindCliffs(rows, nb.CliffThresholdPP)
-	return nb, true
+	if !anyNeighbourTried(rows) {
+		return nb, NoNeighbourReason
+	}
+	return nb, ""
+}
+
+// anyNeighbourTried says whether a row other than the proposed value was
+// left unskipped, so a cliff could be looked for at all.
+func anyNeighbourTried(rows []NeighbourRow) bool {
+	for _, row := range rows {
+		if row.StepPct != 0 && row.Skipped == "" {
+			return true
+		}
+	}
+	return false
 }
 
 func neighbourBacktest(in Inputs, cfg *config.Config) NeighbourFigures {

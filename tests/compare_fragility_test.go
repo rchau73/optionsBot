@@ -188,18 +188,63 @@ func TestFragility_EveryElementKey(t *testing.T) {
 	if nb.Key != "dte_delta_matrix[].deltas[0]" || nb.Proposed != 0.17 || nb.Title != "Slot entry delta" {
 		t.Errorf("plan %+v", nb)
 	}
+	tried := 0
 	for _, row := range nb.Rows {
 		// Every element moves: 0.136 keeps the 0.10 drift threshold within 75 % of each slot's delta.
 		if row.Skipped != "" && !strings.HasPrefix(row.Skipped, "refused by Validate") {
 			t.Errorf("%v: %+v", row.Value, row)
 		}
-		if row.StepPct != 0 && row.Skipped == "" && row.Backtest.Note == "" {
-			t.Errorf("%v must have loaded and noted its missing data: %+v", row.Value, row)
+		if row.StepPct != 0 && row.Skipped == "" {
+			tried++
+			if row.Backtest.Note == "" {
+				t.Errorf("%v must have loaded and noted its missing data: %+v", row.Value, row)
+			}
 		}
+	}
+	// Every element moved through -set's "[]": at least the +10/+20 % values load.
+	if tried == 0 {
+		t.Errorf("no moved value loaded, so the [] key was not moved: %+v", nb.Rows)
 	}
 	dte := notCheckedKeys(r)["dte_delta_matrix[].dte"]
 	if !dte.Number || !strings.Contains(dte.Reason, "its elements hold different values (25, 50)") {
 		t.Errorf("elements with different values: %+v", dte)
+	}
+}
+
+// A number setting none of whose neighbours could be tried (0 ± 10/20 %
+// rounds to 0 every time) is not checked, with the reason — never "checked,
+// no fragile spot" — and counts against every changed number checked.
+func TestFragility_NoNeighbourTried(t *testing.T) {
+	in := fragilityInputs(t, "delta_drift_threshold=0", "stop_loss_multiplier=2.5")
+	r, js := fragilityReport(t, in, []string{"delta_drift_threshold", "stop_loss_multiplier"}, time.Time{}, time.Now)
+	for _, nb := range r.FragilityChecks() {
+		if nb.Key == "delta_drift_threshold" {
+			t.Fatalf("a setting with no neighbour run is listed as checked: %+v", nb)
+		}
+	}
+	d := notCheckedKeys(r)["delta_drift_threshold"]
+	if !d.Number || d.Reason != compare.NoNeighbourReason || d.Title == "" {
+		t.Errorf("not checked: %+v", d)
+	}
+	if c, m := compare.FragilityCounts(js); !intIs(c, 1) || !intIs(m, 1) {
+		t.Errorf("counts %v %v, want 1 checked, 1 missed", c, m)
+	}
+	lines := strings.Join(compare.FragilityLines(&r), "\n")
+	if !strings.Contains(lines, "`delta_drift_threshold` not checked: no value 10 % or 20 % away") || strings.Contains(lines, "`delta_drift_threshold`: no fragile spot") {
+		t.Errorf("labpr lines:\n%s", lines)
+	}
+}
+
+// The time limit reads in words, as the monitor guide says it, not as Go's 20m0s.
+func TestFragility_TimeLimitInWords(t *testing.T) {
+	for limit, want := range map[time.Duration]string{
+		compare.LabNeighboursTimeout: "within its 20-minute time limit",
+		90 * time.Second:             "within its 90-second time limit",
+		2 * time.Hour:                "within its 2-hour time limit",
+	} {
+		if got := compare.NotFinishedReason(limit); !strings.Contains(got, want) {
+			t.Errorf("%v: %q lacks %q", limit, got, want)
+		}
 	}
 }
 
