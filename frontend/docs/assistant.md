@@ -54,10 +54,12 @@ It answers from the published help, the bot's live page data and the user's own 
   - the window's dates, the label (live or testnet) and "past results, not a forecast";
   - net P&L after fees in coin and in USD at the window's last spot, and the return on equity;
   - holding the coin over the same window (USD, and 0 % in coin) and the bot's USD return against it;
+  - every amount in the route's `unit` (#1016, `perfUnit`; an older bot without it: `settlementUnit` of its name): a SOL or XRP bot's read USDC in cents, with no USD conversion and no "0 % in coin" line;
   - max drawdown, the worst week with its dates, and the days with no P&L history, named, not filled in.
   Figures are signed and carry their unit as the monitor shows them (`formatCoin`, `formatSignedUSD`, `formatSignedPct`), so a loss reads "−0.00400 BTC" in the same words as a gain.
   An unknown figure reads "unknown" with the route's reason (`equity_reason`, `pct_note`); nothing is recomputed.
   Both stay under `PERF_TOKENS` (700).
+  The other passages were checked for the same coin fallback (#1016): live legs now take `settlementUnit` too; the book, the hedge and the lab show no amount with a unit, and the worst case reads USDC itself (`isUsdcBot`).
 
   **Book now** (#719, `bookPassage`, `botBook` in `lib/assistant/server.js`): with `bot`, a question about why little or nothing is open (`asksAboutIdle`: "nothing open", "not trading", "margin not being used", "unused margin", "more trades", "no positions", "why … waiting"…) also gets one passage, `live:<bot>/book`.
   It reads nothing new: the same `/api/status` and `/api/positions` answers as the live page data (one cached read per bot, `LIVE_CACHE_MS`) and the question's journal passages.
