@@ -16,7 +16,7 @@
 import path from "node:path";
 import { accessPassages, answerQuestion, bookPassage, explainPassages, hedgePassage, journalPassages, labPassages, livePassages, mergePassages, perfPassages, worstCasePassage } from "./service";
 
-// The fixtures name one bot (their ids read "live:btc/…", "journal:btc/…").
+// The fixtures' bot (their ids read "live:btc/…", "journal:btc/…") unless one names its own (`bot.name`, #1016).
 export const GOLDEN_BOT = "btc";
 // Between two questions: a run of the whole set (≈ 115 questions) takes a few
 // minutes and never bursts the model API.
@@ -66,17 +66,19 @@ export function goldenInputs(q) {
   if (q.lab) return { bot: null, live: [], journal: [], perf: [], book: [], lab: labPassages(q.lab), reportPassages: async () => [] };
   if (q.bot) {
     const b = q.bot;
-    let journal = journalPassages(GOLDEN_BOT, b.journal?.items, b.journal?.held);
-    if (b.explain) journal = mergePassages(explainPassages(GOLDEN_BOT, b.explain), journal);
-    const perf = perfPassages(GOLDEN_BOT, b.perf?.["7d"] ?? null, b.perf?.["30d"] ?? null);
+    // A fixture may name its bot (#1016: a SOL bot's USDC results); GOLDEN_BOT otherwise.
+    const bot = b.name || GOLDEN_BOT;
+    let journal = journalPassages(bot, b.journal?.items, b.journal?.held);
+    if (b.explain) journal = mergePassages(explainPassages(bot, b.explain), journal);
+    const perf = perfPassages(bot, b.perf?.["7d"] ?? null, b.perf?.["30d"] ?? null);
     // A fixture whose status is null is a bot whose status route did not answer (#719).
-    const book = [bookPassage(GOLDEN_BOT, { status: b.status ?? null, positions: b.positions ?? null, journal, error: b.status ? "" : "the bot's status route did not answer" })];
+    const book = [bookPassage(bot, { status: b.status ?? null, positions: b.positions ?? null, journal, error: b.status ? "" : "the bot's status route did not answer" })];
     // A fixture with `hedge` (#877): /api/hedge's answer, null = the route did not answer; read at the status's as_of, so the trial's days stay fixed.
     const nowMs = Date.parse(b.status?.as_of ?? "") || Date.now();
-    const hedge = "hedge" in b ? [hedgePassage(GOLDEN_BOT, { route: b.hedge, journal, nowMs, error: b.hedge ? "" : "the bot's hedge route did not answer" })] : [];
+    const hedge = "hedge" in b ? [hedgePassage(bot, { route: b.hedge, journal, nowMs, error: b.hedge ? "" : "the bot's hedge route did not answer" })] : [];
     // A fixture with `summary` (#983): /api/summary's answer, null = the route did not answer.
-    const worstCase = "summary" in b ? [worstCasePassage(GOLDEN_BOT, { summary: b.summary, nowMs, error: b.summary ? "" : "the bot's summary route did not answer" })] : [];
-    return { bot: GOLDEN_BOT, live: livePassages(GOLDEN_BOT, b), journal, perf, book, hedge, worstCase, reportPassages: async () => [] };
+    const worstCase = "summary" in b ? [worstCasePassage(bot, { summary: b.summary, nowMs, error: b.summary ? "" : "the bot's summary route did not answer" })] : [];
+    return { bot, live: livePassages(bot, b), journal, perf, book, hedge, worstCase, reportPassages: async () => [] };
   }
   const passages = q.request?.passages ?? [];
   if (passages.length) {

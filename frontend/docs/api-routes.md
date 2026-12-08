@@ -82,11 +82,12 @@ browser ──1 s polls──▶ Next.js server ──read-only proxy──▶ b
     - `blocked` (entries not allowed), `held`, `seq` and `at` of the journal line (0/null without one), `plain` its sentence, `detail` its numbers; no amount and no secret.
 - `GET /api/performance?range=7d|30d|all` (#232; default `30d`, any other range → 400; in the proxy allow-list, readable by any signed-in role and the read-only service token; not shown on screen yet) is `internal/perf`'s summary of the bot's P&L history (`data/pnl_history.jsonl`, every recorded point, never a Deribit call).
   `all` starts at the first recorded point.
-  Coin amounts are in the bot's underlying:
+  Amounts are in `unit` (#1016): the coin for BTC and ETH, USDC for SOL and XRP (the history's `pnl_unit`, else the settlement currency of the underlying, as `/api/summary`):
+  - `unit` — the amounts' unit; an older bot without it is read as the settlement unit of its name (`settlementUnit`).
   - `label` — `live` or `testnet` (from `DERIBIT_ENV`): show it, so testnet figures are never read as live.
     `range`, `from`, `to`, `as_of`, `points`, `source`.
   - `net_pnl` (coin: change of the cumulative total, realised + unrealised net of fees, first point → last), `net_pnl_known` (false with no point), `net_pnl_usd` (at the window's last spot; null without a spot).
-  - `equity` (coin, at the window start: Deribit's margin balance from the first line that carries one — a USD balance under cross collateral is converted at that line's spot; never computed from P&L), `equity_known`, `equity_reason` (why it is unknown, or where it came from).
+  - `equity` (coin, at the window start: Deribit's margin balance from the first line that carries one — a USD balance under cross collateral is converted at that line's spot, except for a USDC bot, whose USD or USDC balance is taken as it is (#1016, `EquityInPnLUnit`); never computed from P&L), `equity_known`, `equity_reason` (why it is unknown, or where it came from).
     While equity is unknown **every percentage of equity is null** — `return_pct`, `return_usd_pct`, `excess_return_pct`, `max_drawdown.pct`, `worst_week.pct` — show "unknown", never 0.
   - Hold the coin: `hold_known`, `spot_start`, `spot_end`, `hold_return_usd_pct` (spot end ÷ start − 1), `hold_return_coin_pct` (0: a held coin stays one coin); `return_usd_pct` (the strategy in USD) and `excess_return_pct` (= `return_usd_pct` − `hold_return_usd_pct`) need both equity and spot.
   - `max_drawdown` `{coin (≤ 0), pct}`; `worst_week` `{known (false until the window holds 7 days), start, end, coin, pct}`.
