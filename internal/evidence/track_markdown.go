@@ -15,9 +15,10 @@ import (
 func WriteTrackMarkdown(w io.Writer, t TrackRecord) error {
 	b := &strings.Builder{}
 	p := func(format string, a ...any) { fmt.Fprintf(b, format, a...) }
-	u := strings.ToUpper(t.Bot)
+	coin := strings.ToUpper(t.Bot) // the coin held in the benchmark
+	u := AmountUnit(t.Bot, t.Unit) // the amounts' unit: the coin, USDC for SOL/XRP (#1004)
 
-	p("# Track record — %s %s", t.Env, u)
+	p("# Track record — %s %s", t.Env, coin)
 	if t.Known {
 		p(", %s → %s UTC", t.From.Format(time.DateOnly), t.To.Format(time.DateOnly))
 	}
@@ -48,7 +49,7 @@ func WriteTrackMarkdown(w io.Writer, t TrackRecord) error {
 	p("- net **%+.4f** ($%+.0f at the last spot) · %s of equity\n", s.NetPnL, s.NetPnLUSD, pctOrUnknown(s.ReturnPct, known))
 	if s.HoldKnown {
 		p("- holding the coin: %s %.0f → %.0f, **%+.2f %%** in USD · the strategy in USD %s · excess over holding %s\n",
-			u, s.SpotStart, s.SpotEnd, s.HoldReturnUSDPct, pctOrUnknown(s.ReturnUSDPct, known), ppOrUnknown(s.ExcessReturnPct, known))
+			coin, s.SpotStart, s.SpotEnd, s.HoldReturnUSDPct, pctOrUnknown(s.ReturnUSDPct, known), ppOrUnknown(s.ExcessReturnPct, known))
 	} else {
 		p("- holding the coin: no point with a spot\n")
 	}
@@ -82,7 +83,7 @@ func WriteTrackMarkdown(w io.Writer, t TrackRecord) error {
 			coinCellOr(r, r.Gap, "gap"), cell(r, r.GapPct, "gap"), unsignedCell(r, r.UtilPct, "utilisation"), unsignedCell(r, r.StopShare, "stop_share"), r.TailEvents, daysCell(r.MissingDays))
 	}
 	p("\n")
-	writeCounts(p, t.Counts, "net in coin")
+	writeCounts(p, t.Counts, "net in "+amountWord(t.Bot, t.Unit))
 	writeUnreadable(p, t.Unreadable)
 
 	_, err := io.WriteString(w, b.String())

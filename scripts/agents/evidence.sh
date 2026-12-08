@@ -2,7 +2,8 @@
 # evidence.sh — the weekly evidence report, by itself (#244). tick.sh starts it
 # every tick; it does nothing once last week's done-marker exists, so the first
 # tick of a Monday (00:00 UTC, or the first after the Mac wakes) runs it:
-#   for each environment (stable, mvp) and bot (EVIDENCE_BOTS, "btc eth"):
+#   for each environment (stable, mvp) and bot it runs (env_bots: btc eth, plus
+#   sol xrp with BOT_LINEAR=1, #1004; EVIDENCE_BOTS overrides it for every env):
 #     scripts/stress_inputs.sh <bot> → <env clone>/data/stress/<bot>/ (that
 #       environment's monitor and read-only MONITOR_API_TOKEN), then
 #     go run ./cmd/evidence -env <env> -root <env clone> -bot <bot> -week <week>
@@ -28,7 +29,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$AGENT_REPO_DIR"
 EV_PY="$AGENT_REPO_DIR/scripts/agents/evidence_week.py"
-BOTS="${EVIDENCE_BOTS:-btc eth}"
+BOTS="${EVIDENCE_BOTS:-}" # empty: each environment's own bots (env_bots, #1004)
 week="$(python3 "$EV_PY" week)"
 state="$AGENT_STATE_DIR/evidence"
 done_marker="$state/$week.done"
@@ -62,7 +63,9 @@ for env in $ENV_NAMES; do
   fi
   books=()
   [[ "$env" == "mvp" ]] && books=(-books-root "$(env_dir stable)")
-  for bot in $BOTS; do
+  bots="${BOTS:-$(env_bots "$env")}"
+  log "evidence: $env bots: $bots"
+  for bot in $bots; do
     out="$state/$week/$env-$bot"
     # The book at the week's end for the stress section; a failure leaves the
     # last captured book (the report flags it stale) and the rest still runs.
