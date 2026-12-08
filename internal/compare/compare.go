@@ -73,9 +73,14 @@ type Report struct {
 	WindowDays int `json:"window_days"`
 	// Windows is the comparison per week or day (-windows); nil without it.
 	Windows *WindowReport `json:"windows,omitempty"`
-	// Neighbours is the fragility check of one proposed setting
-	// (-neighbours); nil without it.
+	// Neighbours is the fragility check of the first checked setting
+	// (-neighbours); nil without one. Kept for older readers (#1017).
 	Neighbours *Neighbours `json:"neighbours,omitempty"`
+	// NeighboursMore are the checks of the other settings (#1017), and
+	// NeighboursNotChecked the settings asked for and not checked, each with
+	// the reason (not a number, out of time); FragilityChecks reads them all.
+	NeighboursMore       []Neighbours `json:"neighbours_more,omitempty"`
+	NeighboursNotChecked []NotChecked `json:"neighbours_not_checked,omitempty"`
 	// History is the lab's second pass (#982): the last LabHistoryWeeks
 	// whole ISO weeks, week by week; nil when it was not run.
 	History *History `json:"history,omitempty"`

@@ -166,11 +166,37 @@ function servedReport(report) {
   return { ...report, stress: { ran: s.ran === true, book_at: s.book_at ?? null, base: keep(s.base), proposed: keep(s.proposed), not_modelled: s.not_modelled ?? [] } };
 }
 
+/** What the fragility check says when the run has none. */
+export const FRAGILITY_NOT_RUN = "no fragility check was run for this setting";
+
+/**
+ * The run's fragility check across every checked setting (#1017): `neighbours` (the first, kept for older
+ * readers) and `neighbours_more`, each { key, title, cliffs }, and `not_checked`, each { key, title, reason }
+ * (not a number, or out of time: never read as "no sharp change"). `cliffs` is every cliff of every check,
+ * null when no setting was checked. Null for a report without a check. Setting keys and reasons only: no amount.
+ */
+export function fragilityOf(report) {
+  const checks = [report?.neighbours, ...(Array.isArray(report?.neighbours_more) ? report.neighbours_more : [])].filter(
+    (n) => n && typeof n === "object",
+  );
+  const notChecked = (Array.isArray(report?.neighbours_not_checked) ? report.neighbours_not_checked : [])
+    .filter((n) => n && typeof n.key === "string")
+    .map((n) => ({ key: n.key, title: n.title || settingTitle(n.key), reason: typeof n.reason === "string" ? n.reason : "not checked" }));
+  if (!checks.length && !notChecked.length) return null;
+  const checked = checks.map((n) => ({
+    key: n.key ?? null,
+    title: n.title || (n.key ? settingTitle(n.key) : null),
+    cliffs: Array.isArray(n.cliffs) ? n.cliffs : [],
+  }));
+  return { checked, not_checked: notChecked, cliffs: checked.length ? checked.flatMap((c) => c.cliffs) : null };
+}
+
 /** A count of days from the report, or null when it has none (a report written before #926). */
 const dayCount = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
 
 /** The headline of one parsed report: what changed and the numbers that decide it. */
 export function headline(report) {
+  const f = fragilityOf(report);
   return {
     changed: (report.diffs ?? []).map((d) => ({ key: d.key, base: d.base, proposed: d.proposed })),
     // How many of the window's days the replay had recorded books for (#926): counts, never an amount.
@@ -184,7 +210,10 @@ export function headline(report) {
     windows: windowWins(report.windows),
     history: historyOf(report.history),
     history_status: report.history ? null : historyStatusOf(report.history_status),
-    cliffs: Array.isArray(report.neighbours?.cliffs) ? report.neighbours.cliffs.length : null,
+    // Cliffs across every checked setting (#1017); null when no setting was checked.
+    cliffs: f?.cliffs ? f.cliffs.length : null,
+    // The settings checked and those not checked, with the reason (#1017); null without a check.
+    fragility: f ? { checked: f.checked.map((c) => c.key), not_checked: f.not_checked } : null,
   };
 }
 
