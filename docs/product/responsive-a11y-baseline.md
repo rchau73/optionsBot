@@ -86,8 +86,27 @@ Not measured, with the reason:
 - the overview's band chart (estimated about 5 px labels at 330 px): not on a phone at all, so that estimate does not apply.
   It is in the desktop overview (`hidden sm:block` in `Monitor.jsx`); the phone overview has none, and its menu's Details (pro) opens `/details`, which has none either.
   From 640 px up its drawn label size is not measured yet (`small_text` is taken at 360 px only; a follow-up);
-- How it works' pictures: on demo data the page asks to choose a bot first, so no picture is on screen when it is measured;
+- How it works' pictures: on demo data the menu page asks to choose a bot first, so no picture is on screen when it is measured; since #1018 the content state `how-it-works-bot` measures the page with BTC chosen (below);
 - the Users page's confirmation dialog (`UserActionDialog`) and Delete my account's final screen: outside this story's list, and the final screen is one click from deleting the account.
+
+### Content states and the WebKit pass (#1018)
+
+The pages above are measured as the demo leaves them, so some screens a person sees were measured only empty.
+Since #1018 the same run measures ten content states at 360 × 800 and 390 × 844, report-only, under `content_states` of `frontend/docs/responsive-measured.json` (`frontend/docs/testing.md` "Content states"):
+the assistant panel with an answer and its source chips, a report's request check, a draft request card, My requests and the NPS card (replies answered in the browser, no model call);
+How it works with the BTC bot chosen; and a USDC-settled bot (`cmd/monitor-demo -underlying SOL`) on the phone overview, Positions, Income and Worst case.
+Each is checked for page overflow, controls under 44 px, form fields under 16 px (iOS zooms on focus) and clipped text; screen-reader-only text, clipped on purpose, is not counted.
+First reviewed run: 2026-12-07, demo data, Chromium; all ten rendered (none in `not_rendered`), the baseline's pages and dialogs unchanged.
+
+| # | Finding | Measured (360 and 390 px) | States affected | What the fix needs | Owner |
+|---|---|---|---|---|---|
+| 1 | The question box ("Your question") is 14 px: iOS zooms the page when it gets focus | `small_fields`, 14 px | 4: assistant-answer, assistant-draft, assistant-request-check, assistant-survey (the box is under My requests too, not shown on that tab) | 16 px text in the question box, as sign-in's inputs (pattern 5) | designer, then developer |
+
+No state overflows the page, has a control under 44 px or clips text, at either width; How it works' pictures and the four USDC screens have no finding.
+Small text (`small_text`, chart labels at their drawn size) is not one of the four findings, so How it works' in-picture labels (9–10 px in the source) are still not measured at their drawn size: a follow-up.
+
+**The WebKit pass** (`npm run test:phone:webkit`, a local run, not in CI) measures every page and these states in WebKit, iPhone Safari's engine, into `frontend/e2e/webkit-report.json`, apart from Chromium's figures.
+It has not had a reviewed run yet: the WebKit browser is not installed where this story was built, so its time and findings are to be added here by the first person who runs it.
 
 ## Screen-reader structure
 
