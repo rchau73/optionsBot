@@ -16,12 +16,21 @@ import (
 // #1017: the fragility check of every changed setting of a lab run. Each
 // number setting is checked on its own; a setting that is not a number, or
 // whose check ran out of time, is listed as not checked with the reason.
-// The inputs carry no backtest CSV and no recorded book, so each neighbour
-// is planned, loaded through Validate and noted "not run" — cheap, and the
-// shape is what these tests pin (the figures are TestCompareNeighbours_*).
+// The inputs carry a small backtest CSV (cmpCSV) and no recorded book, so
+// each neighbour's backtest runs and its replay is noted "not run" — cheap,
+// and the shape is what these tests pin (the figures are
+// TestCompareNeighbours_*). A setting with no figures to compare is not
+// checked (TestFragility_NoFiguresToCompare).
 
-// fragilityInputs loads config_btc.yaml against a copy with sets applied.
+// fragilityInputs loads config_btc.yaml against a copy with sets applied,
+// with ten days of backtest data around a three-day window.
 func fragilityInputs(t *testing.T, sets ...string) compare.Inputs {
+	t.Helper()
+	return fragilityInputsCSV(t, cmpCSV(t, 10), sets...)
+}
+
+// fragilityInputsCSV is fragilityInputs with the backtest CSV given ("" = none).
+func fragilityInputsCSV(t *testing.T, csv string, sets ...string) compare.Inputs {
 	t.Helper()
 	t.Setenv("DERIBIT_ENV", "testnet")
 	var parsed []compare.Setting
@@ -37,7 +46,7 @@ func fragilityInputs(t *testing.T, sets ...string) compare.Inputs {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Remove(tmp) })
-	in, err := compare.Load(compare.Paths{Base: "../config_btc.yaml", Proposed: tmp}, cmpStart, cmpStart, 1, &bytes.Buffer{})
+	in, err := compare.Load(compare.Paths{Base: "../config_btc.yaml", Proposed: tmp, CSV: csv}, cmpStart.AddDate(0, 0, 3), cmpStart.AddDate(0, 0, 5), 1, &bytes.Buffer{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,6 +86,11 @@ func TestFragility_TwoNumbersChanged(t *testing.T) {
 		keys = append(keys, nb.Key)
 		if len(nb.Rows) != 5 {
 			t.Errorf("%s: rows %+v", nb.Key, nb.Rows)
+		}
+		for _, row := range nb.Rows {
+			if row.Skipped == "" && !row.Backtest.Ran {
+				t.Errorf("%s %v: a checked setting's backtest must have run: %+v", nb.Key, row.Value, row)
+			}
 		}
 	}
 	if strings.Join(keys, ",") != "stop_loss_multiplier,gamma_flip_buffer_sd" || len(r.NeighboursNotChecked) != 0 {
@@ -196,8 +210,8 @@ func TestFragility_EveryElementKey(t *testing.T) {
 		}
 		if row.StepPct != 0 && row.Skipped == "" {
 			tried++
-			if row.Backtest.Note == "" {
-				t.Errorf("%v must have loaded and noted its missing data: %+v", row.Value, row)
+			if !row.Backtest.Ran {
+				t.Errorf("%v must have loaded and run its backtest: %+v", row.Value, row)
 			}
 		}
 	}
@@ -232,6 +246,39 @@ func TestFragility_NoNeighbourTried(t *testing.T) {
 	lines := strings.Join(compare.FragilityLines(&r), "\n")
 	if !strings.Contains(lines, "`delta_drift_threshold` not checked: no value 10 % or 20 % away") || strings.Contains(lines, "`delta_drift_threshold`: no fragile spot") {
 		t.Errorf("labpr lines:\n%s", lines)
+	}
+}
+
+// A number setting whose neighbours were tried but gave no figures to
+// compare — no backtest data and no recorded book, or every run failing (a
+// CSV with no day in the window) — is not checked, with the reason, never
+// "checked, no fragile spot", and counts against every changed number checked.
+func TestFragility_NoFiguresToCompare(t *testing.T) {
+	cases := map[string]string{
+		"no data":         "",
+		"every run fails": cmpCSV(t, 2), // days 0–1; the window is days 3–5
+	}
+	for name, csv := range cases {
+		t.Run(name, func(t *testing.T) {
+			in := fragilityInputsCSV(t, csv, "stop_loss_multiplier=2.5", "gamma_flip_buffer_sd=1.2")
+			r, js := fragilityReport(t, in, []string{"stop_loss_multiplier", "gamma_flip_buffer_sd"}, time.Time{}, time.Now)
+			if checks := r.FragilityChecks(); len(checks) != 0 {
+				t.Fatalf("a setting with no figures to compare is listed as checked: %+v", checks)
+			}
+			nc := notCheckedKeys(r)
+			for _, key := range []string{"stop_loss_multiplier", "gamma_flip_buffer_sd"} {
+				if d := nc[key]; !d.Number || d.Reason != compare.NoFiguresReason || d.Title == "" {
+					t.Errorf("%s: %+v", key, d)
+				}
+			}
+			if c, m := compare.FragilityCounts(js); !intIs(c, 0) || !intIs(m, 2) {
+				t.Errorf("counts %v %v, want 0 checked, 2 missed", c, m)
+			}
+			lines := strings.Join(compare.FragilityLines(&r), "\n")
+			if !strings.Contains(lines, "`stop_loss_multiplier` not checked: no backtest or replay figures") || strings.Contains(lines, "no fragile spot") {
+				t.Errorf("labpr lines:\n%s", lines)
+			}
+		})
 	}
 }
 

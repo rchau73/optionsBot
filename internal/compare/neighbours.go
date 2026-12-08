@@ -231,6 +231,12 @@ func NotFinishedReason(limit time.Duration) string {
 // refused by Validate): no cliff can be looked for, so it is not checked.
 const NoNeighbourReason = "no value 10 % or 20 % away could be tried: not checked, which says nothing about a sharp change"
 
+// NoFiguresReason is a number setting whose neighbours were tried but where
+// no source (backtest or replay) gave figures for two values or more — no
+// data in the window, no recorded book, or every run failed: no two values
+// can be compared, so no cliff can be looked for and it is not checked.
+const NoFiguresReason = "no backtest or replay figures for two values to compare: not checked, which says nothing about a sharp change"
+
 // limitWords is a time limit in words ("20-minute"), not Go's "20m0s".
 func limitWords(d time.Duration) string {
 	switch {
@@ -377,7 +383,8 @@ const whyStopped = "stopped"
 // runNeighbours is RunNeighbours, asking stop before each neighbour it runs.
 // The reason is empty when the setting was checked, whyStopped when stop
 // ended it before every row ran, NoNeighbourReason when no row other than
-// the proposed value was left to run (#1017: never read as "no sharp change").
+// the proposed value was left to run, NoFiguresReason when no source has
+// figures for two values (#1017: never read as "no sharp change").
 func runNeighbours(in Inputs, r Report, nb Neighbours, stop func() bool) (Neighbours, string) {
 	rows := append([]NeighbourRow(nil), nb.Rows...)
 	for i := range rows {
@@ -404,7 +411,28 @@ func runNeighbours(in Inputs, r Report, nb Neighbours, stop func() bool) (Neighb
 	if !anyNeighbourTried(rows) {
 		return nb, NoNeighbourReason
 	}
+	if !anySourceComparable(rows) {
+		return nb, NoFiguresReason
+	}
 	return nb, ""
+}
+
+// anySourceComparable says whether one source (backtest or replay) has
+// figures for two values or more, so FindCliffs had a pair to compare.
+func anySourceComparable(rows []NeighbourRow) bool {
+	backtest, replay := 0, 0
+	for _, row := range rows {
+		if row.Skipped != "" {
+			continue
+		}
+		if row.Backtest.Ran {
+			backtest++
+		}
+		if row.Replay.Ran {
+			replay++
+		}
+	}
+	return backtest >= 2 || replay >= 2
 }
 
 // anyNeighbourTried says whether a row other than the proposed value was

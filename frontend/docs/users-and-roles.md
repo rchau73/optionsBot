@@ -233,7 +233,7 @@ Manager or admin; every read logged with the person; read-only
 `label` is "backtested, not a forecast"; `changed` is the report's `diffs` (key, base, proposed).
 `backtest` and `replay` are `{base, proposed}`, each `{return_pct, worst_week_pct, max_drawdown_pct, fees_pct}`: percentages only, drawdown and fees as % of the run's starting equity, so the risk sits beside the return; null when the source did not run or the config's run failed.
 `windows` is the proposal's wins per window (`-windows`), `cliffs` the number of cliffs across every checked setting (`-neighbours`, #1017); null without them, and `cliffs` null too when no setting was checked.
-`fragility` (#1017) is null without a check, else `{checked, not_checked}`: the keys checked and each setting not checked as `{key, title, reason}` (not a number, or the check ran out of time), never counted as "no cliff".
+`fragility` (#1017) is null without a check, else `{checked, not_checked}`: the keys checked and each setting not checked as `{key, title, reason}` (the reason, for example not a number, out of time, no neighbour to try or no figures to compare), never counted as "no cliff".
 `replay_days` and `window_days` (#926) are the days of the run's window with a recorded book and the window's days, counts only; null for a report written before #926.
 `stress` (#998) is `{label, ran, note, book_at, shocks, not_modelled}`: `label` "backtested, not a forecast", `book_at` the captured book's ISO time (null when not run).
 `shocks` has one `{shock, title, base, proposed}` per standard shock, `base` and `proposed` each `{return_pct, worst_equity_pct, worst_mm_pct}` or null when that config's shock failed (its error is not served).

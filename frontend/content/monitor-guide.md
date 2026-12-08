@@ -724,6 +724,7 @@ If no captured order book was found, the stress test says it did not run and sho
 The stress figures are shown beside the others and do not change what may be confirmed.
 The fragile spots are counted across every setting that was checked, and each one is named.
 A setting that was not checked is named with the reason: a choice or an on/off setting has no "a little higher" to try, a check that ran out of its 20-minute time limit is not checked, and neither is a number with no value 10 % or 20 % away to try (a proposed 0, for example).
+Nor is a number whose runs gave no backtest or replay figures for two values to compare (no data for the week, or every run failed).
 Not checked never means no fragile spot: nothing is known about that setting either way.
 The fragility check is shown beside the other figures and does not change what may be confirmed.
 The preview also says whether you may confirm it for this account, before you click: a manager linked only to other accounts sees why not, and gets no confirm token.

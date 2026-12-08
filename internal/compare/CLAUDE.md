@@ -27,7 +27,7 @@ go run ./cmd/analyze -report data/compare/<time>/report.json   # AI analysis of 
   `-neighbours <key>` (`neighbours.go`, #495): pure `NeighbourValues` (±10/20 %, rounded to the catalogue's step, clipped to its range, duplicates skipped) and `FindCliffs` (`CliffPP`, its reason beside it);
   - `RunNeighbours` loads each value through `config.Load` on a temporary copy of the proposed file (a `Validate` refusal is a skipped row), runs backtest and replay only, into `Report.Neighbours`; the analysis's grounding check reads its numbers like any other.
   - several keys (#1017): `PlanFragility` plans each (a key `PlanNeighbours` refuses is a `NotChecked` with its reason, never an error; a `[]` key only when its elements hold one value), `RunFragility` runs them until `-neighbours-timeout`;
-    an unfinished key → `NotFinishedReason` (the limit in words), a key with no neighbour row left to run → `NoNeighbourReason`, never partial rows;
+    an unfinished key → `NotFinishedReason` (the limit in words), a key with no neighbour row left to run → `NoNeighbourReason`, one where no source has figures for two values → `NoFiguresReason`, never partial rows;
   - `SetFragility` keeps the first in `neighbours` for older readers, the rest in `neighbours_more`, the others in `neighbours_not_checked`;
     read them through `FragilityChecks`/`FragilityAsked` (markdown, `FragilityLines` for cmd/labpr, `CandidateRisks` = `labapply.js` `riskLines`, `lib/lab.js` `fragilityOf`);
   - the runner passes every changed key and `LabNeighboursTimeout` (20 min), copies `FragilityCounts` into the done record, and `cmd/labstats` reports `full_fragility` (target `LabTargetFullFragilityPct`, 90 %) (`tests/compare_fragility_test.go`).
