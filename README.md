@@ -435,6 +435,9 @@ Pure core: `usdcstudy.Build` in `internal/usdcstudy`.
 
 `cmd/evidence` (#176, epic E2) writes the weekly evidence a sceptical investor asks for — does the bot earn its risk? — per bot of an environment, to `data/evidence/<week>/<bot>.md` and `.json` in that environment's clone (amounts stay in `data/`, gitignored).
 It reads the environment's files only: no Deribit call, no order.
+The weekly job runs it for every bot the environment runs: BTC and ETH, plus SOL and XRP with `BOT_LINEAR=1` (#1004, `env_bots`).
+A SOL or XRP bot's amounts are **USDC** (its history's `pnl_unit`), labelled USDC in the report, the track record, the pack and the E2 comment, never SOL or XRP; holding the coin stays the benchmark.
+Its stress section reads `Not run` with the reason (cmd/stress's shocks are validated for BTC and ETH only), and its replay says why while no environment records its books.
 
 ```bash
 scripts/stress_inputs.sh btc data/stress/btc                    # the week-end book for the stress section (monitor up)
@@ -686,7 +689,9 @@ go run ./cmd/compare -base config_btc.yaml -proposed my.yaml -from 2026-10-12 -t
 **Neighbours** (#495): `-neighbours <key>` (a key as in the Differences, e.g. `gamma_flip_buffer_sd` or `dte_delta_matrix[0].deltas[0]`) re-runs the backtest and the replay of the proposed config with only that setting at −20 %, −10 %, +10 % and +20 % of its proposed value, so a value that works only at one exact number shows.
 Each value is rounded to the catalogue's step (`config.Tunables()`) and clipped to its range; a value clipped or rounded onto one already in the table, or refused by `Validate` (e.g. a drift threshold above 75 % of the entry delta), is skipped with the reason.
 The report gains a **Neighbours** section (`neighbours` in the JSON): per source the return %, worst week %, max drawdown % and fees of each value, then the cliffs — a worst week or drawdown that moves by more than `compare.CliffPP` (1 pp of equity) between adjacent values, or a return that flips sign.
-The stress is not re-run for the neighbours; a key that is not a number setting is refused before anything runs.
+The stress is not re-run for the neighbours.
+`-neighbours` is repeatable (#1017): each number setting gets its own section (the first in `neighbours`, the others in `neighbours_more`); a `[]` key moves every element together when they hold one value.
+A key that is not a number setting, not in the catalogue, or a `[]` key whose elements differ is listed under **Fragility not checked** (`neighbours_not_checked`) with the reason, and the run goes on; so is a key whose neighbours had not all run when `-neighbours-timeout` passed.
 Nothing is applied: a change still takes effect only after a manager confirms it.
 
 **Proposed values instead of a file** (#641): `-set key=value` (repeatable, e.g. `-set gamma_flip_buffer_sd=1.2 -set gex_direction=sma`) makes the proposed config `-proposed`, or without it `-base`, with only those values, on a temporary copy removed after the run; `[]` in a key sets every element of the list.

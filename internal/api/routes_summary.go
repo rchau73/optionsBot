@@ -66,7 +66,8 @@ func (s *Server) performance(w http.ResponseWriter, r *http.Request) {
 			from = points[0].T.UTC()
 		}
 	}
-	writeJSON(w, BuildPerformance(points, from, to, name, s.strategy.View().Environment))
+	v := s.strategy.View()
+	writeJSON(w, BuildPerformance(points, from, to, name, v.Environment, v.Underlying))
 }
 
 // income serves GET /api/income.

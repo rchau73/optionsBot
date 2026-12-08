@@ -5,7 +5,7 @@
 // Every doubt fails closed: a value that cannot be read gives no token.
 import crypto from "node:crypto";
 import labSettings from "@/content/lab-settings.json";
-import { LAB_LABEL } from "@/lib/lab";
+import { FRAGILITY_NOT_RUN, LAB_LABEL, fragilityOf } from "@/lib/lab";
 import { catalogueKey, validateProposal } from "@/lib/labvalidate";
 
 /** A run past this age gives no token: its 7 days of data (cmd/labrun) no longer overlap today's window. */
@@ -116,11 +116,23 @@ function coverageReason(run) {
   return null;
 }
 
-/** The fragility check of a report: the cliffs flagged, or null cliffs and a note when it was not run. */
+/**
+ * The fragility check of a report (#1017): `checks` per checked setting with its cliffs, `cliffs` all of them,
+ * `not_checked` the settings with the reason, `key` the first checked (kept for older readers). `checked` is
+ * false and `cliffs` null when no setting was checked; `note` names what was not checked. Never a reason to refuse.
+ */
 function fragility(report) {
-  const n = report.neighbours;
-  if (!n) return { checked: false, key: null, cliffs: null, note: "no fragility check was run for this setting" };
-  return { checked: true, key: n.key ?? null, cliffs: Array.isArray(n.cliffs) ? n.cliffs : [], note: null };
+  const f = fragilityOf(report);
+  if (!f) return { checked: false, key: null, cliffs: null, checks: [], not_checked: [], note: FRAGILITY_NOT_RUN };
+  const missed = f.not_checked.map((n) => `${n.key} (${n.reason})`);
+  return {
+    checked: f.checked.length > 0,
+    key: f.checked[0]?.key ?? null,
+    cliffs: f.cliffs,
+    checks: f.checked,
+    not_checked: f.not_checked,
+    note: missed.length ? `not checked for fragility: ${missed.join("; ")}` : null,
+  };
 }
 
 /** The text of the audit line: the person, the account, the run and both values. */

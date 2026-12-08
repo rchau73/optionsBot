@@ -60,6 +60,9 @@ go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.l
     - the live figures are `Live.Perf.MaxDrawdownPct` of each clone's weekly report (`ReadDirectionWeeks` → `DirectionWeekCard.Live`, `LiveMaxDrawdownPct`), % only, never recomputed;
     - a week without both, or with mvp's at 0, is `not checked` with its reason; `NotChecked` names those weeks and is empty when every week had both; the half carries a `Sample` (#772);
     - the span check flags a sign of bias − sma changing on half the steps or more; `evidence_week.py` posts `verdict.line` and files the early-stop ticket from `verdict.live_drawdown`, never recomputing either.
+  - a linear bot (SOL, XRP, #1004, `unit.go`): amounts in `AmountUnit` = `perf.Summary.Unit` (USDC), else the settlement currency — `Report.Unit`, `TrackRecord.Unit`, `Pack.Unit` (`omitempty`: empty = the bot's coin, so BTC/ETH output is unchanged);
+    the Markdown names the amounts with it and the coin only for the hold benchmark; a USDC amount's USD = the amount (`attrRate`, the replay vs live rate), never × spot;
+    `RunStress` leaves it `LinearStressNote` (not validated for the coin), equity = account.json's USDC asset; `evidence_week.py` labels its comment row with the JSON's `unit`.
   Reads files only; writes under the clone's `data/evidence/`.
   Pure `BuildTrackRecord` (`track.go`, #279:
   - `perf.Summarize`/`ReturnOnMargin`/`Utilisation` from the history's first to last point, equity = the earliest weekly report carrying one,

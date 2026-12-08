@@ -10,7 +10,7 @@ import { check } from "@/lib/assistant/guard";
 import { readAnswers } from "@/lib/assistant/log";
 import { FALLBACK_REPLY, REFUSAL } from "@/lib/assistant/phrases";
 import { assistantIndex, botPerformance, setAssistantModel } from "@/lib/assistant/server";
-import { PERF_CACHE_MS, PERF_TOKENS, answerQuestion, asksAboutResults, journalPassages, passageTokens, perfPassages } from "@/lib/assistant/service";
+import { PERF_CACHE_MS, PERF_TOKENS, answerQuestion, asksAboutResults, journalPassages, livePassages, passageTokens, perfPassages } from "@/lib/assistant/service";
 import { signedIn, useTestAuth } from "@/test/auth";
 
 // The assistant answers "how did I do this week / month?" from the bot's
@@ -96,6 +96,60 @@ describe("perf passages", () => {
       const { live, journal, perf } = goldenInputs(q);
       expect([q.id, check(q.bot.answer, [...live, ...journal, ...perf])]).toEqual([q.id, { ok: true, reasons: [], details: [] }]);
     }
+  });
+});
+
+describe("USDC bots (#1016): every amount in the unit it is really in", () => {
+  const sol = byId["res-usdc-week"].bot;
+  const xrp = byId["res-usdc-month-no-unit"].bot;
+  // Every "<number> <unit>" amount of a text.
+  const units = (text) => [...text.matchAll(/[\d.]+ ([A-Z]{3,4})\b/g)].map((m) => m[1]);
+
+  test("Scenario: a USDC bot's results — every amount is USDC, none SOL, no 0 % in the coin", () => {
+    const ps = perfPassages("sol", sol.perf["7d"], sol.perf["30d"]);
+    expect(ps.map((p) => p.id)).toEqual(["perf:sol/7d", "perf:sol/30d"]);
+    expect(passage(ps, "perf:sol/7d").text).toBe(
+      "Last 7 days (29 Oct 2026 to 5 Nov 2026), testnet figures, past results, not a forecast. " +
+        "Net P&L after fees: −40.00 USDC. " +
+        "Return on equity: −0.8% (equity 5000.00 USDC at the start). " +
+        "Holding the coin over the same window: −5.0% in USD. " +
+        "The bot's return in USD: −0.8%, +4.2 percentage points against holding. " +
+        "Max drawdown: −60.00 USDC (−1.2% of equity). " +
+        "Worst week: 29 Oct 2026 to 5 Nov 2026, −40.00 USDC (−0.8% of equity). " +
+        "Days with no P&L history: none of 8.",
+    );
+    for (const p of ps) {
+      expect(units(p.text).length).toBeGreaterThan(0);
+      expect(units(p.text).every((u) => u === "USDC")).toBe(true);
+      expect(p.text).not.toMatch(/\bSOL\b/);
+      expect(p.text).not.toContain("a held coin stays one coin");
+      expect(p.text).not.toMatch(/0\.0% in USDC/);
+    }
+  });
+
+  test("Scenario: an older bot without the unit field — an XRP bot's amounts read USDC", () => {
+    expect(xrp.perf["30d"].unit).toBeUndefined();
+    const text = passage(perfPassages("xrp", xrp.perf["7d"], xrp.perf["30d"]), "perf:xrp/30d").text;
+    expect(text).toContain("Net P&L after fees: +120.00 USDC.");
+    expect(text).toContain("Max drawdown: −96.00 USDC (−2.0% of equity).");
+    expect(text).not.toMatch(/\bXRP\b/);
+  });
+
+  test("Scenario: a coin bot is unchanged — the route's unit or the name gives BTC", () => {
+    const before = perfPassages("btc", perf7, perf30);
+    expect(perfPassages("btc", { ...perf7, unit: "BTC" }, { ...perf30, unit: "BTC" })).toEqual(before);
+    expect(passage(before, "perf:btc/30d").text).toContain("0.0% in BTC (a held coin stays one coin)");
+  });
+
+  test("the route's unit wins over the name; an explicit unit wins over both", () => {
+    expect(units(perfPassages("btc", { ...perf7, unit: "USDC" }, null)[0].text).every((u) => u === "USDC")).toBe(true);
+    expect(perfPassages("btc", perf7, null, "ETH")[0].text).toContain("−0.00400 ETH");
+  });
+
+  test("live legs of an older USDC bot (status without unit) read USDC, not the coin", () => {
+    const positions = { underlying: "SOL", strangles: [{ id: "s1", legs: [{ instrument: "SOL_USDC-27NOV26-180-C", side: "sell", option_type: "call", unrealised_pnl: 12.5 }] }] };
+    const legs = livePassages("sol", { status: { underlying: "SOL", market: {} }, positions }).filter((p) => p.id.includes("/leg/"));
+    expect(units(legs[0].text)).toEqual(["USDC"]);
   });
 });
 
@@ -255,6 +309,16 @@ describe("botPerformance", () => {
     expect(warn.mock.calls.some(([l]) => l.includes('"level":"WARN"') && l.includes("bot performance unavailable"))).toBe(true);
     await botPerformance("btc", NOW + 1);
     expect(fetchSpy).toHaveBeenCalledTimes(4);
+  });
+
+  test("an XRP bot whose route has no unit: the passages read USDC (#1016)", async () => {
+    process.env.BOT_APIS = "xrp=http://bot-xrp:8081";
+    const xrp = byId["res-usdc-month-no-unit"].bot.perf;
+    jest.spyOn(global, "fetch").mockImplementation(async (url) => Response.json(xrp[new URL(url).searchParams.get("range")]));
+    const ps = await botPerformance("xrp", NOW);
+    expect(ps.map((p) => p.id)).toEqual(["perf:xrp/7d", "perf:xrp/30d"]);
+    expect(ps[1].text).toContain("Net P&L after fees: +120.00 USDC.");
+    expect(ps.some((p) => /\bXRP\b/.test(p.text))).toBe(false);
   });
 
   test("a bot that is not configured is null", async () => {

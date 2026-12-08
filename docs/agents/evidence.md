@@ -3,8 +3,16 @@
 Part of [Agentic development](../../AGENTIC.md).
 
 The bots' track record builds itself too (#244, epic E2).
-On the first tick of each Monday (UTC), [`evidence.sh`](../../scripts/agents/evidence.sh) runs the [evidence report](../../README.md#evidence-report) for the last complete ISO week on **stable** and on **mvp**, for every bot (`EVIDENCE_BOTS`, default `btc eth`).
+On the first tick of each Monday (UTC), [`evidence.sh`](../../scripts/agents/evidence.sh) runs the [evidence report](../../README.md#evidence-report) for the last complete ISO week on **stable** and on **mvp**, for every bot that environment runs.
 It makes no Claude call and places no order.
+
+**Which bots** (#1004): `env_bots <env>` (`scripts/env_lib.sh`, from `scripts/env_registry.py`, the list `env_check` matches accounts with) — `btc eth`, plus `sol xrp` with `BOT_LINEAR=1` in the clone's `deploy.env`.
+An environment without `BOT_LINEAR` processes BTC and ETH only and reports nothing missing for SOL or XRP; `EVIDENCE_BOTS` still overrides the list for every environment.
+**A SOL or XRP bot's amounts are USDC** (its P&L history's `pnl_unit`, `perf.Summary.Unit`): the report, the track record, the pack and the E2 comment label them USDC, never SOL or XRP (the JSON's `unit` field; absent for BTC and ETH, whose output is unchanged).
+Holding the coin stays the benchmark; its USD figures take a USDC amount as dollars, never × the coin's spot.
+What cannot be computed for it says why, never a zero: the **stress** section reads `Not run` (`evidence.LinearStressNote`: cmd/stress's shocks are validated for the inverse BTC and ETH options only), and `stress_inputs.sh` captures only its book and account (the starting USDC balance) — Deribit has no DVOL for it;
+the **replay** and the gap read `Not run: no recorded book in the week (<path>)` while no environment records its books.
+A bot's first week names the days it covers ("N of 7 days" in the Live section, the missing days listed); the sample-size floors apply as to any bot.
 
 1. For each environment and bot, `scripts/stress_inputs.sh <bot>` captures the week-end book into that clone's `data/stress/<bot>/`, through that environment's monitor with its read-only `MONITOR_API_TOKEN`.
 2. `go run ./cmd/evidence -env <env> -root <clone> -bot <bot> -week <week>` writes `data/evidence/<week>/<bot>.md` and `.json` in the clone.
@@ -97,7 +105,7 @@ The causes' shares sum each part's pp of equity over the comparable weeks that c
 ## Daily recording check
 
 A short recorded day is told the next morning, not in the weekly report (#716).
-On the first tick of each UTC day, [`recording_check.sh`](../../scripts/agents/recording_check.sh) checks **yesterday** for every environment that records the market (its `deploy.env` without `BOT_RECORD_MARKET=0`: stable) and bot (`RECORDING_BOTS`, default `btc eth`) whose folder exists.
+On the first tick of each UTC day, [`recording_check.sh`](../../scripts/agents/recording_check.sh) checks **yesterday** for every environment that records the market (its `deploy.env` without `BOT_RECORD_MARKET=0`: stable) and bot it runs (`env_bots`: `btc eth`, plus `sol xrp` with `BOT_LINEAR=1`, #1004; `RECORDING_BOTS` overrides it) whose folder exists.
 It makes no Claude call and no Deribit call, and writes nothing in a clone.
 
 1. `go run ./cmd/datacoverage -dir <clone>/data/<bot> -yesterday -json` (`evidence.CheckYesterday`, the reader of `cmd/datacoverage` and of the weekly coverage section) gives, per market recording (the books and the minute GEX; not the P&L history), the covered hours of the previous UTC day out of its 24 market hours, the share, the longest gap and each gap over `LongGapHours` (3 h).

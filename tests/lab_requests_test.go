@@ -96,7 +96,7 @@ func TestLabRunner_FinishesRequest(t *testing.T) {
 		t.Errorf("status while the comparison runs = %q, want running", during)
 	}
 	want := []string{"-base", "../config_btc.yaml", "-from", "2026-10-29", "-to", "2026-11-04", "-out", o.OutDir,
-		"-set", "gamma_flip_buffer_sd=1.2", "-neighbours", "gamma_flip_buffer_sd"}
+		"-set", "gamma_flip_buffer_sd=1.2", "-neighbours", "gamma_flip_buffer_sd", "-neighbours-timeout", compare.LabNeighboursTimeout.String()}
 	if !slices.Equal(seen, want) {
 		t.Errorf("cmd/compare args\n got %q\nwant %q", seen, want)
 	}
@@ -218,29 +218,23 @@ func TestLabRunner_Limits(t *testing.T) {
 	}
 }
 
-// The neighbours study one number at one place; a text, a bool or a whole
-// list ("[]") has none. Data folders are passed only when they exist.
+// Every changed setting is asked for (#1017), each once, in the request's
+// order: cmd/compare checks the numbers ("[]" every element together) and
+// lists the others as not checked. Data folders are passed only when they exist.
 func TestLabRunner_CompareArgs(t *testing.T) {
-	for _, c := range []struct {
-		settings []compare.LabSetting
-		want     string
-	}{
-		{[]compare.LabSetting{{Key: "gex_direction", Value: "bias"}, {Key: "roi_take_profit", Value: 0.6}}, "roi_take_profit"},
-		{[]compare.LabSetting{{Key: "dte_delta_matrix[].dte", Value: 30.0}}, ""},
-		{[]compare.LabSetting{{Key: "dte_delta_matrix[0].dte", Value: 30.0}}, "dte_delta_matrix[0].dte"},
-		{[]compare.LabSetting{{Key: "backtest.margin_call_liquidation", Value: false}}, ""},
-	} {
-		if got := compare.NeighbourKey(c.settings); got != c.want {
-			t.Errorf("%v: neighbour key %q, want %q", c.settings, got, c.want)
-		}
+	keys := compare.NeighbourKeys([]compare.LabSetting{{Key: "gex_direction", Value: "bias"}, {Key: "roi_take_profit", Value: 0.6},
+		{Key: "dte_delta_matrix[].dte", Value: 30.0}, {Key: "roi_take_profit", Value: 0.7}, {Key: "backtest.margin_call_liquidation", Value: false}})
+	if want := []string{"gex_direction", "roi_take_profit", "dte_delta_matrix[].dte", "backtest.margin_call_liquidation"}; !slices.Equal(keys, want) {
+		t.Errorf("neighbour keys %q, want %q", keys, want)
 	}
-	r := compare.LabRequest{Underlying: "ETH", Settings: []compare.LabSetting{{Key: "gex_direction", Value: "bias"}}}
-	o := compare.LabRunOptions{Base: "config_{u}.yaml", OutDir: "out", Replay: "data/{u}/data/market", Stress: "data/stress/{u}", Days: 1}
+	r := compare.LabRequest{Underlying: "ETH", Settings: []compare.LabSetting{{Key: "gex_direction", Value: "bias"}, {Key: "roi_take_profit", Value: 0.6}}}
+	o := compare.LabRunOptions{Base: "config_{u}.yaml", OutDir: "out", Replay: "data/{u}/data/market", Stress: "data/stress/{u}", Days: 1, NeighboursTimeout: 5 * time.Minute}
 	args, err := compare.CompareArgs(r, o, labNow, func(p string) bool { return p != "data/eth/data/market" })
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"-base", "config_eth.yaml", "-from", "2026-11-04", "-to", "2026-11-04", "-out", "out", "-set", `gex_direction="bias"`, "-stress", "data/stress/eth"}
+	want := []string{"-base", "config_eth.yaml", "-from", "2026-11-04", "-to", "2026-11-04", "-out", "out", "-set", `gex_direction="bias"`, "-set", "roi_take_profit=0.6",
+		"-neighbours", "gex_direction", "-neighbours", "roi_take_profit", "-neighbours-timeout", "5m0s", "-stress", "data/stress/eth"}
 	if !slices.Equal(args, want) {
 		t.Errorf("args\n got %q\nwant %q", args, want)
 	}

@@ -8,6 +8,7 @@
 //	go run ./cmd/monitor-demo -scenario hedged    # the futures hedge on (#827)
 //	go run ./cmd/monitor-demo -scenario frozen    # new risk frozen, nothing new sold (#975)
 //	go run ./cmd/monitor-demo -steady             # no random rolls: the trade log stays as seeded (#896)
+//	go run ./cmd/monitor-demo -underlying SOL     # a USDC-settled bot: every amount in USDC (#1018, linear.go)
 //
 // -scenario good|mixed|drawdown|hedged|frozen shapes the investor summary for
 // design and user tests: steady income, a losing month, an open loss near its
@@ -59,7 +60,7 @@ import (
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8081", "listen address")
-	underlying := flag.String("underlying", "BTC", "BTC or ETH")
+	underlying := flag.String("underlying", "BTC", "BTC or ETH; SOL or XRP for a USDC-settled bot")
 	scenario := flag.String("scenario", "", "investor-summary scenario: good | mixed | drawdown | hedged | frozen (default: the usual demo)")
 	steady := flag.Bool("steady", false, "no random rolls: the trade log keeps its seeded rows (the phone check, #896)")
 	tick := flag.Duration("tick", time.Second, "how often the simulation moves")
@@ -122,6 +123,7 @@ type simulation struct {
 	steps      int     // ticks so far: the first always journals an order
 	steady     bool    // no random rolls: the trade log stays as seeded (#896)
 	tick       time.Duration
+	scale      float64 // amounts in the bot's unit: 1 for a coin, the coin's price for USDC (amountScale, #1018)
 	// The hedged scenario's perpetual (#827): the book of its fills, when the
 	// hedge was switched on, and when it last traded.
 	perp        hedge.PerpBook
@@ -226,8 +228,10 @@ func (s *simulation) journalTrendChange() {
 }
 
 // demoHistory opens a throwaway history file pre-filled with 30 days of a
-// synthetic P&L walk (one point every 10 minutes), so every chart range shows data.
+// synthetic P&L walk (one point every 10 minutes), so every chart range shows
+// data; in the bot's unit (USDC for SOL and XRP, amountScale).
 func demoHistory(underlying string, spot float64) (*history.Store, error) {
+	scale := amountScale(underlying, spot)
 	path := filepath.Join(os.TempDir(), "optionsbot-monitor-demo-"+underlying+".jsonl")
 	os.Remove(path) // fresh history on every demo start
 	h, err := history.Open(path, 366*24*time.Hour, time.Now())
@@ -245,7 +249,7 @@ func demoHistory(underlying string, spot float64) (*history.Store, error) {
 		realised += drift + rand.NormFloat64()*0.0002
 		unrealised = 0.6*unrealised + rand.NormFloat64()*0.002
 		pointSpot := spot * (0.94 + 0.06*day/30) // the coin rose ~6 % over the month
-		h.RecordPnL(t, realised, unrealised, pointSpot, demoMargin(underlying))
+		h.RecordPnL(t, realised*scale, unrealised*scale, pointSpot, demoMargin(underlying, scale))
 	}
 	// Reopen so later points continue from this level (it becomes the base).
 	if err := h.Close(); err != nil {
@@ -255,10 +259,11 @@ func demoHistory(underlying string, spot float64) (*history.Store, error) {
 }
 
 // demoMargin is a synthetic margin view: IM around half of a 20 % limit,
-// entries blocked one point in ten, a margin balance of 2 coins.
-func demoMargin(underlying string) *history.Margin {
+// entries blocked one point in ten, a margin balance of 2 coins (× scale: in
+// USDC for a USDC-settled bot).
+func demoMargin(underlying string, scale float64) *history.Margin {
 	return &history.Margin{Known: true, IMPct: 8 + rand.Float64()*6, IMLimitPct: 20, MMPct: 3,
-		EntriesAllowed: rand.Float64() > 0.1, MarginBalance: 2, Equity: 2, Unit: underlying}
+		EntriesAllowed: rand.Float64() > 0.1, MarginBalance: 2 * scale, Equity: 2 * scale, Unit: config.SettlementCurrency(underlying)}
 }
 
 type simLeg struct {
@@ -276,12 +281,10 @@ type simLeg struct {
 }
 
 func newSimulation(underlying, scenario string) *simulation {
-	spot := 100000.0
-	if underlying == "ETH" {
-		spot = 3500
-	}
-	s := &simulation{underlying: underlying, spot: spot, base: spot, dvol: 52, journal: orders.NewWriterLogger(io.Discard, 0.05), started: time.Now(), scenario: scenario}
-	s.journal.Restore(demoTrades(spot, scenario, time.Now()))
+	spot := demoSpot(underlying)
+	scale := amountScale(underlying, spot)
+	s := &simulation{underlying: underlying, spot: spot, base: spot, dvol: 52, journal: orders.NewWriterLogger(io.Discard, 0.05), started: time.Now(), scenario: scenario, scale: scale}
+	s.journal.Restore(demoTrades(spot, scale, scenario, time.Now()))
 	qty := 0.3
 	if scenario == scenarioDrawdown {
 		qty = 1.5 // a book large next to its income: the worst case dwarfs the month
@@ -291,8 +294,8 @@ func newSimulation(underlying, scenario string) *simulation {
 		id := fmt.Sprintf("st-%d", i+1)
 		k := spot * (0.06 + float64(slot.DTE)/600)
 		s.legs = append(s.legs,
-			&simLeg{strangle: id, slot: slot, typ: "call", strike: roundStrike(spot+k, spot), expiry: exp, qty: qty, entry: 0.012, mark: 0.012},
-			&simLeg{strangle: id, slot: slot, typ: "put", strike: roundStrike(spot-k, spot), expiry: exp, qty: qty, entry: 0.014, mark: 0.014},
+			&simLeg{strangle: id, slot: slot, typ: "call", strike: roundStrike(spot+k, spot), expiry: exp, qty: qty, entry: 0.012 * scale, mark: 0.012 * scale},
+			&simLeg{strangle: id, slot: slot, typ: "put", strike: roundStrike(spot-k, spot), expiry: exp, qty: qty, entry: 0.014 * scale, mark: 0.014 * scale},
 		)
 	}
 	if scenario == scenarioDrawdown {
@@ -321,8 +324,9 @@ func newSimulation(underlying, scenario string) *simulation {
 // mix: good has no stop-loss, mixed and drawdown turn every close of the
 // month two months back into a stop-loss (a losing month), and drawdown
 // earns little this month; so does frozen, whose stop-loss turns its month
-// into a loss (the loss-visibility guard reads it, #975).
-func demoTrades(spot float64, scenario string, now time.Time) orders.Replay {
+// into a loss (the loss-visibility guard reads it, #975). scale puts the
+// results in the bot's unit (amountScale: USDC for a USDC-settled bot).
+func demoTrades(spot, scale float64, scenario string, now time.Time) orders.Replay {
 	rp := orders.Replay{FirstAt: now.AddDate(0, -6, 0)}
 	reasons := []string{"roi_target", "roi_target", "delta_drift", "roi_target", "stop_loss", "dte_rollout"}
 	if scenario == scenarioGood {
@@ -347,8 +351,9 @@ func demoTrades(spot float64, scenario string, now time.Time) orders.Replay {
 		}
 		typ := []string{"call", "put"}[i%2]
 		rp.Events++
+		// A coin result is worth result × spot in USD; a USDC one (scale = spot) is already dollars.
 		rp.Trades = append(rp.Trades, orders.Trade{Seq: rp.Events, At: at, Kind: "close", Instrument: "demo-" + typ,
-			OptionType: typ, Qty: 0.3, Reason: reason, Detail: detail, PnL: pnl, PnLUSD: pnl * spot, Spot: spot})
+			OptionType: typ, Qty: 0.3, Reason: reason, Detail: detail, PnL: pnl * scale, PnLUSD: pnl * spot, Spot: spot})
 	}
 	if scenario == scenarioFrozen {
 		// The last action: the 60-day put stopped out 50 minutes ago; its
@@ -356,7 +361,7 @@ func demoTrades(spot float64, scenario string, now time.Time) orders.Replay {
 		rp.Events++
 		rp.Trades = append(rp.Trades, orders.Trade{Seq: rp.Events, At: now.Add(-frozenStopAgo), Kind: "close", Instrument: "demo-put",
 			OptionType: "put", Qty: 0.3, Reason: "stop_loss", Detail: "stop-loss: loss 2.05× the premium ≥ 2.00× (demo)",
-			PnL: -0.0084, PnLUSD: -0.0084 * spot, Spot: spot})
+			PnL: -0.0084 * scale, PnLUSD: -0.0084 * spot, Spot: spot})
 	}
 	return rp
 }
@@ -414,11 +419,8 @@ func (s *simulation) journalFrozen(now time.Time) {
 }
 
 func roundStrike(k, spot float64) float64 {
-	step := 1000.0
-	if spot < 10000 {
-		step = 50
-	}
-	return math.Round(k/step) * step
+	step := strikeStep(spot)
+	return math.Round(math.Round(k/step)*step*100) / 100 // cents: a 0.05 grid leaves no float tail
 }
 
 func (s *simulation) run(ctx context.Context) {
@@ -449,7 +451,7 @@ func (s *simulation) step() {
 		if l.typ == "put" {
 			moneyness = -moneyness
 		}
-		l.mark = math.Max(0.0005, l.entry*math.Exp(moneyness*12)*(1+rand.NormFloat64()*0.01))
+		l.mark = math.Max(0.0005*s.scale, l.entry*math.Exp(moneyness*12)*(1+rand.NormFloat64()*0.01))
 		if l.pinned {
 			l.mark = l.entry * drawdownMarkMultiple * (1 + rand.NormFloat64()*0.005)
 		}
@@ -459,7 +461,7 @@ func (s *simulation) step() {
 		for _, l := range s.legs {
 			unrealised += l.entry*l.qty - l.mark*l.qty
 		}
-		s.history.RecordPnL(time.Now(), s.realised, unrealised, s.spot, demoMargin(s.underlying))
+		s.history.RecordPnL(time.Now(), s.realised, unrealised, s.spot, demoMargin(s.underlying, s.scale))
 	}
 	if s.scenario == scenarioHedged {
 		s.rebalanceHedge(time.Now())
@@ -503,7 +505,7 @@ func (s *simulation) rollRandomLeg(reason string) {
 	s.journal.LogClose(pos, fill, reason, orders.TypeLimit, s.ctx(l, &l.slot))
 	s.realised += pos.PremiumReceived - l.mark*l.qty
 	s.closed++
-	l.entry, l.mark = 0.012, 0.012 // re-sold at a fresh premium
+	l.entry, l.mark = 0.012*s.scale, 0.012*s.scale // re-sold at a fresh premium
 	s.journal.LogOpen(s.position(l), orders.Fill{FillPrice: l.entry, Qty: l.qty, Timestamp: time.Now()}, orders.TriggerEntry, s.ctx(l, &l.slot))
 }
 
@@ -512,7 +514,7 @@ func (s *simulation) name(l *simLeg) string {
 	if l.typ == "put" {
 		c = "P"
 	}
-	return fmt.Sprintf("%s-%s-%.0f-%s", s.underlying, l.expiry.Format("2Jan06"), l.strike, c)
+	return fmt.Sprintf("%s-%s-%s-%s", instrumentPrefix(s.underlying), l.expiry.Format("2Jan06"), strikeText(l.strike), c)
 }
 
 func (s *simulation) position(l *simLeg) *orders.Position {
@@ -557,7 +559,7 @@ func (s *simulation) View() strategy.View {
 		LoopAt: now, Trend: sma.Trend, Direction: strategy.DirectionSMA, SMATrend: sma.Trend, SMA: strategy.SMAView{SMALevels: sma, Candles: s.demoCandles()},
 		Market:        orders.MarketSnapshot{AsOf: now, Spot: s.spot, DVOL: s.dvol, IVPercentile: 55, GEXRegime: regime, GammaFlip: flip},
 		FlipBufferPct: strategy.FlipBufferPct(1, s.dvol),
-		Account:       strategy.AccountView{Equity: 2.5, MarginUsed: 0.42, AsOf: now},
+		Account:       strategy.AccountView{Equity: 2.5 * s.scale, MarginUsed: 0.42 * s.scale, AsOf: now},
 		Risk:          rv,
 		Pending:       s.pending(now),
 		HeldLegs:      s.heldLegs(now, rv.Status),

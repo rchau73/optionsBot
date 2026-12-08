@@ -176,7 +176,11 @@ export function measureResize() {
       if (!hides(s.overflowX) && !hides(s.overflowY)) return false;
       return (hides(s.overflowX) && el.scrollWidth > el.clientWidth + 1) || (hides(s.overflowY) && el.scrollHeight > el.clientHeight + 1);
     })
-    .map((el) => ({ tag: el.tagName.toLowerCase(), text: text(el), selector: selectorOf(el) }));
+    .map((el) => {
+      // Screen-reader-only text (`sr-only`: a 1 × 1 px box that hides its text on purpose) is marked, #1018.
+      const r = el.getBoundingClientRect();
+      return { tag: el.tagName.toLowerCase(), text: text(el), selector: selectorOf(el), srOnly: r.width <= 1 && r.height <= 1 };
+    });
 
   const CONTROLS = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=menuitem], [tabindex]:not([tabindex='-1'])";
   const scrollsSideways = (el) => {
@@ -326,4 +330,53 @@ export function measureDialog(self = false) {
   if (!box) return null;
   const r = box.getBoundingClientRect();
   return { width: r.width, height: r.height, top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+}
+
+/**
+ * The form fields a person types or picks in (#1018): every visible text
+ * input, select and textarea with its computed font size — iOS Safari zooms
+ * the page when one under 16 px gets focus. Checkboxes, radios, buttons and
+ * ranges hold no text, so they are left out. Labels are raw: e2e/phoneStates.js
+ * normalises them.
+ */
+export function measureFields() {
+  const text = (el) => (el?.innerText ?? el?.textContent ?? "").replace(/\s+/g, " ").trim();
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return false;
+    const s = getComputedStyle(el);
+    return s.visibility !== "hidden" && s.display !== "none";
+  };
+  const panelOf = (el) => {
+    const aside = el.closest("aside[aria-label]");
+    if (aside) return `Panel: ${aside.getAttribute("aria-label")}`;
+    const dialog = el.closest("[role=dialog]");
+    if (dialog) return `Dialog: ${text(dialog.querySelector("h2")) || "untitled"}`;
+    const section = el.closest("section");
+    if (section) return text(section.querySelector("h2")) || section.getAttribute("aria-label") || "untitled panel";
+    if (el.closest("header")) return "Header";
+    return "Page";
+  };
+  const selectorOf = (el) => {
+    const steps = [];
+    for (let e = el; e && e !== document.body && steps.length < 4; e = e.parentElement) {
+      const tag = e.tagName.toLowerCase();
+      if (e.id) {
+        steps.unshift(`${tag}#${e.id}`);
+        break;
+      }
+      const same = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e.tagName) : [];
+      steps.unshift(same.length > 1 ? `${tag}:nth-of-type(${same.indexOf(e) + 1})` : tag);
+    }
+    return steps.join(" > ");
+  };
+  const NO_TEXT = ["checkbox", "radio", "button", "submit", "reset", "range", "color", "file", "image", "hidden"];
+  return [...document.querySelectorAll("input, select, textarea")]
+    .filter((el) => visible(el) && !(el.tagName === "INPUT" && NO_TEXT.includes((el.type || "text").toLowerCase())))
+    .map((el) => {
+      const own = el.labels?.[0]?.cloneNode(true);
+      own?.querySelectorAll("select, input, textarea, button").forEach((c) => c.remove());
+      const label = el.getAttribute("aria-label") || (own?.textContent ?? "").replace(/\s+/g, " ").trim() || el.getAttribute("placeholder") || el.name || el.tagName.toLowerCase();
+      return { panel: panelOf(el), kind: el.tagName.toLowerCase(), label, fontPx: parseFloat(getComputedStyle(el).fontSize) || 0, selector: selectorOf(el) };
+    });
 }

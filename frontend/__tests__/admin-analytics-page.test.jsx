@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import UsageAnalytics, { AnalyticsView, COUNTS_ONLY, SETUP_STEPS } from "@/components/UsageAnalytics";
 import { fetchUsageReport } from "@/lib/api/admin";
-import { attentionItems, dropText } from "@/lib/analytics/usageView";
+import { BELL_ABSENT, attentionItems, dropText } from "@/lib/analytics/usageView";
 import { usageReport } from "@/test/usageReport";
 
 // #445: the admin Analytics page's states, on mock report JSON (no real events).
@@ -267,6 +267,37 @@ describe("Scenario: the admin page shows who stopped coming back (#569)", () => 
     view(answer("2026-W44", { report: r }));
     expect(screen.getByText(/No events in 2026-W44/)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Stopped coming back" })).toBeNull();
+  });
+});
+
+describe("Scenario: the bell in the Q3 card (#1005)", () => {
+  const bell = () => within(screen.getByRole("heading", { name: /^Q3 · / }).closest("section")).getByRole("heading", { name: "Notification bell" }).parentElement;
+
+  test("the bell was used: opened, followed per kind and people who followed, as the report wrote them", () => {
+    view(answer());
+    const lines = within(bell()).getAllByRole("listitem").map((li) => li.textContent);
+    expect(lines).toEqual([
+      "2026-W41: no events",
+      "2026-W42: opened by 2 of 6 active people · followed by 1 · follows: whats_new 1 too few to judge under 10 active people: counts only, no shares",
+      "2026-W43: opened by 0 of 20 active people (0 %) · followed by 0 (0 %) · follows: none",
+      "2026-W44: opened by 6 of 24 active people (25 %) · followed by 4 (17 %) · follows: bot_event 3, survey 2",
+    ]);
+    expect(bell()).toHaveTextContent("Needs you items acted on within 7 days: not measured: no event says when a Needs you item appeared");
+  });
+
+  test("small base: counts and no share; a week with no events reads 'no events', never 0", () => {
+    view(answer());
+    const [w41, w42] = within(bell()).getAllByRole("listitem");
+    expect(w42.textContent).not.toMatch(/%/);
+    expect(within(w42).getByText("too few to judge")).toBeInTheDocument();
+    expect(w41.textContent).toBe("2026-W41: no events");
+    expect(w41.textContent).not.toMatch(/\b0\b/);
+  });
+
+  test("an older report: the Q3 card says it has no bell figures", () => {
+    view(answer("2026-W44", { report: usageReport("2026-W44", { bell: undefined }) }));
+    expect(bell()).toHaveTextContent(BELL_ABSENT);
+    expect(within(bell()).queryByRole("listitem")).toBeNull();
   });
 });
 
