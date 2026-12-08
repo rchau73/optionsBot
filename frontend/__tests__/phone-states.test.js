@@ -38,6 +38,16 @@ describe("Scenario: content states are measured", () => {
     for (const s of CONTENT_STATES.filter((x) => x.name.startsWith("usdc-"))) expect(s.path).toContain(`bot=${USDC_BOT}`);
   });
 
+  test("usdc-positions waits for a SOL strangle card, not the page title an error or an empty book also shows", () => {
+    const setup = read("e2e/contentStates.js");
+    const block = setup.slice(setup.indexOf('"usdc-positions": {'), setup.indexOf('"usdc-worst-case": {'));
+    expect(block).toContain(`shown: (page) => page.locator('main section[data-testid^="payoff-card-"]').getByRole("heading", { level: 2, name: /^SOL · / }).first(),`);
+    expect(block).not.toMatch(/level: 1/);
+    // The card and its h2 heading on the Positions page are what the selector reads.
+    expect(read("components/PayoffCard.jsx")).toContain("data-testid={`payoff-card-${sp.strangle_id}`}");
+    expect(read("components/PositionsPage.jsx")).toContain('headingLevel="h2"');
+  });
+
   test("both passes measure at 360 and 390 px", () => {
     expect(STATE_WIDTHS.map((w) => w.width)).toEqual([360, 390]);
   });

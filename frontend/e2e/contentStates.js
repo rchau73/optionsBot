@@ -142,11 +142,12 @@ export const STATE_SETUP = {
   },
   "usdc-income": { routes: usdcRoutes(), shown: usdcShown },
   "usdc-overview": { routes: usdcRoutes(), shown: usdcShown },
-  // Positions names the coin in its title, not the unit: its SOL cards, once its loading line is gone.
+  // Positions names the coin in its titles, not the unit. Its page title comes
+  // from the bot name alone (also shown on an error or an empty book), so wait
+  // for a SOL strangle card's heading, which only the bot's payoff data draws.
   "usdc-positions": {
     routes: usdcRoutes(),
-    open: (page) => expect(page.getByText(/Not yet: loading/)).toHaveCount(0, { timeout: 20_000 }),
-    shown: (page) => page.getByRole("heading", { level: 1, name: /Positions · SOL/i }),
+    shown: (page) => page.locator('main section[data-testid^="payoff-card-"]').getByRole("heading", { level: 2, name: /^SOL · / }).first(),
   },
   "usdc-worst-case": { routes: usdcRoutes(), shown: usdcShown },
 };

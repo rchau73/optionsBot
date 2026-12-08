@@ -37,12 +37,14 @@ func TestMonitorDemo_SOLServesAUSDCBot(t *testing.T) {
 	if summary.Income.Unit != "USDC" {
 		t.Errorf("income unit %q, want USDC", summary.Income.Unit)
 	}
-	// A USDC result is dollars: the month's amount and its USD value agree, in dollars not in coin.
+	// A USDC result is dollars: the month's amount and its USD value agree.
+	// An unscaled (coin) amount would differ from its USD value about 150 times;
+	// no floor on the month's size, since random trades can net close to zero (#1023 review).
 	for _, m := range summary.Income.Months {
 		if m.Closes == 0 {
 			continue
 		}
-		if math.Abs(m.RealisedCoin-m.RealisedUSD) > 0.01 || math.Abs(m.RealisedCoin) < 0.05 {
+		if math.Abs(m.RealisedCoin-m.RealisedUSD) > 0.01 {
 			t.Errorf("month realised %.4f USDC vs %.4f USD: want the same dollar amount", m.RealisedCoin, m.RealisedUSD)
 		}
 	}
