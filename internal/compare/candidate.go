@@ -582,11 +582,18 @@ func CandidateRisks(r *Report) []string {
 		out = append(out, fmt.Sprintf("replay of recorded books: worst week %.2f %%, largest drawdown %s, fees %s of the starting equity",
 			p.Proposed.WorstWeekPct, pct(p.Proposed.MaxDrawdown, p.Equity), pct(p.Proposed.Fees, p.Equity)))
 	}
-	switch n := r.Neighbours; {
-	case n == nil:
+	cliffs := 0
+	for _, n := range r.FragilityChecks() {
+		cliffs += len(n.Cliffs)
+	}
+	switch {
+	case !r.FragilityAsked():
 		out = append(out, "no fragility check was run for this setting")
-	case len(n.Cliffs) > 0:
-		out = append(out, fmt.Sprintf("%d fragile spot(s) near the proposed value: a small change around it moved the result sharply", len(n.Cliffs)))
+	case cliffs > 0:
+		out = append(out, fmt.Sprintf("%d fragile spot(s) near the proposed value: a small change around it moved the result sharply", cliffs))
+	}
+	for _, nc := range r.NeighboursNotChecked {
+		out = append(out, fmt.Sprintf("%s not checked for fragility: %s", nc.Key, nc.Reason))
 	}
 	return append(out, "past data only: the market can move in ways these days did not show")
 }
