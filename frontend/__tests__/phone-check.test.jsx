@@ -240,7 +240,7 @@ describe("Scenario: the check reaches the admin pages and sign-in (#883)", () =>
   test("a page with a query is checked by its path: the URL must stay on /admin/analytics", () => {
     expect(pagePathname({ path: "/admin/analytics?topic=delivery" })).toBe("/admin/analytics");
     expect(pagePathname({ path: "/login" })).toBe("/login");
-    expect(read("e2e/phone.spec.js")).toMatch(/url\.pathname === pagePathname\(target\)/);
+    expect(read("e2e/pageTargets.js")).toMatch(/url\.pathname === pagePathname\(target\)/);
   });
 
   test("a new admin page missing from the baseline is held to the shared baseline: clean passes, a new small control fails", () => {
@@ -466,10 +466,12 @@ describe("Scenario: the cards render in the phone run", () => {
 
   test("the spec answers the two routes and waits for the cards before measuring", () => {
     expect(Object.keys(ANALYTICS_ROUTES).sort()).toEqual(["/api/admin/analytics", "/api/admin/analytics/delivery"]);
+    // openPage (shared by both passes) waits for the cards; the spec opens the page before it measures.
+    expect(read("e2e/pageTargets.js")).toMatch(/export async function openPage[\s\S]*missingCards\(target\.name/);
     const spec = read("e2e/phone.spec.js");
-    const wait = spec.indexOf("missingCards(target.name");
-    expect(wait).toBeGreaterThan(-1);
-    expect(wait).toBeLessThan(spec.indexOf("page.evaluate(measurePage)"));
+    const open = spec.indexOf("await openPage(page, target)");
+    expect(open).toBeGreaterThan(-1);
+    expect(open).toBeLessThan(spec.indexOf("page.evaluate(measurePage)"));
   });
 });
 
@@ -741,10 +743,10 @@ describe("Scenario: the off-menu pages are measured", () => {
   });
 
   test("the consent notice is measured on the overview, which waits for it on screen (no second copy of the overview)", () => {
-    const spec = read("e2e/phone.spec.js");
-    expect(spec).toMatch(/overview: \{ routes: CONSENT_ROUTES, shown: \(page\) => page\.locator\("#consent-notice-title"\) \}/);
-    expect(read("e2e/dialogs.js")).toMatch(/consent: null/);
-    expect(spec).not.toMatch(/STATE_PAGES/);
+    const targets = read("e2e/pageTargets.js");
+    expect(targets).toMatch(/overview: \{ routes: CONSENT_ROUTES, shown: \(page\) => page\.locator\("#consent-notice-title"\) \}/);
+    expect(targets).toMatch(/consent: null/);
+    expect(read("e2e/phone.spec.js")).not.toMatch(/STATE_PAGES/);
     expect(viewportPages().map((p) => p.name)).not.toContain("consent-notice");
     expect(JSON.parse(read("e2e/phone-baseline.json")).pages).not.toHaveProperty("consent-notice");
   });
@@ -753,7 +755,7 @@ describe("Scenario: the off-menu pages are measured", () => {
     expect(new Set(NOTIFICATION_ITEMS.map((i) => i.group))).toEqual(new Set(["needs_you", "updates"]));
     expect(NOTIFICATIONS_VIEW.needs_you).toBe(1);
     expect(fixtureLeaks(NOTIFICATIONS_VIEW)).toEqual([]);
-    expect(read("e2e/phone.spec.js")).toMatch(/notifications: \{ routes: NOTIFICATION_ROUTES/);
+    expect(read("e2e/pageTargets.js")).toMatch(/notifications: \{ routes: NOTIFICATION_ROUTES/);
   });
 
   test("the committed baseline holds notifications and reset at the three widths", () => {
@@ -816,8 +818,9 @@ describe("Scenario: the dialogs are measured safely", () => {
     // Delete my account is left on its first screen: Continue and Delete are never clicked.
     expect(spec).not.toMatch(/Continue|"Delete my account", exact: true \}\)\.click|Skip and delete/);
     // Any other write while the dialogs are opened is refused in the browser and fails the run.
-    expect(spec).toMatch(/guardWrites = true;\s*for \(const name of DIALOG_NAMES\)/);
-    expect(spec).toMatch(/if \(!guardWrites \|\| !isApiWrite\(req\.method\(\), req\.url\(\)\)\) return route\.fallback\(\);\s*unanswered\.push/);
+    // The guard is e2e/contentStates.js guardApiWrites since #1018, shared with the WebKit pass.
+    expect(spec).toMatch(/guard\.on = true;\s*for \(const name of DIALOG_NAMES\)/);
+    expect(read("e2e/contentStates.js")).toMatch(/if \(!guard\.on \|\| !isApiWrite\(req\.method\(\), req\.url\(\)\)\) return route\.fallback\(\);\s*guard\.unanswered\.push/);
     expect(spec).toMatch(/expect\(unanswered, /);
     // Every dialog is left with Escape.
     expect(spec).toMatch(/await page\.keyboard\.press\("Escape"\);\s*await expect\(page\.getByRole\("dialog"\)\)\.toHaveCount\(0\)/);
@@ -902,7 +905,7 @@ describe("Scenario: nothing private", () => {
   test("the analytics fixture is served in the browser only: the monitor keeps analytics off", () => {
     const spec = read("e2e/phone.spec.js");
     expect(spec).toMatch(/await serveAnalytics\(page\);/);
-    expect(read("e2e/dialogs.js")).toMatch(/route\.fulfill\(\{ json: ANALYTICS_ROUTES\[/);
+    expect(read("e2e/pageTargets.js")).toMatch(/route\.fulfill\(\{ json: ANALYTICS_ROUTES\[/);
     expect(config).not.toMatch(/USAGE_REPORTS_DIR|DORA_DIR/);
   });
 

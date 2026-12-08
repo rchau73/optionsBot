@@ -130,9 +130,10 @@ class BackupTest(unittest.TestCase):
         with open(self.docker_log) as f:
             return f.read().splitlines()
 
-    def run_backup(self, notify=False):
+    def run_backup(self, notify=False, bots="btc eth"):
+        """bots: BACKUP_BOTS, or None for each environment's own (env_bots, #1004)."""
         env = {k: v for k, v in os.environ.items()
-               if k not in ("MONITOR_URL", "MVP_MONITOR_URL", "MONITOR_TOKEN", "MVP_MONITOR_TOKEN")}
+               if k not in ("MONITOR_URL", "MVP_MONITOR_URL", "MONITOR_TOKEN", "MVP_MONITOR_TOKEN", "BACKUP_BOTS")}
         self.docker_log = os.path.join(self.tmp, "docker.log")
         self.notify_log = os.path.join(self.tmp, "notify.log")
         self.gh_log = os.path.join(self.tmp, "gh.log")
@@ -140,10 +141,12 @@ class BackupTest(unittest.TestCase):
         self.gh_open = os.path.join(self.tmp, "gh_open.txt")
         env.update(FAKE_GH_LOG=self.gh_log, FAKE_GH_CREATED=self.gh_created, FAKE_GH_OPEN=self.gh_open)
         env.update(OPTIONSBOT_ENVS=self.envs, AGENT_STATE_DIR=self.state, AGENT_RUNS_FILE=self.ledger,
-                   AGENT_NOTIFY="1" if notify else "0", BACKUP_BOTS="btc eth", BACKUP_CHECK_BIN=self.check,
+                   AGENT_NOTIFY="1" if notify else "0", BACKUP_CHECK_BIN=self.check,
                    AGENTS_ENV_FILE=os.path.join(self.tmp, "agents.env"),
                    PATH=self.fake_bin + os.pathsep + os.environ["PATH"],
                    FAKE_DOCKER_LOG=self.docker_log, FAKE_NOTIFY_LOG=self.notify_log)
+        if bots is not None:
+            env["BACKUP_BOTS"] = bots
         p = subprocess.run(["bash", os.path.join(HERE, "backup_data.sh")], env=env,
                            capture_output=True, text=True, timeout=120)
         self.output = p.stdout + p.stderr
@@ -157,6 +160,30 @@ class BackupTest(unittest.TestCase):
 
     def dated(self):
         return sorted(d for d in os.listdir(self.backups) if len(d) == 10) if os.path.isdir(self.backups) else []
+
+    def test_an_environment_with_bot_linear_backs_up_sol_and_xrp(self):
+        """#1004 Scenario: an environment with BOT_LINEAR=1 — each of BTC, ETH, SOL and XRP has a checked backup copy."""
+        self.write("mvp/deploy.env", "OPTIONSBOT_ENV=mvp\nMONITOR_PORT=3100\nBOT_LINEAR=1\n")
+        for bot in ("eth", "sol", "xrp"):
+            self.bot("mvp", bot, 2)
+        self.assertEqual(self.run_backup(bots=None), 0, self.output)
+        day = today()
+        for bot in ("btc", "eth", "sol", "xrp"):
+            check = os.path.join(self.backups, day, "mvp", bot, "check.json")
+            self.assertTrue(os.path.isfile(check), f"mvp {bot}\n{self.output}")
+        self.assertEqual(json.load(open(os.path.join(self.backups, day, "mvp", "sol", "check.json")))["events"], 2)
+        self.assertIn("backed_up", [r.get("outcome") for r in self.ledger_lines()])
+
+    def test_an_environment_without_bot_linear_backs_up_btc_and_eth_only(self):
+        """#1004 Scenario: an environment without BOT_LINEAR — only BTC and ETH, nothing failed for SOL or XRP."""
+        self.write("stable/deploy.env", "OPTIONSBOT_ENV=stable\nMONITOR_PORT=3000\n")
+        self.bot("stable", "sol", 2)  # a folder left from elsewhere: not a bot this stack runs
+        self.assertEqual(self.run_backup(bots=None), 0, self.output)
+        day = today()
+        self.assertTrue(os.path.isfile(os.path.join(self.backups, day, "stable", "btc", "check.json")), self.output)
+        self.assertFalse(os.path.exists(os.path.join(self.backups, day, "stable", "sol")))
+        self.assertNotIn("stable sol", self.output)
+        self.assertFalse(os.path.exists(self.gh_created))
 
     def test_nightly_backup_is_made(self):
         """Scenario: A nightly backup is made."""

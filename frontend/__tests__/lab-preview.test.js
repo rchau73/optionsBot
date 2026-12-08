@@ -91,7 +91,14 @@ describe("Scenario: manager previews a non-core change", () => {
     expect(body.run_id).toBe(id);
     expect(body.backtested.label).toBe(LAB_LABEL);
     expect(body.backtested.backtest.proposed.return_pct).toBe(1.8);
-    expect(body.fragility).toEqual({ checked: true, key: FILLS, cliffs, note: null });
+    expect(body.fragility).toEqual({
+      checked: true,
+      key: FILLS,
+      cliffs,
+      checks: [{ key: FILLS, title: expect.stringMatching(/\w/), cliffs }],
+      not_checked: [],
+      note: null,
+    });
     expect(body).toMatchObject({ needs_product_owner: false, stale: false, confirmable: true, reasons: [], applied: NOTHING_APPLIED });
     expect(body.confirm_token).toMatch(/^[0-9a-f]{64}$/);
     for (const w of writes) expect(w).not.toHaveBeenCalled();
@@ -124,8 +131,47 @@ describe("Scenario: manager previews a non-core change", () => {
   });
 
   test("a run without the fragility check says so", () => {
-    expect(previewOf({}).fragility).toEqual({ checked: false, key: null, cliffs: null, note: "no fragility check was run for this setting" });
+    expect(previewOf({}).fragility).toEqual({
+      checked: false,
+      key: null,
+      cliffs: null,
+      checks: [],
+      not_checked: [],
+      note: "no fragility check was run for this setting",
+    });
     expect(previewOf({ neighbours: { key: FILLS, cliffs: null } }).fragility.cliffs).toEqual([]);
+  });
+
+  // #1017: the fragility check of every changed setting.
+  test("Scenario: two numbers changed — the preview names both, with every cliff", () => {
+    const a = [{ source: "backtest", figure: "worst_week_pct", detail: "a" }];
+    const b = [{ source: "replay", figure: "return_pct", detail: "b" }];
+    const f = previewOf({ neighbours: { key: FILLS, cliffs: a }, neighbours_more: [{ key: CORE, cliffs: b }] }).fragility;
+    expect(f.checks.map((c) => c.key)).toEqual([FILLS, CORE]);
+    expect(f.checks.map((c) => c.cliffs)).toEqual([a, b]);
+    expect(f).toMatchObject({ checked: true, key: FILLS, cliffs: [...a, ...b], not_checked: [], note: null });
+  });
+
+  test("Scenario: a setting that cannot be checked — the choice is listed as not checked, with the reason; never a reason to refuse", () => {
+    const reason = "a choice setting has no neighbours, only numbers do";
+    const p = previewOf({ neighbours: { key: FILLS, cliffs: [] }, neighbours_not_checked: [{ key: "gex_direction", number: false, reason }] });
+    expect(p.fragility.not_checked).toEqual([{ key: "gex_direction", title: expect.stringMatching(/\w/), reason }]);
+    expect(p.fragility.note).toBe(`not checked for fragility: gex_direction (${reason})`);
+    expect(p.fragility).toMatchObject({ checked: true, cliffs: [] });
+    const without = previewOf({ neighbours: { key: FILLS, cliffs: [] } });
+    expect([p.confirmable, p.reasons]).toEqual([without.confirmable, without.reasons]);
+  });
+
+  test("Scenario: the check runs out of time — the unfinished setting reads as not checked, never as no sharp change", () => {
+    const reason = "the check did not finish within its 20-minute time limit: not checked, which says nothing about a sharp change";
+    const f = previewOf({ neighbours_not_checked: [{ key: FILLS, number: true, reason }] }).fragility;
+    expect(f).toMatchObject({ checked: false, key: null, cliffs: null, checks: [] });
+    expect(f.note).toContain(`${FILLS} (${reason})`);
+  });
+
+  test("Scenario: an older report — one neighbours section previews as before", () => {
+    const f = previewOf({ neighbours: { key: FILLS, cliffs: [] } }).fragility;
+    expect(f).toMatchObject({ checked: true, key: FILLS, cliffs: [], not_checked: [], note: null });
   });
 
   test("Scenario: the history pass fails — the preview says the history was not run, and the confirm rules are unchanged", () => {

@@ -57,6 +57,17 @@ export function usageReport(week = "2026-W44", { active = 24, ...over } = {}) {
       filters: {},
       screens: { overview: 60, income: 12, worst_case: 0, positions: 30, how_it_works: 3, activity: 9, account: 5, details: 8, login: 0, analytics: 1 },
     },
+    // #1005: W41 no events, W42 a small base, W43 nobody opened it, W44 opens and follows of two kinds.
+    bell: {
+      min_users: 10,
+      needs_you_acted: "not measured: no event says when a Needs you item appeared in the bell, so the share acted on within 7 days has no base (adding one is a story of its own)",
+      weeks: [
+        { week: "2026-W41", no_events: true, active: 0, opened: 0, follows: {}, followed: 0 },
+        { week: "2026-W42", active: 6, opened: 2, follows: { whats_new: 1 }, followed: 1, note: "too few to judge" },
+        { week: "2026-W43", active: 20, opened: 0, opened_pct: 0, follows: {}, followed: 0, followed_pct: 0 },
+        { week: "2026-W44", active, opened: 6, opened_pct: 25, follows: { survey: 2, bot_event: 3 }, followed: 4, followed_pct: 16.67 },
+      ],
+    },
     first_answers: { first_sessions: 6, with_answers: 4, pct: 66.67, median_elapsed_ms: 150000 },
     help: { tips: { margin: 3 }, videos_played: { intro: 2 }, videos_completed: { intro: 1 }, answers: 4, helped: 3, helped_pct: 75 },
     assistant: { opened: { menu: 9, why: 2 }, asked: { menu: 7, why: 2 }, answers: { answered: 6, dont_know: 2, refused: 1, fallback: 0 }, replies: 9, answered_pct: 66.7, flagged: 2 },

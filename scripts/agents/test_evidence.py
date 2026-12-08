@@ -492,7 +492,8 @@ if [[ -n "$compare" ]]; then
 fi
 grep -qx "$env $bot" "$EV_TEST_DIR/go_fails" 2>/dev/null && { echo "evidence: broken"; exit 1; }
 mkdir -p "$root/data/evidence/$week"
-cp "$EV_TEST_DIR/report.json" "$root/data/evidence/$week/$bot.json"
+src="$EV_TEST_DIR/report-$bot.json"; [[ -f "$src" ]] || src="$EV_TEST_DIR/report.json"
+cp "$src" "$root/data/evidence/$week/$bot.json"
 echo "# $env $bot" > "$root/data/evidence/$week/$bot.md"
 """
 
@@ -614,6 +615,55 @@ class EvidenceScript(unittest.TestCase):
                 self.assertIn(f"| {env} | {bot} | +0.0123 {bot.upper()}", comments[0])
         self.assertIn("GEX all 7", comments[0])
         self.assertTrue(self.done())
+
+    def linear_mvp(self):
+        """mvp with BOT_LINEAR=1 (#1004) and USDC reports for its SOL and XRP bots."""
+        write(self.t("envs", "mvp", "deploy.env"), "OPTIONSBOT_ENV=mvp\nMONITOR_PORT=3100\nBOT_LINEAR=1\n")
+        for bot in ("sol", "xrp"):
+            write(self.t(f"report-{bot}.json"), json.dumps(report(bot=bot, unit="USDC", equity=5000.0)))
+
+    def test_an_environment_with_bot_linear_reports_every_bot(self):
+        """#1004 Scenario: an environment with BOT_LINEAR=1 — BTC, ETH, SOL and XRP each get a weekly report and a track record."""
+        self.linear_mvp()
+        self.run_script()
+        for bot in ("btc", "eth", "sol", "xrp"):
+            self.assertTrue(os.path.exists(self.t("envs", "mvp", "data", "evidence", self.week, f"{bot}.json")), bot)
+            self.assertTrue(os.path.exists(self.t("envs", "mvp", "data", "evidence", "pack", f"{bot}.md")), bot)
+        go = self.read("go.log")
+        for bot in ("sol", "xrp"):
+            self.assertIn(f"-env mvp -root {self.t('envs', 'mvp')} -bot {bot} -track-record -trend -pack", go)
+        self.assertEqual(len(self.weekly_runs()), 6)  # stable btc eth, mvp btc eth sol xrp
+        curl = self.read("curl.log")
+        self.assertIn("127.0.0.1:3100/api/bots/sol/account mvptoken", curl)  # its starting USDC balance
+        self.assertNotIn("currency=SOL", curl)  # no DVOL for a USDC-settled coin
+        self.assertFalse(os.path.exists(self.t("envs", "mvp", "data", "stress", "sol", "market.json")))
+        comment = self.comments()[0]
+        self.assertIn("| mvp | sol | +0.0123 USDC", comment)
+        self.assertIn("| mvp | xrp | +0.0123 USDC", comment)
+        self.assertNotIn("| stable | sol", comment)
+        self.assertNotIn("Failed steps", comment)
+        for line in comment.splitlines():  # a linear bot's amounts never read as its coin
+            if line.startswith("| mvp | sol") or line.startswith("| mvp | xrp"):
+                self.assertNotIn("SOL", line)
+                self.assertNotIn("XRP", line)
+
+    def test_an_environment_without_bot_linear_processes_btc_and_eth_only(self):
+        """#1004 Scenario: an environment without BOT_LINEAR — nothing reported as failed for SOL or XRP."""
+        os.makedirs(self.t("envs", "stable", "data", "sol"))  # a stray folder is not a bot the stack runs
+        self.run_script()
+        self.assertNotIn("-bot sol", self.read("go.log"))
+        self.assertNotIn("/api/bots/sol", self.read("curl.log"))
+        comment = self.comments()[0]
+        for bot in ("sol", "xrp"):
+            self.assertNotIn(f"| {bot} |", comment)
+            self.assertNotIn(f" {bot}: ", comment)
+
+    def test_evidence_bots_still_overrides_the_environment(self):
+        self.linear_mvp()
+        self.env["EVIDENCE_BOTS"] = "btc"
+        self.run_script()
+        self.assertEqual(len(self.weekly_runs()), 2)
+        self.assertNotIn("| mvp | sol", self.comments()[0])
 
     def test_the_pack_follows_the_weekly_report_of_every_bot(self):
         self.run_script()

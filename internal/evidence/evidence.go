@@ -86,11 +86,12 @@ type Inputs struct {
 	Hedge HedgeInputs
 }
 
-// Report is the weekly evidence of one bot. Amounts are coin unless named
-// USD; it stays in data/ (gitignored).
+// Report is the weekly evidence of one bot. Amounts are coin (Unit, when set)
+// unless named USD; it stays in data/ (gitignored).
 type Report struct {
 	Env       string         `json:"env"`
 	Bot       string         `json:"bot"`
+	Unit      string         `json:"unit,omitempty"` // the amounts' unit when not the bot's coin: USDC for SOL/XRP (#1004)
 	Week      string         `json:"week"`
 	From      time.Time      `json:"from"`
 	To        time.Time      `json:"to"` // exclusive
@@ -242,6 +243,7 @@ func Build(in Inputs) Report {
 		r.Equity = in.Equity
 	}
 	r.Live = buildLive(in)
+	r.Unit = unitField(in.Bot, r.Live.Perf.Unit)
 	r.Bridge = BuildBridge(in.Points, w.From, w.To, in.History)
 	r.Recon = BuildReconciliation(in.Points, in.Trades, w, in.Account, in.History, in.Journal)
 	r.Attr = buildAttribution(in, r.Live.Realised)

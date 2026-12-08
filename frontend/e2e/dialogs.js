@@ -2,9 +2,9 @@
 // answer for them so nothing reaches a bot (#990): shared by the viewport check
 // (phone.spec.js, their fit) and the headers check (headers.spec.js, #1006: no
 // script-policy violation while each is open).
-import { ANALYTICS_ROUTES } from "./analyticsFixture.js";
+import { REFUSED } from "./contentStates.js";
 import { expect } from "./fixtures.js";
-import { NOTIFICATIONS_VIEW } from "./notificationsFixture.js";
+import { ANALYTICS_ROUTE, NOTIFICATION_ROUTES } from "./pageTargets.js";
 import { viewportPages } from "./phone.js";
 
 // What the Rebalance dialog's preview shows: a canned dry run, so the
@@ -46,37 +46,10 @@ export async function enableOrderDialogs(page) {
   await page.route("**/api/bots/*/close", (route) => route.fulfill({ status: 403, json: { error: "phone check: nothing is sent" } }));
 }
 
-// The admin Analytics routes answer the fixed analytics fixture (#925), so the
-// usage cards, the DORA tiles and the release train render and are measured.
-// Only in this browser: the monitor itself keeps analytics off.
+// The admin Analytics routes answer the fixed analytics fixture for the whole run (ANALYTICS_ROUTE, e2e/pageTargets.js).
 export async function serveAnalytics(page) {
-  await page.route(
-    (url) => Object.hasOwn(ANALYTICS_ROUTES, url.pathname),
-    (route) => route.fulfill({ json: ANALYTICS_ROUTES[new URL(route.request().url()).pathname], headers: { "Cache-Control": "no-store" } }),
-  );
+  await page.route(...ANALYTICS_ROUTE);
 }
-
-// Routes answered in the browser for a while (#990): installed, then removed
-// once `fn` is done, so the pages measured before and after see the demo's own answers.
-export async function withRoutes(page, routes, fn) {
-  for (const [url, handler] of routes) await page.route(url, handler);
-  try {
-    return await fn();
-  } finally {
-    for (const [url, handler] of routes) await page.unroute(url, handler);
-  }
-}
-
-export const REFUSED = { status: 403, json: { error: "phone check: nothing is sent" } };
-
-// The bell's list (e2e/notificationsFixture.js): every GET and POST gets the fixed view.
-export const NOTIFICATION_ROUTES = [["**/api/notifications**", (route) => route.fulfill({ json: NOTIFICATIONS_VIEW, headers: { "Cache-Control": "no-store" } })]];
-
-// The consent notice shows while the answer is "never asked" (the throwaway admin's own answer too, #990);
-// told so here, whatever the user database holds, while the overview is measured; an answer is refused, nothing is saved.
-export const CONSENT_ROUTES = [
-  ["**/api/consent", (route) => (route.request().method() === "GET" ? route.fulfill({ json: { consent: null }, headers: { "Cache-Control": "no-store" } }) : route.fulfill(REFUSED))],
-];
 
 // The futures hedge on, switchable, with a canned switch-off preview; the switch itself is refused.
 const HEDGE_ROUTES = [

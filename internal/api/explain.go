@@ -348,6 +348,14 @@ func ExplainEvent(e orders.RecentEvent) (plain, unknown string) {
 	case orders.EventClosed:
 		return ExplainTrade(orders.Trade{Kind: "close", OptionType: l.OptionType, Reason: l.CloseReason, Detail: l.Detail})
 	case orders.EventReconciled:
+		if strings.HasPrefix(l.Detail, strategy.PositionCheckPrefix) {
+			if l.Qty <= 0 {
+				return fmt.Sprintf("The exchange no longer holds this %s, so the bot took it out of its book; "+
+					"no buy-back price was recorded for it, so its result is missing from the realised profit and loss.", legName(l)), ""
+			}
+			return fmt.Sprintf("The exchange holds a different size of this %s than the bot's book, "+
+				"so the bot set its book to the exchange's size; the detail gives both sizes.", legName(l)), ""
+		}
 		return fmt.Sprintf("Found a short %s on the exchange at startup and took it into the book; "+
 			"the bot manages it like a position it sold itself.", legName(l)), ""
 	case orders.EventSkipped:

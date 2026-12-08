@@ -9,7 +9,8 @@
     "start": "next start -p 3000",
     "lint": "eslint .",
     "test": "jest",
-    "test:phone": "playwright test --config e2e/playwright.config.mjs"
+    "test:phone": "playwright test --config e2e/playwright.config.mjs",
+    "test:phone:webkit": "PHONE_WEBKIT=1 playwright test --config e2e/playwright.config.mjs --project webkit"
   },
   "dependencies": {
     "clsx": "^2.1.1",

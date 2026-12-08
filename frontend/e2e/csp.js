@@ -30,6 +30,26 @@ export function scriptsWithoutNonce(html, nonce) {
   return tags.filter((tag) => !tag.includes(`nonce="${nonce}"`)).map((tag) => tag.slice(0, 80));
 }
 
+/** How long a violation report may take to cross from the page once its scripts ran. */
+export const REPORT_SETTLE_MS = 250;
+
+/**
+ * Waits until the page now shown made its own first /api request (every
+ * signed-in page polls a bot or the bell), which only its scripts can send:
+ * the resource entries are the current document's, so a poll of the page
+ * before does not count. Then a short settle for a violation report.
+ */
+export async function scriptsRan(page, what) {
+  // page.evaluate, not waitForFunction: it runs outside the page's script policy.
+  const apiRequested = () => page.evaluate(() => performance.getEntriesByType("resource").some((e) => new URL(e.name).pathname.startsWith("/api/")));
+  const deadline = Date.now() + 30_000;
+  while (!(await apiRequested())) {
+    if (Date.now() > deadline) throw new Error(`${what}: the page's scripts sent no /api request in 30 s`);
+    await page.waitForTimeout(100);
+  }
+  await page.waitForTimeout(REPORT_SETTLE_MS);
+}
+
 /**
  * Records every policy violation on `page` (and on the pages it navigates
  * to) into the returned array, in words. The listener is added by Playwright

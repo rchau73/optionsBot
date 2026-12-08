@@ -2,6 +2,7 @@
 env_registry_check). Read-only.
 
     python3 scripts/env_registry.py <env dir> <platform dir>...
+    python3 scripts/env_registry.py bots <env dir>   → "btc eth[ sol xrp]" (#1004)
 
 When <env dir>/data/accounts.json does not exist it does nothing. Otherwise it
 runs `cmd/accounts -check -json` on each folder's registry and key store
@@ -149,9 +150,19 @@ def check(env_dir, platform_dirs):
     return ""
 
 
+def bot_names(env_dir):
+    """The bots the folder's stack runs, as their data folder names (btc eth,
+    plus sol xrp with BOT_LINEAR=1, #1004): the one list the weekly evidence,
+    the nightly backup and the recording check go through (env_lib.sh env_bots)."""
+    return [currency.lower() for currency, _ in env_bots(env_dir)]
+
+
 def main(argv):
+    if len(argv) == 3 and argv[1] == "bots":
+        print(" ".join(bot_names(argv[2])))
+        return 0
     if len(argv) < 2:
-        print("usage: env_registry.py <env dir> <platform dir>...")
+        print("usage: env_registry.py <env dir> <platform dir>... | env_registry.py bots <env dir>")
         return 2
     try:
         why = check(argv[1], argv[2:])

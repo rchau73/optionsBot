@@ -76,7 +76,8 @@ type TrackRecord struct {
 	Inception  string    `json:"inception"`
 	Env        string    `json:"env"`
 	Bot        string    `json:"bot"`
-	Account    string    `json:"account"` // live | testnet (the env's .env DERIBIT_ENV)
+	Unit       string    `json:"unit,omitempty"` // the amounts' unit when not the bot's coin: USDC for SOL/XRP (#1004)
+	Account    string    `json:"account"`        // live | testnet (the env's .env DERIBIT_ENV)
 	History    string    `json:"history"`
 	Weekly     string    `json:"weekly_source"`
 	Known      bool      `json:"known"` // the history has a point
@@ -141,11 +142,13 @@ func BuildTrackRecord(in TrackInputs) TrackRecord {
 		t.Perf = perf.Summarize(nil, t.Equity, time.Time{}, time.Time{})
 		t.ROM = perf.MarginReturn{Equity: t.Equity, Reason: "no P&L history point"}
 		t.Counts = countWeeks(nil, true)
+		t.Unit = unitField(in.Bot, "")
 		return t
 	}
 	t.Known = true
 	t.From, t.To = pts[0].T.UTC(), pts[len(pts)-1].T.UTC()
 	t.Perf = perf.Summarize(pts, t.Equity, t.From, t.To)
+	t.Unit = unitField(in.Bot, t.Perf.Unit)
 	t.ROM = perf.ReturnOnMargin(pts, t.Equity, t.From, t.To)
 	t.Util = history.Utilisation(pts, t.From, t.To)
 	t.MissingDays = dates(t.Perf.MissingDays)

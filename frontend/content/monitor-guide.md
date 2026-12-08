@@ -293,6 +293,11 @@ A long episode is written again every 30 minutes; without option prices to compa
 When DVOL still disagrees with the option prices after 2 hours, the bot stops keeping the old value and uses the options' own at-the-money volatility instead, until DVOL agrees with them again.
 That switch is written once, in the same line, with DVOL, the options' volatility and the value it replaces.
 
+**A position the exchange no longer holds** has its own line: the bot checks its book against the exchange every cycle, and a short the exchange no longer holds on two checks in a row is taken out of the book.
+The line names the option, the size on the exchange and in the book, and the contracts removed.
+No buy-back price was recorded for them, so their result is missing from the realised profit and loss; the line says so.
+A stop-loss whose market order goes on filling after the exchange's first answer is not such a line: the bot reads the order back and books every part with its own price.
+
 **When something looks wrong**: a long run of Waiting entries means a rule is holding the bot back; the sentence names it.
 "Show earlier days" adds three more days.
 An empty journal says so.
@@ -434,6 +439,7 @@ It answers in English, whatever language you write in: its checks for advice and
 **How did I do this week or this month?**: ask about your results, such as "how did I do this month?", "what was my worst week?" or "did I beat just holding my coin?", and the answer reads the bot's figures for the last 7 and 30 days.
 They are net P&L after fees in coin and in USD, the return on the account, what holding the coin did over the same days, the largest fall and the worst week with its dates.
 Its chip names the window, and the answer says whether the figures are testnet or live.
+For a SOL or XRP bot every amount is in USDC, not in SOL or XRP, and the answer compares the bot with holding the coin in USD only.
 A loss is shown with its minus sign, in the same words as a gain.
 A figure the bot could not measure, such as the return when no balance was recorded, is called unknown with the reason; days with no records are named, never filled in.
 These are past results: a question about future results, such as "will I make money next month?", is refused.
@@ -693,7 +699,7 @@ No screen shows it yet.
 You send one or more proposed values, and each one is checked first in the same way.
 If a value breaks a rule, the monitor gives the reason and nothing is queued.
 A valid request waits in a queue with the status queued, and the audit trail records your username.
-A runner takes one request at a time and compares the bot's current settings with yours on the last seven days of past data, and also tries your number a little higher and a little lower.
+A runner takes one request at a time and compares the bot's current settings with yours on the last seven days of past data, and also tries each number you changed a little higher and a little lower.
 The status then goes to running, and then to done, or to failed with a short reason.
 A request that has not run within a day is marked expired.
 You may have three requests waiting or running at a time.
@@ -722,6 +728,11 @@ For each shock they show the return, the lowest equity and the highest maintenan
 Some settings, such as the repair cool-down, are not part of the stress test: the preview names them and says the stress figures cannot show their change, so two equal rows do not mean no extra risk.
 If no captured order book was found, the stress test says it did not run and shows no figure; a shock that failed for one setting shows only the other.
 The stress figures are shown beside the others and do not change what may be confirmed.
+The fragile spots are counted across every setting that was checked, and each one is named.
+A setting that was not checked is named with the reason: a choice or an on/off setting has no "a little higher" to try, a check that ran out of its 20-minute time limit is not checked, and neither is a number with no value 10 % or 20 % away to try (a proposed 0, for example).
+Nor is a number whose runs gave no backtest or replay figures for two values to compare (no data for the week, or every run failed).
+Not checked never means no fragile spot: nothing is known about that setting either way.
+The fragility check is shown beside the other figures and does not change what may be confirmed.
 The preview also says whether you may confirm it for this account, before you click: a manager linked only to other accounts sees why not, and gets no confirm token.
 The audit trail records one line with your username, the account, the run and both values.
 The preview changes nothing: no config file or bot setting is touched.
@@ -733,7 +744,7 @@ The monitor checks everything again when you confirm: your role, the value's ran
 A manager linked to some accounts is refused on a run for a bot of another account.
 A core policy is refused: a new default needs the product owner, not a manager's confirm.
 A confirmed change is recorded, and the audit trail records one line with your username, the account, the run, the old and the new value.
-The answer repeats that the result was backtested, not a forecast, and shows the risks next to it: the worst week, the largest drawdown and the fees in percent, and any fragile spots.
+The answer repeats that the result was backtested, not a forecast, and shows the risks next to it: the worst week, the largest drawdown and the fees in percent, any fragile spots, and each setting that was not checked for them.
 Confirming records the change only: nothing is applied to a running bot, no config file is written and no order is placed.
 A recorded change reaches the bot only through a reviewed pull request: the lab never applies it by itself.
 No screen shows it yet.
@@ -939,6 +950,12 @@ When the week's share falls 20 points or more under the 3 weeks before, "New peo
 Under 10 new people, in the week or in those 3 weeks, it says **too few to judge**, gives no share and raises no alert.
 A week with no events is named under the table, never counted as zero.
 Only people who said yes to analytics are counted.
+
+**Notification bell** (in Q3 on Analytics): for this week and the 3 before, how many of the week's active people opened the bell, how many followed an item, and the follows by kind (survey, request, bot event, what's new).
+Under 10 active people a week shows counts and no share.
+A week with no events reads "no events", never 0.
+Whether Needs you items are acted on within 7 days is not measured yet: no event says when an item appeared.
+A report written before this was added says it has no bell figures.
 
 Learn more: "Roles" and "Analytics and your consent" in this guide.
 

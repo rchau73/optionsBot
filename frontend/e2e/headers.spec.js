@@ -10,10 +10,11 @@
 import { request as playwrightRequest } from "@playwright/test";
 import { ADMIN_PAGES, menuItems } from "../lib/menu.js";
 import { headerProblems, nonceOf } from "../lib/securityHeaders.js";
-import { scriptsWithoutNonce, watchPolicy } from "./csp.js";
-import { DIALOGS, enableOrderDialogs, pathOf as dialogPagePath, REFUSED, serveAnalytics, withRoutes } from "./dialogs.js";
+import { guardApiWrites, withRoutes } from "./contentStates.js";
+import { REPORT_SETTLE_MS, scriptsRan, scriptsWithoutNonce, watchPolicy } from "./csp.js";
+import { DIALOGS, enableOrderDialogs, pathOf as dialogPagePath, serveAnalytics } from "./dialogs.js";
 import { expect, test } from "./fixtures.js";
-import { DIALOG_NAMES, DIALOG_VIEWPORTS, isApiWrite, viewportPages } from "./phone.js";
+import { DIALOG_NAMES, DIALOG_VIEWPORTS, viewportPages } from "./phone.js";
 
 const pathOf = (href) => href.split("?")[0];
 
@@ -85,24 +86,16 @@ test("Scenario: the monitor still works — every page and dialog, no policy vio
   test.setTimeout(600_000);
   const violations = await watchPolicy(page);
   // While the dialogs are open any write to /api not answered by their routes (e2e/dialogs.js) is refused and fails the run.
-  const unanswered = [];
-  await page.route(
-    (url) => url.pathname.startsWith("/api/"),
-    (route) => {
-      const req = route.request();
-      if (!isApiWrite(req.method(), req.url())) return route.fallback();
-      unanswered.push(`${req.method()} ${new URL(req.url()).pathname}`);
-      return route.fulfill(REFUSED);
-    },
-  );
+  const guard = await guardApiWrites(page);
+  guard.on = true;
   await enableOrderDialogs(page);
   await serveAnalytics(page);
 
   // Every page signed in (the menu, the assistant opened, the admin pages, Notifications): rendered, its controls respond.
   for (const target of viewportPages().filter((t) => !t.signedOut)) {
     await page.goto(target.path);
-    await expect(page.locator("main").first(), `${target.name}: no <main> rendered`).toBeVisible({ timeout: 30_000 });
-    await page.waitForTimeout(1500); // hydration and the first poll of both demo bots
+    await expect(page.locator("main:visible").first(), `${target.name}: no <main> rendered`).toBeVisible({ timeout: 30_000 });
+    await scriptsRan(page, target.name);
     if (target.assistant) {
       // A control responds only once the page's scripts ran: the assistant opens.
       await page.getByRole("button", { name: "Ask", exact: true }).click();
@@ -136,8 +129,7 @@ test("Scenario: the monitor still works — every page and dialog, no policy vio
     await fresh.close();
   }
 
-  await page.waitForTimeout(500); // a last report crossing from the page
-  expect(unanswered, `writes no route answers (refused):\n${unanswered.join("\n")}`).toEqual([]);
+  expect(guard.unanswered, `writes no route answers (refused):\n${guard.unanswered.join("\n")}`).toEqual([]);
   expect(violations, `policy violations (page: directive blocked source):\n${violations.join("\n")}`).toEqual([]);
 });
 
@@ -146,8 +138,10 @@ async function watchSignedOut(anon) {
   const seen = await watchPolicy(anon);
   for (const target of viewportPages().filter((t) => t.signedOut)) {
     await anon.goto(target.path);
-    await expect(anon.locator("main").first(), `${target.name}: no <main> rendered`).toBeVisible({ timeout: 30_000 });
-    await anon.waitForTimeout(1000);
+    await expect(anon.locator("main:visible").first(), `${target.name}: no <main> rendered`).toBeVisible({ timeout: 30_000 });
+    // No /api request signed out: the load event (every script of the page loaded or refused), then the settle.
+    await anon.waitForLoadState("load");
+    await anon.waitForTimeout(REPORT_SETTLE_MS);
   }
   // The sign-in form is React's: a wrong password is answered in the page, so its script ran.
   await anon.goto("/login");
@@ -155,7 +149,7 @@ async function watchSignedOut(anon) {
   await anon.getByLabel("Password", { exact: true }).fill("not-a-password-0");
   await anon.getByRole("button", { name: "Sign in" }).click();
   await expect(anon.getByRole("alert").first(), "sign-in did not answer a wrong password").toBeVisible({ timeout: 10_000 });
-  await anon.waitForTimeout(500);
+  await anon.waitForTimeout(REPORT_SETTLE_MS);
   return seen;
 }
 

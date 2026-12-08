@@ -45,6 +45,7 @@ func (s *Strategy) killSwitch(ctx context.Context) error {
 	// A take-profit or roll resting at the mid: book what it filled (cancel
 	// it one by one if the cancel-all failed).
 	s.endAllRestingCloses(kctx, cancelErr != nil, "kill switch")
+	s.checkLateCloses(kctx) // a market buy-back that filled after its reply (#999)
 	for _, ps := range s.pendingSnapshot() {
 		for _, leg := range ps.legs() {
 			s.settleLeg(kctx, ps, leg, orders.TriggerKillSwitch, "kill switch")
@@ -53,6 +54,7 @@ func (s *Strategy) killSwitch(ctx context.Context) error {
 	}
 
 	for attempt := 1; attempt <= killSwitchAttempts; attempt++ {
+		s.checkLateCloses(kctx) // book a late fill before the book is matched to the exchange
 		if err := s.syncBookToExchange(kctx); err != nil {
 			slog.Error("kill switch: could not read the exchange's positions — flattening the book as it is", "attempt", attempt, "err", err)
 		}
