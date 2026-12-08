@@ -160,12 +160,16 @@ type Result struct {
 	Linear        bool       // USDC-settled options (#837): every amount is in USDC
 	MaxGapLossPct float64    // the worst loss of the held book if spot gapped GapMove at a decision, % of the margin balance
 	// The full-strangle study (#677, fullstrangle.go).
-	MissingLegHours    float64 // one-legged strangles × hours they were so, every rule set
-	PerpTradedUSD      float64 // the perpetual's turnover, USD
-	MaxPerpUSD         float64 // its largest |position|, USD
-	PerpFees           float64 // its taker fees, coin (part of Fees and HedgePnL)
-	PerpFunding        float64 // the funding it paid, coin (part of HedgePnL)
-	HedgeRateLimited   int     // decisions with a hedge due and the hourly order limit reached
+	MissingLegHours  float64 // one-legged strangles × hours they were so, every rule set
+	PerpTradedUSD    float64 // the perpetual's turnover, USD
+	MaxPerpUSD       float64 // its largest |position|, USD
+	PerpFees         float64 // its taker fees, coin (part of Fees and HedgePnL)
+	PerpFunding      float64 // the funding it paid, coin (part of HedgePnL)
+	HedgeRateLimited int     // decisions with a hedge due and the hourly order limit reached
+	// The expiry-stretch study (#1003, stretch.go): time slots stood empty.
+	NoFreeExpiryHours  float64 // slots × hours they waited because no expiry up to the stretch was free (the bot's no_free_expiry skip)
+	NoFreeExpiryDays   int     // UTC days with at least one such wait
+	EmptySlotHours     float64 // slots × hours without a strangle, for any reason
 	MaxDrawdown        float64
 	MaxIMPct, AvgIMPct float64
 	Days               []Day
@@ -254,6 +258,7 @@ type engine struct {
 
 	lastDecision time.Time // when missingLegs was counted (noteMissingLegs)
 	missingLegs  int
+	slotWaits    slotWaits // the stretch study's idle slots (stretch.go)
 
 	now  time.Time              // the snapshot being replayed
 	spot float64                // its spot (the linear fee is a share of it)
@@ -472,6 +477,7 @@ func (e *engine) step(at time.Time, snap recorder.Snapshot, rec *recorder.GEXRec
 	// No new risk without a fresh GEX snapshot (gexready.go): the side to
 	// avoid is unknown.
 	entriesAllowed := !mmBreach && !stopsDeferred && gexErr == nil && !st.Frozen
+	e.slotWaits.noFree = 0 // counted again by this decision's entries
 	if !mmBreach && !stopsDeferred && gexErr == nil {
 		e.repairs(at, snap, dec, st, quotes)
 		if entriesAllowed {
@@ -483,6 +489,7 @@ func (e *engine) step(at time.Time, snap recorder.Snapshot, rec *recorder.GEXRec
 	}
 
 	e.noteMissingLegs(at)
+	e.noteSlotWaits(at)
 	u = e.usage(spot)
 	e.res.MaxIMPct = math.Max(e.res.MaxIMPct, u.IMPct())
 	e.res.AvgIMPct += u.IMPct()
@@ -788,13 +795,20 @@ func (e *engine) entries(at time.Time, snap recorder.Snapshot, dec strategy.Gamm
 		return
 	}
 	insts := snap.Instruments(e.lot)
+	// The bot journals margin_limit, not no_free_expiry, when IM is at or
+	// over the limit (open.go): such a wait is not counted. Read once before
+	// the slots, as the bot does; the entries themselves are unchanged.
+	roomForEntries := e.usage(spot).Headroom(st.LimitIMPct) > 0
 	for _, sl := range slots {
 		if occupied[sl] {
 			continue
 		}
 		e.closed.Prune(at)
-		exp, _ := strategy.SelectSlotExpiry(insts, at, sl.TargetDTE, c.MaxDTEDeviation, c.RolloutDTE, c.ExpiryStretch,
+		exp, pick := strategy.SelectSlotExpiry(insts, at, sl.TargetDTE, c.MaxDTEDeviation, c.RolloutDTE, c.ExpiryStretch,
 			e.closed.WithHeld(held, insts, sl.TargetDTE, sl.EntryDelta))
+		if pick == marketdata.PickAllHeld && roomForEntries {
+			e.slotWaits.noFree++ // the bot's no_free_expiry skip
+		}
 		if exp.IsZero() {
 			continue
 		}
