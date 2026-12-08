@@ -33,6 +33,7 @@ A concurrent Go service that sells BTC/ETH option strangles on [Deribit](https:/
 - [Backtesting](#backtesting)
 - [Stress test](#stress-test)
 - [Idle-margin attribution](#idle-margin-attribution)
+- [Re-sent sells](#re-sent-sells)
 - [Recorded-history coverage](#recorded-history-coverage)
 - [Evidence report](#evidence-report)
 - [Usage report](#usage-report)
@@ -276,6 +277,7 @@ scripts/stress_inputs.sh eth && go run ./cmd/stress -dir data/stress/eth -curren
 |---|---|
 | `crash` / `rally` | two weeks, about −25 % / +25 %, DVOL spikes, volume surges |
 | `crash40` / `rally40` | the same, about −40 % / +40 % |
+| `crashrally` | a three-day crash of about −25 % with DVOL near doubling, then a rally that takes most of it back (#1000) |
 | `chop` | two weeks of violent back-and-forth with no trend |
 | `quiet` | the squeeze was a false alarm: two more quiet weeks |
 | `normalN` / `longN` | ordinary random days (seed N), realised vol = `-vrp` × DVOL |
@@ -316,6 +318,8 @@ The settings are the bot's config (`-config`, default `config_<currency>.yaml`);
 `-rebalance prorata` (#638; default `off`) adds the bot's rebalance: downsizes on a confirmed limit change and on retries of a short top-up, top-ups below the slot targets; `-limits journal` takes the IM limit, freeze and restarts from the journal's `risk_limit` lines instead of rebuilding them.
 `-rebalances prorata,cheapest,winners` compares which strangle a downsize cuts (`docs/studies/downsize-cut.md`).
 `-deltaexits 0.25,0.30,0.35,off` (or `all`) compares delta-exit thresholds with the 2× stop alone (`docs/studies/delta-exit.md`, #769).
+`-stopvariants today,deltagate:0.1,fallcall:3` (or `all`) compares stop-loss rules with today's 2× stop (`docs/studies/stop-loss-vol-spike.md`, #1000); `-stopvariant` runs one, also on the modelled paths (default `today`, the bot's).
+`-stretches 1.5,2.2` (or `all`) compares `expiry_stretch` values, with the slot-hours a slot waited for a free expiry (`docs/studies/expiry-stretch.md`, #1003); `-stretch` runs one, also on the modelled paths (default 1.5, the bot's).
 Output: one line per day (spot, DVOL, live/confirmed regime, direction, limit, IM %, equity, day P&L, fees, trades, sheds, repairs, actions), a summary (net, realised, fees, trades, entries, repairs, sheds, stops, delta exits, rolls, MM cuts, unfilled orders, worst drawdown, IM max/avg) and a tab-separated `REPLAY` line for scripts.
 
 **GEX at the bot's pace** (#122).
@@ -360,6 +364,25 @@ go run ./cmd/idlemargin -journal data/eth/orders.log -history data/eth/pnl_histo
 
 Output holds hours, shares and percentages of the IM limit only — no amounts.
 Approximations: occupation follows the journal (opens, closes, startup `reconciled` lines; a leg held to settlement ends at 08:00 UTC of its expiry; a working entry order the journal never settled counts for at most 15 min); `occupied_liquidity_cap` cannot tell an order sent at the cap from a later uncapped one after a blocking `liquidity_cap` skip.
+
+## Re-sent sells
+
+`cmd/resends` (#1002, epic E1) counts the sells — entries, repairs, rebalance top-ups — that timed out unfilled and were sent again and again.
+It reads one bot's `orders.log` only (no Deribit call, nothing written) and changes no pricing, floor or timeout:
+
+```bash
+go run ./cmd/resends -journal data/eth/orders.log -days 7
+go run ./cmd/resends -journal data/eth/orders.log -from 2026-11-30 -to 2026-12-07 -min 5 -json
+```
+
+- **A chain** (`internal/resend`, pure `Chains`) is one leg's attempts: sells of the same strategy, slot, option type and trigger (a repair may continue an entry or top-up, below), each sent within `-gap` (30 min) of the previous one's `order_timeout` cancel that filled nothing (the strike may move between attempts).
+  - A rebalance top-up's gap is at least `TopUpGap` (90 min): its retry backs off to 60 min after unfilled passes in a row, so a 30-min gap would split its loop.
+  - Two strangles of one slot can each have a chain on the same side: a re-send joins the waiting chain that last sent its instrument, else the one waiting longest.
+  - When one leg of an entry or top-up fills and the other times out, the bot re-sends the missing leg as a `repair`: a repair sell with no repair chain to join continues the timed-out entry or top-up chain of its slot and option type (within the gap), which keeps its first trigger, so the loop and its minutes to fill start at the first sell.
+  - A sell the journal never settles (a restart's `cancel_all`, an exchange cancel or reject write no line) counts as ended once a new sell of its key comes more than `UnsettledAfter` (2 × the 90 s fill timeout) after it: that sell is its re-send, counted in `unsettled`.
+  It ends `filled` (the first fill, whole or partial), `cancelled` (another cancel reason: a freeze, a shed, the kill switch), `not_filled` (no re-send within the gap), `working` (sent less than `UnsettledAfter` before the journal's last line, so still resting) or `unknown` (never settled in the journal and older than that).
+- **Per ISO week** (`Build`): the chains started, those re-sent `-min` (5) times or more, their share, how many filled and their median and longest minutes from the first sell to the fill, and the most re-sends; every looped chain is listed with its instruments, size, first and last price and fill price.
+  A week with no sell still has its row.
 
 ## Recorded-history coverage
 
@@ -726,6 +749,8 @@ cmd/bot/              main: wiring, flags, signals
 cmd/gendata/          synthetic historical data generator
 cmd/stress/           stress test of the live book through scripted shocks, and -replay of recorded books (see Stress test)
 cmd/idlemargin/       why approved margin went unused, per slot and book state (see Idle-margin attribution)
+cmd/resends/          sells re-sent again and again after their fill timeout, per week (see Re-sent sells)
+internal/resend/      that count (pure Chains, Build) and its journal reader
 cmd/datacoverage/     days, gaps and spans of a bot's recorded history (see Recorded-history coverage)
 internal/coverage/    that report (pure Coverage) and its readers
 cmd/evidence/         the weekly evidence report: live, replay, gap, stress, hold (see Evidence report)
