@@ -120,6 +120,8 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
   - agent health (#755, pure `health`/`health_issues`): an agent with 4 runs or more whose failed % or limit % reached 25 % gets one `bug` `[E6] Agent health: <agent> <metric> <week>` in Triage
     (counts, run ids, the report's link; more than 3 crossings → one combined issue; dedup by title, open or closed); the Runs section names them, else "no agent crossed a threshold".
 - Weekly evidence (#244, docs/agents/evidence.md "Weekly evidence report"):
+  - the bots of an env are `env_lib.sh env_bots` (#1004, from `env_registry.py`): `btc eth`, plus `sol xrp` with `BOT_LINEAR=1`; `evidence.sh`, `backup_data.sh`, `recording_check.sh` and `evidence_week.py` use it, `EVIDENCE_BOTS`/`BACKUP_BOTS`/`RECORDING_BOTS` override it;
+    a SOL/XRP report's amounts are USDC (the JSON's `unit`), its stress `Not run` with the reason;
   - `evidence.sh` (from the tick, first tick of a Monday UTC, `data/agents/evidence/<week>.done`, retried once) runs `stress_inputs.sh` + `cmd/evidence` for each env × bot (mvp with stable's books)
     and posts `evidence_week.py`'s summary on the E2 epic — percentages only for an env whose `.env` is `DERIBIT_ENV=live`;
   - it also runs the direction trial's scorecard (`cmd/evidence -compare-direction`, #440: last week plus every week since 2026-W43 without one)
