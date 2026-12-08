@@ -106,6 +106,7 @@ See [seq_gateway](seq_gateway.png), [rate limiter](gateway_ratelimiter.png), [ci
 See [marketdata_flow](marketdata_flow.png).
 
 - Loads the option chain once, seeds a year of daily DVOL, and subscribes to the index price, DVOL and the tickers of **tradable** expiries only: per slot, every expiry in `ExpiryWindow(target, deviation, rollout_dte)` up to `StretchHi(target, deviation, expiry_stretch)` — every expiry `PickExpiry` could choose for it — plus the next three expiries for rollouts.
+- Reads the chain again every 15 minutes, or at once after a 3 % index move (`ChainRefreshDue`, #1001): new strikes and expiries are added, known instruments keep their quotes, and every instrument of a tradable expiry without a ticker is subscribed; a failed read keeps the previous chain.
 
 **One expiry per slot.** Deribit lists weeklies only a few weeks out, then month- and quarter-ends, so the windows of nearby slots overlap (on 2026-10-05 both the 45- and 60-day slots picked Nov 27).
 `PickExpiry` gives a vacant slot its window's nearest expiry unless another slot already holds it (open, pending or unconfirmed); then the nearest free expiry up to target × `expiry_stretch` (60 → Dec 25 at 81 days), otherwise the slot waits and journals `no_free_expiry`.
