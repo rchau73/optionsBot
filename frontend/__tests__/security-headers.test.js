@@ -115,7 +115,8 @@ describe("Scenario: every page carries the script policy (#1006)", () => {
     expect(nb).not.toBe(na);
     // Next reads the nonce from the request's own policy: the same one, on the request let through.
     expect(a.headers.get("x-middleware-request-content-security-policy")).toBe(a.headers.get("Content-Security-Policy"));
-    expect(a.headers.get("x-middleware-request-x-nonce")).toBe(na);
+    // No x-nonce: nothing reads it (Next takes the nonce from the policy, review of #1013).
+    expect(a.headers.get("x-middleware-request-x-nonce")).toBeNull();
   });
 
   test("the signed-out pages get a nonce on the request too", async () => {
@@ -123,7 +124,7 @@ describe("Scenario: every page carries the script policy (#1006)", () => {
       const res = await through(p);
       const nonce = nonceOf(res.headers.get("Content-Security-Policy"));
       expect(nonce).not.toBeNull();
-      expect(res.headers.get("x-middleware-request-x-nonce")).toBe(nonce);
+      expect(res.headers.get("x-middleware-request-content-security-policy")).toBe(res.headers.get("Content-Security-Policy"));
     }
   });
 

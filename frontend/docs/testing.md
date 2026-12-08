@@ -13,8 +13,9 @@ It has no audit, analytics or service token, and a `.env.local` cannot redirect 
 On the same build, `e2e/headers.spec.js` (#980) checks the security headers ([`sign-in.md`](sign-in.md) "Security headers") of every menu and admin page, sign-in, the reset page, API answers, the My data download, a 401 and the redirect to sign-in.
 **Script policy (#1006):** it checks that every page's `script-src` nonce differs between two requests, that every `<script>` of the page carries it and that the policy has no `'unsafe-inline'` or `'unsafe-eval'`.
 It then opens every page of `viewportPages()` signed in (the assistant opened, the Overview's charts drawn), every dialog of `DIALOG_NAMES` at 640 × 360 (left with Escape), and, signed out, sign-in and the reset page, where a wrong password must be answered on the page.
+A signed-in page counts as loaded once its own first `/api` request shows in its resource entries (`scriptsRan`: only its scripts send one), a signed-out page at its load event; each then waits `REPORT_SETTLE_MS` (250 ms) for a late violation report, never a fixed sleep per page.
 It fails on any policy violation, one line each as page, directive and blocked source (e.g. `/positions: script-src-elem blocked an inline script`), recorded from the browser's `securitypolicyviolation` events (`watchPolicy`, `e2e/csp.js`).
-The dialogs and the routes answered for them are `e2e/dialogs.js`, shared with the viewport check; while they are open any other write to `/api` is refused and fails the run.
+The dialogs and the routes answered for them are `e2e/dialogs.js`, shared with the viewport check; any other write to `/api` is refused and fails the run (`guardApiWrites`, `e2e/contentStates.js`).
 Last, it adds an inline script without the nonce to the Overview's HTML in the browser and checks it does not run, while the monitor's own scripts do (the assistant opens).
 `npm run test:phone -- headers.spec` runs it alone.
 It renders **every page of the menu**, plus the assistant panel opened over the overview, each at 360, 768 and 1280 px.

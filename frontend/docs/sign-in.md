@@ -134,7 +134,7 @@ The list is one module, `lib/securityHeaders.js` (`SECURITY_HEADERS`, `contentSe
   The first four (`BASE_POLICY`, #980): no other site can put the monitor in a hidden frame and make a person click Close or Delete.
   `script-src` (#1006): the browser runs only the scripts the monitor sent with this request's nonce, and the scripts those load; an injected script has no nonce and does not run, so a flaw in one page cannot act with a manager's session.
   `connect-src 'self'`: the page's requests go to the monitor only.
-- **The nonce:** `proxy.js` makes a fresh one per request (`newNonce`, 128 random bits) and puts it in the response's policy and, on a request it lets through, in the request's own `Content-Security-Policy` (and `x-nonce`) header.
+- **The nonce:** `proxy.js` makes a fresh one per request (`newNonce`, 128 random bits) and puts it in the response's policy and, on a request it lets through, in the request's own `Content-Security-Policy` header.
   Next reads it there and adds it to every script of the page; every page already renders on demand (the root layout reads the session cookie), so the build is unchanged.
   The redirects, the 401 and the API answers carry a nonce too, though nothing on them runs.
 - **Never `'unsafe-inline'` or `'unsafe-eval'` in production.**

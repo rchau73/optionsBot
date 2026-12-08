@@ -38,10 +38,9 @@ export async function proxy(request) {
   return withSecurityHeaders(await guard(request, () => passThrough(request, pathname, nonce)), pathname, nonce);
 }
 
-/** Lets the request through with the nonce and its policy on it (x-nonce for a server component that needs it). */
+/** Lets the request through with its policy on it: Next takes the nonce from there. */
 function passThrough(request, pathname, nonce) {
   const headers = new Headers(request.headers);
-  headers.set("x-nonce", nonce);
   headers.set("Content-Security-Policy", securityHeadersFor(pathname, nonce)["Content-Security-Policy"]);
   return NextResponse.next({ request: { headers } });
 }
