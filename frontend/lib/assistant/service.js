@@ -749,6 +749,13 @@ function labWindows(w) {
   return parts.length ? `The proposed settings did better in ${parts.join(" and ")}.` : "";
 }
 
+/** The settings the fragility check did not cover, with the reason (#1017), or "" when none: never "no sharp change". */
+function labNotChecked(f) {
+  const list = Array.isArray(f?.not_checked) ? f.not_checked : [];
+  if (!list.length) return "";
+  return `Not checked for fragile spots, so unknown: ${list.map((n) => `${n.key} (${n.reason})`).join(", ")}.`;
+}
+
 /** One run of the list (lib/lab.js runRow) as a citable passage. */
 function labRunPassage(r, newest, analysisOpen) {
   const changed = (r.changed ?? []).map((d) => `${d.key} from ${labValue(d.base)} to ${labValue(d.proposed)}`);
@@ -761,6 +768,7 @@ function labRunPassage(r, newest, analysisOpen) {
     `Stress test: ${r.stress_ran ? "ran" : "did not run"}.`,
     labWindows(r.windows),
     isNum(r.cliffs) ? `Fragile spots found near the proposed values: ${r.cliffs}.` : "",
+    labNotChecked(r.fragility),
     "The worst week and the max drawdown are the risk beside each return.",
     analysisOpen ? "A written analysis may exist for this run; the assistant does not quote it." : "The written analysis is not available yet.",
   ];
