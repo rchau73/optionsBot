@@ -319,6 +319,7 @@ The settings are the bot's config (`-config`, default `config_<currency>.yaml`);
 `-rebalances prorata,cheapest,winners` compares which strangle a downsize cuts (`docs/studies/downsize-cut.md`).
 `-deltaexits 0.25,0.30,0.35,off` (or `all`) compares delta-exit thresholds with the 2× stop alone (`docs/studies/delta-exit.md`, #769).
 `-stopvariants today,deltagate:0.1,fallcall:3` (or `all`) compares stop-loss rules with today's 2× stop (`docs/studies/stop-loss-vol-spike.md`, #1000); `-stopvariant` runs one, also on the modelled paths (default `today`, the bot's).
+`-stretches 1.5,2.2` (or `all`) compares `expiry_stretch` values, with the slot-hours a slot waited for a free expiry (`docs/studies/expiry-stretch.md`, #1003); `-stretch` runs one, also on the modelled paths (default 1.5, the bot's).
 Output: one line per day (spot, DVOL, live/confirmed regime, direction, limit, IM %, equity, day P&L, fees, trades, sheds, repairs, actions), a summary (net, realised, fees, trades, entries, repairs, sheds, stops, delta exits, rolls, MM cuts, unfilled orders, worst drawdown, IM max/avg) and a tab-separated `REPLAY` line for scripts.
 
 **GEX at the bot's pace** (#122).
