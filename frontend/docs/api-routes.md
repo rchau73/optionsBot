@@ -208,6 +208,9 @@ Managers and admins.
 - It is null too when the replay covered fewer than `PREVIEW_MIN_REPLAY_DAYS` (4) of the run's days, or the report has no count (written before #926: "coverage unknown"); `backtested` carries `replay_days` and `window_days` (#926).
 - `backtested.stress` (#998) is the run's stress block, as on `GET /api/lab/runs` (`stressOf`, `lib/lab.js`): each standard shock's current and proposed return, lowest equity and highest maintenance margin in percent, the book's time and the changed settings the stress does not see; shown only, never a reason to refuse.
   The shock titles and its two fixed sentences come from `content/lab-stress.json`, which `go run ./cmd/paramdocs` writes from `evidence.ShockTitles` (`tests/lab_stress_test.go` fails when stale).
+- `fragility` (#1017, `fragilityOf`, `lib/lab.js`) covers every changed setting: `checks` (each checked setting with its `cliffs`), `cliffs` (all of them; null when none was checked), `not_checked` (each with its `title` and `reason`, for example not a number, out of time, no neighbour to try or no figures to compare) and a `note` naming them; `key` is the first checked, for older readers.
+  A setting not checked is never read as "no sharp change"; shown only, never a reason to refuse, and the confirm token does not depend on it.
+  `GET /api/lab/runs` and `/<id>` carry the same as `cliffs` (counted across every check) and `fragility` (`checked` keys, `not_checked`); an older report with one `neighbours` reads as before.
 - `may_confirm` (#890) says whether this person may confirm for this account; when false, `may_confirm_reason` says why in plain words and `confirm_token` is null.
   It is the apply route's own role and account-link check (`decisionRefusal`, `lib/labapply.js`), so the field and the refusal cannot disagree.
 - Each answered preview writes one audit line, `parameter_change_previewed`; a refusal writes none.
