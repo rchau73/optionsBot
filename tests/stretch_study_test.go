@@ -145,6 +145,33 @@ func TestReplay_StretchStudyReportsBothValues(t *testing.T) {
 	}
 }
 
+// With IM at or over the limit the bot journals margin_limit before any
+// expiry is picked (open.go), so the study counts no no_free_expiry wait;
+// the slot is still empty. The journal's limit (0.01 %) sits under the held
+// strangle's IM all the way, MM far under its 35 %.
+func TestReplay_StretchWaitNotCountedOverTheIMLimit(t *testing.T) {
+	t.Parallel()
+	snaps, set := idleSlotBooks(t)
+	set.Limits = []replay.LimitAt{{At: set.From.Add(-time.Hour), LimitPct: 0.01}}
+	rows, err := replay.StretchStudy(snaps, set, []float64{config.FixedExpiryStretch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := rows[0].Result
+	if res.MaxMMPct >= set.Cfg.MaxMMPct {
+		t.Fatalf("MM %.1f%% ≥ %.0f%%: the MM limit, not the IM limit, would stop entries", res.MaxMMPct, set.Cfg.MaxMMPct)
+	}
+	if res.NoFreeExpiryHours != 0 || res.NoFreeExpiryDays != 0 {
+		t.Errorf("IM over the limit: waited %.0f slot-hours on %d days; want 0 (the bot journals margin_limit)", res.NoFreeExpiryHours, res.NoFreeExpiryDays)
+	}
+	if res.EmptySlotHours < 24 {
+		t.Errorf("empty %.0f slot-hours; want the 25-DTE slot empty for days", res.EmptySlotHours)
+	}
+	if res.Entries != 0 {
+		t.Errorf("entries %d over the IM limit; want none", res.Entries)
+	}
+}
+
 // soldOn reports whether the replay sold an option of the expiry (e.g. "29JAN27").
 func soldOn(r replay.Result, expiry string) bool {
 	for _, f := range r.Fills {

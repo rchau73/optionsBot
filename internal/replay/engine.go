@@ -795,6 +795,10 @@ func (e *engine) entries(at time.Time, snap recorder.Snapshot, dec strategy.Gamm
 		return
 	}
 	insts := snap.Instruments(e.lot)
+	// The bot journals margin_limit, not no_free_expiry, when IM is at or
+	// over the limit (open.go): such a wait is not counted. Read once before
+	// the slots, as the bot does; the entries themselves are unchanged.
+	roomForEntries := e.usage(spot).Headroom(st.LimitIMPct) > 0
 	for _, sl := range slots {
 		if occupied[sl] {
 			continue
@@ -802,7 +806,7 @@ func (e *engine) entries(at time.Time, snap recorder.Snapshot, dec strategy.Gamm
 		e.closed.Prune(at)
 		exp, pick := strategy.SelectSlotExpiry(insts, at, sl.TargetDTE, c.MaxDTEDeviation, c.RolloutDTE, c.ExpiryStretch,
 			e.closed.WithHeld(held, insts, sl.TargetDTE, sl.EntryDelta))
-		if pick == marketdata.PickAllHeld {
+		if pick == marketdata.PickAllHeld && roomForEntries {
 			e.slotWaits.noFree++ // the bot's no_free_expiry skip
 		}
 		if exp.IsZero() {

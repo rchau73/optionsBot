@@ -702,6 +702,10 @@ func main() {
 	replayChainIVDays := flag.Int("chainivdays", config.FixedChainIVMinDays, "with -replay on a coin without DVOL (SOL, XRP; its book's chain ATM IV 30d stands in, #834): daily chain-IV closes before the IV-percentile bands apply, the lowest band until then (the bot: 90; 0 = bands from the first percentile)")
 	replayPerpFunding := flag.Float64("perpfunding", 10, "with -shed hedge, -fullstrangle or -hedgemodes: yearly funding the perp hedge pays, % of its notional (MODEL: funding is not recorded)")
 	flag.Parse()
+	if *stretch < 1 { // before -replay: its run reads -stretch too
+		fmt.Fprintln(os.Stderr, "-stretch: want 1 or more (a multiple of the slot DTE)")
+		os.Exit(2)
+	}
 	if *replayDir != "" {
 		set := map[string]string{}
 		flag.Visit(func(f *flag.Flag) { set[f.Name] = f.Value.String() })
@@ -732,10 +736,6 @@ func main() {
 	}
 	if *replayStretches != "" {
 		fmt.Fprintln(os.Stderr, "-stretches needs -replay; on a modelled path run one -stretch per run")
-		os.Exit(2)
-	}
-	if *stretch < 1 {
-		fmt.Fprintln(os.Stderr, "-stretch: want 1 or more (a multiple of the slot DTE)")
 		os.Exit(2)
 	}
 	stopVariant, err := replay.ParseStopVariant(*stopVariantFlag)
