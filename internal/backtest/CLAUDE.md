@@ -42,5 +42,7 @@ go run ./cmd/stress -replay data/btc/data/market -from 2026-10-12 -dir data/stre
   - `-stopvariants all` (study, #1000, `replay/stopvariant.go`; pure `StopMultiple`): one replay per stop rule — `today` (the bot), `deltagate:M` (no premium stop while |Δ| < entry delta + M, a live mark only), `fallcall:K` (a call's stop at K× while spot is below its sale's spot) — one table:
     net, worst week, drawdown, peak IM, max MM, stops with their P&L and what they paid over the recorded mid a day later (% of premium), stops held, delta exits, MM cuts, re-entries (`docs/studies/stop-loss-vol-spike.md`).
     `-stopvariant` runs one rule, on a replay or a modelled path (default `today`); `-shock crashrally` is a three-day crash with DVOL near doubling, then a rally.
+  - `-stretches all` (study, #1003, `replay/stretch.go`; `all` = 1.5,2.2): one replay per `expiry_stretch`, one table: each slot's reach, net, worst week, drawdown, IM avg/max, return on margin,
+    slot-hours and days waiting for a free expiry (`no_free_expiry`, counted where entries run), empty slot-hours (`docs/studies/expiry-stretch.md`); `-stretch` runs one value, on a replay or a modelled path (default 1.5).
   - `-rebalances prorata,cheapest,winners` (study, #638): which strangle a downsize cuts — downsize P&L, IM freed, cost per pp, IM and slot balance after the cut, top-ups (`docs/studies/downsize-cut.md`).
   Not modelled there: leg balancing, churn breaker, journal-restored holds; margin is the replay's scan, not Deribit's simulator.
