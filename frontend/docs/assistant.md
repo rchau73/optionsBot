@@ -40,12 +40,18 @@ It answers from the published help, the bot's live page data and the user's own 
   **Live page data** (`livePassages`, `botLive` in `lib/assistant/server.js`): with `bot`, the bot's `/api/status`, `/api/positions` and `/api/strangles/payoff` are read together.
   They are kept `LIVE_CACHE_MS` (10 s) per bot.
   They become these passages:
-  - `live:<bot>/market` holds spot, DVOL, IV percentile, gamma regime and its confirmation, trend, flip and shed band, IM % of margin balance and the limit.
+  - `live:<bot>/market` holds spot, DVOL (chain ATM IV 30d for SOL and XRP), IV percentile, gamma regime and its confirmation, trend, flip and shed band, IM % of margin balance and the limit.
   - One `live:<bot>/leg/<instrument>` per open leg holds side, strike, slot, expiry and days left, qty, entry price and mark.
     It also holds P&L in coin and % of premium as the Positions page shows them, delta, OTM %, the stop-loss mark and its modelled spot level, the delta-exit line, and why a missing leg is held.
 
   The text is plain, from the routes' own fields, nothing recomputed, and a missing figure reads "unknown".
   All of them are sent.
+  **SOL and XRP as the bot has them** (#1027):
+  - spot, strike, gamma flip, stop level and exit line go through `assistantPrice`: no decimals from 1,000 up (BTC and ETH read as before), up to 2 from 10, up to 4 under 10, so an XRP strike of 2.2 never reads "2";
+  - the volatility reading is named as the bot names it: `/api/status`'s `vol_source` for the market now, else `volSourceOf` the underlying;
+    a journal fact and a Why?'s market derive it from their instrument's coin, else the bot's name;
+    SOL and XRP read "chain ATM IV 30d", BTC and ETH "DVOL".
+  - The golden set's `how-sol-market-now`, `why-xrp-open-leg` and `why-sol-stop-loss` check it (`__tests__/assistant-live.test.js`).
 
   **Performance** (#648, `perfPassages`, `botPerformance` in `lib/assistant/server.js`): with `bot`, a question about results (`asksAboutResults`: "this week", "this month", "worst week", "drawdown", "vs holding", "net of fees", "how did I do", "am I up or down"…) also reads the bot's `/api/performance?range=7d` and `?range=30d` together.
   They are kept `PERF_CACHE_MS` (10 s) per bot; a failed read is not cached and leaves the other sources (WARN log).

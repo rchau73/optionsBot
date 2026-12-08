@@ -82,16 +82,56 @@ const fig = (v, f) => (isNum(v) ? f(v) : UNKNOWN);
 const grouped = (digits) => (v) => v.toLocaleString("en-US", { maximumFractionDigits: digits });
 
 /**
+ * A price in an assistant passage (spot, strike, flip, stop level, exit line;
+ * #1027), its decimals by its size so an XRP strike of 2.2 never reads "2":
+ * 1,000 and above none ("84,498"), from 10 up to 2 ("187.25"), under 10 up
+ * to 4 ("2.1834").
+ */
+export function assistantPrice(v) {
+  const a = Math.abs(v);
+  if (a >= 1000) return grouped(0)(v);
+  return grouped(a >= 10 ? 2 : 4)(v);
+}
+
+// The name of a coin's volatility reading (Go marketdata.DVOLSource and
+// ChainIVSource, #834): Deribit publishes DVOL for BTC and ETH only; SOL and
+// XRP read their chain's 30-day ATM IV.
+export const DVOL_SOURCE = "DVOL";
+export const CHAIN_IV_SOURCE = "chain ATM IV 30d";
+
+/**
+ * The volatility reading's name for a coin (Go marketdata.VolSource, #1027):
+ * CHAIN_IV_SOURCE for the USDC-settled coins (SOL, XRP), DVOL_SOURCE else.
+ */
+export function volSourceOf(coin) {
+  return settlementUnit(String(coin ?? "").toUpperCase()) === "USDC" ? CHAIN_IV_SOURCE : DVOL_SOURCE;
+}
+
+/** "XRP" for "XRP_USDC-27DEC26-2d2-C" or "BTC-27NOV26-75000-P"; "" for no name. */
+function coinOfInstrument(name) {
+  return typeof name === "string" ? name.split(/[-_]/)[0] : "";
+}
+
+/**
+ * The volatility name of a journal fact (#1027), derived as the bot does:
+ * from its instrument's coin, else the bot's name (a skip has no instrument).
+ */
+function journalVolSource(bot, instrument) {
+  return volSourceOf(coinOfInstrument(instrument) || coinOfInstrument(bot));
+}
+
+/**
  * "Market recorded at 21 Oct 14:30 UTC: spot 84,498, DVOL 37.2, IV percentile
  * 15 %, regime POSITIVE/PINNING." — the market a fill or a close's journal
  * line holds (/api/journal item.market, #427), as words; "" without one.
+ * vol names the volatility reading (DVOL, or chain ATM IV 30d for SOL/XRP).
  */
-function recordedMarket(e) {
+function recordedMarket(e, vol) {
   const m = e.market;
   if (!m) return "";
   const regime = m.gex_regime || UNKNOWN;
   return (
-    `Market recorded at ${shortTime(e.at)} UTC: spot ${fig(m.spot, grouped(0))}, DVOL ${fig(m.dvol, grouped(1))}, ` +
+    `Market recorded at ${shortTime(e.at)} UTC: spot ${fig(m.spot, assistantPrice)}, ${vol} ${fig(m.dvol, grouped(1))}, ` +
     `IV percentile ${fig(m.iv_percentile, grouped(1))} %, regime ${regime}.`
   );
 }
@@ -111,8 +151,8 @@ export function journalPassages(bot, items, held = []) {
     .filter((e) => e && typeof e.plain === "string" && e.plain && e.seq != null)
     .map((e) => {
       const said = e.count > 1 ? `×${e.count}, ${shortTime(e.first)} → ${shortTime(e.last)}: ${e.plain}` : e.plain;
-      const market = recordedMarket(e);
       const instrument = typeof e.instrument === "string" ? e.instrument : "";
+      const market = recordedMarket(e, journalVolSource(bot, instrument));
       // The instrument by name (#534): an answer naming it is grounded in the passage it cites.
       const text = [said, instrument ? `Instrument ${instrument}.` : "", market].filter(Boolean).join(" ");
       return {
@@ -163,14 +203,16 @@ function marketPassage(bot, status) {
   const trend = status.trend ? `${status.trend}${status.direction ? ` (from ${status.direction})` : ""}` : UNKNOWN;
   const band = fig(status.flip_buffer_pct, (v) => (v > 0 ? `±${grouped(2)(v)} % of spot` : UNKNOWN));
   const frozen = policy?.frozen ? ` New risk is frozen: ${policy.freeze_reason || UNKNOWN}.` : "";
+  // The route's own name (#1027), else derived as the bot does (an older bot).
+  const vol = status.vol_source || volSourceOf(status.underlying || coinOfInstrument(bot));
   return {
     id: `live:${bot}/market`,
     source: `live:${bot}`,
     title: `${bot} market now${status.as_of ? ` at ${status.as_of}` : ""}`,
     text:
-      `Market now (${status.as_of ? `${shortTime(status.as_of)} UTC` : "time unknown"}): spot ${fig(m.spot, grouped(0))}, ` +
-      `DVOL ${fig(m.dvol, grouped(1))}, IV percentile ${fig(m.iv_percentile, grouped(1))} %, ` +
-      `gamma regime ${m.gex_regime || UNKNOWN} (${confirmed}), trend ${trend}, gamma flip ${fig(m.gamma_flip, grouped(0))}, ` +
+      `Market now (${status.as_of ? `${shortTime(status.as_of)} UTC` : "time unknown"}): spot ${fig(m.spot, assistantPrice)}, ` +
+      `${vol} ${fig(m.dvol, grouped(1))}, IV percentile ${fig(m.iv_percentile, grouped(1))} %, ` +
+      `gamma regime ${m.gex_regime || UNKNOWN} (${confirmed}), trend ${trend}, gamma flip ${fig(m.gamma_flip, assistantPrice)}, ` +
       `shed band ${band} around the flip. IM ${fig(risk.im_pct, grouped(1))} % of margin balance, ` +
       `limit ${fig(policy?.limit_im_pct, grouped(1))} %.${frozen}`,
     live: true,
@@ -192,19 +234,19 @@ function legPassage(bot, strangle, leg, chart, holds, unit) {
     source: `live:${bot}`,
     title: `${bot} open leg ${leg.instrument}`,
     text:
-      `${leg.instrument}: ${side} ${type}, strike ${fig(leg.strike, grouped(0))}, slot ${slot}, expiry ${day(leg.expiry)}, ` +
+      `${leg.instrument}: ${side} ${type}, strike ${fig(leg.strike, assistantPrice)}, slot ${slot}, expiry ${day(leg.expiry)}, ` +
       `${fig(leg.dte, (v) => v.toFixed(1))} days left. Qty ${fig(leg.qty, String)}, entry price ${fig(leg.entry_price, formatPrice)}, ` +
       `mark ${fig(leg.mark, formatPrice)}, P&L ${pnl}, ${roi} of its premium. ` +
       `Delta ${fig(leg.greeks?.delta, (v) => v.toFixed(2))}, ${otm}. ` +
-      `Stop-loss at mark ${fig(leg.stop_loss_mark, formatPrice)} (spot ${fig(drawn?.stop_level, grouped(0))} on the model); ` +
-      `delta-exit line at spot ${fig(drawn?.exit_line, grouped(0))}.${missing}`,
+      `Stop-loss at mark ${fig(leg.stop_loss_mark, formatPrice)} (spot ${fig(drawn?.stop_level, assistantPrice)} on the model); ` +
+      `delta-exit line at spot ${fig(drawn?.exit_line, assistantPrice)}.${missing}`,
     live: true,
   };
 }
 
 /**
  * The bot's live page data as citable passages (#427): "live:<bot>/market"
- * (spot, DVOL, IV percentile, gamma regime and its confirmation, trend, flip
+ * (spot, DVOL — chain ATM IV 30d for SOL and XRP, #1027 —, IV percentile, gamma regime and its confirmation, trend, flip
  * and shed band, IM against its limit) and one "live:<bot>/leg/<instrument>"
  * per open leg (side, strike, slot, expiry and days left, qty, entry price,
  * mark, P&L in coin and % of premium, delta, OTM %, the stop and the
@@ -458,12 +500,15 @@ export function selectJournal(question, passages, { maxPassages = JOURNAL_PASSAG
   return picked.sort((a, b) => a.seq - b.seq);
 }
 
-/** "spot 67,000, DVOL 52.1, regime negative" — the market an explanation recorded, as words. */
-function marketWords(m) {
+/**
+ * "spot 67000, DVOL 52.1, regime negative" — the market an explanation
+ * recorded, as words; vol names the volatility reading (#1027).
+ */
+function marketWords(m, vol) {
   if (!m) return "";
   const parts = [
     ["spot", m.spot],
-    ["DVOL", m.dvol],
+    [vol, m.dvol],
     ["IV percentile", m.iv_percentile],
     ["GEX regime", m.gex_regime],
     ["gamma flip", m.gamma_flip],
@@ -506,7 +551,7 @@ function eventTime(iso) {
 export function explainPassages(bot, explanation) {
   const e = explanation?.event;
   if (!e || e.seq == null) return [];
-  const market = marketWords(explanation.market);
+  const market = marketWords(explanation.market, journalVolSource(bot, e.instrument));
   const text = [
     e.plain,
     typeof e.instrument === "string" && e.instrument ? `Instrument ${e.instrument}.` : "",
