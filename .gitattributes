@@ -4,4 +4,5 @@
 frontend/content/help-index.json linguist-generated=true
 docs/parameters.md linguist-generated=true
 frontend/content/lab-settings.json linguist-generated=true
+frontend/content/lab-stress.json linguist-generated=true
 tests/testdata/effective_config_*.json linguist-generated=true

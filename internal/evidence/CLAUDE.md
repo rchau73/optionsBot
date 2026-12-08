@@ -8,6 +8,7 @@ go run ./cmd/evidence -compare-direction -week 2026-W43   # direction trial scor
 go run ./cmd/evidence -env stable -track-record -trend   # the whole P&L history + one row per ISO week from data/evidence/<week>/<bot>.json → data/evidence/track-record/<bot>.md|json (#279); the weeks side by side, % only → data/evidence/trend/<bot>.md|json (#323) (README "Track record and trend")
 go run ./cmd/evidence -env stable -track-record -trend -pack   # refresh both, then one document joining them and the latest weekly report's scoreboard, replay vs live and hedge trial → data/evidence/pack/<bot>.md|json, internal until counsel approves (#700, README "Evidence pack")
 go run ./cmd/idlemargin -journal data/btc/orders.log -history data/btc/pnl_history.jsonl -days 7   # why approved margin went unused: per slot (occupied, skip reason, frozen, not measured) and book state (README "Idle-margin attribution")
+go run ./cmd/resends -journal data/eth/orders.log -days 7   # sells re-sent -min (5) times or more after their fill timeout, per ISO week: filled or not, minutes to fill (#1002, README "Re-sent sells"; measures only)
 go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.log -config config_btc.mvp.yaml -deploys ~/dev/go/optionsBot-env/history/deploys.tsv -days 3   # what each startup sent in its first 30 min, by trigger: neutral | expected | restart-made, counts and lots only (#219, docs/operations.md "Soak check: deploy effect")
 ```
 
