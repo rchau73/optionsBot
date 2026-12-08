@@ -946,6 +946,12 @@ Under 10 new people, in the week or in those 3 weeks, it says **too few to judge
 A week with no events is named under the table, never counted as zero.
 Only people who said yes to analytics are counted.
 
+**Notification bell** (in Q3 on Analytics): for this week and the 3 before, how many of the week's active people opened the bell, how many followed an item, and the follows by kind (survey, request, bot event, what's new).
+Under 10 active people a week shows counts and no share.
+A week with no events reads "no events", never 0.
+Whether Needs you items are acted on within 7 days is not measured yet: no event says when an item appeared.
+A report written before this was added says it has no bell figures.
+
 Learn more: "Roles" and "Analytics and your consent" in this guide.
 
 ## Notifications
