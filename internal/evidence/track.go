@@ -55,6 +55,11 @@ type WeekRow struct {
 	TailEvents  int      `json:"tail_events"`    // the week's leg closes by a stop-loss, a delta exit or a shed (#772: a Sample's events)
 	MissingDays []string `json:"missing_days"`   // UTC days of the week with no P&L history point
 	NotMeasured []string `json:"not_measured,omitempty"`
+	// The week's settings status from the journal's config_loaded lines
+	// (#1026): changed | no change | not recorded ("" = not read: not recorded).
+	Settings        string `json:"settings"`
+	SettingsChanged int    `json:"settings_changed"` // starts in the week that changed a setting
+	SettingsLine    string `json:"settings_line"`    // SettingsWeek.Line: the days, keys and versions
 }
 
 // Counts are facts over the reported weeks: no forecast.
@@ -68,6 +73,10 @@ type Counts struct {
 	WorstWeek     string   `json:"worst_week,omitempty"`  // the reported week with the lowest net
 	WorstWeekPct  *float64 `json:"worst_week_pct"`        // its net % (nil = equity unknown)
 	TailEvents    int      `json:"tail_events"`           // Σ the reported weeks' TailEvents
+	// Weeks with the settings status known (changed or no change) and those
+	// whose settings changed (#1026), over every row.
+	SettingsKnown        int      `json:"weeks_settings_known"`
+	SettingsChangedWeeks []string `json:"weeks_settings_changed"`
 }
 
 // TrackRecord is the whole life of one bot's P&L history.
@@ -95,6 +104,7 @@ type TrackRecord struct {
 	Weeks      []WeekRow `json:"weeks"`
 	Counts     Counts    `json:"counts"`
 	Unreadable []string  `json:"unreadable,omitempty"` // weekly files that did not parse
+	Settings   string    `json:"settings_source"`      // the journal's config_loaded lines (#1026)
 }
 
 // Trend is the week-over-week table of the weekly reports, percentages only
@@ -108,6 +118,7 @@ type Trend struct {
 	Weeks      []WeekRow `json:"weeks"`
 	Counts     Counts    `json:"counts"`
 	Unreadable []string  `json:"unreadable,omitempty"`
+	Settings   string    `json:"settings_source"` // the journal's config_loaded lines (#1026)
 }
 
 // TrackInputs are what TrackRecord reads, already loaded.
@@ -118,6 +129,7 @@ type TrackInputs struct {
 	Weekly            []Report // the weekly reports found, any order
 	WeeklySource      string
 	Unreadable        []string
+	Settings          SettingsInputs // the journal's config_loaded lines (#1026); not read = every week not recorded
 }
 
 // BuildTrackRecord is the pure track record. The span is the first to the
@@ -160,6 +172,8 @@ func BuildTrackRecord(in TrackInputs) TrackRecord {
 	for monday := isoMonday(t.From); !monday.After(t.To); monday = monday.AddDate(0, 0, 7) {
 		t.Weeks = append(t.Weeks, rowFor(monday, reports))
 	}
+	t.Weeks = WithSettings(t.Weeks, in.Settings)
+	t.Settings = in.Settings.Source
 	t.Counts = countWeeks(t.Weeks, true)
 	return t
 }
@@ -182,6 +196,15 @@ func BuildTrend(env, bot, source string, weekly []Report, unreadable []string) T
 		}
 	}
 	tr.Counts = countWeeks(tr.Weeks, false)
+	return tr
+}
+
+// WithTrendSettings sets the trend's settings status per week from the
+// journal (#1026); BuildTrend alone leaves every week not recorded.
+func WithTrendSettings(tr Trend, in SettingsInputs) Trend {
+	tr.Weeks = WithSettings(tr.Weeks, in)
+	tr.Settings = in.Source
+	settingsCounts(&tr.Counts, tr.Weeks)
 	return tr
 }
 
@@ -276,6 +299,7 @@ func rowFor(monday time.Time, reports map[string]Report) WeekRow {
 // (the track record); without amounts (the trend) by the net %.
 func countWeeks(rows []WeekRow, byCoin bool) Counts {
 	c := Counts{}
+	settingsCounts(&c, rows)
 	streak := 0
 	var worst *float64
 	for _, r := range rows {
