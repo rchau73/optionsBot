@@ -120,9 +120,12 @@ function riskLines(preview) {
     const pct = (v) => (Number.isFinite(v) ? `${v.toFixed(2)} %` : "unknown");
     lines.push(`${name}: worst week ${pct(p.worst_week_pct)}, largest drawdown ${pct(p.max_drawdown_pct)}, fees ${pct(p.fees_pct)} of the starting equity`);
   }
+  // The same lines as compare.CandidateRisks (#1017): cliffs across every checked setting, then each setting not checked.
   const f = preview.fragility;
-  if (!f.checked) lines.push(f.note);
-  else if (f.cliffs.length) lines.push(`${f.cliffs.length} fragile spot(s) near the proposed value: a small change around it moved the result sharply`);
+  const notChecked = f.not_checked ?? [];
+  if (!f.checked && !notChecked.length) lines.push(f.note);
+  else if (f.cliffs?.length) lines.push(`${f.cliffs.length} fragile spot(s) near the proposed value: a small change around it moved the result sharply`);
+  for (const n of notChecked) lines.push(`${n.key} not checked for fragility: ${n.reason}`);
   lines.push("past data only: the market can move in ways these days did not show");
   return lines;
 }

@@ -1,12 +1,15 @@
 package compare
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"os"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"optionsbot/internal/config"
 )
@@ -15,7 +18,10 @@ import (
 // re-run with only that setting moved −20 %, −10 %, +10 % and +20 %, so a
 // value that works only at one exact number shows as a cliff between
 // neighbours. Backtest and replay only (the stress is one run of the
-// proposed value); nothing here applies a setting.
+// proposed value); nothing here applies a setting. Several settings may be
+// checked (#1017), each on its own, within one time limit; a setting that is
+// not a number, or whose check did not finish, is listed as not checked with
+// the reason.
 
 // NeighbourSteps are the moves around the proposed value, in % of it.
 var NeighbourSteps = []float64{-20, -10, 10, 20}
@@ -102,20 +108,30 @@ func TunableFor(key string) (config.Tunable, bool) {
 	return config.Tunable{}, false
 }
 
+// kindWords names a setting kind that has no neighbours in plain words.
+var kindWords = map[string]string{config.KindEnum: "choice", config.KindBool: "on/off", config.KindText: "text"}
+
 // PlanNeighbours checks that key is a number setting of proposed and lists
 // its values: the four neighbours and the proposed one, with the reason any
-// is skipped. Nothing is run.
+// is skipped. Nothing is run. A key with "[]" (every element of a list, as
+// -set writes it, #1017) moves every element together; it is planned only
+// when they all hold the same value, since one move of several values would
+// not be one setting.
 func PlanNeighbours(proposed *config.Config, key string) (Neighbours, error) {
 	t, ok := TunableFor(key)
 	if !ok {
 		return Neighbours{}, fmt.Errorf("neighbours %q: not a setting of the catalogue (docs/parameters.md)", key)
 	}
 	if t.Kind != config.KindNumber && t.Kind != config.KindInteger {
-		return Neighbours{}, fmt.Errorf("neighbours %q: a %s setting has no neighbours, only numbers do", key, t.Kind)
+		kind := kindWords[t.Kind]
+		if kind == "" {
+			kind = t.Kind
+		}
+		return Neighbours{}, fmt.Errorf("neighbours %q: a %s setting has no neighbours, only numbers do", key, kind)
 	}
-	raw, ok := settings(proposed)[key]
-	if !ok {
-		return Neighbours{}, fmt.Errorf("neighbours %q: the proposed config has no such key (write it as in the Differences, e.g. dte_delta_matrix[0].deltas[0])", key)
+	raw, err := proposedValue(settings(proposed), key)
+	if err != nil {
+		return Neighbours{}, fmt.Errorf("neighbours %q: %w", key, err)
 	}
 	v, err := strconv.ParseFloat(raw, 64)
 	if err != nil {
@@ -123,6 +139,162 @@ func PlanNeighbours(proposed *config.Config, key string) (Neighbours, error) {
 	}
 	return Neighbours{Key: key, Title: t.Title, Unit: t.Unit, Proposed: v, Range: rangeOf(t),
 		CliffThresholdPP: CliffPP, StressNote: StressNotNeighboured, Rows: NeighbourValues(v, t)}, nil
+}
+
+// proposedValue is key's value among the flattened settings; for a key with
+// "[]" the one value every matching element holds.
+func proposedValue(flat map[string]string, key string) (string, error) {
+	noKey := errors.New("the proposed config has no such key (write it as in the Differences, e.g. dte_delta_matrix[0].deltas[0])")
+	if !strings.Contains(key, "[]") {
+		raw, ok := flat[key]
+		if !ok {
+			return "", noKey
+		}
+		return raw, nil
+	}
+	re := regexp.MustCompile("^" + strings.ReplaceAll(regexp.QuoteMeta(key), `\[\]`, `\[\d+\]`) + "$")
+	var keys []string
+	for k := range flat {
+		if re.MatchString(k) {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return "", noKey
+	}
+	sort.Strings(keys)
+	values := map[string]bool{}
+	var list []string
+	for _, k := range keys {
+		if !values[flat[k]] {
+			values[flat[k]] = true
+			list = append(list, flat[k])
+		}
+	}
+	if len(list) > 1 {
+		return "", fmt.Errorf("its elements hold different values (%s): moving them together would not be one setting, so it is not checked", strings.Join(list, ", "))
+	}
+	return list[0], nil
+}
+
+// NotChecked is a setting the fragility check was asked for and did not
+// cover, with the reason (#1017): never to be read as "no sharp change".
+type NotChecked struct {
+	Key   string `json:"key"`
+	Title string `json:"title,omitempty"`
+	// Number says the setting is a number one: it counts against "every
+	// changed number checked" (cmd/labstats).
+	Number bool   `json:"number"`
+	Reason string `json:"reason"`
+}
+
+// FragilityPlan is the fragility check of several settings (#1017): the
+// planned number settings in the order asked, and those that cannot be
+// checked, with the reason.
+type FragilityPlan struct {
+	Plans      []Neighbours
+	NotChecked []NotChecked
+}
+
+// PlanFragility plans the neighbours of each key (duplicates once): a key
+// PlanNeighbours refuses is listed as not checked with its reason, never an
+// error, so one setting that cannot be checked does not stop the others.
+func PlanFragility(proposed *config.Config, keys []string) FragilityPlan {
+	var fp FragilityPlan
+	seen := map[string]bool{}
+	for _, key := range keys {
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		nb, err := PlanNeighbours(proposed, key)
+		if err == nil {
+			fp.Plans = append(fp.Plans, nb)
+			continue
+		}
+		nc := NotChecked{Key: key, Reason: strings.TrimPrefix(err.Error(), fmt.Sprintf("neighbours %q: ", key))}
+		if t, ok := TunableFor(key); ok {
+			nc.Title, nc.Number = t.Title, t.Kind == config.KindNumber || t.Kind == config.KindInteger
+		}
+		fp.NotChecked = append(fp.NotChecked, nc)
+	}
+	return fp
+}
+
+// NotFinishedReason is a check the time limit stopped (#1017).
+func NotFinishedReason(limit time.Duration) string {
+	return fmt.Sprintf("the check did not finish within its %s time limit: not checked, which says nothing about a sharp change", limitWords(limit))
+}
+
+// NoNeighbourReason is a number setting none of whose neighbours could be
+// tried (each rounded or clipped onto a value already in the table, or
+// refused by Validate): no cliff can be looked for, so it is not checked.
+const NoNeighbourReason = "no value 10 % or 20 % away could be tried: not checked, which says nothing about a sharp change"
+
+// NoFiguresReason is a number setting whose neighbours were tried but where
+// no source (backtest or replay) gave figures for two values or more — no
+// data in the window, no recorded book, or every run failed: no two values
+// can be compared, so no cliff can be looked for and it is not checked.
+const NoFiguresReason = "no backtest or replay figures for two values to compare: not checked, which says nothing about a sharp change"
+
+// limitWords is a time limit in words ("20-minute"), not Go's "20m0s".
+func limitWords(d time.Duration) string {
+	switch {
+	case d > 0 && d%time.Hour == 0:
+		return fmt.Sprintf("%d-hour", d/time.Hour)
+	case d > 0 && d%time.Minute == 0:
+		return fmt.Sprintf("%d-minute", d/time.Minute)
+	case d > 0 && d%time.Second == 0:
+		return fmt.Sprintf("%d-second", d/time.Second)
+	}
+	return d.String()
+}
+
+// RunFragility runs every plan (RunNeighbours) until the deadline (zero =
+// none): a setting whose neighbours did not all run by then — started or
+// not — is listed as not checked (NotFinishedReason), never with partial
+// rows, and the report stays whole. now is the clock (time.Now).
+func RunFragility(in Inputs, r Report, fp FragilityPlan, deadline time.Time, limit time.Duration, now func() time.Time) (checked []Neighbours, notChecked []NotChecked) {
+	notChecked = append(notChecked, fp.NotChecked...)
+	for _, plan := range fp.Plans {
+		stop := func() bool { return !deadline.IsZero() && now().After(deadline) }
+		nb, why := runNeighbours(in, r, plan, stop)
+		switch why {
+		case "":
+			checked = append(checked, nb)
+		case whyStopped:
+			notChecked = append(notChecked, NotChecked{Key: plan.Key, Title: plan.Title, Number: true, Reason: NotFinishedReason(limit)})
+		default:
+			notChecked = append(notChecked, NotChecked{Key: plan.Key, Title: plan.Title, Number: true, Reason: why})
+		}
+	}
+	return checked, notChecked
+}
+
+// SetFragility writes the checks into r (#1017): the first checked setting
+// stays in Neighbours for older readers, the others go to NeighboursMore,
+// and the settings not checked to NeighboursNotChecked.
+func (r *Report) SetFragility(checked []Neighbours, notChecked []NotChecked) {
+	r.Neighbours, r.NeighboursMore, r.NeighboursNotChecked = nil, nil, notChecked
+	if len(checked) > 0 {
+		first := checked[0]
+		r.Neighbours, r.NeighboursMore = &first, checked[1:]
+	}
+}
+
+// FragilityChecks are every checked setting of r: Neighbours, then
+// NeighboursMore (an older report has at most the first).
+func (r Report) FragilityChecks() []Neighbours {
+	if r.Neighbours == nil {
+		return r.NeighboursMore
+	}
+	return append([]Neighbours{*r.Neighbours}, r.NeighboursMore...)
+}
+
+// FragilityAsked says whether r carries a fragility check at all: a checked
+// setting or one listed as not checked.
+func (r Report) FragilityAsked() bool {
+	return r.Neighbours != nil || len(r.NeighboursMore) > 0 || len(r.NeighboursNotChecked) > 0
 }
 
 // NeighbourValues are proposed moved by each NeighbourStep, rounded to the
@@ -201,6 +373,19 @@ func fmtValue(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 // through config.Load (a value Validate refuses is skipped with its error) —
 // takes the proposed value's figures from r, and flags the cliffs.
 func RunNeighbours(in Inputs, r Report, nb Neighbours) Neighbours {
+	out, _ := runNeighbours(in, r, nb, func() bool { return false })
+	return out
+}
+
+// whyStopped is runNeighbours' reason when stop ended it.
+const whyStopped = "stopped"
+
+// runNeighbours is RunNeighbours, asking stop before each neighbour it runs.
+// The reason is empty when the setting was checked, whyStopped when stop
+// ended it before every row ran, NoNeighbourReason when no row other than
+// the proposed value was left to run, NoFiguresReason when no source has
+// figures for two values (#1017: never read as "no sharp change").
+func runNeighbours(in Inputs, r Report, nb Neighbours, stop func() bool) (Neighbours, string) {
 	rows := append([]NeighbourRow(nil), nb.Rows...)
 	for i := range rows {
 		row := &rows[i]
@@ -211,6 +396,9 @@ func RunNeighbours(in Inputs, r Report, nb Neighbours) Neighbours {
 			row.Backtest, row.Replay = backtestFigures(r.Backtest.Note, r.Backtest.Proposed), replayFigures(r.Replay, r.Replay.Proposed)
 			continue
 		}
+		if stop() {
+			return nb, whyStopped
+		}
 		cfg, err := loadWith(in.ProposedPath, nb.Key, row.Value)
 		if err != nil {
 			row.Skipped = "refused by Validate: " + err.Error()
@@ -220,7 +408,42 @@ func RunNeighbours(in Inputs, r Report, nb Neighbours) Neighbours {
 	}
 	nb.Rows = rows
 	nb.Cliffs = FindCliffs(rows, nb.CliffThresholdPP)
-	return nb
+	if !anyNeighbourTried(rows) {
+		return nb, NoNeighbourReason
+	}
+	if !anySourceComparable(rows) {
+		return nb, NoFiguresReason
+	}
+	return nb, ""
+}
+
+// anySourceComparable says whether one source (backtest or replay) has
+// figures for two values or more, so FindCliffs had a pair to compare.
+func anySourceComparable(rows []NeighbourRow) bool {
+	backtest, replay := 0, 0
+	for _, row := range rows {
+		if row.Skipped != "" {
+			continue
+		}
+		if row.Backtest.Ran {
+			backtest++
+		}
+		if row.Replay.Ran {
+			replay++
+		}
+	}
+	return backtest >= 2 || replay >= 2
+}
+
+// anyNeighbourTried says whether a row other than the proposed value was
+// left unskipped, so a cliff could be looked for at all.
+func anyNeighbourTried(rows []NeighbourRow) bool {
+	for _, row := range rows {
+		if row.StepPct != 0 && row.Skipped == "" {
+			return true
+		}
+	}
+	return false
 }
 
 func neighbourBacktest(in Inputs, cfg *config.Config) NeighbourFigures {
