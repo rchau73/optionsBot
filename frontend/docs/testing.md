@@ -20,7 +20,8 @@ Since #990 it also renders Notifications (`notifications`, `/notifications`, the
 Notifications is measured on a fixed list answered in the browser (`e2e/notificationsFixture.js`: two items that need the person, two updates), since the demo has no request, survey or release of its own.
 **Consent notice (#990):** it is on every signed-in page of the run, since the throwaway admin has never answered (`GET /api/consent` returns the stored answer whether analytics is on or not), so every signed-in page is measured with it shown.
 The overview waits for it on screen before it is measured, and the browser is told the answer is "never asked" there (`CONSENT_ROUTES`; an answer is refused), so it stays measured whatever the user database holds.
-**Analytics data (#925):** the monitor keeps analytics off (no `ANALYTICS_SALT`: nothing is collected), and the browser's requests to `/api/admin/analytics` and `/api/admin/analytics/delivery` are answered with the fixed fixture of `e2e/analyticsFixture.js` (`serveAnalytics` in the spec).
+**Analytics data (#925):** the monitor keeps analytics off (no `ANALYTICS_SALT`: nothing is collected), and the browser's requests to `/api/admin/analytics` and `/api/admin/analytics/delivery` are answered with the fixed fixture of `e2e/analyticsFixture.js` (`ANALYTICS_ROUTE` in `e2e/pageTargets.js`, served by `serveAnalytics` in the spec).
+How a page is opened and known to be on screen (its URL, `<main>`, the Analytics cards, the assistant panel, the consent notice and the bell's list: `openPage` and `TARGET_SETUP`) is `e2e/pageTargets.js`, shared with the WebKit pass.
 It is a usage report (week 2026-W44) and a delivery report built from the Jest fixtures `test/usageReport.js` and `test/doraReport.js`, in the shapes of [`analytics.md`](analytics.md): counts, percentages, hours and times only.
 `__tests__/phone-check.test.jsx` checks it holds no name, amount, token or personal data (`fixtureLeaks`).
 Before measuring Analytics and its Delivery topic, the run waits for their cards (`ANALYTICS_CARDS` in `e2e/phone.js`: `UsageCards`, `DeliveryTiles`, `ReleaseTrain`, each by a heading) and fails naming any that is missing (`missingCards`).
@@ -53,6 +54,7 @@ The list is `CONTENT_STATES` in `e2e/phoneStates.js`, in alphabetical order; how
 Each state is measured for page overflow and its cause, controls under 44 px, form fields under 16 px (iOS zooms on focus; `measureFields` in `e2e/measure.js`) and clipped text (`measureResize`).
 The results go under `content_states` in `docs/responsive-measured.json`: `states.<name>.widths.<360|390>`, `screens_with` per finding kind, `ranked` (each finding by the number of screens it is on) and `not_rendered`.
 A state whose content never shows (its element, e.g. the draft card, not on screen within 20 s) is listed in `not_rendered` with the reason and has no figures: it is never counted as measured or clean.
+Every click, fill, press and wait of a state is bounded by `ACTION_TIMEOUT` (20 s, `e2e/contentStates.js`): a control renamed or hidden lands in `not_rendered` instead of holding the run until its timeout.
 Screenshots: `test-results/phone/state-<name>-<width>.png`.
 None of it is compared with `e2e/phone-baseline.json`: the baseline's pass and fail rules are unchanged, and a content state fails no run.
 The write guard covers the states too: any write to `/api` no route answers is refused and fails the run, as for the dialogs.
@@ -63,6 +65,7 @@ The write guard covers the states too: any write to `/api` no route answers is r
 **WebKit pass (#1018), report-only, a local run.** iPhone Safari draws with WebKit, the check with Chromium.
 `npm run test:phone:webkit` (`PHONE_WEBKIT=1`, the `webkit` project; `npx playwright install webkit` once) opens every page above and every content state in WebKit at 360 × 800 and 390 × 844 (`e2e/webkit.spec.js`).
 It measures the same four findings and writes `e2e/webkit-report.json` (git-ignored, `engine: "webkit"`), apart from Chromium's figures; a page or state that does not render is listed in `not_rendered` with the reason.
+Each page is opened with the Chromium run's `openPage`, so a page whose Analytics cards, consent notice or bell list never show is listed there too, not measured empty.
 No finding fails it and it reads no baseline; only a write to `/api` no route answers fails it, as in the Chromium run.
 It is not in CI: the WebKit browser and its system libraries are a second install of the job, and its run time has not been measured on CI's runner yet; `npm run test:phone` stays Chromium only.
 The ranked findings of a reviewed run go in `docs/product/responsive-a11y-baseline.md` "Content states and the WebKit pass".

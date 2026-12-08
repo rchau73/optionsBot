@@ -50,6 +50,7 @@ Folder notes for `CLAUDE.md`; UI/UX documentation lives in `frontend/README.md` 
   The assistant's replies are `e2e/assistantFixture.js`, the USDC bot is a third demo (`cmd/monitor-demo -underlying SOL`) answered in the browser only (`BOT_APIS` stays BTC and ETH); a state that does not show is listed in `not_rendered` with its reason.
   A new state gets its `CONTENT_STATES` row and `STATE_SETUP` entry (`__tests__/phone-states.test.js` fails otherwise).
   `npm run test:phone:webkit` (`PHONE_WEBKIT=1`, local only) runs every page and state in WebKit into `e2e/webkit-report.json`; only an unanswered `/api` write fails it.
+  Both passes open a page with `openPage` (`e2e/pageTargets.js`); every action of a state is bounded by `ACTION_TIMEOUT`, so a missing control lands in `not_rendered`.
 - **The four answers on the demo scenarios** (#743, epic E3): `__tests__/scenario-answers.test.jsx` renders the investor summary and the phone overview on `test/demoScenarios.json` (the demo's data for baseline, mixed, drawdown, hedged)
   and fails, naming the scenario, the layout and the question, when the first screen stops answering a question of the usability kit's key (docs/usability/e3-investor-monitor-test.md).
   On hedged (#827, the kit's section 6c) it also fails when the Last action is not the hedge trade or the worst case shown is not the one with the perpetual.

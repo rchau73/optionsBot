@@ -10,37 +10,27 @@
 // Any write to /api no route answers still fails it, as in the Chromium run.
 import fs from "node:fs";
 import path from "node:path";
-import { ANALYTICS_ROUTES } from "./analyticsFixture.js";
 import { guardApiWrites, measureAtStateWidths, measureContentStates, withRoutes } from "./contentStates.js";
 import { expect, test } from "./fixtures.js";
-import { NOTIFICATIONS_VIEW } from "./notificationsFixture.js";
-import { pagePathname, viewportPages } from "./phone.js";
+import { ANALYTICS_ROUTE, TARGET_SETUP, openPage } from "./pageTargets.js";
+import { ANALYTICS_CARDS, viewportPages } from "./phone.js";
 import { STATE_WIDTHS, measuredState, notRenderedState, phoneStatesReport } from "./phoneStates.js";
 
 const FRONTEND = process.env.PHONE_FRONTEND_DIR;
 const REPORT = path.join(FRONTEND, "e2e", "webkit-report.json");
 const SHOTS = path.join(FRONTEND, "test-results", "phone");
 
-// As in the Chromium run: Analytics on its fixed fixture, Notifications on its fixed list.
-const PAGE_ROUTES = {
-  analytics: [[(url) => Object.hasOwn(ANALYTICS_ROUTES, url.pathname), (route) => route.fulfill({ json: ANALYTICS_ROUTES[new URL(route.request().url()).pathname] })]],
-  "analytics-delivery": [[(url) => Object.hasOwn(ANALYTICS_ROUTES, url.pathname), (route) => route.fulfill({ json: ANALYTICS_ROUTES[new URL(route.request().url()).pathname] })]],
-  notifications: [["**/api/notifications**", (route) => route.fulfill({ json: NOTIFICATIONS_VIEW })]],
-};
+// As in the Chromium run (e2e/pageTargets.js): Analytics on its fixed fixture,
+// the routes and the element each TARGET_SETUP page waits for.
+const routesOf = (target) => [...(ANALYTICS_CARDS[target.name] ? [ANALYTICS_ROUTE] : []), ...(TARGET_SETUP[target.name]?.routes ?? [])];
 
-// One page of viewportPages() at both widths, or why it did not render.
+// One page of viewportPages() at both widths, or why it did not render: openPage
+// fails naming a missing <main>, Analytics card, assistant panel or TARGET_SETUP element.
 async function measurePageTarget(page, target) {
   try {
-    return await withRoutes(page, PAGE_ROUTES[target.name] ?? [], async () => {
+    return await withRoutes(page, routesOf(target), async () => {
       await page.setViewportSize({ width: STATE_WIDTHS[0].width, height: STATE_WIDTHS[0].height });
-      await page.goto(target.path);
-      await expect(page, `${target.name}: did not stay on ${target.path}`).toHaveURL((url) => url.pathname === pagePathname(target));
-      await expect(page.locator("main").first(), `${target.name}: no <main> rendered`).toBeVisible({ timeout: 30_000 });
-      await page.waitForTimeout(2000); // the first poll of both demo bots arrives
-      if (target.assistant) {
-        await page.getByRole("button", { name: /^Ask\b/ }).first().click();
-        await expect(page.getByLabel("Assistant", { exact: true }).first()).toBeVisible();
-      }
+      await openPage(page, target);
       return measuredState(`page ${target.path}`, target.path, await measureAtStateWidths(page, `webkit-${target.name}`, SHOTS));
     });
   } catch (err) {

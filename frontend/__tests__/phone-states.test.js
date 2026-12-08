@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fixtureLeaks } from "@/e2e/analyticsFixture";
 import { ANSWERED, ASSISTANT_FIXTURES, ASSISTANT_REPLIES, DRAFT, MY_REQUESTS, NEEDS_INFO, NPS_DUE } from "@/e2e/assistantFixture";
+import { ACTION_TIMEOUT, measureContentStates } from "@/e2e/contentStates";
 import { measureFields } from "@/e2e/measure";
 import { CONTENT_STATES, FIELD_MIN_PX, STATE_FINDINGS, STATE_WIDTHS, USDC_BOT, measuredState, notRenderedState, phoneStatesReport, rankPhoneStates, summarisePhoneState } from "@/e2e/phoneStates";
 import { takesFeedback } from "@/components/HelpfulButtons";
@@ -46,6 +47,51 @@ describe("Scenario: content states are measured", () => {
     // The card and its h2 heading on the Positions page are what the selector reads.
     expect(read("components/PayoffCard.jsx")).toContain("data-testid={`payoff-card-${sp.strangle_id}`}");
     expect(read("components/PositionsPage.jsx")).toContain('headingLevel="h2"');
+  });
+
+  test("a state whose control never appears is listed as not rendered with its reason, and the run goes on (every action is bounded)", async () => {
+    // A fake page in which <main> shows and nothing else ever does. Like
+    // Playwright, an action without a timeout waits forever; here it rejects at
+    // once naming that, so an unbounded action shows in the reason instead of hanging Jest.
+    const calls = [];
+    const act = (what) => (...args) => {
+      const opts = args.find((a) => a && typeof a === "object") ?? {};
+      calls.push({ what, timeout: opts.timeout });
+      if (what === "waitFor" && opts._main) return Promise.resolve();
+      if (!opts.timeout) return Promise.reject(new Error(`${what}: no timeout given, it would wait forever`));
+      return Promise.reject(new Error(`locator.${what}: Timeout ${opts.timeout}ms exceeded.\nCall log: …`));
+    };
+    const locator = (main = false) => {
+      const l = {};
+      for (const m of ["first", "filter", "getByRole", "getByLabel", "getByText", "getByTestId", "locator"]) l[m] = () => locator(false);
+      for (const m of ["click", "fill", "press"]) l[m] = act(m);
+      l.waitFor = (opts) => act("waitFor")({ ...opts, _main: main });
+      return l;
+    };
+    const page = {
+      route: async () => {},
+      unroute: async () => {},
+      setViewportSize: async () => {},
+      goto: async () => {},
+      waitForTimeout: async () => {},
+      locator: (sel) => ({ ...locator(false), first: () => locator(sel === "main") }),
+      getByRole: () => locator(),
+      getByLabel: () => locator(),
+      getByText: () => locator(),
+      getByTestId: () => locator(),
+    };
+    const states = await measureContentStates(page);
+    expect(Object.keys(states)).toEqual(CONTENT_STATES.map((s) => s.name));
+    for (const [name, s] of Object.entries(states)) {
+      expect([name, s.status]).toEqual([name, "not_rendered"]);
+      expect([name, s.reason]).toEqual([name, expect.stringMatching(new RegExp(`Timeout ${ACTION_TIMEOUT}ms exceeded`))]);
+      expect(s.reason).not.toMatch(/wait forever|Call log/);
+    }
+    // The assistant states stopped at their first click; the others waited for their content.
+    expect(states["assistant-answer"].reason).toMatch(/^locator\.click: Timeout/);
+    expect(states["usdc-positions"].reason).toMatch(/^usdc-positions: its content is not on screen \(locator\.waitFor: Timeout/);
+    expect(calls.every((c) => c.timeout > 0)).toBe(true);
+    expect(phoneStatesReport("chromium", states, "").measured).toBe(0);
   });
 
   test("both passes measure at 360 and 390 px", () => {
@@ -211,6 +257,19 @@ describe("Scenario: WebKit pass", () => {
     expect(config).toMatch(/process\.env\.PHONE_WEBKIT === "1" \? \[\{ name: "webkit", use: \{ browserName: "webkit" \}, testMatch: "webkit\.spec\.js" \}\] : \[\]/);
     expect(JSON.parse(read("package.json")).scripts["test:phone:webkit"]).toBe("PHONE_WEBKIT=1 playwright test --config e2e/playwright.config.mjs --project webkit");
     expect(read(".gitignore").split("\n")).toContain("e2e/webkit-report.json");
+  });
+
+  test("it opens each page as the Chromium run does: the same checks of what must be on screen, every action bounded", () => {
+    const webkit = read("e2e/webkit.spec.js");
+    const targets = read("e2e/pageTargets.js");
+    expect(webkit).toMatch(/await openPage\(page, target\)/);
+    expect(read("e2e/phone.spec.js")).toMatch(/await openPage\(page, target\)/);
+    // Analytics' cards and the TARGET_SETUP elements are waited for in openPage; one copy of their routes.
+    expect(targets).toMatch(/missingCards\(target\.name/);
+    expect(targets).toMatch(/const shown = TARGET_SETUP\[target\.name\]\?\.shown;/);
+    expect(webkit).not.toMatch(/ANALYTICS_ROUTES|NOTIFICATIONS_VIEW|PAGE_ROUTES/);
+    expect(targets).toMatch(/\.click\(\{ timeout: ACTION_TIMEOUT \}\)/);
+    expect(webkit).not.toMatch(/\.click\(\)/);
   });
 
   test("its findings are written apart from Chromium's, and no finding fails it", () => {

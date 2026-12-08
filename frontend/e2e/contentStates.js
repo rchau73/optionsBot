@@ -6,11 +6,19 @@
 // with the reason. Nothing reaches a bot or the user database: every write
 // these routes see is refused, and guardApiWrites records any other.
 import path from "node:path";
-import { expect } from "@playwright/test";
 import { ANSWERS_NOT_DUE, ASSISTANT_REPLIES, ASSISTANT_STATE, MY_REQUESTS, NPS_DUE } from "./assistantFixture.js";
 import { measureFields, measurePage, measureResize } from "./measure.js";
 import { isApiWrite } from "./phone.js";
 import { CONTENT_STATES, STATE_WIDTHS, USDC_BOT, measuredState, notRenderedState, summarisePhoneState } from "./phoneStates.js";
+
+/**
+ * The longest any click, fill, press or wait of a content state waits (#1018):
+ * Playwright's actions wait without limit when no timeout is given, so a
+ * renamed or hidden control would hang the run until the test timeout instead
+ * of landing in not_rendered with its reason.
+ */
+export const ACTION_TIMEOUT = 20_000;
+const bounded = { timeout: ACTION_TIMEOUT };
 
 /** What every write answered in the browser gets: refused, nothing is sent. */
 export const REFUSED = { status: 403, json: { error: "phone check: nothing is sent" } };
@@ -97,10 +105,10 @@ const panel = (page) => page.getByLabel("Assistant", { exact: true }).first();
 
 // Opens the panel and asks the state's question, as a person types it.
 const askQuestion = (name) => async (page) => {
-  await askButton(page).click();
+  await askButton(page).click(bounded);
   const box = panel(page).getByLabel("Your question");
-  await box.fill(ASSISTANT_REPLIES[name].question);
-  await box.press("Enter");
+  await box.fill(ASSISTANT_REPLIES[name].question, bounded);
+  await box.press("Enter", bounded);
 };
 
 /**
@@ -122,8 +130,8 @@ export const STATE_SETUP = {
   "assistant-my-requests": {
     routes: [...assistantRoutes(null), ...surveyRoutes(false)],
     open: async (page) => {
-      await askButton(page).click();
-      await panel(page).getByRole("tab", { name: "My requests" }).click();
+      await askButton(page).click(bounded);
+      await panel(page).getByRole("tab", { name: "My requests" }).click(bounded);
     },
     shown: (page) => page.getByRole("list", { name: "My requests" }),
   },
@@ -134,7 +142,7 @@ export const STATE_SETUP = {
   },
   "assistant-survey": {
     routes: [...assistantRoutes(null), ...surveyRoutes(true)],
-    open: (page) => askButton(page).click(),
+    open: (page) => askButton(page).click(bounded),
     shown: (page) => page.getByLabel("Optional question from the team"),
   },
   "how-it-works-bot": {
@@ -151,6 +159,15 @@ export const STATE_SETUP = {
   },
   "usdc-worst-case": { routes: usdcRoutes(), shown: usdcShown },
 };
+
+/** Waits for `locator` to be visible, at most ACTION_TIMEOUT; the error starts with `what`. */
+export async function waitShown(locator, what) {
+  try {
+    await locator.waitFor({ state: "visible", timeout: ACTION_TIMEOUT });
+  } catch (err) {
+    throw new Error(`${what} (${String(err?.message ?? err).split("\n")[0]})`);
+  }
+}
 
 /** One screen as it is now: what measurePage, measureResize and measureFields read. */
 export async function measurePhoneScreen(page) {
@@ -183,10 +200,10 @@ export async function measureContentStates(page, { shots = null, prefix = "state
       states[s.name] = await withRoutes(page, setup.routes ?? [], async () => {
         await page.setViewportSize({ width: STATE_WIDTHS[0].width, height: STATE_WIDTHS[0].height });
         await page.goto(at);
-        await page.locator("main").first().waitFor({ timeout: 30_000 });
+        await page.locator("main").first().waitFor({ state: "visible", timeout: 30_000 });
         await page.waitForTimeout(2000); // the first poll of the bot arrives, the page hydrates
         if (setup.open) await setup.open(page);
-        await expect(setup.shown(page), `${s.name}: its content is not on screen`).toBeVisible({ timeout: 20_000 });
+        await waitShown(setup.shown(page), `${s.name}: its content is not on screen`);
         return measuredState(s.what, at, await measureAtStateWidths(page, `${prefix}${s.name}`, shots));
       });
     } catch (err) {

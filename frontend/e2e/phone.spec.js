@@ -16,13 +16,12 @@
 // to (recordRefusal, #739) and prints what the baseline could drop.
 import fs from "node:fs";
 import path from "node:path";
-import { ANALYTICS_ROUTES } from "./analyticsFixture.js";
 import { REFUSED, guardApiWrites, measureContentStates, withRoutes } from "./contentStates.js";
 import { demoLoaded, expect, test } from "./fixtures.js";
 import { dialogFocus, focusStep, measureDialog, measurePage, measureResize, unfocusedStops } from "./measure.js";
-import { NOTIFICATION_ITEMS, NOTIFICATIONS_VIEW } from "./notificationsFixture.js";
+import { ANALYTICS_ROUTE, NOTIFICATION_ROUTES, TARGET_SETUP, openPage } from "./pageTargets.js";
 import { phoneStatesReport } from "./phoneStates.js";
-import { A11Y_WIDTH, ANALYTICS_CARDS, ASSISTANT_PAGE, DIALOG_NAMES, DIALOG_VIEWPORTS, DIALOGS_NOT_MEASURED, KEYBOARD_REASONS, KEYBOARD_VIEWPORT, MAX_TAB_STOPS, RESIZE_PASSES, WIDTHS, a11yOfPage, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, keyboardReport, missingCards, pagePathname, recordRefusal, summariseDialog, summariseDialogFocus, summariseKeyboard, summariseResize, summariseWidth, viewportPages } from "./phone.js";
+import { A11Y_WIDTH, ASSISTANT_PAGE, DIALOG_NAMES, DIALOG_VIEWPORTS, DIALOGS_NOT_MEASURED, KEYBOARD_REASONS, KEYBOARD_VIEWPORT, MAX_TAB_STOPS, RESIZE_PASSES, WIDTHS, a11yOfPage, a11yReport, baselineNotes, baselineOf, baselineSlack, compareToBaseline, keyboardReport, recordRefusal, summariseDialog, summariseDialogFocus, summariseKeyboard, summariseResize, summariseWidth, viewportPages } from "./phone.js";
 
 const FRONTEND = process.env.PHONE_FRONTEND_DIR;
 const REPORT = path.join(FRONTEND, "docs", "responsive-measured.json");
@@ -70,24 +69,10 @@ async function enableOrderDialogs(page) {
   await page.route("**/api/bots/*/close", (route) => route.fulfill({ status: 403, json: { error: "phone check: nothing is sent" } }));
 }
 
-// The admin Analytics routes answer the fixed analytics fixture (#925), so the
-// usage cards, the DORA tiles and the release train render and are measured.
-// Only in this browser: the monitor itself keeps analytics off.
+// The admin Analytics routes answer the fixed analytics fixture for the whole run (ANALYTICS_ROUTE, e2e/pageTargets.js).
 async function serveAnalytics(page) {
-  await page.route(
-    (url) => Object.hasOwn(ANALYTICS_ROUTES, url.pathname),
-    (route) => route.fulfill({ json: ANALYTICS_ROUTES[new URL(route.request().url()).pathname], headers: { "Cache-Control": "no-store" } }),
-  );
+  await page.route(...ANALYTICS_ROUTE);
 }
-
-// The bell's list (e2e/notificationsFixture.js): every GET and POST gets the fixed view.
-const NOTIFICATION_ROUTES = [["**/api/notifications**", (route) => route.fulfill({ json: NOTIFICATIONS_VIEW, headers: { "Cache-Control": "no-store" } })]];
-
-// The consent notice shows while the answer is "never asked" (the throwaway admin's own answer too, #990);
-// told so here, whatever the user database holds, while the overview is measured; an answer is refused, nothing is saved.
-const CONSENT_ROUTES = [
-  ["**/api/consent", (route) => (route.request().method() === "GET" ? route.fulfill({ json: { consent: null }, headers: { "Cache-Control": "no-store" } }) : route.fulfill(REFUSED))],
-];
 
 // The futures hedge on, switchable, with a canned switch-off preview; the switch itself is refused.
 const HEDGE_ROUTES = [
@@ -168,12 +153,6 @@ const PHONE_ACCOUNTS = [
   { account_id: "demo-btc", label: "Demo BTC", environment: "testnet" },
   { account_id: "demo-eth", label: "Demo ETH", environment: "testnet" },
 ];
-
-// A page measured with routes of its own (#990), and the element that shows its state is on screen.
-const TARGET_SETUP = {
-  notifications: { routes: NOTIFICATION_ROUTES, shown: (page) => page.getByText(NOTIFICATION_ITEMS[0].title).first() },
-  overview: { routes: CONSENT_ROUTES, shown: (page) => page.locator("#consent-notice-title") },
-};
 
 const enabled = (page, name) => page.getByRole("button", { name, exact: true }).and(page.locator(":enabled")).first();
 
@@ -345,36 +324,13 @@ const KEYBOARD_DIALOGS = {
   assistant: { path: () => ASSISTANT_PAGE.path, opener: (page) => page.getByRole("button", { name: "Ask", exact: true }), dialog: 'aside[aria-label="Assistant"]' },
 };
 
-// A page is rendered: the URL stayed on it (not sent to sign-in, nor an admin
-// page sent away) and its <main> is shown. A query (?topic=delivery) is kept.
-async function openPage(page, target) {
-  await page.goto(target.path);
-  await expect(page, `${target.name}: did not stay on ${target.path}`).toHaveURL((url) => url.pathname === pagePathname(target));
-  await expect(page.locator("main").first(), `${target.name}: no <main> rendered`).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(2000); // the first poll of both demo bots arrives
-  // The Analytics pages are measured with their cards on screen (#925): fail naming any that is missing.
-  if (ANALYTICS_CARDS[target.name]) {
-    await expect
-      .poll(async () => missingCards(target.name, await page.locator("h1, h2, h3, h4").allTextContents()), {
-        message: `${target.name}: cards missing before measuring (the analytics fixture, e2e/analyticsFixture.js)`,
-        timeout: 30_000,
-      })
-      .toEqual([]);
-  }
-  if (target.assistant) {
-    await page.getByRole("button", { name: "Ask", exact: true }).click();
-    await expect(page.getByLabel("Assistant", { exact: true }).first()).toBeVisible();
-  }
-}
-
 // One page at every width: its part of the report, at 360 px its accessibility
 // findings, then the text resize and reflow passes (#887, report-only) and the
 // keyboard pass at 360 px (#963, report-only; the assistant is walked as a dialog).
-// `shown` (TARGET_SETUP, #990): the element that must be on screen before measuring.
-async function measureTarget(page, target, report, a11yPages, resizePages, keyboardPages, shown = null) {
+// openPage (e2e/pageTargets.js, shared with the WebKit pass) fails naming what is not on screen.
+async function measureTarget(page, target, report, a11yPages, resizePages, keyboardPages) {
   await page.setViewportSize({ width: WIDTHS[0].width, height: WIDTHS[0].height });
   await openPage(page, target);
-  if (shown) await expect(shown(page), `${target.name}: its state is not on screen`).toBeVisible({ timeout: 30_000 });
   report.pages[target.name] = { path: target.path, signed_out: target.signedOut, widths: {} };
   for (const vp of WIDTHS) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
@@ -504,7 +460,7 @@ test("every page a person reaches and the assistant: measured on demo data, no w
   const measureWithSetup = (p, target) => {
     const setup = TARGET_SETUP[target.name];
     if (!setup) return measureTarget(p, target, report, a11yPages, resizePages, keyboardPages);
-    return withRoutes(p, setup.routes, () => measureTarget(p, target, report, a11yPages, resizePages, keyboardPages, setup.shown));
+    return withRoutes(p, setup.routes, () => measureTarget(p, target, report, a11yPages, resizePages, keyboardPages));
   };
   for (const target of viewportPages().filter((t) => !t.signedOut)) {
     await measureWithSetup(page, target);
