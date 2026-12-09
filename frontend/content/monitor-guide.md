@@ -857,6 +857,7 @@ The worst case of a SOL or XRP bot shows its loss in USDC but not yet its share 
 Each order is whole contracts: 10 SOL or 1,000 XRP.
 They sell a strangle about 30 and about 50 days out, and their futures hedge is on from the first start (Positions shows the perpetual).
 For their first 90 days the margin limit stays at the lowest band, because these coins have no volatility index and the bot needs 90 days of their own implied volatility to rank it.
+The assistant reads their prices as the bot has them: an XRP strike of 2.2 and a spot of 2.1834 keep their decimals, and their volatility is called "chain ATM IV 30d", the coin's own 30-day at-the-money implied volatility, never DVOL.
 
 Learn more: OptionStrategy.md section 3, "SOL and XRP bots".
 
