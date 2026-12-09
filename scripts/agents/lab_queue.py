@@ -4,7 +4,9 @@ what the tick does with the monitor's lab queue (data/compare/requests/, the
 files cmd/labrun reads and writes, internal/compare/requests.go) and the
 Triage bug for a stalled queue. Files only: no gh, no model call.
 
-  lab_queue.py action <queue>            → "run", "busy" (the runner's lock is held) or "none"
+  lab_queue.py action <queue>            → "run" (a queued request, a stalled one, or a done run left
+                                         with its history running or analysis pending, #1030),
+                                         "busy" (the runner's lock is held) or "none"
   lab_queue.py queued <queue>            → the queued request ids, one per line
   lab_queue.py stalled <queue>           → "<id>\\t<status>\\t<age minutes>" per stalled request
   lab_queue.py issue <queue> <title> <body>   → writes the stalled-queue bug's title and body; exit 1 when nothing is stalled
@@ -26,6 +28,7 @@ import sys
 QUEUED_MAX_MIN = 120  # the lab's target is a median ≤ 30 min to done (docs/product/lab/README.md)
 LOCK_MAX_AGE_MIN = 24 * 60  # compare.RequestMaxAge: an older lock is taken over by the next runner
 RUNNER_LOCK = ".runner.lock"  # compare.RunnerLock
+HISTORY_RUNNING = "history running"  # compare.HistoryRunning
 REQUEST_ID = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{8}$")  # compare's requestIDRe
 TITLE = "[E9] Lab queue stalled"
 
@@ -92,11 +95,18 @@ def stalled(reqs, held, now):
     return out
 
 
+def unsettled(r):
+    """A done run a stopped runner left with its history running or its AI analysis
+    pending (#1030): the next runner pass writes the analysis, or its note."""
+    return r.get("status") == "done" and (r.get("analysis_pending") is True or r.get("history_note") == HISTORY_RUNNING)
+
+
 def action(reqs, held, now):
-    """run: a queued request, or a running one the runner left (the runner marks it failed); busy: the lock is held."""
+    """run: a queued request, a running one the runner left (the runner marks it failed),
+    or a done one left unsettled (the runner settles it); busy: the lock is held."""
     if held:
         return "busy"
-    if any(r.get("status") == "queued" for r in reqs) or stalled(reqs, held, now):
+    if any(r.get("status") == "queued" or unsettled(r) for r in reqs) or stalled(reqs, held, now):
         return "run"
     return "none"
 
