@@ -40,7 +40,7 @@ describe("Scenario: the Income page of a SOL bot is in USDC", () => {
     const toggle = screen.getByRole("group", { name: "Show amounts in" });
     expect(within(toggle).getByRole("button", { name: "USDC" })).toHaveAttribute("aria-pressed", "true");
     expect(within(toggle).queryByRole("button", { name: "SOL" })).toBeNull();
-    const row = screen.getByRole("row", { name: /Nov/ });
+    const row = within(screen.getByRole("region", { name: "Each month, where the money came from" })).getByRole("row", { name: /Nov/ });
     expect(row).toHaveTextContent("+12.50 USDC");
     expect(row).toHaveTextContent("+9.00 USDC");
     expect(screen.getByRole("region", { name: "Last 6 months, after fees" })).toHaveTextContent("+9.00 USDC");

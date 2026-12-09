@@ -278,6 +278,7 @@ scripts/stress_inputs.sh eth && go run ./cmd/stress -dir data/stress/eth -curren
 | `crash` / `rally` | two weeks, about −25 % / +25 %, DVOL spikes, volume surges |
 | `crash40` / `rally40` | the same, about −40 % / +40 % |
 | `crashrally` | a three-day crash of about −25 % with DVOL near doubling, then a rally that takes most of it back (#1000) |
+| `ivjump` / `ivjumprally` | a slow fall, then on day 2 every option's price ×`-ivjump` (3.5) at the same delta for `-ivjumphours` (4) — the 2026-12-04 spike — then the spike reverts / a rally of about +45 % through a 0.16-delta call's strike; DVOL as % of the captured one; the `IVJUMP` line gives the spike, the peak spot and the book's call strike (#1024) |
 | `chop` | two weeks of violent back-and-forth with no trend |
 | `quiet` | the squeeze was a false alarm: two more quiet weeks |
 | `normalN` / `longN` | ordinary random days (seed N), realised vol = `-vrp` × DVOL |

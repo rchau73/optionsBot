@@ -9,14 +9,16 @@ One JSON document: the `report.json` of `cmd/compare` (#186, `internal/compare.R
 - with `-neighbours` (#495), `neighbours`: one setting's values around the proposed one, their figures and the `cliffs` — numbers like any other, so the analysis may cite them and nothing else;
   with several settings (#1017), `neighbours_more` holds the other checked settings the same way and `neighbours_not_checked` the settings not checked, each with its reason — the prompt names those as not checked, never as without a cliff;
 - the catalogue entry of each changed key (`config.Tunables()`, #255) when available, else the key names;
-- the run's data coverage: an optional top-level `"coverage": {"missing_days": ["2026-10-14", …]}` (days with no recorded data, listed, never filled).
+- the run's data coverage: an optional top-level `"coverage": {"missing_days": ["2026-10-14", …]}` (days with no recorded data, listed, never filled);
+- from the lab runner (#982, #1030), `history`: the last 12 whole ISO weeks, per source (`backtest`, `replay`) the weeks run, better, worse and tied, each setting's worst week and largest weekly drawdown, and the `missing` weeks — or `history_status` `not_run` with the reason when the pass failed or timed out.
+  The runner writes the analysis after the history pass, so it judges the change on the 12 weeks as well as the 7 days.
 
 ## Output
 
 Four sections, in this order, in plain words:
 
 1. **What changed** — the differing settings.
-2. **Where the proposal is better or worse** — per tool, numbers from the input only.
+2. **Where the proposal is better or worse** — per tool, numbers from the input only; with `history`, the weeks better, worse and tied, the worst week and the missing weeks.
 3. **Where it is fragile** — a tool or window where the sign flips, few trades, missing days.
 4. **What to test next** — another tool or window to run; never "apply it".
 
@@ -26,6 +28,12 @@ Four sections, in this order, in plain words:
 - Every number (percentage, coin amount, count, year) is a value of the input, matched at the number of decimals the text writes (`412.5` may be written `413`). A model copies figures; it does not add, subtract or average (a difference is not "in the input"). A date is accepted only when it appears in the input. Digit runs touching a letter (`SMA9`, `27NOV`) are names, not figures; `10` (the thin-data threshold) is always allowed. Avoid numbered lists: a bare `1.` is a figure.
 - No advice or return promise: the phrases in `aianalysis.BannedPhrases` ("guarantee", "will earn", "you should", "risk-free", "expected profit", "apply this change", …), matched case-insensitively even when negated.
 - Thin data is admitted: when a tool (`backtest`, `replay`) ran with fewer than `aianalysis.MinTrades` (10) trades in either setting, one sentence names the tool and says "I can't tell from this run" or that the result is uncertain (also "too few", "thin", "not enough", "fragile"). The same for missing days: a sentence with "missing" and such a word.
+- The history is admitted too (#1030, `missing_caveat`):
+  - when a tool's net return over the report's window (`window_days`, 7 from the lab; `net_usd` for the backtest, `net` for the replay, proposed against current) favours one side and its history's weeks `better` and `worse` favour the other,
+    one sentence names the tool and the "history" and says they disagree ("disagree", "contradict", "opposite", "point the other way"); a tie on either side favours nothing;
+  - when a tool's history has `missing` weeks, one sentence names the tool and says "missing" or "no data" with the word "week" or a missing week's label ("The replay history is missing 2026-W33.");
+  - a negated sentence does not count ("does not contradict", "does not point the other way", "no weeks are missing"), while "does not point to one setting" is no negation;
+  - when `history_status` is `not_run`, one sentence says the history was "not run" (`12`, the history's length, is then an allowed figure; in any other report a `12` must be a value of the report).
 - No forward-looking return statement; no "you should".
 
 ## Checker
@@ -42,4 +50,4 @@ A `Violation` is `{kind, text, sentence}`; kinds: `number` (the figure and its s
 
 `go run ./cmd/analyze -report data/compare/<time>/report.json` (`aianalysis.Run`): one Messages API call through the `AnalysisModel` interface (`aianalysis.Anthropic`; `-fake <answer.md>` = `FileModel`, nothing sent; no `ANTHROPIC_API_KEY` → `ErrNoAPIKey` before any request), the answer's fragile section completed with every `stress.not_modelled` key it does not name (`NameNotModelled`), then `Check` on the comparison's `Disclaimer` + the answer, plus the generator's own rule that the four `## ` sections appear in order (`missing_section`). No violation → `analysis.md` (Disclaimer first, then the label and the four sections, a footer naming the model and the report) and `analysis.json` (`disclaimer`, `label`, `model`, `report`, `generated_at`, `not_modelled`, `sections`, `text`) beside the report. Any violation → nothing written, every violation printed, exit 1. Example: `docs/product/lab/example-analysis.md`.
 
-Tests: `tests/aianalysis_generate_test.go` (the generator, fake models only), `tests/aianalysis_test.go` (fixed sample analyses: grounded passes, invented number, advice wording, thin data, missing days, label).
+Tests: `tests/aianalysis_generate_test.go` (the generator, fake models only), `tests/aianalysis_test.go` (fixed sample analyses: grounded passes, invented number, advice wording, thin data, missing days, label), `tests/aianalysis_history_test.go` (#1030: disagreement said, missing history weeks, history figures grounded, history not run, a stopped runner's pending analysis).

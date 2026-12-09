@@ -80,6 +80,10 @@ type LabRequest struct {
 	// history ran in (nil: not run), and why it was not run, when it failed.
 	HistoryWeeks *int   `json:"history_weeks,omitempty"`
 	HistoryNote  string `json:"history_note,omitempty"`
+	// AnalysisPending: the run is done and its AI analysis not yet attempted
+	// (#1030: it runs after the history pass). A runner that stopped before
+	// it leaves the mark; the next runner pass makes the call.
+	AnalysisPending bool `json:"analysis_pending,omitempty"`
 	// How many standard shocks ran for each config (#998), copied from the
 	// report (ReportStressShocks): counts only; nil for a report without a
 	// stress section.
@@ -358,10 +362,11 @@ func ShortReason(err error) string {
 // failed (and a history it left running as not run), expires the requests
 // that waited too long, then runs the queued ones oldest first, one at a
 // time, until none is left. A failed run is marked failed and the queue moves
-// on. A done run gets one analyze call (nil = none), whose failure only
-// writes the run's Note, then, with o.History, its history pass (#982): the
-// run is published done with the history marked running, then saved again
-// with its outcome.
+// on. A done run is published done (history marked running with o.History,
+// analysis pending with analyze), then gets its history pass (#982), then one
+// analyze call on the report as the pass left it (#1030), whose failure only
+// writes the run's Note. A run a stopped runner left with its history running
+// or its analysis pending gets both settled by the next pass.
 func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run CompareFunc, analyze AnalyzeFunc) (LabRunSummary, error) {
 	var sum LabRunSummary
 	unlock, err := lockQueue(o.QueueDir, now())
@@ -384,8 +389,14 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 				if err := finish(o.QueueDir, r, now(), StatusFailed, "", "the runner stopped before the run finished"); err != nil {
 					return sum, err
 				}
-			case r.Status == StatusDone && r.HistoryNote == HistoryRunning: // the lock is ours: a runner stopped mid-history
-				if err := stopHistory(o, r, now()); err != nil {
+			case r.Status == StatusDone && (r.HistoryNote == HistoryRunning || r.AnalysisPending): // the lock is ours: a runner stopped mid-history or before the analysis
+				if r.HistoryNote == HistoryRunning {
+					if err := stopHistory(o, r, now()); err != nil {
+						return sum, err
+					}
+				}
+				log := slog.With("component", "lab", "request_id", r.ID, "run_id", r.RunID)
+				if err := analyzeRun(ctx, o, r, analyze, log); err != nil {
 					return sum, err
 				}
 			case ExpireDue(*r, now()):
@@ -433,21 +444,12 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 				log.Warn("lab history not marked running", "reason", err)
 			}
 		}
+		// Published done (confirmable) with its analysis pending: a runner
+		// that dies before the analysis leaves the mark, and the next pass
+		// writes the analysis or its note (#1030).
+		next.AnalysisPending = analyze != nil
 		if err := finish(o.QueueDir, next, now(), StatusDone, id, ""); err != nil {
 			return sum, err
-		}
-		// The analysis reads the 7-day report before the history is added
-		// (#982): its prompt and grounding check stay those of the headline.
-		if analyze != nil {
-			if err := analyze(ctx, filepath.Join(reportDir, "report.json")); err != nil {
-				log.Warn("lab analysis not written", "reason", err)
-				next.Note = AnalysisNotWritten + ShortReason(err)
-				if err := SaveLabRequest(o.QueueDir, *next); err != nil {
-					return sum, err
-				}
-			} else {
-				log.Info("lab analysis written")
-			}
 		}
 		if o.History {
 			runHistory(ctx, o, next, now, exists, run, log)
@@ -457,7 +459,39 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 				return sum, err
 			}
 		}
+		// The analysis reads the report after the history pass (#1030): with
+		// the history when it was written, else with history_status not_run,
+		// which the analysis must name. Still one call per run.
+		if err := analyzeRun(ctx, o, next, analyze, log); err != nil {
+			return sum, err
+		}
 	}
+}
+
+// NoAnalysisStep is a pending run's note when the runner that finds it has no
+// analysis step.
+const NoAnalysisStep = "the runner that finished the run had no analysis step"
+
+// analyzeRun is a done run's one analysis call, when it is pending: its
+// failure only writes the run's Note, and the run is saved without the
+// pending mark either way.
+func analyzeRun(ctx context.Context, o LabRunOptions, r *LabRequest, analyze AnalyzeFunc, log *slog.Logger) error {
+	if !r.AnalysisPending {
+		return nil
+	}
+	r.AnalysisPending = false
+	if analyze == nil {
+		r.Note = AnalysisNotWritten + NoAnalysisStep
+		log.Warn("lab analysis not written", "reason", NoAnalysisStep)
+		return SaveLabRequest(o.QueueDir, *r)
+	}
+	if err := analyze(ctx, filepath.Join(o.OutDir, r.RunID, "report.json")); err != nil {
+		log.Warn("lab analysis not written", "reason", err)
+		r.Note = AnalysisNotWritten + ShortReason(err)
+	} else {
+		log.Info("lab analysis written")
+	}
+	return SaveLabRequest(o.QueueDir, *r)
 }
 
 // stopHistory records the history pass a stopped runner left running on a
