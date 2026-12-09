@@ -181,3 +181,32 @@ describe("Scenario: the breakout data is missing or stale", () => {
     expect(screen.getByTestId("breakout-note")).not.toHaveTextContent("$");
   });
 });
+
+// #1040: ETH's rule set — a stop at the opposite swing (capped, trailed), an
+// exit after the 2nd new swing in favour, flat between trades.
+describe("Scenario: ETH's swing-exit rule set", () => {
+  const ETH_SHORT = { side: -1, entry_price: 2053.21, emergency_price: 0, stop_price: 1845.07, stop_cap_pct: 15, exit_swings: 2, swings_in_favour: 1, since: "2026-11-10T00:00:00Z", event: "open", resistance: 0, support: 0 };
+
+  test("short: the stop line, how far it is and the swings in favour so far; no emergency flip", () => {
+    const v = breakoutView(hedge(ETH_SHORT), 1413);
+    expect(v.stop).toBe(1845.07);
+    expect(v.emergency).toBeNull();
+    expect(v.lines.map((l) => l.key)).toEqual(["entry", "stop"]);
+    expect(v.text).toMatch(/A price at or above \$1,845(\.07)? \(the last swing high, at most 15 % from the entry, moved with each new swing in its favour\) closes it until the next breakout — 30\.6 % away\./);
+    expect(v.text).toContain("It also closes at the close of the 2nd new swing low under its entry (1 of 2 so far).");
+    expect(v.text).toContain("only its stop closes it");
+  });
+
+  test("flat after the exit: no side, why it closed and that it waits for the next breakout", () => {
+    const v = breakoutView(
+      hedge({ side: 0, entry_price: 0, stop_price: 0, since: "2026-12-01T00:00:00Z", event: "target", exit_swings: 2, resistance: 2400, support: 1300,
+        signals: [{ date: "2026-11-10T00:00:00Z", side: -1, event: "open", price: 2053.21 }, { date: "2026-12-01T00:00:00Z", side: 0, event: "target", price: 1500 }] }),
+      1413,
+    );
+    expect(v.side).toBeNull();
+    expect(v.lines.map((l) => l.key)).toEqual(["resistance", "support"]);
+    expect(v.text).toMatch(/^Hedge flat since 2026-12-01 at \$1,500(\.00)?, closed by the 2 new swings in favour: it holds nothing until the next breakout\./);
+    expect(v.text).toContain("opens it short");
+    expect(v.signals[1].label).toMatch(/^exit \$1,500/);
+  });
+});

@@ -99,7 +99,7 @@ func (s *Strategy) breakoutHedge(ctx context.Context, m marginState, spot float6
 		s.fh.health.NotFilled("no daily candles for the breakout signal")
 		return
 	}
-	st := BreakoutHedgeState(s.fh.bo.days, s.fh.bo.live, DefaultBreakoutParams())
+	st := BreakoutHedgeState(s.fh.bo.days, s.fh.bo.live, BreakoutParamsFor(s.cfg.Underlying))
 	s.fh.bo.state = st
 	s.noteBreakoutSignal(st)
 	perp, err := s.readPerp(ctx)
@@ -153,12 +153,13 @@ func (s *Strategy) breakoutHedge(ctx context.Context, m marginState, spot float6
 // hedge_signal when a late join starts and when its stop is hit.
 func (s *Strategy) breakoutJoin(st BreakoutState, spot float64, now time.Time) int {
 	prev := s.fh.mode.BreakoutJoin
-	j := BreakoutJoinFor(prev, st, spot, now, config.FixedBreakoutEmergencyPct)
+	pct := BreakoutParamsFor(s.cfg.Underlying).JoinStopPct()
+	j := BreakoutJoinFor(prev, st, spot, now, pct)
 	if j != prev {
 		s.fh.mode.BreakoutJoin, s.fh.dirty = j, true
 		if j != nil && j.Late {
-			s.breakoutJoinNote(fmt.Sprintf("breakout hedge joined the %s side late at %.2f (the signal's entry %.2f on %s): its own stop %.2f (%d %% against the join) closes it until the signal changes",
-				sideName(j.Side), j.Price, st.EntryPx, st.Since.Format("2006-01-02"), j.Stop, config.FixedBreakoutEmergencyPct))
+			s.breakoutJoinNote(fmt.Sprintf("breakout hedge joined the %s side late at %.2f (the signal's entry %.2f on %s): its own stop %.2f (%.0f %% against the join) closes it until the signal changes",
+				sideName(j.Side), j.Price, st.EntryPx, st.Since.Format("2006-01-02"), j.Stop, pct))
 		}
 	}
 	if BreakoutJoinHit(j, spot) {
@@ -192,10 +193,11 @@ func sideName(side int) string {
 	return "flat"
 }
 
-// noteBreakoutSignal journals the signal when its side, day or event changes
-// (and once at startup): one hedge_signal line.
+// noteBreakoutSignal journals the signal when its side, day or event changes,
+// or (ETH's swing-exit rule set) its stop is trailed or a swing in favour
+// counted, and once at startup: one hedge_signal line.
 func (s *Strategy) noteBreakoutSignal(st BreakoutState) {
-	key := fmt.Sprintf("%d|%s|%s", st.Side, st.Since.Format("2006-01-02"), st.Event)
+	key := fmt.Sprintf("%d|%s|%s|%.2f|%d", st.Side, st.Since.Format("2006-01-02"), st.Event, st.StopPx, st.InFavour)
 	if key == s.fh.bo.key {
 		return
 	}

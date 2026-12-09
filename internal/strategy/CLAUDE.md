@@ -169,17 +169,22 @@ Read both before changing a rule.
 - **Futures hedge, breakout method** (`breakout.go` pure `BreakoutHedgeState`, `breakouthedge.go`; the product owner's go, 2026-12-08): `hedge.ModeState.Method` = `breakout` (`POST /api/hedge` `{"enabled": true, "method": "breakout"}`; absent = `delta`).
   - The signal replays `FixedBreakoutHistoryDays` (500) daily candles of the **mainnet** perpetual (`Deps.Candles`, read every 15 min and on a new UTC day), so a restart rebuilds it with no stored state.
   - Swings: `FixedBreakoutSwingBars` (5) days each side (Pine `ta.pivothigh` ties); a breakout is a daily close past the newest unbroken line, an upside one confirmed by the next close above the breakout day's high.
-  - The first breakout opens the hedge, an opposite one flips it at the close, and a trade `FixedBreakoutEmergencyPct` (25) % against its entry flips at the stop (the open on a gap), today's candle included; no target, no trailing stop.
+  - BTC's rules: the first breakout opens the hedge, an opposite one flips it at the close, and a trade `FixedBreakoutEmergencyPct` (25) % against its entry flips at the stop (the open on a gap), today's candle included; no target, no trailing stop.
+  - **Per coin** (`BreakoutParamsFor`, #1040): ETH confirms both breakouts and has no emergency stop.
+    Its stop is the opposite swing capped `FixedBreakoutETHStopCapPct` (15) % from the entry, trailed to each new swing in favour (today's candle included).
+    It exits at the close of the `FixedBreakoutETHExitSwings` (2)nd new swing in favour, flips on an opposite breakout, and after a stop or an exit holds nothing until the next breakout.
+    ETH grid (200 configurations, Binance 1D 2017–2026): CAGR÷DD 1.10 against 0.50 for the flip; picked on the same history, so neither half is out-of-sample.
   - The perpetual is traded to side × `FixedBreakoutHedgeSharePct` (50) % of the margin balance (`BreakoutTargetUSD`, `BreakoutOrder`: one order when outside the 5 % band, a flip in one order) by `tradePerp`, the delta method's order path (rate, halts, price guard, ledger).
   - The GEX shed keeps working (`hedgeKeepsShed` is the delta method's only): the replay of 12 Oct–8 Dec showed always-full strangles −28 % against +3 % with the shed. No stand-down on a one-sided book.
-  - Journaled `hedge_signal` when the side, day or event changes (and once at start); `GET /api/hedge` gives `method`, `breakout` and `breakout_target_usd`.
+  - Journaled `hedge_signal` when the side, day or event changes, or ETH's stop or swing count moves (and once at start); `GET /api/hedge` gives `method`, `breakout` and `breakout_target_usd`.
   - **Late join** (`BreakoutJoinFor`, `BreakoutJoinHit`; `hedge.ModeState.BreakoutJoin` in the mode file, cleared by every switch): a side taken after the day following its breakout (a start, a switch mid-trade)
-    keeps its own stop 25 % against the join's spot: the signal's emergency is measured from an entry the bot never got.
+    keeps its own stop 25 % (ETH: 15 %, its cap; `JoinStopPct`) against the join's spot: the signal's stop is measured from an entry the bot never got.
     A hit closes the perpetual until the signal changes (`hedge_signal` lines for the join and the hit).
     Study 2026-12-09 (late starts every 3rd day 2017–2026): flat at the own stop keeps the signal's mean and cuts ETH's worst 180-day path −98 % → −73 %;
     flipping there, or at the nearer 3/3 swing walls, was worse (BTC 90-day mean 17.7 % → 14.7 %, ETH worst −124 %).
-  - For the Overview's charts (#1036) `breakout` also carries `signals` (every change of side in the replay, the chart's markers), `confirm_high` (an upside breakout waiting for its next close) and the view `breakout_read_at`.
-  - Inverse perpetuals only: a linear (SOL, XRP) bot refuses the method. Study: Python port of the TradingView script, Binance 1D 2017–2026, identical day by day to `BreakoutHedgeState`.
+  - For the Overview's charts (#1036) `breakout` also carries `signals` (every change of side in the replay, the chart's markers), `confirm_high` (an upside breakout waiting for its next close) and the view `breakout_read_at`;
+    ETH's adds `stop_price`, `swings_in_favour`, `exit_swings` and `stop_cap_pct`.
+  - Inverse perpetuals only: a linear (SOL, XRP) bot refuses the method. Study: Python port of the TradingView script, Binance 1D 2017–2026, identical day by day to `BreakoutHedgeState` (both coins' rule sets, 0 mismatches in 3,401 days).
 - **Shadow legs** (`shadowlegs.go`, `internal/shadow`, #676; the full-strangle study, #677): records only — no order, no rule, no journal line, no new exchange call beyond a ticker per followed leg; both hedge modes, both bots.
   - Each cycle after repair, every missing leg `heldLegViews` shows as held (the same `repairGate` chain, then repair's own `no_strike` and `premium_floor`) opens one shadow leg: the strike `SelectStrike` picks, the open leg's size, sold at the bid.
     A one-sided entry is covered once it fills, as its strangle then has a missing leg.
