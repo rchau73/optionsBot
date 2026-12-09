@@ -48,6 +48,13 @@
     "source": "OptionStrategy.md#3-what-the-bot-does-step-by-step",
     "labels": ["Age"]
   },
+  "as of": {
+    "short": "When the bot last sent these figures, in Brasília time (BRT). Figures older than 10 minutes carry a warning.",
+    "long": "Under the summary cards, the phone overview and the tiles; on the Worst case page it is the time in the headline. Past 10 minutes the figures are dimmed under a warning that says how old they are and names the bot that may not be reachable. A bot that sends no time reads 'time unknown' and is treated as old. The figures stay on screen.",
+    "risk_income": "Old figures may no longer be true: the market and the positions may have moved. Do not decide anything from them.",
+    "source": "frontend/docs/menu-and-pages.md#what-you-see",
+    "labels": ["time unknown"]
+  },
   "asset": {
     "short": "A coin held in the account (e.g. BTC, ETH, USDC).",
     "long": "The account can hold several coins. Each one counts toward the margin balance at its value.",

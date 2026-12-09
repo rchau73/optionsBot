@@ -123,6 +123,12 @@ The same four checks run on the frozen demo idle for every reason `/api/summary`
 A failure names the scenario, the layout (desktop or phone) and the question.
 `test/demoScenarios.json` is what `cmd/monitor-demo` serves on `/api/positions`, `/api/status` and `/api/summary`; `tests/usability_keys_test.go` checks it against the kit's keys and rewrites it with `go test ./tests -run TestUsabilityKeys_FrontendScenariosAnswerTheKeys -args -update-scenarios` when the demo changes.
 
+## How old the figures are
+
+**How old the figures are (#961).** `__tests__/data-age.test.jsx` tests `lib/dataAge.js` (the limit, one second either side of it, a missing, zero or unreadable `as_of`, the age in words) and renders the investor summary, the phone overview, the Worst case page and the overview's tiles on the demo scenarios with a fixed `now`.
+Each of the issue's scenarios is a `describe`: fresh data shows "as of" and its time under the cards with no warning; old data shows how many minutes old, the bot named and "Do not use them to decide anything.", the figures still on screen and dimmed; an unreachable bot is named while the other bot's lines stay normal; a missing `as_of` reads "time unknown" and counts as old.
+Its guard runs the first-screen plain-words checks (`test/plainWords.js`, #844) on every age line, on every demo scenario and layout.
+
 ## Phone parity
 
 **Phone parity (#996, epic E12).** `__tests__/phone-parity.test.jsx` renders `Monitor` on the fixture states of `test/phoneParityStates.js` (the shared result and demo fixtures, plus halted, frozen, held back, stale, bot down and monitor server down) and reads the desktop and phone layouts apart.

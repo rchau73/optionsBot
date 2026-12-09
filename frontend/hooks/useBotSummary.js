@@ -8,15 +8,16 @@ import { pollWhileVisible } from "@/lib/poll";
 export const SUMMARY_MIN_POLL_MS = 5000;
 
 /**
- * Polls one bot's /api/summary (#318). Returns { names, summary, error }:
+ * Polls one bot's /api/summary (#318). Returns { names, summary, error, polledAt }:
  * names = the configured bots (for the bot picker), summary = the latest
- * answer (kept while a later poll fails, error says why).
+ * answer (kept while a later poll fails, error says why), polledAt = ms of the last poll.
  */
 export function useBotSummary(bot) {
   const [names, setNames] = useState(null);
   const [pollMs, setPollMs] = useState(SUMMARY_MIN_POLL_MS);
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState(null);
+  const [polledAt, setPolledAt] = useState(0); // the last poll, answered or not: the figures' age is counted to it (#961)
 
   useEffect(() => {
     const controller = new AbortController();
@@ -45,6 +46,7 @@ export function useBotSummary(bot) {
         if (stopped) return;
         setError(e.message);
       }
+      setPolledAt(Date.now());
     };
     const stop = pollWhileVisible(tick, pollMs);
     return () => {
@@ -54,5 +56,5 @@ export function useBotSummary(bot) {
     };
   }, [bot, pollMs]);
 
-  return { names, summary, error };
+  return { names, summary, error, polledAt };
 }

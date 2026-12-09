@@ -192,6 +192,13 @@ Each tile has one line per bot in its coin.
 The footer is the ≈ USD sum, and a bot without a figure is named: "· without ETH".
 The margin footer is the room left per bot.
 Tiles are skeletons while loading, and a missing figure reads "unknown: <reason>", never 0.
+Under the tiles, **how old the figures are** (`components/DataAge.jsx` `DataAgeLines`, helpers in `lib/dataAge.js`, #961):
+- one line with each fresh bot's time, "BTC as of 14:32 BRT · ETH as of 14:32 BRT", from `/api/summary`'s `as_of`;
+- past `STALE_AFTER_SEC` (10 minutes), one amber line per old bot: "These figures are 25 minutes old, from 14:07 BRT. The BTC bot may not be reachable. Do not use them to decide anything.", and that bot's tile lines are dimmed, never hidden;
+- a summary with no `as_of` reads "Time unknown: the BTC bot did not say when these figures are from." and counts as old;
+- a bot that is not answering: "The BTC bot is not answering: <reason>. Its figures are not shown."; the other bots' lines stay as they are.
+The age is counted to the last poll (`useMonitor`'s `polledAt`), so it keeps growing while a bot is silent.
+`lib/monitor.js`'s own `STALE_AFTER_SEC` (5 s, the header's STALE chip) is a different limit: a late poll, not an old figure.
 **3.
 P&L chart** (`components/OverviewPnl.jsx`, not a folding panel) has two switches:
 - **Coin | USD**: Coin is the default, one small chart per bot; USD is one chart for all bots.
@@ -317,7 +324,8 @@ The holder's four answers come from `/api/summary` (`components/InvestorSummary.
   The API's model label sits beside it in the same type size.
 - The **last action** in the journal's plain words, with its time, size, instrument and, for a close, its net result.
 Losses and gains share size and weight; only the colour and the sign differ.
-Empty states: nothing held, no closes yet (says what appears and when), no trade yet; a failed `/api/summary` or a bot that stopped answering → "Summary unavailable: …", no numbers.
+Empty states: nothing held, no closes yet (says what appears and when), no trade yet; a failed `/api/summary` or a bot that stopped answering → "Summary unavailable: …. The BTC bot is not answering.", no numbers.
+Under the four answers, "as of 14:32 BRT" (#961, `components/DataAge.jsx`); past 10 minutes, or with no `as_of`, the warning of the overview's tiles takes its place above the answers and the answers are dimmed, still shown.
 Everything below is the detail on demand
 
 ### Phone overview (under 640 px only; #320)
@@ -340,6 +348,8 @@ There are four stacked cards:
 - **Last action · HH:MM** shows the plain-words sentence, the coin's move since (from `last_action.spot`) and a close's result in coin.
   A hedge trade (#794, `kind: "hedge"`) adds "sold/bought <USD> of the perpetual" and, for a hedge close, its result.
   "All actions, explained" opens the Activity page, `/activity?bot=<name>`, #385.
+Under the cards, "as of 14:32 BRT" (#961); past 10 minutes, or with no `as_of`, the same warning as the overview's tiles sits above the headline and the headline and cards are dimmed, still shown.
+A bot that is not answering reads "Summary unavailable: …. The BTC bot is not answering.".
 Footer: "From the bot's journal, after fees.
 Worst case is an estimate.
 Not investment advice." The desktop (640 px and up) is unchanged and shows every bot
@@ -494,7 +504,8 @@ Header: **← Overview** back link, the bot, its TESTNET / LIVE badge.
 - **No row says how often such a day happens**, because a normal model understates crypto's tails and there is no measured figure.
 **What the bot does on a bad day** (the stop multiple from `stop_loss_multiple`: "twice" for 2) and **What this estimate can't promise**, side by side from `md`, stacked on a phone; **How it's worked out** folded (`<details>`).
 A loss carries a "▼ loss" mark beside its colour; gains and losses share size and weight.
-Nothing held, DVOL or spot unknown, or an older bot without `scenarios` → the reason in words, no table and no zeros; loading → "Not yet"; a failed poll keeps the last figures under "Not updating: …".
+Nothing held, DVOL or spot unknown, or an older bot without `scenarios` → the reason in words, no table and no zeros; loading → "Not yet"; a failed poll keeps the last figures under "Not updating: …. The BTC bot is not answering.".
+The headline's "Estimated at HH:MM" is the figures' time; past 10 minutes since `as_of` (counted to the last poll, `useBotSummary`'s `polledAt`), or with no `as_of`, the overview's warning sits above the report and the report is dimmed, still shown (#961).
 No `?bot=` → links to each bot's page.
 Any signed-in role
 

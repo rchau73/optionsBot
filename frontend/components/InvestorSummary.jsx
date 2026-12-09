@@ -3,8 +3,10 @@ import Link from "next/link";
 import { formatMoney, settlementUnit, summaryUnit, worstValue } from "@/lib/details";
 import { formatDate, formatDateTime, formatNumber, formatPct, formatUSD, isNumber } from "@/lib/format";
 import { hedgeActionWhat, isHedgeAction } from "@/lib/hedgeWords";
-import { isFirstDay } from "@/lib/overview";
+import { dataAge } from "@/lib/dataAge";
+import { coinOf, isFirstDay } from "@/lib/overview";
 import { formatSignedPct, formatSignedUSD, hasIncome, holdingLine, incomeRows, toneOf, worstCaseRows } from "@/lib/summary";
+import DataAge from "./DataAge";
 import FirstDayPanel from "./FirstDayPanel";
 import IdleNote from "./IdleNote";
 
@@ -12,44 +14,59 @@ import IdleNote from "./IdleNote";
 // holds, income per month, the worst case now in money, the last action in
 // plain words. Shown first; the developer panels below are the detail.
 
-/** One investor summary card per bot. */
-export default function InvestorSummary({ bots }) {
+/** One investor summary card per bot; now (ms) dates their figures (#961). */
+export default function InvestorSummary({ bots, now }) {
   if (!bots?.length) return null;
   return (
     <div className="grid gap-3 xl:grid-cols-2">
       {bots.map((bot) => (
-        <BotSummary key={bot.name} bot={bot} />
+        <BotSummary key={bot.name} bot={bot} now={now} />
       ))}
     </div>
   );
 }
 
-/** One bot's four answers, or why they cannot be shown. */
-export function BotSummary({ bot }) {
+/** One bot's four answers, or why they cannot be shown; under them how old they are (#961). */
+export function BotSummary({ bot, now }) {
   // A brand-new bot (nothing held, no trade yet) shows its first day (#321).
   if (isFirstDay(bot)) return <FirstDayPanel bot={bot} />;
   const s = bot.summary;
   const failure = bot.summaryError ?? bot.error;
+  const coin = coinOf(bot);
   const title = `${bot.name.toUpperCase()} · investor summary`;
+  // Old figures stay on screen, dimmed, under the warning (#961): never hidden.
+  const stale = s ? dataAge(s.as_of, now, coin).stale : false;
   return (
     <section aria-label={title} className="rounded-lg border border-line bg-panel">
       <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-2">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">{title}</h2>
-        {s && !failure ? <span className="text-xs text-muted">as of {formatDateTime(s.as_of)}</span> : null}
       </header>
       {failure ? (
         <p role="alert" className="px-4 py-3 text-base text-warn">
-          Summary unavailable: {failure}. Nothing is shown until the bot answers again.
+          Summary unavailable: {failure}. The {coin} bot is not answering. Nothing is shown until it answers again.
         </p>
       ) : !s ? (
         <p className="px-4 py-3 text-base text-muted">Loading the summary…</p>
       ) : (
-        <div className="grid gap-4 p-4 md:grid-cols-2">
-          <Holding holding={s.holding} bot={bot.name} idle={<IdleNote bot={bot} />} />
-          <Income income={s.income} bot={bot.name} />
-          <WorstCase wc={s.worst_case} bot={bot.name} unit={summaryUnit(s)} />
-          <LastAction action={s.last_action} unit={summaryUnit(s)} />
-        </div>
+        <>
+          {/* A warning comes first, where it is seen; the fresh "as of" line sits under the cards. */}
+          {stale ? (
+            <div className="px-4 pt-3">
+              <DataAge asOf={s.as_of} now={now} coin={coin} />
+            </div>
+          ) : null}
+          <div className={clsx("grid gap-4 p-4 md:grid-cols-2", stale && "opacity-60")} data-testid="summary-figures">
+            <Holding holding={s.holding} bot={bot.name} idle={<IdleNote bot={bot} />} />
+            <Income income={s.income} bot={bot.name} />
+            <WorstCase wc={s.worst_case} bot={bot.name} unit={summaryUnit(s)} />
+            <LastAction action={s.last_action} unit={summaryUnit(s)} />
+          </div>
+          {stale ? null : (
+            <div className="px-4 pb-3">
+              <DataAge asOf={s.as_of} now={now} coin={coin} />
+            </div>
+          )}
+        </>
       )}
     </section>
   );

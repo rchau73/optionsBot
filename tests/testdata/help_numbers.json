@@ -26,6 +26,12 @@
     "active people.long": [
       ["the last 30 days", "code:internal/usage/report.go#MonthDays"]
     ],
+    "as of.long": [
+      ["Past 10 minutes", "code:frontend/lib/dataAge.js#STALE_AFTER_SEC /60"]
+    ],
+    "as of.short": [
+      ["older than 10 minutes", "code:frontend/lib/dataAge.js#STALE_AFTER_SEC /60"]
+    ],
     "backtest.commission_per_contract.long": [
       ["capped at 12.5 %", "code:internal/orders/types.go#OptionFeeCap *100"]
     ],
@@ -443,7 +449,8 @@
       ["at most 15 % from the entry", "code:internal/config/fixed.go#FixedBreakoutETHStopCapPct"],
       ["at the 2nd new swing in its favour", "code:internal/config/fixed.go#FixedBreakoutETHExitSwings"],
       ["its own stop 25 % (ETH: 15 %)", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct", "code:internal/config/fixed.go#FixedBreakoutETHStopCapPct"],
-      ["under $94,500 flips it short — 4.3 % away", "example:a sample flip line", "example:a sample flip line"]
+      ["under $94,500 flips it short — 4.3 % away", "example:a sample flip line", "example:a sample flip line"],
+      ["more than 10 minutes old, an amber", "code:frontend/lib/dataAge.js#STALE_AFTER_SEC /60"]
     ],
     "Positions": [
       ["\"62 % of the premium earned\"", "example:sample words"],
@@ -529,7 +536,8 @@
     "Worst case": [
       ["(−3 daily standard deviations)", "match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-(\\d+)"],
       ["a bad fall (−2), a quiet day (0), a strong rise (+2) and a very strong rise (+3)", "match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-\\d+,\\s-(\\d+)", "example:zero is a definition, not a rule value", "match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s0,\\s(\\d+)", "match:internal/api/summary.go#ScenarioSigmas\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s0,\\s\\d+,\\s(\\d+)"],
-      ["sections 6 and 8", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md"]
+      ["sections 6 and 8", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md"],
+      ["more than 10 minutes old, a warning", "code:frontend/lib/dataAge.js#STALE_AFTER_SEC /60"]
     ]
   }
 }
