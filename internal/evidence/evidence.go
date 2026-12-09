@@ -84,13 +84,17 @@ type Inputs struct {
 
 	// The futures hedge's mode file, for the trial's section (#678).
 	Hedge HedgeInputs
+
+	// The journal's config_loaded lines, for the settings section (#1026).
+	Settings SettingsInputs
 }
 
-// Report is the weekly evidence of one bot. Amounts are coin unless named
-// USD; it stays in data/ (gitignored).
+// Report is the weekly evidence of one bot. Amounts are coin (Unit, when set)
+// unless named USD; it stays in data/ (gitignored).
 type Report struct {
 	Env       string         `json:"env"`
 	Bot       string         `json:"bot"`
+	Unit      string         `json:"unit,omitempty"` // the amounts' unit when not the bot's coin: USDC for SOL/XRP (#1004)
 	Week      string         `json:"week"`
 	From      time.Time      `json:"from"`
 	To        time.Time      `json:"to"` // exclusive
@@ -112,8 +116,9 @@ type Report struct {
 	GapTrend  GapTrend       `json:"gap_trend"` // the gap over the last 12 weekly reports (#820)
 	Score     Scoreboard     `json:"scoreboard"`
 	Hedge     HedgeTrial     `json:"hedge_trial"`
-	Samples   []FigureSample `json:"samples"` // the headline figures' sample sizes (#772)
-	Equity    float64        `json:"equity"`  // coin, at the start (0 = unknown)
+	Settings  SettingsWeek   `json:"settings"` // the week's settings changes, from the journal (#1026)
+	Samples   []FigureSample `json:"samples"`  // the headline figures' sample sizes (#772)
+	Equity    float64        `json:"equity"`   // coin, at the start (0 = unknown)
 	EquitySrc string         `json:"equity_source"`
 }
 
@@ -242,6 +247,7 @@ func Build(in Inputs) Report {
 		r.Equity = in.Equity
 	}
 	r.Live = buildLive(in)
+	r.Unit = unitField(in.Bot, r.Live.Perf.Unit)
 	r.Bridge = BuildBridge(in.Points, w.From, w.To, in.History)
 	r.Recon = BuildReconciliation(in.Points, in.Trades, w, in.Account, in.History, in.Journal)
 	r.Attr = buildAttribution(in, r.Live.Realised)
@@ -270,6 +276,7 @@ func Build(in Inputs) Report {
 	r.RVL = buildReplayVsLive(in, r, days)
 	r.GapTrend = buildGapTrend(in, r)
 	r.Hedge = BuildHedgeTrial(in.Hedge, in.Points, in.Account)
+	r.Settings = BuildSettingsWeek(in.Settings, w.From, w.To)
 	r.Samples = buildSamples(r, in.Account)
 	return r
 }

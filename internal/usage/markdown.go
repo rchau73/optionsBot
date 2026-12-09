@@ -111,6 +111,11 @@ func Markdown(w io.Writer, r Report) error {
 		activationRetentionMarkdown(&b, ar)
 	}
 
+	if ds := r.DeviceSplit; ds != nil {
+		section("Device split", "Q2, Q4, Q9")
+		deviceSplitMarkdown(&b, ds)
+	}
+
 	if p := r.Panels; p != nil {
 		section("What is opened", "Q3")
 		countTable(&b, "Panel opened", p.Opens)
@@ -122,6 +127,15 @@ func Markdown(w io.Writer, r Report) error {
 		countTable(&b, "Drill level", p.Drill)
 		countTable(&b, "Filter changed", p.Filters)
 		countTable(&b, "Screen viewed", p.Screens)
+		countTable(&b, "Panel closed", p.Collapsed)
+		countTable(&b, "Details section jump", p.Sections)
+		countTable(&b, "Overview chart layer toggled", p.Layers)
+		countTable(&b, "Overview P&L unit switched", p.Units)
+	}
+
+	if bell := r.Bell; bell != nil {
+		section("Notification bell", "Q3, Q5")
+		bellMarkdown(&b, bell)
 	}
 
 	if f := r.FirstAnswers; f != nil {
@@ -171,6 +185,8 @@ func Markdown(w io.Writer, r Report) error {
 		section("Trust", "Q7")
 		countTable(&b, "Stale data shown (source)", t.Stale)
 		countTable(&b, "Signed out (reason)", t.SignedOut)
+		countTable(&b, "Download my data (outcome)", t.MyData)
+		countTable(&b, "Sign-in summary seen (wrong passwords since the last sign-in; unset = first sign-in)", t.SecuritySummary)
 	}
 
 	section("Why they stay or leave", "Q8")
@@ -320,6 +336,43 @@ func activationRetentionMarkdown(b *strings.Builder, ar *ActivationRetention) {
 	if len(nobody) > 0 {
 		fmt.Fprintf(b, "Weeks with no new person: %s\n\n", strings.Join(nobody, ", "))
 	}
+}
+
+// deviceSplitMarkdown is the device split (#967): per device of the first
+// session, the week's activation and the pooled return in weeks +1 … +4.
+func deviceSplitMarkdown(b *strings.Builder, ds *DeviceSplit) {
+	fmt.Fprintf(b, "Each person's device is the `viewport` of their first `session_started` ever (phone < 640 px, tablet < 1024 px, desktop), "+
+		"fixed for them. New people of %s, activated within %d h (\"Activation in the first day\"); "+
+		"back = any event in week +1 … +%d, pooled over the %d cohorts of \"Retention by activation\" — **%s**: the device and staying may share a cause.\n\n",
+		ds.Week, ds.WindowHours, ActivationReturnWeeks, ds.Cohorts, ds.Note)
+	b.WriteString("| Device | New people | Opened the Overview | Activated | Share | Median minutes |")
+	for j := 1; j <= ActivationReturnWeeks; j++ {
+		fmt.Fprintf(b, " Back +%d |", j)
+	}
+	b.WriteString("\n|---|---:|---:|---:|---|---:|" + strings.Repeat("---|", ActivationReturnWeeks) + "\n")
+	for _, g := range ds.Groups {
+		share, med := fmtPct(g.Pct), "—"
+		if g.Note != "" {
+			share = fmt.Sprintf("— (%s: under %d new people)", g.Note, ds.MinUsers)
+		}
+		if g.MedianMinutes != nil {
+			med = fmt.Sprintf("%.1f", *g.MedianMinutes)
+		}
+		fmt.Fprintf(b, "| %s | %d | %d | %d | %s | %s |", g.Device, g.Users, g.Overview, g.Activated, share, med)
+		for _, r := range g.Returns {
+			cell := "—"
+			switch {
+			case r.Base > 0 && r.Note != "":
+				cell = fmt.Sprintf("%d of %d (%s)", r.Back, r.Base, r.Note)
+			case r.Base > 0:
+				cell = fmt.Sprintf("%d of %d (%s)", r.Back, r.Base, fmtPct(r.Pct))
+			}
+			b.WriteString(" " + cell + " |")
+		}
+		b.WriteString("\n")
+	}
+	fmt.Fprintf(b, "\nA group under %d people is %s: counts, no share and no median. — = no one of that device in a cohort whose later week has ended; "+
+		"a week with no event at all is left out, never counted as zero. No alert is raised on this measure.\n\n", ds.MinUsers, TooFew)
 }
 
 // returnCell is one later week of a group: "n (share)", "n" without a

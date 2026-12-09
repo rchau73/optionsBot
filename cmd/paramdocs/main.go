@@ -5,9 +5,11 @@
 // frontend/content/lab-settings.json): the catalogue plus each shipped
 // config's current values and cross-rule bounds, read by the monitor's
 // POST /api/lab/validate; tests/lab_settings_test.go fails until it is re-run.
+// And the stress shocks' titles and the lab's stress sentences (#998,
+// frontend/content/lab-stress.json); tests/lab_stress_test.go fails until it is re-run.
 //
 //	go run ./cmd/paramdocs              # writes docs/parameters.md and the lab data
-//	go run ./cmd/paramdocs -o other.md -lab other.json
+//	go run ./cmd/paramdocs -o other.md -lab other.json -stress other-stress.json
 package main
 
 import (
@@ -15,12 +17,14 @@ import (
 	"fmt"
 	"os"
 
+	"optionsbot/internal/compare"
 	"optionsbot/internal/config"
 )
 
 func main() {
 	out := flag.String("o", "docs/parameters.md", "file to write")
 	lab := flag.String("lab", "frontend/content/lab-settings.json", "lab settings data to write")
+	stress := flag.String("stress", compare.LabStressFile, "lab stress shock titles to write")
 	flag.Parse()
 	if err := os.WriteFile(*out, []byte(config.CatalogueMarkdown(config.Tunables())), 0o644); err != nil {
 		fail(err)
@@ -34,6 +38,14 @@ func main() {
 		fail(err)
 	}
 	fmt.Println("wrote", *lab)
+	sb, err := compare.LabStressJSON()
+	if err != nil {
+		fail(err)
+	}
+	if err := os.WriteFile(*stress, sb, 0o644); err != nil {
+		fail(err)
+	}
+	fmt.Println("wrote", *stress)
 }
 
 func fail(err error) {

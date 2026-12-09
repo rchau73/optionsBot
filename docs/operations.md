@@ -111,6 +111,11 @@ Nothing to release → a one-line note on the E6 epic.
 `AUTO_RELEASE=0` in `agents.env` stops it; a person can still promote by hand.
 An escalation (`--escalate "<reason>"`, with `--commit`) skips only the soak: the commit must have run in mvp and no `sme:not-fixed` may be open.
 
+**What's new notes** (#979, [docs/product/releases/README.md](product/releases/README.md)): after a healthy release, `release.sh` drafts the note in `data/agents/release/notes/<tag>.md` and notifies with the path; a person edits it and merges it as `docs/product/releases/<tag>.md`.
+Each tick copies main's notes to `~/dev/go/optionsBot-env/history/releases/`, which compose mounts as the bell's folder in both environments, so stable shows a note merged after its release without a new tag.
+That mount reaches stable's compose only with the next promotion; until then stable shows the notes of its own checkout.
+A promotion by hand gets no draft: write the note from the README's format.
+
 **What a new tag goes on** (#360): the newest `mvp` deploy line of `deploys.tsv` (never a `rollback` line) that is at least `PROMOTE_SOAK_DAYS` old — not the build mvp runs now, which a merge replaces several times a day and so never soaks.
 Every later deploy contains it (mvp runs `main`), so the soak gate below passes by construction and still checks it.
 The confirmation shows the commit, since when it has been in mvp and for how many days, and the commits since stable's release.

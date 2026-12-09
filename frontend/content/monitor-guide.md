@@ -58,6 +58,22 @@ Each can be switched off with its button.
 On the right, one row for each strangle: its slot, expiry, days left, profit and loss in coin, and how much of the premium has been kept.
 A click opens its payoff chart.
 
+**The breakout hedge on the price chart** shows only while the futures hedge is on with the breakout method.
+Its lines are teal and dashed, so they stand apart from the grey swing walls of the trend.
+- *Breakout high* and *breakout low*: the swing lines the hedge watches, 5 days each side.
+- *Hedge entry*: the price where the hedge took its side.
+- *Emergency flip* (BTC): the price 25 % against the signal's entry that flips it at once; it is drawn only when it is near the chart's prices.
+- *Hedge stop* (ETH): the last swing against the trade, at most 15 % from the entry and moved with each new swing in its favour. Reaching it closes the hedge until the next breakout. ETH's hedge also closes at the 2nd new swing in its favour, and the line under the chart counts them.
+- *Own stop*: shown when the bot took its side days after the breakout (a start or a switch mid-trade). The signal's entry is then far from the bot's, so the bot keeps its own stop 25 % (ETH: 15 %) against the price it joined at; reaching it closes the hedge until the signal changes, and the line under the chart says so.
+- Teal marks on the candles show where the hedge opened or changed side: a triangle up for long, down for short.
+
+Under the chart, one line says the side and what would flip it, for example "A daily close under $94,500 flips it short — 4.3 % away".
+A short hedge flips long on a daily close above the breakout high, and only if the next day also closes above that day's high.
+While that second close is awaited, the line says "An upside breakout is waiting" and names the high to beat.
+If the bot's data is old or the candles were not read in the last hour, the lines are hidden and the line says why.
+With the delta method or the hedge off, nothing is added.
+On a phone the same lines are on the market regime chart, with a *Breakout hedge* button to hide them.
+
 **The last trade** sits under each band: when it happened and what the bot sold or bought back.
 One click on *Why?* opens the reason the bot recorded in its journal when it traded.
 For a buy-back it also shows that trade's past result, net of fees, in coin and USD.
@@ -300,6 +316,11 @@ A long episode is written again every 30 minutes; without option prices to compa
 When DVOL still disagrees with the option prices after 2 hours, the bot stops keeping the old value and uses the options' own at-the-money volatility instead, until DVOL agrees with them again.
 That switch is written once, in the same line, with DVOL, the options' volatility and the value it replaces.
 
+**A position the exchange no longer holds** has its own line: the bot checks its book against the exchange every cycle, and a short the exchange no longer holds on two checks in a row is taken out of the book.
+The line names the option, the size on the exchange and in the book, and the contracts removed.
+No buy-back price was recorded for them, so their result is missing from the realised profit and loss; the line says so.
+A stop-loss whose market order goes on filling after the exchange's first answer is not such a line: the bot reads the order back and books every part with its own price.
+
 **When something looks wrong**: a long run of Waiting entries means a rule is holding the bot back; the sentence names it.
 "Show earlier days" adds three more days.
 An empty journal says so.
@@ -329,6 +350,14 @@ A real run asks for confirmation, and only a manager or an admin may run it.
 When IM is over the limit by 1.5 points or less and the limit has not changed, the plan buys nothing back: that is market drift, and the positions are shown as kept.
 Further over, it buys back toward the limit as before.
 <!-- guide: route:POST /api/bots/[bot]/rebalance -->
+
+**Accounts you can act on** says which exchange accounts you may close or rebalance on, so a refusal is no surprise.
+- An admin sees "All accounts."
+- A manager an admin has linked to some accounts sees those accounts, then "Actions on any other account are refused. An admin changes this on the Users page."
+- A manager with no link sees "All accounts (no links set)."
+- A user sees "You can look, not change. Ask a manager or an admin."
+If your accounts cannot be read, the card says "We could not read your accounts. Try again." and lists none; the Try again button reads them once more.
+The card shows account names and ids only, never a key or a password.
 
 **Futures hedge (experiment, testnet)**: one card per bot.
 Off by default; while it is on, the GEX shed keeps its legs and the bot trades the coin's perpetual future to hold the book's direction (delta) near zero.
@@ -433,6 +462,7 @@ It answers in English, whatever language you write in: its checks for advice and
 **How did I do this week or this month?**: ask about your results, such as "how did I do this month?", "what was my worst week?" or "did I beat just holding my coin?", and the answer reads the bot's figures for the last 7 and 30 days.
 They are net P&L after fees in coin and in USD, the return on the account, what holding the coin did over the same days, the largest fall and the worst week with its dates.
 Its chip names the window, and the answer says whether the figures are testnet or live.
+For a SOL or XRP bot every amount is in USDC, not in SOL or XRP, and the answer compares the bot with holding the coin in USD only.
 A loss is shown with its minus sign, in the same words as a gain.
 A figure the bot could not measure, such as the return when no balance was recorded, is called unknown with the reason; days with no records are named, never filled in.
 These are past results: a question about future results, such as "will I make money next month?", is refused.
@@ -448,6 +478,14 @@ It says whether the hedge is on, off or cannot trade, and why: no futures connec
 It gives the perpetual's side and size as a percentage of the margin balance, the book's coin delta against its band, and the newest hedge order with its reason, such as a sale of the perpetual to bring the delta back inside its band.
 It also says how many days the trial has run and whether it needs more days or has not started, with its risks; whether to switch the hedge on is your decision, and the assistant does not advise it or predict its result.
 Percentages only, never an amount; when the bot does not answer, the hedge is called unknown.
+
+**What could I lose right now?**: ask, such as "what is the worst case now?" or "what happens on a bad day?", and the answer gives the bot's own modelled one-day moves, the same as its page.
+For each move (a fall or a rise of 2 or 3 times a typical day's swing, and no move) it gives the move of the coin's price and the book's result as a percentage of equity, with the DVOL the model used.
+It says this is a model of one day, not a limit and not a forecast: a larger move can lose more.
+With a perpetual open it gives the figures with it and the options alone.
+For a SOL or XRP bot it gives the moves but not yet the result as a share of the account; the page shows the results in USDC.
+When the bot holds nothing it says there is no open position, never a 0 % loss; when the model cannot be computed it says why; when the bot does not answer, the figures are called unknown.
+Percentages only, never an amount; its source link opens that page, and whether a loss will happen, or what to do about it, is still refused.
 
 **Why?** buttons on trade rows (Details and Activity) ask for the reason behind one trade, using the facts the journal recorded for it: the rule, its numbers, the instrument, the time and the market then.
 
@@ -684,11 +722,17 @@ No screen shows it yet.
 You send one or more proposed values, and each one is checked first in the same way.
 If a value breaks a rule, the monitor gives the reason and nothing is queued.
 A valid request waits in a queue with the status queued, and the audit trail records your username.
-A runner takes one request at a time and compares the bot's current settings with yours on the last seven days of past data, and also tries your number a little higher and a little lower.
+A runner takes one request at a time and compares the bot's current settings with yours on the last seven days of past data, and also tries each number you changed a little higher and a little lower.
 The status then goes to running, and then to done, or to failed with a short reason.
 A request that has not run within a day is marked expired.
 You may have three requests waiting or running at a time.
 A finished run appears in the list of runs, in percentages only, labelled "backtested, not a forecast".
+After the seven days, the runner also looks back over the last 12 whole weeks, one week at a time, so one calm week does not decide a change.
+This 12-week history says in how many weeks your setting did better, worse or the same, and the worst week and largest drop of each setting.
+A week with no data is named and never counted as a tie or a zero: with recorded market data for only 2 of the 12 weeks, the replay says 2 of 12.
+While the history is being computed, which can take up to an hour, the run is already done and the preview says the history is still being computed.
+If the history could not run, the run is still done and the preview says the 12-week history was not run, with the reason.
+The history is shown beside the seven-day numbers and does not change what may be confirmed.
 The request changes nothing: no config file or bot setting is touched, and a change takes effect only after a manager confirms it.
 No screen shows it yet.
 
@@ -702,6 +746,16 @@ In both cases, or when the run has no numbers for the proposed value, it cannot 
 The preview also shows how many of the run's 7 days the replay on recorded market data covered.
 A run whose replay covered fewer than 4 of the 7 days cannot be confirmed either: the preview says the replay covered too few days and gives no confirm token.
 A run made before the lab counted those days says "coverage unknown" and gives no confirm token; ask for a new comparison run to confirm the change.
+The run and its preview also show the stress test: five standard shocks, such as a crash or a rally of about 30 % in two weeks, played on the account's captured order book.
+For each shock they show the return, the lowest equity and the highest maintenance margin of the current and of the proposed settings, in percent, and the time the book was captured.
+Some settings, such as the repair cool-down, are not part of the stress test: the preview names them and says the stress figures cannot show their change, so two equal rows do not mean no extra risk.
+If no captured order book was found, the stress test says it did not run and shows no figure; a shock that failed for one setting shows only the other.
+The stress figures are shown beside the others and do not change what may be confirmed.
+The fragile spots are counted across every setting that was checked, and each one is named.
+A setting that was not checked is named with the reason: a choice or an on/off setting has no "a little higher" to try, a check that ran out of its 20-minute time limit is not checked, and neither is a number with no value 10 % or 20 % away to try (a proposed 0, for example).
+Nor is a number whose runs gave no backtest or replay figures for two values to compare (no data for the week, or every run failed).
+Not checked never means no fragile spot: nothing is known about that setting either way.
+The fragility check is shown beside the other figures and does not change what may be confirmed.
 The preview also says whether you may confirm it for this account, before you click: a manager linked only to other accounts sees why not, and gets no confirm token.
 The audit trail records one line with your username, the account, the run and both values.
 The preview changes nothing: no config file or bot setting is touched.
@@ -713,9 +767,9 @@ The monitor checks everything again when you confirm: your role, the value's ran
 A manager linked to some accounts is refused on a run for a bot of another account.
 A core policy is refused: a new default needs the product owner, not a manager's confirm.
 A confirmed change is recorded, and the audit trail records one line with your username, the account, the run, the old and the new value.
-The answer repeats that the result was backtested, not a forecast, and shows the risks next to it: the worst week, the largest drawdown and the fees in percent, and any fragile spots.
+The answer repeats that the result was backtested, not a forecast, and shows the risks next to it: the worst week, the largest drawdown and the fees in percent, any fragile spots, and each setting that was not checked for them.
 Confirming records the change only: nothing is applied to a running bot, no config file is written and no order is placed.
-How a recorded change will reach the bot is not decided yet.
+A recorded change reaches the bot only through a reviewed pull request: the lab never applies it by itself.
 No screen shows it yet.
 
 <!-- guide: route:POST /api/lab/runs/[id]/apply -->
@@ -747,6 +801,33 @@ A vague message such as "it does not work" gets a question back about what you t
 Each environment has its own people and roles.
 
 Learn more: "Sign-in and password" and "For admins" in this guide.
+
+## The lab follow-up
+
+**What is the lab follow-up?** After a change confirmed from a comparison run reaches the bot, the lab follow-up puts the run's backtested numbers beside what the bot realised in the days after.
+It shows the return, the worst week, the largest drawdown and the fees in percent of equity, labelled "backtested, not a forecast" and "realised, one short window", and the gap between them in percentage points.
+It names the settings that changed, never their values or an amount.
+The window is 7 days from the day the change reached the bot.
+It is read-only: it changes no setting and places no order.
+No screen shows it yet.
+The assistant explains how to read a follow-up; it does not read your follow-up's numbers, which belong to the Lab page.
+
+**Why did my applied change do worse than its backtest?** A backtest replays recorded market history: it is not a forecast.
+The realised window is short, so luck matters: one week of live trading can differ from the backtest by chance alone.
+Fees, fills and the market of that week differ from the replay.
+A gap between the two is a comparison, not a verdict on the change.
+A realised worst week or drawdown deeper than the backtest's is flagged in words.
+Every follow-up ends with the line that a single week is not evidence; the lab is judged after several recorded changes.
+
+**What does "too early to judge" mean?** The window is not over: fewer than 7 whole UTC days have passed since the change reached the bot.
+No gap is shown until it is over.
+
+**What does "no data" mean?** No P&L point exists in the window, so there is nothing to compare.
+No gap is shown either.
+
+**How does a confirmed change reach the bot?** The lab never applies a change by itself.
+A recorded change reaches the bot only through a reviewed pull request that changes the setting in the config files.
+A person's merge is the approval, and the usual deploy restarts the bot with the new setting.
 
 ## Analytics and your consent
 
@@ -799,6 +880,7 @@ The worst case of a SOL or XRP bot shows its loss in USDC but not yet its share 
 Each order is whole contracts: 10 SOL or 1,000 XRP.
 They sell a strangle about 30 and about 50 days out, and their futures hedge is on from the first start (Positions shows the perpetual).
 For their first 90 days the margin limit stays at the lowest band, because these coins have no volatility index and the bot needs 90 days of their own implied volatility to rank it.
+The assistant reads their prices as the bot has them: an XRP strike of 2.2 and a spot of 2.1834 keep their decimals, and their volatility is called "chain ATM IV 30d", the coin's own 30-day at-the-money implied volatility, never DVOL.
 
 Learn more: OptionStrategy.md section 3, "SOL and XRP bots".
 
@@ -892,6 +974,12 @@ When the week's share falls 20 points or more under the 3 weeks before, "New peo
 Under 10 new people, in the week or in those 3 weeks, it says **too few to judge**, gives no share and raises no alert.
 A week with no events is named under the table, never counted as zero.
 Only people who said yes to analytics are counted.
+
+**Notification bell** (in Q3 on Analytics): for this week and the 3 before, how many of the week's active people opened the bell, how many followed an item, and the follows by kind (survey, request, bot event, what's new).
+Under 10 active people a week shows counts and no share.
+A week with no events reads "no events", never 0.
+Whether Needs you items are acted on within 7 days is not measured yet: no event says when an item appeared.
+A report written before this was added says it has no bell figures.
 
 Learn more: "Roles" and "Analytics and your consent" in this guide.
 

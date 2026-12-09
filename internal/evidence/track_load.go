@@ -90,6 +90,9 @@ func LoadTrack(env, bot, root string, notes io.Writer) TrackInputs {
 	if in.Weekly, in.Unreadable, err = ReadWeekly(root, bot); err != nil {
 		fmt.Fprintf(notes, "%s %s: weekly reports not read: %v\n", env, bot, err)
 	}
+	in.Settings = LoadSettings(p.Journal, func(format string, a ...any) {
+		fmt.Fprintf(notes, "%s %s: "+format+"\n", append([]any{env, bot}, a...)...)
+	})
 	return in
 }
 

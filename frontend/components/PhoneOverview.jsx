@@ -60,7 +60,7 @@ export default function PhoneOverview({ bots, selected, onSelect, now, children 
                 <Headline bot={bot} />
                 <HedgeLine bot={bot} now={now} net />
                 <Card title={`${coinOf(bot)} market regime`}>
-                  <RegimeChart status={bot.status} positions={bot.positions} coin={coinOf(bot)} />
+                  <RegimeChart status={bot.status} positions={bot.positions} coin={coinOf(bot)} hedge={bot.hedge} stale={bot.stale} />
                 </Card>
                 <HoldsCard summary={s} bot={bot} />
                 <MakingCard summary={s} bot={bot.name} />

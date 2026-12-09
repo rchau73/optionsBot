@@ -181,7 +181,7 @@ func buildSamples(r Report, account string) []FigureSample {
 		hedge = NotReported
 	}
 	if r.Hedge.Advantage != nil && account != AccountLive && r.Hedge.Account != AccountLive {
-		hedge = packDisplay(*r.Hedge.Advantage, strings.ToUpper(r.Bot))
+		hedge = packDisplay(*r.Hedge.Advantage, AmountUnit(r.Bot, r.Unit))
 	}
 	score := "no ratio"
 	if r.Score.EngineRatio != nil {

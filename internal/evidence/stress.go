@@ -12,6 +12,19 @@ import (
 // with no calm days first: the book as captured meets the shock at once.
 var StandardShocks = []string{"crash", "rally", "crash40", "rally40", "chop"}
 
+// ShockTitles are the standard shocks in plain words (#998), their one
+// definition: the lab's PR body reads them here and the monitor from
+// frontend/content/lab-stress.json, which cmd/paramdocs writes from them.
+// The moves are cmd/stress's BTC paths compounded over their 14 days; other
+// coins run them 1.4× larger (StressArgs' -volscale).
+var ShockTitles = map[string]string{
+	"crash":   "Crash: the price falls about 30 % in two weeks",
+	"rally":   "Rally: the price rises about 30 % in two weeks",
+	"crash40": "Deep crash: the price falls about 40 % in two weeks",
+	"rally40": "Strong rally: the price rises about 40 % in two weeks",
+	"chop":    "Chop: two weeks of sharp swings up and down, no trend",
+}
+
 // StressOutcome is one shock's result, from cmd/stress's RESULT line.
 // Coin figures are in the underlying; "vs hold" is the strategy's equity
 // minus the starting equity held as coin (cmd/stress's lead figure).

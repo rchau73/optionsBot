@@ -51,13 +51,13 @@ export function BotDashboard({ bot, onOpen }) {
         </p>
       ) : isFirstDay(bot) ? (
         <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
-          <BandChart status={bot.status} payoff={bot.payoff} coin={coin} />
+          <BandChart status={bot.status} payoff={bot.payoff} coin={coin} hedge={bot.hedge} stale={bot.stale} />
           <FirstDayPanel bot={bot} />
         </div>
       ) : (
         <>
           <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
-            <BandChart status={bot.status} payoff={bot.payoff} coin={coin} />
+            <BandChart status={bot.status} payoff={bot.payoff} coin={coin} hedge={bot.hedge} stale={bot.stale} />
             <StrangleList bot={bot} coin={coin} unit={unit} onOpen={onOpen} />
           </div>
           <LastTrade bot={bot} coin={coin} unit={unit} />

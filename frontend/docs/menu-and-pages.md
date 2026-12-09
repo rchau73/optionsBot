@@ -45,7 +45,7 @@ Nothing is stored but the person's read marks and settings (`auth.db` `notificat
   Never fills, skips or other events.
   Each has the event's `plain` sentence and **Why?** (the assistant with its journal sequence number, `/api/explain`).
 - The status of the person's requests: accepted as public #N with its link, declined with its reason, or shipped.
-- One **What's new** note per promoted release, `docs/product/releases/<tag>.md`, written by a person (`lib/releases.js`; compose mounts the folder as `RELEASE_NOTES_DIR`).
+- One **What's new** note per promoted release, `docs/product/releases/<tag>.md`, written by a person (`lib/releases.js`; compose mounts main's copy of the folder, `<envs>/history/releases`, as `RELEASE_NOTES_DIR`, #979); an HTML comment in a note is never shown.
 
 Every role gets every kind.
 Items are from the last 90 days, newest first.
@@ -281,6 +281,13 @@ The warning chips stay in the page header.
 - The **median flip** of the bias window (dashed, `median_flip`, only under `gex_direction: bias`).
 - The held strikes as faint lines labelled "floor"/"ceiling" with their DTE slot (`/api/positions`).
 - A marker at the last price.
+
+- The **breakout hedge** (#1036, `lib/breakout.js` `breakoutView` over `/api/hedge`), only while the hedge is on with `method: "breakout"`:
+  the active swing high and low of the breakout rules (`breakout.resistance` / `support`), the entry and the emergency flip as teal dashed lines (labels "breakout resistance/support", never the walls' slate),
+  a teal triangle on each candle where `breakout.signals` changed side, and `components/BreakoutNote.jsx` under the chart: the side and the close that would flip it, with its distance from spot.
+  A line further than 15 % from spot is not used to stretch the price axis (the emergency flip, 25 % away, usually is not drawn).
+  The bot stale, `breakout_read_at` older than an hour, or no candles → the note says why and no line is drawn; the delta method or the hedge off → nothing.
+  The desktop band chart (`components/BandChart.jsx`, `lib/band.js` `breakoutGeometry`) draws the same, without a pill.
 
 Every line kind toggles from the legend (`aria-pressed`, 44 px, wraps on a phone).
 The chart's `aria-label` (and a `figcaption`) is its text alternative.

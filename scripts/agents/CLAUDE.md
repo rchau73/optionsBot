@@ -76,6 +76,7 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
       keeps the bad commit in `mvp.failed` and files one `bug` issue `[E6] mvp deploy failed: <sha> (<subject>)` in Triage
       (step, last 80 log lines with `.env` secrets redacted, commit range — `deploy_issue.py`; deduplicated by the sha, re-tried each tick until filed)
       and moves every closed issue's card to Done (each tick too, for issues closed by hand: the board's "Item closed" workflow is off);
+    - first it closes, as completed with a comment naming the PR, each open issue In review or In progress whose closing PR merged into main (#958: GitHub missed #620's auto-close for 27 days; `merged_close.py`);
     - a health check whose log shows only Deribit refusing the connect (5xx handshake, refused/timed-out dial; `deploy_issue.py outage`, #631) waits `DEPLOY_OUTAGE_WAIT_SEC` (600) more,
       then, still down, is an exchange outage: no rollback, no `mvp.failed`, no issue, one notify, ledger `exchange_outage`; the next tick redeploys the commit;
     - a healthy deploy prunes untagged images and build cache older than 72 h, never volumes (#548: the Docker disk filled, the monitors' writes failed with ENOSPC),
@@ -90,6 +91,10 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
     - hotfix (any tick): a merged PR labelled, or closing an issue labelled, `bug` + `release:hotfix`, once its first mvp deploy has been live 1 h (`--hotfix "#PR"`);
     - an open `sme:not-fixed` blocks both; a commit whose promotion failed is not retried (`failed-<sha>`); every release notifies and comments on E6;
     - `RELEASE_DRY_RUN=1` decides and prints only; `AUTO_RELEASE=0` in `agents.env` turns it off; ledger agent `release`.
+    - a healthy release drafts its What's new note (#979, `release_notes.py draft` → `data/agents/release/notes/<tag>.md` + `<tag>.json`, one notify): the visible PRs since the last release (`VISIBLE` paths, owner's titles only, amounts out);
+      a person merges it as `docs/product/releases/<tag>.md`, the agents never publish it.
+  - each tick `release_notes.sh` (`release_notes.py deliver` under the `git` mutex) mirrors main's `docs/product/releases/<tag>.md` into `<envs>/history/releases/` (compose's bell folder; a failed fetch keeps what is there);
+    the usage report ends with `release_notes.py coverage`'s line (releases in 90 days with a note, nothing to see, missing: counts only).
   - a person (an admin) escalates: `promote.sh <tag> --commit <sha> --escalate "<reason>"` skips the soak — still a commit that ran in mvp, still no `sme:not-fixed`;
   - every healthy release is a `stable … release <tag> <trigger> <who> <why>` line in `deploys.tsv` (trigger `manual | weekly | hotfix | escalation`, who = `PROMOTE_BY` else the git user, `agent:release` for the agent).
 - Run ledger (#206, docs/agents/run-ledger.md "Run ledger"):
@@ -115,11 +120,15 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
   - agent health (#755, pure `health`/`health_issues`): an agent with 4 runs or more whose failed % or limit % reached 25 % gets one `bug` `[E6] Agent health: <agent> <metric> <week>` in Triage
     (counts, run ids, the report's link; more than 3 crossings → one combined issue; dedup by title, open or closed); the Runs section names them, else "no agent crossed a threshold".
 - Weekly evidence (#244, docs/agents/evidence.md "Weekly evidence report"):
+  - the bots of an env are `env_lib.sh env_bots` (#1004, from `env_registry.py`): `btc eth`, plus `sol xrp` with `BOT_LINEAR=1`; `evidence.sh`, `backup_data.sh`, `recording_check.sh` and `evidence_week.py` use it, `EVIDENCE_BOTS`/`BACKUP_BOTS`/`RECORDING_BOTS` override it;
+    a SOL/XRP report's amounts are USDC (the JSON's `unit`), its stress `Not run` with the reason;
   - `evidence.sh` (from the tick, first tick of a Monday UTC, `data/agents/evidence/<week>.done`, retried once) runs `stress_inputs.sh` + `cmd/evidence` for each env × bot (mvp with stable's books)
     and posts `evidence_week.py`'s summary on the E2 epic — percentages only for an env whose `.env` is `DERIBIT_ENV=live`;
   - it also runs the direction trial's scorecard (`cmd/evidence -compare-direction`, #440: last week plus every week since 2026-W43 without one)
     and adds a "Direction trial" block (% and counts: replay net/drawdown/sheds, live sheds, live − replay, the brief's counters), naming the first week with a GEX shed on the comment's first line;
-  - `agent:needs-human` decision tickets (first shed, early stop, review due — each kind once ever, by title) go to Triage, never a config change.
+  - `agent:needs-human` decision tickets (first shed, early stop, review due — each kind once ever, by title) go to Triage, never a config change;
+  - the trial was decided 2026-11-29 (#574): after `TRIAL_LAST_WEEK` (2026-W48) no scorecard, block or ticket — one "Direction trial: decided" line (#1026, `evidence_week.py trial-open`);
+  - each report's settings changes (the journal's `config_loaded` lines, keys only) are one **Settings** line per env × bot (#1026).
 - Daily recording check (#716, docs/agents/evidence.md "Daily recording check"):
   - `recording_check.sh` (from the tick, first tick of a UTC day, `data/agents/recording/<yesterday>.done`, no Claude) runs `cmd/datacoverage -yesterday -json` for each env that records the market (`BOT_RECORD_MARKET`, stable) × bot;
   - a market recording under `evidence.ReplayFullCoveragePct` (90) of yesterday's hours or with a gap over `LongGapHours` (3) → one notify and one comment on the E2 epic (pure `recording_day.py`, hours and % only); all at the floor → silent;

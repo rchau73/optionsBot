@@ -78,9 +78,11 @@ func Load(env, bot string, p Paths, w Window, equity float64, notes io.Writer) I
 	in.Equity, in.EquitySource = equity, "-equity"
 	if equity <= 0 {
 		acct := filepath.Join(p.Stress, "account.json")
-		in.Equity = replay.ReadEquity(acct, bot)
+		// A linear bot's margin balance is its USDC asset, the unit of its P&L (#1004).
+		in.Equity = replay.ReadEquity(acct, AmountUnit(bot, ""))
 		in.EquitySource = acct + " (margin balance when captured)"
 	}
+	in.Settings = LoadSettings(p.Journal, note)
 	loadEarlier(&in, p, bot, note)
 	in.Hedge = LoadHedge(p.HedgeMode, time.Now().UTC())
 	if in.Hedge.Err != "" {
@@ -125,6 +127,9 @@ func RunStress(in *Inputs, stressCmd string) {
 	switch {
 	case len(cmd) == 0 || stressCmd == "none":
 		in.StressNote = "skipped (-stress-cmd none)"
+		return
+	case in.Cfg != nil && config.IsLinear(in.Cfg.Underlying): // #1004: never ETH's paths presented as SOL's
+		in.StressNote = LinearStressNote
 		return
 	case statErr != nil:
 		in.StressNote = fmt.Sprintf("no captured book (%s): run scripts/stress_inputs.sh %s first", positions, in.Bot)

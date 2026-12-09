@@ -12,6 +12,14 @@ It makes no Claude call, reads of the bots only the days in their `data/regime_h
    Each line has the count per reason code, most first; from 5 answers in a week each count carries its share, under 5 counts only ("counts only, no shares"); a week without a count reads `no events`, never 0.
    A missing file says the count is off (`EXIT_REASON_COUNTS`, waiting for counsel's C4); an unreadable one is named and the rest of the report is written.
    The file holds weeks, codes and counts only (event plan §5), so nothing in the block can name a person; no drop rule and no comment line read it yet.
+   **Device split** (#967, event plan §10): per device of a person's first `session_started` ever (`viewport`: phone, tablet, desktop; `unknown` only when someone has none), the week's new people, who opened the Overview, who was activated, the share and the median minutes.
+   Then weeks +1 … +4 return per device, pooled over the 12 cohorts of "Retention by activation"; in `<week>.md` and as `device_split` in the JSON.
+   The groups' new people add up to the week's "Activation in the first day"; under 10 people a group is `too few to judge` (counts, no share or median); a week with no events is in no base, never 0; "association, not proof" beside it; no drop rule and no comment line read it.
+   **Notification bell** (#1005, event plan §11): for the report's week and the 3 before, the people who opened the bell, as a count and a share of the week's active people, the follows per `kind` and the people who followed at least one item; `cmd/usage` prints one line per week, also in `<week>.md` and as `bell` in the JSON.
+   Under 10 active people a week is `too few to judge` (counts, no share); a week with no events reads `no events`, never 0.
+   The share of Needs you items acted on within 7 days (#447) reads `not measured`: no event says when an item appeared, so it has no base.
+   No drop rule and no comment line read it.
+   Every event of the plan's §2 has a reader in the report or a reason on `tests/usage_reader_guard_test.go`'s allow-list (#1005); "What is opened" also counts panels closed, Details section jumps and the Overview's layer and unit switches, "Trust" the Download my data outcomes and the sign-in summaries per bucket.
 2. When a key number fell, one `bug` issue `[E13] Engagement drop: <metrics> <week>` goes to **Triage**: every falling metric of every environment, counts and percentages only.
    Nothing is filed when an open issue, or one closed in the last 14 days, has an `[E13] Engagement drop:` title ending with that week.
 3. [`usage_week.py`](../../scripts/agents/usage_week.py) builds one comment, posted on the E13 epic: per environment, active users, the change against the week before, week-1 retention of the latest cohort, the curve of the latest cohort with 4 ended weeks, first answers found, activated in the first day, help used and help answers, the drops and the weeks with no events.
