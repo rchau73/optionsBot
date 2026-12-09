@@ -143,6 +143,20 @@ describe("the worst-case passage", () => {
     expect(worstCasePassage("xrp", { summary: older, nowMs: NOW }).text).not.toContain("% of equity");
   });
 
+  test("Scenario: no DVOL for SOL — the worst case names the chain ATM IV 30d, for XRP too and when unknown (#1027)", () => {
+    const sol = { ...structuredClone(held.bot.summary), underlying: "SOL", income: { unit: "USDC" } };
+    const solText = worstCasePassage("sol", { summary: sol, nowMs: NOW }).text;
+    expect(solText).toContain(`chain ATM IV 30d used: ${sol.worst_case.dvol}.`);
+    expect(solText).not.toContain("DVOL");
+    // An older XRP summary (no underlying, no dvol): the bot's name decides.
+    const xrp = { ...sol, underlying: undefined, income: undefined, worst_case: { ...sol.worst_case, dvol: undefined } };
+    const xrpText = worstCasePassage("xrp", { summary: xrp, nowMs: NOW }).text;
+    expect(xrpText).toContain("chain ATM IV 30d used: unknown.");
+    expect(xrpText).not.toContain("DVOL");
+    // BTC unchanged.
+    expect(worstCasePassage("btc", { summary: held.bot.summary, nowMs: NOW }).text).toContain("DVOL used: 55.");
+  });
+
   test("unavailable with no option held: the bot's reason, and nothing said about a perpetual", () => {
     const summary = { ...structuredClone(unavailable.bot.summary), holding: { legs: 0 } };
     const { text } = worstCasePassage("btc", { summary, nowMs: NOW });
