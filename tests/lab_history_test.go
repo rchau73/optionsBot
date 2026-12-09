@@ -273,25 +273,26 @@ func TestLabHistory_FinishedRunHasHistory(t *testing.T) {
 	_, to := compare.LabHistoryWindow(labNow)
 	rows := labHistoryRows(to, []float64{50, -20, 0})
 	h := compare.BuildHistory(compare.WindowReport{Unit: compare.Week, Rows: rows}, rows[0].From, to, 1)
-	var analysed bool
+	analysed := 0 // one analysis call per run
 	analyze := func(_ context.Context, report string) error {
-		// The analysis reads the 7-day report: no history in its input.
-		if data, _ := os.ReadFile(report); strings.Contains(string(data), `"history":`) {
-			t.Errorf("the analysis got the history:\n%s", data)
+		// The analysis reads the report after the history pass (#1030).
+		if data, _ := os.ReadFile(report); !strings.Contains(string(data), `"history":`) {
+			t.Errorf("the analysis did not get the history:\n%s", data)
 		}
-		analysed = true
+		analysed++
 		return nil
 	}
 	run, calls := historyCompare(t, o, func(_ context.Context, dir string) error {
-		// During the pass the run is done and says the history is running.
-		if req := labRequest(t, o, labReqID); req.Status != compare.StatusDone || req.HistoryNote != compare.HistoryRunning {
+		// During the pass the run is done (confirmable), says the history is
+		// running and its analysis is pending.
+		if req := labRequest(t, o, labReqID); req.Status != compare.StatusDone || req.HistoryNote != compare.HistoryRunning || !req.AnalysisPending {
 			t.Errorf("during the pass: request %+v", req)
 		}
 		if st := reportHistoryStatus(t, dir); st == nil || st.State != compare.HistoryStateRunning || !st.StartedAt.Equal(labNow) {
 			t.Errorf("during the pass: report status %+v", st)
 		}
-		if !analysed {
-			t.Error("the history ran before the analysis")
+		if analysed > 0 {
+			t.Error("the analysis ran before the history")
 		}
 		return compare.AddHistory(dir, h)
 	})
@@ -313,6 +314,9 @@ func TestLabHistory_FinishedRunHasHistory(t *testing.T) {
 		t.Fatalf("calls %q", *calls)
 	}
 	req := labRequest(t, o, labReqID)
+	if analysed != 1 || req.AnalysisPending {
+		t.Errorf("analysis calls %d, request %+v", analysed, req)
+	}
 	if req.Status != compare.StatusDone || req.RunID != "20261105T010000Z" || req.HistoryWeeks == nil || *req.HistoryWeeks != 12 || req.HistoryNote != "" {
 		t.Fatalf("request %+v", req)
 	}

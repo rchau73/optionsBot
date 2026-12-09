@@ -5,6 +5,11 @@ A manager's parameter change is studied offline before anyone decides on it:
 1. `cmd/compare` (#186, #301) runs the current and the proposed settings through the backtest, the replay of the recorded books and the stress shocks → `data/compare/<time>/report.md|json`.
    `-neighbours <key>` (#495) adds the fragility check: the proposed config re-run with that setting at −20 %, −10 %, +10 % and +20 % (rounded to the catalogue's step, clipped to its range; a value `Validate` refuses is skipped with the reason) and the return, worst week, drawdown and fees of each.
    A cliff is flagged where the worst week or drawdown moves by more than 1 pp of equity between adjacent values or the return flips sign (`compare.CliffPP`, its reason in `internal/compare/neighbours.go`).
+   **Coins** (#949): BTC, ETH and mvp's USDC-settled SOL and XRP (`config_sol.yaml`, `config_xrp.yaml`).
+   The report's `unit` is the replay's and the stress's money: the coin for BTC and ETH, USDC for SOL and XRP; `report.md` heads those sections with it, so a SOL run shows no figure in SOL or BTC.
+   The daily backtest prices coin-settled options only, and its data (`cmd/gendata`) is BTC: it is not run for SOL or XRP, nor on data of another coin (an ETH run on the BTC data), and the report says why in one sentence (`compare.BacktestRefusal`) instead of a wrong number.
+   The standard stress shocks (`cmd/stress`) model a coin-settled book, so a SOL or XRP run skips them with a note (`compare.StressLinearNote`); its figures are the replay's, priced in USDC with linear fees and whole contracts (#832), and the replay's starting balance is the account's USDC margin balance.
+   With few recorded SOL or XRP books the thin-replay rule below applies: the run says how many days were covered, and gives no confirm token.
    `-neighbours` is repeatable (#1017): each number setting is checked on its own; a `[]` key moves every element together, as `-set` does, and is listed as not checked when its elements hold different values.
    A setting that is not a number (a choice, on/off or text) or not in the catalogue is listed as not checked, with the reason; it never stops the run.
    `-neighbours-timeout` bounds the checks together: a setting whose neighbours had not all run by then is listed as not checked ("the check did not finish within its … time limit"), never with partial rows, and the report is written whole.
@@ -34,7 +39,7 @@ A manager's parameter change is studied offline before anyone decides on it:
    The status goes `running`, then `done` with the report's id (`run_id`, and the report's `replay_days` and `window_days`, #926) or `failed` with a short reason, and the queue moves on; a request still queued a day after it was made is `expired`, one a stopped runner left `running` is `failed`.
    Each person may have 3 requests waiting or running.
    `GET /api/lab/runs` lists the requests without a report yet under `requests`, with their status; a done run is a row of `runs` as before.
-   After a run is done the runner writes its AI analysis beside the report (#792, `cmd/analyze`'s code, one call per run, `ANTHROPIC_API_KEY` from the runner's environment); without the key, on a model error or a failed check the run stays done and its file gets a `note` ("analysis not written: <reason>").
+   After a run is done (and its history pass, item 11) the runner writes its AI analysis beside the report (#792, `cmd/analyze`'s code, one call per run, `ANTHROPIC_API_KEY` from the runner's environment); without the key, on a model error or a failed check the run stays done and its file gets a `note` ("analysis not written: <reason>").
    The analysis stays withheld behind `L10_ANALYSIS_GATE_OPEN`, and `GET /api/lab/runs` does not return the note.
    The runner is scheduled (#876): the agents' tick (`scripts/agents/lab.sh`, every 6 minutes, in the background) runs it on the mvp clone's queue when a request is queued and no run holds the lock.
    It files one Triage bug (`E9`, ids and ages only) for a request queued over 2 hours or left `running` by a runner that died; the runner still runs by hand from the environment the monitor reads (its `data/compare` is the monitor's `COMPARE_DIR`).
@@ -85,7 +90,7 @@ A manager's parameter change is studied offline before anyone decides on it:
    Target for the gap: set after the first four recorded changes; only an assumption exists today.
 
 10. `cmd/labpr` (#862) opens the draft pull request of a ready candidate, run by hand only (`docs/operations.md` "Lab candidates").
-   Branch `lab/<run id>` from `origin/main` changes only the recorded values, in the shipped config and its twin (`config_btc.yaml` and `config_btc.mvp.yaml` stay different only in `gex_direction`), and the generated files `scripts/regen.sh` rewrites.
+   Branch `lab/<run id>` from `origin/main` changes only the recorded values, in the shipped config and its twin (`config_btc.yaml` and `config_btc.mvp.yaml` stay different only in `gex_direction`; ETH, SOL and XRP have none, so their PR changes their one file), and the generated files `scripts/regen.sh` rewrites.
    The PR body carries the run id, the old and new values, the headline numbers in percentages labelled "backtested, not a forecast", the fragility flags, the risks, the requester as the 8-character hash and a line that the merge is the approval; no name, account or amount, and not the AI analysis.
    Since #998 the headline numbers include each standard shock's current and proposed return, lowest equity and highest maintenance margin, and the not-modelled line.
    A refused or missing candidate exits 2 and opens nothing, `-dry-run` prints the branch, the diff and the body and touches nothing, and a second run reports the PR already open (one per run id).
@@ -105,7 +110,9 @@ A manager's parameter change is studied offline before anyone decides on it:
    The run is published `done` with its report marked `history_status` `running` (`compare.MarkHistory`) and its request `history_note` "history running"; the preview then says "the 12-week history is still being computed: look again later".
    A failed pass marks it `not_run` with the reason, and the preview says "the 12-week history was not run for this run: <reason>"; a written history removes the status.
    A runner that stopped mid-pass is recorded as not run by the next runner pass; the preview treats a status still `running` after 90 minutes as stopped.
-   The AI analysis runs before the history pass, so it reads the 7-day report only.
+   The AI analysis runs after the history pass (#1030), still one call per run, so it judges the change on the 12 weeks as well as the 7 days.
+   Its check (`missing_caveat`, `docs/ai-analysis.md`) requires one sentence saying the 7-day result and the history disagree when the 7-day net return favours one side and the history's weeks better and worse the other, one naming the missing weeks, and, when the pass failed or timed out, one saying the history was not run (the analysis then reads the 7-day report).
+   The run is published `done` and confirmable with `analysis_pending` in its request file; a runner that stopped before the analysis leaves the mark and the next runner pass makes the call (the agents' tick starts one for such a run even with nothing queued, `lab_queue.py action`), or notes why it could not, so no run silently goes without its analysis or its note.
    The lab follow-up (`cmd/labfollow`) and `cmd/labpr`'s body carry one history line (`compare.HistoryLine`): counts and percentages, or "not run".
    `cmd/labstats` reports the median minutes to a finished run before the history pass and with it, each against the 30-minute target, the done runs with a backtest history of 12 of 12 weeks (the metric) and those whose pass failed; a run whose pass is still running is counted apart, in neither median.
 

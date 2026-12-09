@@ -65,7 +65,7 @@ type LabData struct {
 	PolicyNote string                `json:"policy_note"`
 	Settings   []LabSetting          `json:"settings"`
 	Fixed      map[string]string     `json:"fixed"`   // fixed key → its value in code
-	Configs    map[string]*LabConfig `json:"configs"` // by underlying (BTC, ETH)
+	Configs    map[string]*LabConfig `json:"configs"` // by underlying (BTC, ETH, SOL, XRP)
 }
 
 // LabSettings builds the lab data from the catalogue and the shipped
@@ -203,8 +203,9 @@ func addCrossBounds(lc *LabConfig, c *Config) {
 }
 
 // LabShippedConfigs are the configs the lab answers for, by underlying: the
-// files the stable bots run (mvp's BTC differs only in gex_direction).
-var LabShippedConfigs = map[string]string{"BTC": "config_btc.yaml", "ETH": "config_eth.yaml"}
+// files the stable bots run (mvp's BTC differs only in gex_direction) and
+// mvp's USDC-settled SOL and XRP bots (#949).
+var LabShippedConfigs = map[string]string{"BTC": "config_btc.yaml", "ETH": "config_eth.yaml", "SOL": "config_sol.yaml", "XRP": "config_xrp.yaml"}
 
 // ShippedLabSettingsJSON loads the shipped configs under root and renders
 // the lab data (cmd/paramdocs).

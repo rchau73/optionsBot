@@ -5,6 +5,8 @@ It measures only: no component or colour changes with it.
 The fixes come with the E12 UI stories, once the prototype (#654) is approved.
 For each failing contrast pair, the nearest passing colours and what each does to the same token's other pairs are in [`responsive-a11y-contrast-candidates.md`](responsive-a11y-contrast-candidates.md) (#878), the designer's decision sheet.
 
+Parity, what desktop shows and does that a phone does not, is measured apart: [`responsive-phone-parity.md`](responsive-phone-parity.md) (#996), generated from `frontend/test/phoneParity.js`.
+
 ## The bar
 
 - **Contrast:** WCAG 2.x AA — 4.5:1 for body text, 3:1 for large text (24 px, or 18.66 px bold).
@@ -188,6 +190,26 @@ Ranked by pages affected, with what each fix needs:
 | 4 | Details has 80 or more Tab stops before its end (each row's controls) | Tab stops | 1: Details | whether rows need a skip link or fewer stops per row | designer |
 
 No page has a control without a visible focus, and no page's Tab order departs from its reading order; Sign in passes every check.
+
+## Data use per page
+
+**Data use (#1029), report-only.** `npm run test:phone` opens each menu page at 360 px with a bot chosen (`?bot=btc`, as the menu's links do), counts every response for a minute while visible and for 15 s while hidden, and writes `frontend/e2e/data-use-report.json` (`frontend/docs/testing.md` "Data use per page").
+Measured on 2026-12-09, locally, on `cmd/monitor-demo` (BTC and ETH, simulated data; the monitor's default 1 s refresh), heaviest first:
+
+| Page | Requests/min visible | KB/min visible | Requests/min hidden | Bot requests hidden |
+| --- | --- | --- | --- | --- |
+| overview | 949 | 15510.0 | 0 | 0 |
+| account | 967 | 14589.0 | 0 | 0 |
+| details | 955 | 14582.2 | 0 | 0 |
+| positions | 25 | 690.7 | 0 | 0 |
+| how-it-works | 25 | 74.8 | 0 | 0 |
+| worst-case | 13 | 68.1 | 0 | 0 |
+| activity | 5 | 21.8 | 0 | 0 |
+| income | 2 | 8.6 | 0 | 0 |
+
+A hidden page asks for nothing (the metric: 0 requests per minute while hidden).
+The three pages on the every-second poll (`useMonitor`: Overview, Account, Details) read about 15 MB a minute each while visible, about 0.9 GB an hour; every other page reads under 1 MB a minute.
+Changing the visible refresh interval is a later decision from these figures; this change leaves it as it is.
 
 ## What passes
 

@@ -2,11 +2,13 @@ package compare
 
 import (
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,6 +53,15 @@ func Load(p Paths, from, to time.Time, equity float64, notes io.Writer) (Inputs,
 			in.CSV = ""
 		}
 	}
+	if in.CSV != "" {
+		csvCoin, err := CSVUnderlying(in.CSV)
+		if err != nil {
+			note("backtest data not read: %v", err)
+		}
+		if why := BacktestRefusal(in.Base.Underlying, csvCoin); why != "" {
+			in.CSV, in.BacktestNote = "", why
+		}
+	}
 	if in.Market != "" {
 		warm := from.Add(-evidence.WarmUp)
 		if in.Snaps, err = recorder.ReadDir(in.Market, warm, lastInstant(to)); err != nil {
@@ -74,7 +85,8 @@ func Load(p Paths, from, to time.Time, equity float64, notes io.Writer) (Inputs,
 		}
 		if equity <= 0 {
 			acct := filepath.Join(in.StressDir, "account.json")
-			in.Equity = replay.ReadEquity(acct, in.Base.Underlying)
+			// The settlement currency's balance: USDC for SOL and XRP (#949).
+			in.Equity = replay.ReadEquity(acct, config.SettlementCurrency(in.Base.Underlying))
 			in.EquitySource = acct + " (margin balance when captured)"
 		}
 	}
@@ -89,6 +101,10 @@ func RunStress(in *Inputs, stressCmd string) {
 		in.StressNote = "no captured book (-stress)"
 		return
 	}
+	if config.IsLinear(in.Base.Underlying) {
+		in.StressNote = StressLinearNote(in.Base.Underlying)
+		return
+	}
 	bot := strings.ToLower(in.Base.Underlying)
 	base := evidence.Inputs{Bot: bot, StressDir: in.StressDir, Cfg: in.Base}
 	evidence.RunStress(&base, stressCmd)
@@ -99,6 +115,34 @@ func RunStress(in *Inputs, stressCmd string) {
 	proposed := evidence.Inputs{Bot: bot, StressDir: in.StressDir, Cfg: in.Proposed}
 	evidence.RunStress(&proposed, stressCmd)
 	in.BaseStress, in.ProposedStress, in.StressBookAt = base.Stress, proposed.Stress, base.StressBookAt
+}
+
+// StressLinearNote is why the standard shocks do not run for a USDC-settled
+// coin (#949): cmd/stress's shock model holds the book and the margin in the
+// coin, so its figures would be wrong in USDC.
+func StressLinearNote(underlying string) string {
+	return fmt.Sprintf("the standard shocks model coin-settled books only, so they cannot run %s's USDC-settled options", strings.ToUpper(underlying))
+}
+
+// CSVUnderlying is the underlying of the backtest data's first row (its
+// "underlying" column); "" when the file has no row or no such column.
+func CSVUnderlying(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	r := csv.NewReader(f)
+	header, err := r.Read()
+	if err != nil {
+		return "", nil // an empty file: the backtest says so itself
+	}
+	col := slices.Index(header, "underlying")
+	row, err := r.Read()
+	if col < 0 || err != nil || col >= len(row) {
+		return "", nil
+	}
+	return row[col], nil
 }
 
 // OutDir is the report's folder: <root>/<UTC time>.

@@ -32,7 +32,7 @@ describe("Scenario: income books the hedge", () => {
   it("shows a Futures hedge column with the month's source, inside the result", () => {
     render(<IncomeView bot="btc" income={fixture({ months: [hedged()] })} />);
     expect(screen.getByRole("columnheader", { name: "Futures hedge" })).toBeInTheDocument();
-    const row = screen.getByRole("row", { name: /Nov/ });
+    const row = within(screen.getByRole("region", { name: "Each month, where the money came from" })).getByRole("row", { name: /Nov/ });
     expect(row).toHaveTextContent("+0.00030 BTC");
     expect(row).toHaveTextContent("+0.01430 BTC");
     expect(screen.getByText(/open gain or loss is not here/)).toBeInTheDocument();
@@ -235,7 +235,7 @@ describe("page states", () => {
   test("a failed refresh keeps the last figures and says so", () => {
     render(<IncomeView bot="btc" income={fixture()} error="502" />);
     expect(screen.getByRole("status")).toHaveTextContent("Last refresh failed (502)");
-    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getAllByRole("table").length).toBeGreaterThan(0);
   });
 });
 
@@ -274,7 +274,7 @@ describe("the page with its data hook", () => {
     try {
       render(<IncomePage bot="btc" />);
       expect(screen.getByText("Loading the income…")).toBeInTheDocument();
-      expect(await screen.findByRole("table")).toBeInTheDocument();
+      expect(await screen.findByRole("region", { name: "Each month, where the money came from" })).toBeInTheDocument();
       expect(global.fetch).toHaveBeenCalledWith("/api/bots/btc/income", expect.anything());
       expect(screen.getByRole("button", { name: "USD" })).toHaveAttribute("aria-pressed", "true");
       expect(row("Aug 2026")).toHaveTextContent("+$1,140");

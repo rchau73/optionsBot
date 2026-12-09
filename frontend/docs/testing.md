@@ -76,6 +76,16 @@ No finding fails it and it reads no baseline; only a write to `/api` no route an
 It is not in CI: the WebKit browser and its system libraries are a second install of the job, and its run time has not been measured on CI's runner yet; `npm run test:phone` stays Chromium only.
 The ranked findings of a reviewed run go in `docs/product/responsive-a11y-baseline.md` "Content states and the WebKit pass".
 
+### Data use per page
+
+**Data use (#1029), report-only.** Every poller of the monitor goes through `pollWhileVisible` (`lib/poll.js`): while `document.visibilityState` is hidden it asks for nothing, and on return it reads at once, then resumes its interval.
+`npm run test:phone` also runs `e2e/datause.spec.js`: each menu page at 360 px, every response counted for a minute while visible, then for 15 s while hidden (`DATA_USE_WINDOWS_MS` in `e2e/dataUse.js`).
+In CI (`CI` set) the visible window is 10 s (`DATA_USE_CI_WINDOWS_MS`): CI needs only the hidden check, and the ranking for the baseline doc comes from a run with the full minute.
+The page is told it is hidden by a `visibilitychange` event, as a phone's browser in the background does; headless Chromium keeps every tab visible.
+It writes `e2e/data-use-report.json` (git-ignored): per page and state the requests (bot data `/api/bots/…`, other `/api`, assets), bytes and per-minute figures, and `ranked`, heaviest visible page first; the log prints the same ranking as a table.
+It reads no baseline and fails only on a bot data request sent while hidden; the ranking of a reviewed run goes in `docs/product/responsive-a11y-baseline.md` "Data use per page".
+`npm run test:phone -- datause.spec` runs it alone; `__tests__/poll-visibility.test.jsx` covers the loop, the pollers while hidden and the report's helpers in Jest.
+
 ### In CI
 
 **The CI job (#739).** CI's "Phone viewport check" job (`.github/workflows/ci.yml`, `phone`) sets up Go and Node, runs `npx playwright install --with-deps chromium`, then `npm run test:phone`, the full set of widths (Chromium only).
@@ -110,6 +120,20 @@ It checks, from the rendered text, one answer per question of the usability kit'
 In drawdown each loss must be in the same element, place and size as the baseline's gain, and not folded away; in mixed the open positions stay apart from the month's result.
 A failure names the scenario, the layout (desktop or phone) and the question.
 `test/demoScenarios.json` is what `cmd/monitor-demo` serves on `/api/positions`, `/api/status` and `/api/summary`; `tests/usability_keys_test.go` checks it against the kit's keys and rewrites it with `go test ./tests -run TestUsabilityKeys_FrontendScenariosAnswerTheKeys -args -update-scenarios` when the demo changes.
+
+## Phone parity
+
+**Phone parity (#996, epic E12).** `__tests__/phone-parity.test.jsx` renders `Monitor` on the fixture states of `test/phoneParityStates.js` (the shared result and demo fixtures, plus halted, frozen, held back, stale, bot down and monitor server down) and reads the desktop and phone layouts apart.
+`test/phoneParity.js` is the one inventory: each fact or action of the desktop overview, whether it is a risk item, and its phone status: `on_screen`, `elsewhere` (page and taps from the phone overview) or `missing` (with one recommendation).
+Text only a screen reader gets, and text folded away, does not count as shown.
+The test fails on:
+- a desktop region, heading, button, link or alert that no entry's `covers` matches, naming it;
+- an `on_screen` item the phone overview stops showing, or an `elsewhere` item its page does not show, naming the item and the state;
+- a `missing` item the phone overview now shows, asking for the entry to be updated;
+- width-dependent code under `app/` or `components/` (`sm:hidden`, `sm:block`, `max-sm:`, `PHONE_QUERY`, `matchMedia`) that `WIDTH_BRANCHES` does not list;
+- a committed `docs/product/responsive-phone-parity.md` that differs from the inventory (`UPDATE_PARITY_SHEET=1 npm test -- phone-parity` rewrites it).
+
+An item the desktop overview shows only in a new situation needs a fixture state for it, or the completeness check cannot see it.
 
 ## Accessibility baseline
 
