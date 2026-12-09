@@ -192,9 +192,9 @@ Each rule's history, numbers and mechanics continue in `internal/strategy/CLAUDE
   → flatten at market with retries on a detached context, the book matched to the exchange's shorts before each pass (`syncBookToExchange`, no drift confirmation) and the exchange checked flat at the end
   → close the bot's own perpetual too: the hedge ledger's size at most, capped by the exchange, the rest left and journaled (`flattenPerp`, `perp_left_open`, #667) → stay idle (don't exit; Docker would restart into trading).
 - **Futures hedge experiment** (`futureshedge.go`, #657; off unless switched from the monitor, `data/hedge_mode.json`, testnet only); stops, exits and the MM cut still close legs:
-  - `delta`: the GEX shed closes nothing (`shed_hedged`), the perpetual holds the **coin** delta (`TotalCoinDelta`) within 5 % of the margin balance (IOC, ≤ 12 orders/h);
+  - `delta`: the GEX shed closes nothing (`shed_hedged`), the perpetual holds the **coin** delta (`TotalCoinDelta`) within 5 % of the balance (IOC, ≤ 12 orders/h);
     a hedge that cannot trade, or a one-sided book, gives the shed back (#664, #813).
-  - `breakout` (`breakout.go`): the shed works; the perpetual holds 50 % of the balance long or short by the daily swing breakouts, flipped at a 25 % emergency stop; a late join has its own 25 % stop.
+  - `breakout` (`breakout.go`): the shed works; the perpetual holds 50 % of the balance long or short by daily swing breakouts: BTC flips (a 25 % stop), ETH exits on swings (#1040); a late join has its own stop.
 - **Startup** (reconcile, regrouping, slot assignment: `internal/strategy/CLAUDE.md`).
   **No new risk without fresh GEX** (`gexready.go`, pure `GEXWaitReason`): with GEX wired, entries (`gex_wait` skip), top-ups and repairs wait until the first snapshot and whenever it is older than `GEXStaleAfter` (5 min)
   — before it the regime and trend are unknown (2026-10-09: both bots sold puts seconds after a restart into a negative, bear market).

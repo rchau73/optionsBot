@@ -17,7 +17,7 @@ export const BREAKOUT_COLOR = "#5eead4";
 const positive = (v) => isNumber(v) && v > 0;
 const day = (iso) => (typeof iso === "string" && !iso.startsWith("0001-") ? iso.slice(0, 10) : null);
 const sideWord = (side) => (side > 0 ? "long" : side < 0 ? "short" : null);
-const EVENT = { open: "opened", flip: "flipped", emergency: "emergency flip", flat: "closed" };
+const EVENT = { open: "opened", flip: "flipped", emergency: "emergency flip", flat: "closed", stop: "stopped", target: "exit" };
 
 /** Whole percent between a price and its reference. */
 const pctOf = (price, ref) => Math.round((Math.abs(price - ref) / ref) * 100);
@@ -33,8 +33,8 @@ function away(spot, price) {
  * (no hedge answer, the hedge off, the delta method). With the method on but
  * the data missing or old: { unknown: "<why>" } and no line.
  * Otherwise: { side: "long" | "short" | null, entry, emergency, resistance,
- * support, confirmHigh, lines: [{ key, price, label }] (key: resistance, support,
- * entry, joinstop, emergency), stopped, signals: [{ date,
+ * support, confirmHigh, stop, lines: [{ key, price, label }] (key: resistance, support,
+ * entry, joinstop, emergency, stop), stopped, signals: [{ date,
  * side, event, price, label }], sentences: [..], text }.
  * hedge: /api/hedge's `hedge`; spot: the coin's price; stale: the bot's own
  * answer is old (bot.stale).
@@ -54,6 +54,10 @@ export function breakoutView(hedge, spot, { now = Date.now(), stale = false } = 
   const resistance = positive(b.resistance) ? b.resistance : null;
   const support = positive(b.support) ? b.support : null;
   const confirmHigh = side !== "long" && positive(b.confirm_high) ? b.confirm_high : null;
+  // ETH's rule set (#1040): a stop at the opposite swing, capped and trailed,
+  // and an exit after N new swings in favour; flat between trades.
+  const stop = side && positive(b.stop_price) ? b.stop_price : null;
+  const exitSwings = isNumber(b.exit_swings) && b.exit_swings > 0 ? b.exit_swings : null;
 
   // The bot's own trade (#1036 follow-up): a side joined days after its
   // breakout has its own stop 25 % against the join; once hit, it holds nothing
@@ -69,12 +73,17 @@ export function breakoutView(hedge, spot, { now = Date.now(), stale = false } = 
   if (entry && !stopped) lines.push({ key: "entry", price: entry, label: `hedge ${side} entry ${formatUSD(entry)}` });
   if (joinStop) lines.push({ key: "joinstop", price: joinStop, label: `hedge own stop ${formatUSD(joinStop)}` });
   if (emergency && !stopped) lines.push({ key: "emergency", price: emergency, label: `emergency flip ${formatUSD(emergency)}` });
+  if (stop && !stopped) lines.push({ key: "stop", price: stop, label: `hedge stop ${formatUSD(stop)}` });
 
   const sentences = [];
+  const closedBy = { stop: "its stop", target: `the ${exitSwings ?? "last"} new swings in favour`, flat: "an opposite breakout with no side to open" }[b.event];
+  const last = Array.isArray(b.signals) && b.signals.length ? b.signals[b.signals.length - 1] : null;
   sentences.push(
     side
       ? `Hedge ${side} since ${day(b.since) ?? "an unknown day"}${b.live ? " (today, before the close)" : ""} at ${formatUSD(entry)}.`
-      : `Hedge holds no side yet: no breakout in ${b.days} daily candles.`,
+      : closedBy && day(b.since)
+        ? `Hedge flat since ${day(b.since)}${b.live ? " (today, before the close)" : ""}${positive(last?.price) ? ` at ${formatUSD(last.price)}` : ""}, closed by ${closedBy}: it holds nothing until the next breakout.`
+        : `Hedge holds no side yet: no breakout in ${b.days} daily candles.`,
   );
   if (stopped) {
     sentences.push(
@@ -97,14 +106,14 @@ export function breakoutView(hedge, spot, { now = Date.now(), stale = false } = 
     if (support) {
       const past = positive(spot) && spot <= support;
       sentences.push(`A daily close under ${formatUSD(support)} flips it short${past ? ": spot is under it now, today's close decides" : away(spot, support) ? ` — ${away(spot, support)}` : ""}.`);
-    } else sentences.push("No swing low to break yet: only the emergency stop flips it.");
+    } else sentences.push(stop ? "No swing low to break yet: only its stop closes it." : "No swing low to break yet: only the emergency stop flips it.");
   } else if (side === "short" && !confirmHigh) {
     if (resistance) {
       const past = positive(spot) && spot >= resistance;
       sentences.push(
         `A daily close above ${formatUSD(resistance)} flips it long, ${upNote}${past ? ": spot is above it now, today's close decides" : away(spot, resistance) ? ` — ${away(spot, resistance)}` : ""}.`,
       );
-    } else sentences.push("No swing high to break yet: only the emergency stop flips it.");
+    } else sentences.push(stop ? "No swing high to break yet: only its stop closes it." : "No swing high to break yet: only the emergency stop flips it.");
   } else if (!side) {
     if (resistance && !confirmHigh) sentences.push(`A daily close above ${formatUSD(resistance)} opens it long, ${upNote}.`);
     if (support) sentences.push(`A daily close under ${formatUSD(support)} opens it short.`);
@@ -116,6 +125,20 @@ export function breakoutView(hedge, spot, { now = Date.now(), stale = false } = 
     sentences.push(`A price ${worse} ${formatUSD(emergency)}${pct ? ` (${pct} % ${dir} the signal's entry)` : ""} flips it at once${away(spot, emergency) ? ` — ${away(spot, emergency)}` : ""}.`);
   }
 
+  if (stop && !stopped) {
+    const worse = side === "short" ? "at or above" : "at or under";
+    const swing = side === "short" ? "swing high" : "swing low";
+    const cap = isNumber(b.stop_cap_pct) && b.stop_cap_pct > 0 ? `, at most ${b.stop_cap_pct} % from the entry` : "";
+    sentences.push(
+      `A price ${worse} ${formatUSD(stop)} (the last ${swing}${cap}, moved with each new swing in its favour) closes it until the next breakout${away(spot, stop) ? ` — ${away(spot, stop)}` : ""}.`,
+    );
+  }
+  if (stop && exitSwings && !stopped) {
+    const swing = side === "short" ? "swing low under" : "swing high above";
+    const n = isNumber(b.swings_in_favour) ? b.swings_in_favour : 0;
+    sentences.push(`It also closes at the close of the ${{ 1: "1st", 2: "2nd", 3: "3rd" }[exitSwings] ?? `${exitSwings}th`} new ${swing} its entry (${n} of ${exitSwings} so far).`);
+  }
+
   const signals = (Array.isArray(b.signals) ? b.signals : [])
     .filter((s) => day(s?.date))
     .map((s) => {
@@ -123,7 +146,7 @@ export function breakoutView(hedge, spot, { now = Date.now(), stale = false } = 
       return { date: day(s.date), side: word, event: s.event, price: s.price, label: `${word ? `${word} ` : ""}${EVENT[s.event] ?? s.event} ${formatUSD(s.price)}` };
     });
 
-  return { side, entry, emergency, resistance, support, confirmHigh, stopped, lines, signals, sentences, text: sentences.join(" ") };
+  return { side, entry, emergency, resistance, support, confirmHigh, stop, stopped, lines, signals, sentences, text: sentences.join(" ") };
 }
 
 /** The lines' prices that may stretch the price axis: those within BREAKOUT_AXIS_PCT of spot. */
