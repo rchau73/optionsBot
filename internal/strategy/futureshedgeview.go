@@ -56,6 +56,15 @@ type HedgeView struct {
 	// type only (#813); "" while it hedges.
 	StoodDown string        `json:"stood_down,omitempty"`
 	Benchmark hedge.Summary `json:"benchmark"`
+	// Method is how the perpetual is sized: "delta" (holds the book's delta,
+	// replaces the shed) or "breakout" (a fixed share long or short by the
+	// daily swing breakouts, the shed keeps working). Breakout is that
+	// method's signal and target (nil under the delta method or before the
+	// first candles).
+	Method            string         `json:"method"`
+	Breakout          *BreakoutState `json:"breakout,omitempty"`
+	BreakoutTargetUSD float64        `json:"breakout_target_usd,omitempty"`
+	BreakoutSharePct  float64        `json:"breakout_share_pct,omitempty"`
 	// Testnet: the hedge is only ever on a test account's prices.
 	Testnet bool `json:"testnet"`
 	// The real perpetual's closed result and fees (coin, from the ledger).
@@ -105,9 +114,14 @@ func (s *Strategy) hedgeView(now time.Time) HedgeView {
 		OrdersLastHour: len(pruneHour(append([]time.Time(nil), s.fh.sent...), now)), MaxPerHour: config.FixedFuturesHedgeMaxPerHour,
 		ShedNow:   shedSideWord(s.fh.shedSide),
 		StoodDown: standDownWords(s.fh.stoodDown, s.fh.mode.Enabled),
+		Method:    s.fh.mode.MethodOf(),
 		Benchmark: s.hedgePricing().Summarise(s.fh.mode.Ledger, p.RealizedFunding, mark, spot),
 		Halted:    s.fh.health.Halted(), HaltReason: s.fh.health.HaltReason, HaltedAt: s.fh.health.HaltedAt, RecheckAt: s.fh.health.RecheckAt,
 		NotHolding: s.fh.health.NotHolding(config.FixedFuturesHedgeUnfilledCycles),
+	}
+	if v.Method == hedge.MethodBreakout && s.fh.bo.state.Days > 0 {
+		st := s.fh.bo.state
+		v.Breakout, v.BreakoutTargetUSD, v.BreakoutSharePct = &st, s.fh.bo.target, config.FixedBreakoutHedgeSharePct
 	}
 	// The real perpetual is only read while the mode is on; what a failed
 	// close left open still counts.

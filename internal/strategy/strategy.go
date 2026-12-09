@@ -51,6 +51,7 @@ type Strategy struct {
 	oi           OISource      // may be nil
 	history      PnLRecorder   // may be nil
 	futures      FuturesTrader // may be nil: no futures hedge (#657)
+	candles      DailyCandles  // the breakout hedge's daily candles; nil = from exch
 	fh           futuresHedge  // the futures hedge experiment (futureshedge.go; decision loop only)
 	shadow       *shadow.Book  // may be nil: no shadow legs (shadowlegs.go, #676; decision loop only)
 	pnl          *pnlBook
@@ -205,6 +206,7 @@ func New(cfg *config.Config, d Deps) *Strategy {
 		rebalanceCh:      make(chan rebalanceReq, 1),
 		hedgeCh:          make(chan hedgeReq, 1),
 		futures:          d.Futures,
+		candles:          d.Candles,
 		shadow:           d.ShadowLegs,
 		pendingStrangles: make(map[string]*pendingStrangle),
 	}
