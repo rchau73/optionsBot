@@ -58,6 +58,9 @@ func WriteMarkdown(w io.Writer, r Report) error {
 
 	rp := r.Replay
 	p("## Replay of recorded books (%s)\n\n", u)
+	if r.ReplayDays > 0 { // none: the note below already says there is no recorded book
+		p("%s.\n\n", CoverageLine(r.ReplayDays, r.WindowDays))
+	}
 	if !rp.Ran {
 		p("Not run: %s.\n\n", orNote(rp.Note, rp.Base.Error, rp.Proposed.Error))
 	} else {
@@ -121,8 +124,19 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	if r.Windows != nil {
 		writeWindows(b, *r.Windows, u)
 	}
-	if r.Neighbours != nil {
-		writeNeighbours(b, *r.Neighbours, u)
+	for _, nb := range r.FragilityChecks() {
+		writeNeighbours(b, nb, u)
+	}
+	if len(r.NeighboursNotChecked) > 0 {
+		b.WriteString("## Fragility not checked\n\n")
+		b.WriteString("These settings were asked for and not checked: no cliff is known for them either way.\n\n")
+		for _, nc := range r.NeighboursNotChecked {
+			fmt.Fprintf(b, "- `%s`: %s.\n", nc.Key, nc.Reason)
+		}
+		b.WriteString("\n")
+	}
+	if r.History != nil {
+		b.WriteString(HistoryMarkdown(*r.History, u))
 	}
 	_, err := io.WriteString(w, b.String())
 	return err

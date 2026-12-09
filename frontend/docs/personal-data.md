@@ -90,6 +90,20 @@ Never sent in an event or a log line.
 | `free_text` | Optional free text, which may hold anything the person types | erased after `SURVEY_TEXT_RETENTION_DAYS` (730, 24 months) by the daily retention job (#849; needs legal review, C2), or with the row if sooner |
 | `created_at` | When it was given | with the row |
 
+## The exit-reason count (`exit_reasons.json`, not in `auth.db`)
+
+`data/monitor/exit_reasons.json` beside the database (#947, [surveys plan](../../docs/product/analytics/surveys.md) §3): the anonymous weekly count of the reasons people gave when they deleted their own account.
+Written only with `EXIT_REASON_COUNTS=on` (off by default until counsel answers C4), and only for a person who said yes to analytics and picked a reason; owner-only (0600), rewritten whole through a temp file.
+It holds `{"weeks": {"<ISO week>": {"<reason_code>": <count>}}}` and nothing else: no user id, session, username, free text or time finer than the week.
+It is not deleted with a person, because nothing in it points to one; see the questions for the one case where it could (C4).
+Not in "Download my data" (it holds nothing of a person's).
+
+| Field | Purpose | Retention |
+| --- | --- | --- |
+| ISO week | The week the account was deleted | dropped once older than `EVENT_RETENTION_DAYS` (395, 13 months), when the file is next written |
+| reason code | One of the exit question's codes; any other is counted as `other` | same |
+| count | How many leavers gave it that week | same |
+
 ## `notification_reads` and `notification_settings`
 
 State of the notification bell, per person.
@@ -151,7 +165,7 @@ They hold counts only: no username, IP address, password, token or reset link; a
 
 | Store | Purpose | Retention |
 | --- | --- | --- |
-| Digest files, `data/agents/security/<week>/<env>/digest.md` and `.json` | The week's counts, the chain check and the date of the last admin-role change; the md is also the usage report's "Security" section | as long as the host keeps the agents' state; nothing deletes them today |
+| Digest files, `data/agents/security/<week>/<env>/digest.md` and `.json` | The week's counts, the chain check, the date of the last admin-role change and the access review's counts (people per role, managers with no account link, unused accounts; #919, no name or account id); the md is also the usage report's "Security" section | as long as the host keeps the agents' state; nothing deletes them today |
 | Alert IDs raised, `data/agents/security/<env>.alerts` | So one pattern never alerts twice: the rule, the UTC day or time and, for failed sign-ins and a promotion, a 12-character SHA-256 prefix of the username (a pseudonym: whoever holds the user list can match it), never the name | same; grows by one line per alert |
 | Notifications | The digest's one-line headline and each alert's text, shown on the Mac that runs the agents | the Mac's notification centre |
 
@@ -189,6 +203,7 @@ The admin's CLI export (`events_exported`) and the Audit page's CSV export are u
 The self-delete (#543) and an admin's deletion run the same steps:
 - removed: the `users` row with its consent, every session, reset links, account links, notification state (`notification_reads`, `notification_settings`), the person's analytics events and their `survey_answers`;
 - an event or survey step that fails is reported (`events_error`, `survey_answers_error`); orphan survey answers are removed at the next start;
+- counted, self-delete only and only with `EXIT_REASON_COUNTS=on`: the exit reason the person picked, as 1 more in the anonymous weekly count of `exit_reasons.json` (above); the answer itself and its text are deleted;
 - kept: the audit lines that name the person (as `username` or as `target`, including `account_deleted`) and the log lines, because the trail is the evidence of who did what — **proposal**, see the questions;
 - not touched: exchange accounts and funds, which are not the monitor's.
 
@@ -207,3 +222,5 @@ The self-delete (#543) and an admin's deletion run the same steps:
    **Fallback in place**: only the person's own actions.
 9. PRD §11: manager–account links (#760) let a manager act only on the accounts linked to them; may a manager who is not the account owner (an adviser) be linked, and must their links be in their "Download my data"?
    **Fallback in place**: no link is set for an adviser until counsel answers.
+10. C4 (surveys plan §6): is the weekly exit count anonymous, given that the audit's `account_deleted` line names who left in a week with a single deletion?
+   **Fallback in place**: the count is off (`EXIT_REASON_COUNTS` empty) until counsel answers.

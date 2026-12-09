@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import UsageAnalytics, { AnalyticsView, COUNTS_ONLY, SETUP_STEPS } from "@/components/UsageAnalytics";
 import { fetchUsageReport } from "@/lib/api/admin";
-import { attentionItems, dropText } from "@/lib/analytics/usageView";
+import { BELL_ABSENT, attentionItems, dropText } from "@/lib/analytics/usageView";
 import { usageReport } from "@/test/usageReport";
 
 // #445: the admin Analytics page's states, on mock report JSON (no real events).
@@ -270,6 +270,37 @@ describe("Scenario: the admin page shows who stopped coming back (#569)", () => 
   });
 });
 
+describe("Scenario: the bell in the Q3 card (#1005)", () => {
+  const bell = () => within(screen.getByRole("heading", { name: /^Q3 · / }).closest("section")).getByRole("heading", { name: "Notification bell" }).parentElement;
+
+  test("the bell was used: opened, followed per kind and people who followed, as the report wrote them", () => {
+    view(answer());
+    const lines = within(bell()).getAllByRole("listitem").map((li) => li.textContent);
+    expect(lines).toEqual([
+      "2026-W41: no events",
+      "2026-W42: opened by 2 of 6 active people · followed by 1 · follows: whats_new 1 too few to judge under 10 active people: counts only, no shares",
+      "2026-W43: opened by 0 of 20 active people (0 %) · followed by 0 (0 %) · follows: none",
+      "2026-W44: opened by 6 of 24 active people (25 %) · followed by 4 (17 %) · follows: bot_event 3, survey 2",
+    ]);
+    expect(bell()).toHaveTextContent("Needs you items acted on within 7 days: not measured: no event says when a Needs you item appeared");
+  });
+
+  test("small base: counts and no share; a week with no events reads 'no events', never 0", () => {
+    view(answer());
+    const [w41, w42] = within(bell()).getAllByRole("listitem");
+    expect(w42.textContent).not.toMatch(/%/);
+    expect(within(w42).getByText("too few to judge")).toBeInTheDocument();
+    expect(w41.textContent).toBe("2026-W41: no events");
+    expect(w41.textContent).not.toMatch(/\b0\b/);
+  });
+
+  test("an older report: the Q3 card says it has no bell figures", () => {
+    view(answer("2026-W44", { report: usageReport("2026-W44", { bell: undefined }) }));
+    expect(bell()).toHaveTextContent(BELL_ABSENT);
+    expect(within(bell()).queryByRole("listitem")).toBeNull();
+  });
+});
+
 describe("Must not: no id, username, amount or free text", () => {
   test("the page shows none of the report's host path, and no id-like field exists to show", () => {
     const { container } = view(answer());
@@ -279,6 +310,10 @@ describe("Must not: no id, username, amount or free text", () => {
   test("funnel drops read in points", () => {
     expect(dropText({ metric: "manual_close", kind: "funnel", current: 50, base: 80, change_pts: -30, starts: 10, base_starts: 20 })).toBe(
       "Manual-close funnel: 50 % of 10 starts, was 80 % of 20 (−30 pts)",
+    );
+    // #918: the activation drop counts new people, not starts.
+    expect(dropText({ metric: "activation", kind: "funnel", current: 25, base: 60, change_pts: -35, starts: 12, base_starts: 40 })).toBe(
+      "New people activated in their first day: 25 % of 12 new people, was 60 % of 40 (−35 pts)",
     );
     expect(attentionItems({ events_in_week: 0 })).toEqual([]);
   });

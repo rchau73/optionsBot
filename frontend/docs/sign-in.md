@@ -16,6 +16,7 @@ Table `users`: username (3–64 of `a-z 0-9 . _ -`, case-insensitive), argon2id 
 ### Passwords
 
 argon2id (`hash-wasm`; 19 MiB, 2 passes), at least 12 characters.
+An argon2 computation that throws (its WebAssembly memory not allocated in a loaded process) is retried once, then thrown: only a mismatch or a malformed stored hash reads as a wrong password (#866).
 Creating a user, changing a password and both resets also pass `guessablePasswordProblem` (`lib/auth/password.js`, #680), the one definition of the rule, which answers 400 with a reason in plain words:
 - `too common`: on the bundled list of about 1,000 common passwords (`lib/auth/commonPasswords.js`; public data, not personal data, and no call to an outside service), ignoring case, look-alikes (`p@ssw0rd`) and digits or symbols before or after (`password2026!`);
 - `contains your username`: the username inside the password, in any case.
@@ -125,6 +126,32 @@ Opened from another machine over plain http, sign-in cannot work: put TLS in fro
 `MONITOR_API_TOKEN` (≥ 32 chars) as `Authorization: Bearer …` reads `GET /api/bots/*` without a session — the deploy health check, `promote.sh`, the SME agent and `stress_inputs.sh` use it (`env_monitor_token` in `scripts/env_lib.sh`).
 Never a page, a close or a rebalance
 
+### Security headers
+
+Every response of the monitor tells the browser it may not be framed, sniffed or leak its address (#980): pages, API answers, the 401, the 500 and the redirect to sign-in.
+The list is one module, `lib/securityHeaders.js` (`SECURITY_HEADERS`, `contentSecurityPolicy`), and `proxy.js` sets it on every response it returns or lets through (`withSecurityHeaders`); Next's own static files (`/_next/static`) are outside the proxy and carry none.
+- `Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; connect-src 'self'`.
+  The first four (`BASE_POLICY`, #980): no other site can put the monitor in a hidden frame and make a person click Close or Delete.
+  `script-src` (#1006): the browser runs only the scripts the monitor sent with this request's nonce, and the scripts those load; an injected script has no nonce and does not run, so a flaw in one page cannot act with a manager's session.
+  `connect-src 'self'`: the page's requests go to the monitor only.
+- **The nonce:** `proxy.js` makes a fresh one per request (`newNonce`, 128 random bits) and puts it in the response's policy and, on a request it lets through, in the request's own `Content-Security-Policy` header.
+  Next reads it there and adds it to every script of the page; every page already renders on demand (the root layout reads the session cookie), so the build is unchanged.
+  The redirects, the 401 and the API answers carry a nonce too, though nothing on them runs.
+- **Never `'unsafe-inline'` or `'unsafe-eval'` in production.**
+  The one exception is `'unsafe-eval'` under `next dev` (`isDevelopment`: `NODE_ENV=development`; React's development build evaluates code for its call stacks); `next build` sets `NODE_ENV=production`, and the tests check that production, test and an unset `NODE_ENV` send no unsafe source.
+- `X-Frame-Options: DENY` — the same for browsers that ignore `frame-ancestors`.
+- `X-Content-Type-Options: nosniff` — a JSON or CSV answer is never run as a script.
+- `Referrer-Policy: same-origin` — the monitor's addresses never leave in a `Referer` header; the `/reset` page sends `no-referrer`, stricter, since its token is in its URL.
+- `Permissions-Policy: camera=(), microphone=(), geolocation=()` — the monitor uses none of them.
+- `Cache-Control: no-store` on every `/api` response.
+  The proxy's value replaces a route's own: on a response it lets through, Next sends the proxy's header and drops the route's of the same name.
+  Every route sets plain `no-store` today; a route that needs more directives is handled in `lib/securityHeaders.js`, and the test fails on a route file that sets another value.
+- No `X-Powered-By` (`poweredByHeader: false` in `next.config.mjs`).
+`__tests__/security-headers.test.js` checks each case through `proxy.js`, and `e2e/headers.spec.js` checks them on the production build (`npm run test:phone`); a failure names the path and the header (`headerProblems`, which compares the policy with the one its own nonce gives).
+The browser check also opens every page and dialog and fails on any policy violation, naming the page, the directive and the blocked source ([`testing.md`](testing.md) "Viewport check").
+No violation is reported anywhere outside the monitor: the policy has no `report-uri`.
+Not set: HSTS and `style-src` (the monitor is plain http on localhost; its styles are out of this policy's scope).
+
 ### Logs
 
 One JSON line for each of these, with username and IP:
@@ -190,8 +217,13 @@ The weekly digest of the last ISO week (Monday to Sunday, UTC), per environment:
 - for failed sign-ins, lockouts, lockouts lifted by an admin, failed password changes, passwords set by an admin, reset links issued, passwords reset with a link, role changes, users created, users deleted by an admin, accounts deleted by their owner, sessions ended and signed out everywhere: the count this week and the week before;
 - usernames locked out this week, and distinct sources (IP addresses) signing in this week, as counts;
 - the date of the last change of the admin role (any line that gave or took it, the first-admin setup included);
+- the "Access" line (#919), at the end of the week and of the week before: people per role (admin, manager, user), managers with no account link, and accounts unused for 90 days;
+  - it replays `user_created`, `role_changed`, `user_deleted`, `account_deleted`, `signed_in` and `account_link_added`/`_removed` from the first line, because a role at a point in time is not in any single line (it never reads `auth.db`);
+  - a manager's links survive a role change, as in `account_links`, and go with the account;
+  - unused is the Users page's rule (`UNUSED_DAYS` in `lib/users.js`, the same 90 as `security.UnusedDays`, kept equal by a test): the last sign-in 90 whole days or more before the week's end, or never signed in and created that long ago;
+  - when the trail cannot rebuild them (no first-admin `user_created` line, or a line acting on someone the trail never created: archives missing), it says "access count incomplete" and gives no figure;
 - "No data yet" when the trail has no line.
-It is one notification per environment ("Security 2026-W45: chain intact; 12 failed sign-ins (3 the week before), 2 lockouts (0), 0 role changes (0).") and the "Security" section of that week's usage report.
+It is one notification per environment ("Security 2026-W45: chain intact; 12 failed sign-ins (3 the week before), 2 lockouts (0), 0 role changes (0). Access: 1 admin, 2 managers, 4 users (1 admin, 2 managers, 5 users the week before); 1 manager with no account link (0); 3 unused for 90 days (2).") and the "Security" section of that week's usage report.
 The alert rules, fixed values in `internal/security/alerts.go`, not settings:
 - at least 10 failed sign-ins for one username within any hour: one alert per username and UTC day, with the most in any hour;
 - 3 or more lockouts in one UTC day: one alert per day;

@@ -446,6 +446,8 @@ describe("lib/assistantPanel", () => {
     [{ id: "explain:closed:stop_loss", source: "explain:closed:stop_loss" }, { href: "/activity?bot=btc", external: false }],
     [{ id: "journal:eth", source: "journal:eth" }, { href: "/details?bot=eth#trades", external: false }],
     [{ source: "somewhere" }, null],
+    [{ id: "live:eth/worst-case", source: "live:eth" }, { href: "/worst-case?bot=eth", external: false }],
+    [{ id: "live:btc/hedge", source: "live:btc" }, null],
     [{ id: "tip:repair_cooldown_hours/1", source: "tip:repair_cooldown_hours" }, { href: `${DOCS_BASE}/docs/product/education/tips.json`, external: true }],
   ])("citationHref(%j)", (citation, want) => {
     expect(citationHref(citation, "btc")).toEqual(want);

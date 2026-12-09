@@ -294,7 +294,10 @@ func runLive(cfg *config.Config, cfgFile string) error {
 		// The futures hedge experiment (#657): off unless switched on from the monitor.
 		Futures:       ex,
 		HedgeModePath: hedgeModePath,
-		ShadowLegs:    shadowLegs,
+		// The breakout method's signal reads the market's daily candles: the
+		// mainnet perpetual (on live, the trading connection itself).
+		Candles:    deribit.NewCandleSource(marketGW),
+		ShadowLegs: shadowLegs,
 	})
 	strat.RestorePnL(replay.Realised, replay.Closed)
 	strat.RestoreStops(replay.Trades) // stopped, hand-closed and GEX-shed sides stay held across the restart

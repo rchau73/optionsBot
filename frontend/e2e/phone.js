@@ -2,7 +2,7 @@
 // pages to measure, turn what the browser measured (e2e/measure.js) into the
 // report, and compare a report with the recorded baseline. No browser, no
 // file system: Jest tests them directly.
-import { MIN_TAP_PX, MIN_TEXT_PX, tapTargetOk } from "../lib/a11y.js";
+import { MIN_TAP_PX, MIN_TEXT_PX, contrastRatio, mix, parseColor, tapTargetOk, toHex } from "../lib/a11y.js";
 import { ADMIN_PAGES, menuItems } from "../lib/menu.js";
 
 /** Every page is measured at these widths (#425): a small phone, a tablet upright, a laptop. */
@@ -28,17 +28,94 @@ export const ASSISTANT_PAGE = { name: "assistant", path: "/", assistant: true, s
  */
 export const DELIVERY_PAGE = { name: "analytics-delivery", path: "/admin/analytics?topic=delivery", assistant: false, signedOut: false };
 export const SIGN_IN_PAGE = { name: "sign-in", path: "/login", assistant: false, signedOut: true };
+/**
+ * Two more pages off the menu bar (#990): Notifications, the bell's page on a
+ * phone (measured with the fixed list of e2e/notificationsFixture.js, answered
+ * in the browser), and Set a new password, the reset link's page, signed out,
+ * with a made-up token so its form is shown (without one it shows only "This
+ * link is incomplete"); the token is checked only when the form is sent, which
+ * the check never does.
+ */
+export const NOTIFICATIONS_PAGE = { name: "notifications", path: "/notifications", assistant: false, signedOut: false };
+export const RESET_PAGE = { name: "reset", path: "/reset?token=phone-check-not-a-real-token", assistant: false, signedOut: true };
 
 /**
  * What the check measures, each { name, path, assistant, signedOut }: every
  * page of the menu (lib/menu.js — a page added there is measured without
  * editing the check), the assistant panel opened, then the admin pages, the
- * Delivery topic and sign-in.
+ * Delivery topic, Notifications, sign-in and Set a new password.
  */
 export function viewportPages() {
   const pages = menuItems("/").map((item) => ({ name: item.key, path: item.href, assistant: false, signedOut: false }));
   const admin = (ADMIN_PAGES ?? []).map((item) => ({ name: item.key, path: item.href, assistant: false, signedOut: false }));
-  return [...pages, ASSISTANT_PAGE, ...admin, DELIVERY_PAGE, SIGN_IN_PAGE];
+  return [...pages, ASSISTANT_PAGE, ...admin, DELIVERY_PAGE, NOTIFICATIONS_PAGE, SIGN_IN_PAGE, RESET_PAGE];
+}
+
+/**
+ * Whether a browser request would change something (#990): any method but
+ * GET, HEAD or OPTIONS to the monitor's /api. While the dialogs are opened,
+ * such a request that no in-browser route answered is refused and fails the run.
+ */
+export function isApiWrite(method, url) {
+  if (["GET", "HEAD", "OPTIONS"].includes(String(method).toUpperCase())) return false;
+  return new URL(url, "http://localhost").pathname.startsWith("/api/");
+}
+
+/**
+ * The dialogs whose fit is checked at both DIALOG_VIEWPORTS, in the order the
+ * spec opens them (e2e/dialogs.js DIALOGS holds how each is opened).
+ */
+export const DIALOG_NAMES = [
+  "close",
+  "rebalance",
+  "change_password",
+  "active_sessions",
+  "download_my_data",
+  "delete_account",
+  "payoff",
+  "hedge_switch_off",
+  "reset_link",
+  "account_links",
+  "notification_bell",
+];
+
+/**
+ * A dialog that cannot be opened at a viewport, with the reason (#990): it is
+ * listed in the report as not measured, never silently skipped.
+ */
+export const DIALOGS_NOT_MEASURED = {
+  notification_bell: {
+    portrait: "under 640 px the bell opens the /notifications page instead of a dropdown (measured as pages.notifications)",
+  },
+};
+
+/**
+ * The cards each Analytics page must show before it is measured (#925), each
+ * found by a heading it always renders on data: the usage cards (UsageCards)
+ * on Analytics, the DORA tiles (DeliveryTiles) and the release train
+ * (ReleaseTrain) on its Delivery topic. Without them the page would be
+ * measured on its loading or empty state.
+ */
+export const ANALYTICS_CARDS = {
+  analytics: [
+    { card: "UsageCards", heading: "Needs your attention" },
+    { card: "UsageCards", heading: "Q1 · Who is active" },
+    { card: "UsageCards", heading: "Data behind this page" },
+  ],
+  "analytics-delivery": [
+    { card: "DeliveryTiles", heading: "Deployment frequency" },
+    { card: "ReleaseTrain", heading: "Release train" },
+  ],
+};
+
+/**
+ * The cards of page `name` (ANALYTICS_CARDS) whose heading is not among
+ * `headings` (the page's heading texts), one line each naming the card; []
+ * when all are there, and for a page with no cards to wait for.
+ */
+export function missingCards(name, headings) {
+  const seen = new Set((headings ?? []).map((h) => String(h).replace(/\s+/g, " ").trim()));
+  return (ANALYTICS_CARDS[name] ?? []).filter((c) => !seen.has(c.heading)).map((c) => `${c.card} (heading "${c.heading}")`);
 }
 
 /** The path part of a page's address ("/admin/analytics?topic=delivery" → "/admin/analytics"): what the browser's URL must stay on. */
@@ -124,8 +201,12 @@ export function summariseWidth(viewport, raw) {
   };
 }
 
-/** A dialog's box in one viewport → { width, height, top, bottom, fits }. */
-export function summariseDialog(viewport, box) {
+/**
+ * A dialog's box in one viewport → { width, height, top, bottom, fits }; with
+ * `notMeasured` (why it cannot be opened there), { opened: false, fits: false, not_measured }.
+ */
+export function summariseDialog(viewport, box, notMeasured = "") {
+  if (notMeasured) return { opened: false, fits: false, not_measured: notMeasured };
   if (!box) return { opened: false, fits: false };
   const fits = box.top >= 0 && box.left >= 0 && box.bottom <= viewport.height && box.right <= viewport.width;
   return {
@@ -158,9 +239,13 @@ export function baselineOf(report) {
   }
   const dialogs = {};
   for (const [name, d] of Object.entries(report.dialogs ?? {})) {
-    dialogs[name] = Object.fromEntries(Object.entries(d).map(([vp, m]) => [vp, { fits: m.fits }]));
+    // A viewport where the dialog cannot open keeps its reason, so `fits: false` is not read as a dialog that does not fit.
+    dialogs[name] = Object.fromEntries(Object.entries(d).map(([vp, m]) => [vp, m.not_measured ? { fits: m.fits, not_measured: m.not_measured } : { fits: m.fits }]));
   }
-  return { pages, dialogs };
+  const baseline = { pages, dialogs };
+  // The keyboard pass (#963) is recorded with it, report-only: compareToBaseline never reads it.
+  if (report.keyboard) baseline.keyboard = keyboardBaseline(report.keyboard);
+  return baseline;
 }
 
 function causeKey(c) {
@@ -316,18 +401,32 @@ function groupFindings(items, keyOf, sizeOf) {
 }
 
 /**
+ * The size a text is drawn at on screen (#990): a chart label inside an SVG
+ * scaled by its viewBox is drawn at its font size × the SVG's scale
+ * (measurePage's `drawnPx`); any other text at its computed font size.
+ */
+export function drawnTextPx(t) {
+  return typeof t.drawnPx === "number" && t.drawnPx > 0 ? t.drawnPx : t.fontPx;
+}
+
+// A small text's key: where it is, the chart it is drawn in (SVG text), what it says.
+function textKey(t) {
+  const chart = t.chart ? ` › chart "${normaliseLabel(t.chart)}"` : "";
+  return `${normaliseLabel(t.panel) || "Page"}${chart} › ${t.tag} "${normaliseLabel(t.text) || "(no text)"}"`;
+}
+
+/**
  * One page's raw measurement (measurePage's result) → its accessibility
- * findings: text under MIN_TEXT_PX and controls under MIN_TAP_PX × MIN_TAP_PX,
- * each with a selector.
+ * findings: text drawn under MIN_TEXT_PX (a chart label at its size on
+ * screen, with its CSS font size and the chart named, #990) and controls
+ * under MIN_TAP_PX × MIN_TAP_PX, each with a selector.
  */
 export function a11yOfPage(raw) {
-  const smallText = (raw.texts ?? []).filter((t) => t.fontPx > 0 && t.fontPx < MIN_TEXT_PX);
+  const smallText = (raw.texts ?? []).filter((t) => drawnTextPx(t) > 0 && drawnTextPx(t) < MIN_TEXT_PX);
   const smallTargets = (raw.controls ?? []).filter((c) => !tapTargetOk(c.width, c.height));
   return {
-    small_text: groupFindings(
-      smallText,
-      (t) => `${normaliseLabel(t.panel) || "Page"} › ${t.tag} "${normaliseLabel(t.text) || "(no text)"}"`,
-      (t) => ({ font_px: t.fontPx }),
+    small_text: groupFindings(smallText, textKey, (t) =>
+      t.chart ? { font_px: drawnTextPx(t), css_font_px: t.fontPx, chart: t.chart } : { font_px: t.fontPx },
     ),
     small_targets: groupFindings(smallTargets, controlKey, (c) => ({ width: Math.round(c.width), height: Math.round(c.height) })),
   };
@@ -360,9 +459,11 @@ export function rankA11y(pages) {
 /**
  * What e2e/a11y-report.json holds: the bar, each page's findings at 360 px, the
  * ranked list and, when `resize` ({ page: { pass: summariseResize result } })
- * is given (#887), each page's counts at 200 % text size and at 320 px, ranked.
+ * is given (#887), each page's counts at 200 % text size and at 320 px, ranked;
+ * and when `keyboard` (keyboardReport's result) is given (#963), the keyboard
+ * and focus pass.
  */
-export function a11yReport(pages, generatedAt, resize) {
+export function a11yReport(pages, generatedAt, resize, keyboard) {
   const report = {
     generated_at: generatedAt,
     viewport_px: Number(A11Y_WIDTH),
@@ -374,6 +475,7 @@ export function a11yReport(pages, generatedAt, resize) {
   if (resize) {
     report.resize = { passes: RESIZE_PASSES.map((p) => ({ name: p.name, font_scale: p.fontScale, width_px: p.width })), pages: resize, ranked: rankResize(resize) };
   }
+  if (keyboard) report.keyboard = keyboard;
   return report;
 }
 
@@ -417,7 +519,280 @@ export function rankResize(pages) {
       if (m.offscreen_controls > 0) add(pass, "offscreen_control", page);
     }
   }
+  return sortRanked(by);
+}
+
+// { pass, kind, pages } entries → ranked by pages affected, most first, then pass and kind.
+function sortRanked(by) {
   return [...by.values()]
     .map((f) => ({ ...f, pages: f.pages.sort(), page_count: f.pages.length }))
     .sort((a, b) => b.page_count - a.page_count || a.pass.localeCompare(b.pass) || a.kind.localeCompare(b.kind));
+}
+
+// --- Keyboard and focus (#963): visible focus, tab order, dialog focus, report-only ---
+
+/** The keyboard pass runs at the phone width: 360 × 800. */
+export const KEYBOARD_VIEWPORT = { width: 360, height: 800 };
+/** Tab stops walked per page at most: a page with more is marked `truncated`. */
+export const MAX_TAB_STOPS = 80;
+/** A focus indicator's contrast against what is behind it (WCAG 1.4.11, non-text contrast). */
+export const FOCUS_CONTRAST_MIN = 3;
+/** Pixels of slack before two stops count as out of reading order (sub-pixel layout, borders). */
+export const ORDER_TOLERANCE_PX = 4;
+
+/** The reasons a page's keyboard findings carry. */
+export const KEYBOARD_REASONS = {
+  noFocus: "no visible focus",
+  lowContrast: "focus indicator under 3:1",
+  order: "tab order differs from reading order",
+};
+
+/**
+ * A computed CSS colour → { r, g, b, a } (0–255, alpha 0–1), or null when
+ * unreadable. Reads what a browser's computed style returns (rgb(), rgba(),
+ * the space form with "/ alpha", "transparent") and, through parseColor, hex
+ * and oklch.
+ */
+export function cssColor(css) {
+  const s = String(css ?? "").trim().toLowerCase();
+  if (!s) return null;
+  if (s === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
+  const m = s.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/);
+  if (m) {
+    const a = m[4] === undefined ? 1 : m[5] ? Number(m[4]) / 100 : Number(m[4]);
+    return { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a };
+  }
+  try {
+    return { ...parseColor(s), a: 1 };
+  } catch {
+    return null;
+  }
+}
+
+// "a, b(c, d), e" → ["a", "b(c, d)", "e"]: a box-shadow list split into its shadows.
+function splitShadows(s) {
+  const out = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of s) {
+    if (ch === "(") depth += 1;
+    if (ch === ")") depth -= 1;
+    if (ch === "," && depth === 0) {
+      out.push(cur.trim());
+      cur = "";
+    } else cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+/** The shadows of a computed box-shadow a person can see: not transparent, not all lengths 0. Each { text, color } (color null when unreadable). */
+export function visibleShadows(boxShadow) {
+  if (!boxShadow || boxShadow === "none") return [];
+  return splitShadows(boxShadow).flatMap((text) => {
+    const colorText = text.match(/rgba?\([^)]*\)|oklch\([^)]*\)|#[0-9a-f]{3,8}\b/i)?.[0] ?? "";
+    const lengths = (text.replace(colorText, "").match(/-?[\d.]+px/g) ?? []).map(parseFloat);
+    const color = cssColor(colorText);
+    if ((color && color.a === 0) || !lengths.some((n) => n !== 0)) return [];
+    return [{ text, color }];
+  });
+}
+
+// An outline a person can see: a style, a width above 0, not transparent.
+function ringOf(style) {
+  const o = style?.outline ?? {};
+  const width = parseFloat(o.width) || 0;
+  if (!o.style || o.style === "none" || o.style === "hidden" || width <= 0) return null;
+  const color = cssColor(o.color);
+  if (color && color.a === 0) return null;
+  return { style: o.style, color, text: `${o.style} ${width}px ${o.color}` };
+}
+
+/**
+ * Whether focus shows on a control: its outline or box-shadow while focused
+ * differs from the same control unfocused (null: unknown, read as none).
+ * → { visible, by: "outline" | "box-shadow" | null, color }: the indicator's
+ * colour, null when it cannot be read — the browser's own ring (outline style
+ * "auto") is drawn in two tones, so its contrast is not computed.
+ */
+export function focusIndicator(focused, unfocused) {
+  const ring = ringOf(focused);
+  const before = ringOf(unfocused);
+  if (ring && (!before || ring.text !== before.text)) return { visible: true, by: "outline", color: ring.style === "auto" ? null : ring.color };
+  const was = new Set(visibleShadows(unfocused?.boxShadow).map((s) => s.text));
+  const added = visibleShadows(focused?.boxShadow).find((s) => !was.has(s.text));
+  if (added) return { visible: true, by: "box-shadow", color: added.color };
+  return { visible: false, by: null, color: null };
+}
+
+/**
+ * The indicator colour's contrast against the background behind the control
+ * (a computed colour string), rounded to 0.01; null when either is unknown or
+ * the background is not opaque (the colour under it is not known).
+ */
+export function focusContrast(color, background) {
+  const bg = cssColor(background);
+  if (!color || !bg || bg.a < 1) return null;
+  const fg = color.a < 1 ? mix(color, bg, color.a) : color;
+  return Math.round(contrastRatio(fg, bg) * 100) / 100;
+}
+
+/**
+ * Whether `next` comes before `prev` in reading order (boxes in document
+ * coordinates): on the same row (their heights overlap) it is to the left;
+ * otherwise it is wholly above.
+ */
+export function outOfOrder(prev, next) {
+  const overlap = Math.min(prev.bottom, next.bottom) - Math.max(prev.top, next.top);
+  if (overlap > ORDER_TOLERANCE_PX) return next.left < prev.left - ORDER_TOLERANCE_PX;
+  return next.bottom <= prev.top + ORDER_TOLERANCE_PX;
+}
+
+const hasBox = (b) => Boolean(b) && b.right > b.left && b.bottom > b.top;
+
+/**
+ * One page's Tab stops (focusStep's results, each with `unfocused` from
+ * unfocusedStops) → its keyboard findings: the controls without a visible
+ * focus indicator, those whose indicator is under 3:1, and the first control
+ * reached out of reading order, each { reason, key, selector, count } (one
+ * entry per kind of control; a low-contrast one keeps its lowest `ratio` and
+ * the two colours as hex, the order one the control before it, `after`).
+ */
+export function summariseKeyboard(stops, truncated = false) {
+  const by = new Map();
+  const add = (reason, s, extra = {}) => {
+    const key = controlKey(s);
+    const id = `${reason}|${key}`;
+    const prev = by.get(id);
+    if (!prev) by.set(id, { reason, key, selector: s.selector ?? "", count: 1, ...extra });
+    else {
+      prev.count += 1;
+      if (extra.ratio !== undefined && extra.ratio < prev.ratio) prev.ratio = extra.ratio;
+    }
+  };
+  let noFocus = 0;
+  let lowContrast = 0;
+  let unknown = 0;
+  let outOfOrderCount = 0;
+  let first = null;
+  let placed = null;
+  for (const s of stops) {
+    const ind = focusIndicator(s.focused, s.unfocused);
+    if (!ind.visible) {
+      noFocus += 1;
+      add(KEYBOARD_REASONS.noFocus, s);
+    } else {
+      const ratio = focusContrast(ind.color, s.background);
+      if (ratio === null) unknown += 1;
+      else if (ratio < FOCUS_CONTRAST_MIN) {
+        lowContrast += 1;
+        // The two colours, for the designer: the indicator (as painted, opaque) and what is behind it.
+        add(KEYBOARD_REASONS.lowContrast, s, { ratio, color: toHex(ind.color), background: toHex(cssColor(s.background)) });
+      }
+    }
+    // A control fixed to the screen moves with the scroll: not compared for order.
+    if (s.fixed || !hasBox(s.box)) continue;
+    if (placed && outOfOrder(placed.box, s.box)) {
+      outOfOrderCount += 1;
+      if (!first) {
+        first = { key: controlKey(s), selector: s.selector ?? "", after: controlKey(placed) };
+        add(KEYBOARD_REASONS.order, s, { after: first.after });
+      }
+    }
+    placed = s;
+  }
+  return {
+    stops: stops.length,
+    truncated,
+    focus: { no_visible_focus: noFocus, low_contrast: lowContrast, contrast_unknown: unknown },
+    tab_order: { in_order: outOfOrderCount === 0, out_of_order: outOfOrderCount, first_out_of_order: first },
+    findings: [...by.values()].sort((a, b) => a.reason.localeCompare(b.reason) || a.key.localeCompare(b.key)),
+  };
+}
+
+/** The steps of the dialog check, in order. */
+export const DIALOG_STEPS = ["focus_moved_inside", "tab_stays_inside", "closes", "focus_returned"];
+
+/**
+ * One dialog's keyboard check → pass or fail per step. `raw`: { opened,
+ * movedInside (focus inside after opening), tabs (after each Tab press, was
+ * focus inside), closedBy ("escape" | "cancel" | ""), returned (focus back on
+ * the opener), focusAfterOpen / focusAfterClose (where focus was, in words) }.
+ * A step that could not run (the dialog never opened, never closed) is "not run".
+ */
+export function summariseDialogFocus(raw) {
+  const step = (ok) => (ok ? "pass" : "fail");
+  if (!raw?.opened) return { opened: false, steps: Object.fromEntries(DIALOG_STEPS.map((s) => [s, "not run"])) };
+  const tabs = raw.tabs ?? [];
+  const left = tabs.indexOf(false);
+  return {
+    opened: true,
+    tab_presses: tabs.length,
+    left_after_tab: left === -1 ? null : left + 1,
+    closed_by: raw.closedBy || null,
+    focus_after_open: raw.focusAfterOpen ?? null,
+    focus_after_close: raw.focusAfterClose ?? null,
+    steps: {
+      focus_moved_inside: step(raw.movedInside),
+      tab_stays_inside: tabs.length ? step(left === -1) : "not run",
+      closes: step(Boolean(raw.closedBy)),
+      focus_returned: raw.closedBy ? step(raw.returned) : "not run",
+    },
+  };
+}
+
+const DIALOG_FAILURE = {
+  focus_moved_inside: "focus_not_moved_inside",
+  tab_stays_inside: "tab_leaves_dialog",
+  closes: "not_closed",
+  focus_returned: "focus_not_returned",
+};
+
+/**
+ * Pages and dialogs with a keyboard problem, ranked by how many they are,
+ * most first — the shape of resize.ranked: { pass: "tab" | "dialog", kind,
+ * pages, page_count } (a dialog's name stands in its `pages`).
+ */
+export function rankKeyboard(pages, dialogs = {}) {
+  const by = new Map();
+  const add = (pass, kind, page) => {
+    const id = `${pass}|${kind}`;
+    if (!by.has(id)) by.set(id, { pass, kind, pages: [] });
+    by.get(id).pages.push(page);
+  };
+  for (const [page, p] of Object.entries(pages)) {
+    if (p.focus.no_visible_focus > 0) add("tab", "no_visible_focus", page);
+    if (p.focus.low_contrast > 0) add("tab", "low_focus_contrast", page);
+    if (!p.tab_order.in_order) add("tab", "tab_order", page);
+  }
+  for (const [name, d] of Object.entries(dialogs)) {
+    if (!d.opened) add("dialog", "not_opened", name);
+    for (const s of DIALOG_STEPS) if (d.steps[s] === "fail") add("dialog", DIALOG_FAILURE[s], name);
+  }
+  return sortRanked(by);
+}
+
+/** The `keyboard` block of e2e/a11y-report.json: the bar, each page's and dialog's results, ranked. Report-only. */
+export function keyboardReport(pages, dialogs = {}) {
+  return {
+    viewport_px: KEYBOARD_VIEWPORT.width,
+    max_stops: MAX_TAB_STOPS,
+    bar: { focus_contrast: FOCUS_CONTRAST_MIN },
+    report_only: true,
+    pages,
+    dialogs,
+    ranked: rankKeyboard(pages, dialogs),
+  };
+}
+
+/** What e2e/phone-baseline.json keeps of the keyboard pass: counts per page, steps per dialog. Never compared. */
+export function keyboardBaseline(keyboard) {
+  const pages = Object.fromEntries(
+    Object.entries(keyboard.pages ?? {}).map(([name, p]) => [
+      name,
+      { stops: p.stops, no_visible_focus: p.focus.no_visible_focus, low_focus_contrast: p.focus.low_contrast, out_of_order: p.tab_order.out_of_order },
+    ]),
+  );
+  const dialogs = Object.fromEntries(Object.entries(keyboard.dialogs ?? {}).map(([name, d]) => [name, d.steps]));
+  return { pages, dialogs };
 }

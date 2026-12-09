@@ -284,6 +284,12 @@ describe("release notes (docs/product/releases/<tag>.md)", () => {
     });
   });
 
+  test("a draft's comment (its candidate PRs, #979) is never shown", () => {
+    const text = "---\ndate: 2026-12-03\ntitle: The bell\n---\nA bell.\n\n<!-- Draft for v0.3.6:\n- #12 Screens -->\n";
+    expect(parseReleaseNote("v0.3.6.md", text).body).toBe("A bell.");
+    expect(parseReleaseNote("v0.3.6.md", "---\ndate: 2026-12-03\ntitle: x\n---\n<!-- only a draft -->\n")).toBeNull();
+  });
+
   test.each([
     ["README.md", "---\ndate: 2026-10-27\ntitle: x\n---\nbody"],
     ["v0.3.0.md", "no front matter"],

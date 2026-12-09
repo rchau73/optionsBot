@@ -8,17 +8,30 @@ It makes no Claude call, reads of the bots only the days in their `data/regime_h
 
 1. `go run ./cmd/usage -events <clone>/data/monitor/events.jsonl -env <env> -week <week> -out <clone>/data/monitor/reports -alert` (from the agents' clone, so stable needs no newer code) writes `<week>.md` and `.json` in the clone and prints the engagement-drop check on its `DROPS` line.
    The report's **North star** section (PRD §7) counts that environment as a monthly active account when one of its bots ran on a day of the 30 and someone started a session in them, else under "visits without a running strategy" or "running without visits"; under 10 people `too few to judge`, no share; counts only. No drop rule and no comment line read it yet.
+   **Why people left** (#947, `surveys.md` §3): `cmd/usage` reads the monitor's anonymous exit-reason counter, `exit_reasons.json` beside the events file (`-exits` names another), and prints one line per week for the report's week and the 3 before, also written at the top of `<week>.md` and as `why_people_left` in the JSON.
+   Each line has the count per reason code, most first; from 5 answers in a week each count carries its share, under 5 counts only ("counts only, no shares"); a week without a count reads `no events`, never 0.
+   A missing file says the count is off (`EXIT_REASON_COUNTS`, waiting for counsel's C4); an unreadable one is named and the rest of the report is written.
+   The file holds weeks, codes and counts only (event plan §5), so nothing in the block can name a person; no drop rule and no comment line read it yet.
+   **Device split** (#967, event plan §10): per device of a person's first `session_started` ever (`viewport`: phone, tablet, desktop; `unknown` only when someone has none), the week's new people, who opened the Overview, who was activated, the share and the median minutes.
+   Then weeks +1 … +4 return per device, pooled over the 12 cohorts of "Retention by activation"; in `<week>.md` and as `device_split` in the JSON.
+   The groups' new people add up to the week's "Activation in the first day"; under 10 people a group is `too few to judge` (counts, no share or median); a week with no events is in no base, never 0; "association, not proof" beside it; no drop rule and no comment line read it.
+   **Notification bell** (#1005, event plan §11): for the report's week and the 3 before, the people who opened the bell, as a count and a share of the week's active people, the follows per `kind` and the people who followed at least one item; `cmd/usage` prints one line per week, also in `<week>.md` and as `bell` in the JSON.
+   Under 10 active people a week is `too few to judge` (counts, no share); a week with no events reads `no events`, never 0.
+   The share of Needs you items acted on within 7 days (#447) reads `not measured`: no event says when an item appeared, so it has no base.
+   No drop rule and no comment line read it.
+   Every event of the plan's §2 has a reader in the report or a reason on `tests/usage_reader_guard_test.go`'s allow-list (#1005); "What is opened" also counts panels closed, Details section jumps and the Overview's layer and unit switches, "Trust" the Download my data outcomes and the sign-in summaries per bucket.
 2. When a key number fell, one `bug` issue `[E13] Engagement drop: <metrics> <week>` goes to **Triage**: every falling metric of every environment, counts and percentages only.
    Nothing is filed when an open issue, or one closed in the last 14 days, has an `[E13] Engagement drop:` title ending with that week.
 3. [`usage_week.py`](../../scripts/agents/usage_week.py) builds one comment, posted on the E13 epic: per environment, active users, the change against the week before, week-1 retention of the latest cohort, the curve of the latest cohort with 4 ended weeks, first answers found, activated in the first day, help used and help answers, the drops and the weeks with no events.
    Under the table, one **Retention by activation** line per environment (#818, event plan §9): the week-4 return of the activated and of the not activated, the cohorts of the last 12 weeks pooled, with "association, not proof" beside it ("activated come back 62 % in week 4, not activated 31 % (n = 14 / 22)"; a group under 10 is `too few to judge`; a live account gets the shares only).
    The curve (#607) is `flattening`, `falling`, `rising` or `too few to judge`, copied only from that fixed list.
-   **Activated in the first day** (#620, event plan §8) is the week's new people who opened the Overview and then a worst-case view, a trade's reason or a tip or the assistant within 24 h: "8 of 12 (67 %, median 9 min)"; under 10 new people "too few to judge", a week without events "— (no events)"; no drop rule reads it.
+   **Activated in the first day** (#620, event plan §8) is the week's new people who opened the Overview and then a worst-case view, a trade's reason or a tip or the assistant within 24 h: "8 of 12 (67 %, median 9 min)"; under 10 new people "too few to judge", a week without events "— (no events)"; the `activation` drop rule below reads it.
    It reads named figures only, so no user, session or amount field can reach GitHub.
    **Live accounts:** an environment whose `.env` has `DERIBIT_ENV=live` gets percentages only.
 
 **Drop rules** (`internal/usage/drops.go`, fixed; `cmd/usage -alert-*` flags study them): weekly active users or help used (tips opened + videos played) at least 30 % under the mean of the 3 weeks before; the first-answers, manual-close or rebalance funnel's completion share at least 20 points under those weeks'.
 The share of people who stopped coming back (`lapsed_share`, #569: active in the 4 weeks before, no visit in the week) at least 20 points over those weeks'; the issue names it "people who stopped coming back".
+The share of new people activated in their first day (`activation`, #918, event plan §7 and §8) at least 20 points under the 3 weeks' pooled share, on 10 new people or more in the week and in that base; the issue names it "new people activated in their first day" and counts new people (the 20 points are an assumption from the first-answers rule, revisited after 12 weeks of data).
 A base under 10 users (or 10 funnel starts, or 10 people active in the 4 weeks before, in the base and in the week) is `too few to judge`.
 A week with no events is noted and left out of the base, never counted as zero.
 
@@ -42,7 +55,7 @@ On the first tick after a week ends it writes `data/agents/security/<week>/<env>
 A failed environment is retried once on a later tick, then `<week>.done` marks the week done.
 Nothing of it is posted on GitHub (the repository is public): the digest and the alerts stay in the notifications and the local files.
 Ledger agent `security`: a run per digest (`notified` or `failed`) and per check that raised an alert (`notified`, "N alert(s)").
-Tests: `test_security.py` (`security.sh` end to end with the real `cmd/security`, a fake docker and osascript) and `tests/security_digest_test.go` (one test per scenario of #717).
+Tests: `test_security.py` (`security.sh` end to end with the real `cmd/security`, a fake docker and osascript), `tests/security_digest_test.go` (one test per scenario of #717) and `tests/security_access_test.go` (the digest's "Access" line, one test per scenario of #919).
 
 **Assistant quality review** (#438): before its own report, `usage.sh` runs [`assistant_review.sh`](../../scripts/agents/assistant_review.sh).
 In each environment with a non-empty `data/monitor/assistant.jsonl` it runs `go run ./cmd/assistantreview` (the private review files go to `<clone>/data/monitor/assistant_reviews/`) and posts `usage_week.py assistant-comment` on the E10 epic.

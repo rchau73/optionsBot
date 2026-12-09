@@ -4,7 +4,8 @@
 #   account.json    Deribit margin figures    (monitor → bot /api/account)
 #   market.json     DVOL daily closes, the perpetual's daily closes and spot
 #                   (Deribit MAINNET public market data — read only, no key)
-# Usage: scripts/stress_inputs.sh [btc|eth] [out_dir]
+# Usage: scripts/stress_inputs.sh [btc|eth|sol|xrp] [out_dir]
+# (sol, xrp: positions.json and account.json only, #1004)
 # The monitor must be running (docker compose up), on MONITOR_URL; it is read
 # with MONITOR_TOKEN, default stable's MONITOR_API_TOKEN (scripts/env_lib.sh).
 set -euo pipefail
@@ -25,6 +26,14 @@ from_ms=$(( now_ms - 400 * 86400 * 1000 )) # ~13 months: a year of IV percentile
 mkdir -p "$out"
 monitor_get "$monitor/api/bots/$bot/positions" -o "$out/positions.json"
 monitor_get "$monitor/api/bots/$bot/account" -o "$out/account.json"
+# A SOL or XRP bot (#1004): its book and account (the evidence report's
+# starting USDC balance) only. Deribit has no DVOL for it and cmd/stress's
+# shocks are not validated for a USDC-settled coin, so no market.json.
+case " $ENV_LINEAR_COINS " in
+  *" $cur "*)
+    echo "inputs in $out — positions and account only: $cur has no DVOL and the standard shocks are not validated for it"
+    exit 0 ;;
+esac
 dvol=$(curl -fsS "$api/get_volatility_index_data?currency=$cur&start_timestamp=$from_ms&end_timestamp=$now_ms&resolution=1D")
 closes=$(curl -fsS "$api/get_tradingview_chart_data?instrument_name=$cur-PERPETUAL&start_timestamp=$from_ms&end_timestamp=$now_ms&resolution=1D")
 

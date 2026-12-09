@@ -59,6 +59,14 @@ type fakeExchange struct {
 	// onSubmit decides each fill. Default: sells rest unfilled on the book,
 	// buys fill completely at once.
 	onSubmit func(o orders.Order, id string) orders.Fill
+	// afterSubmit, when set, runs inside Submit with mu held once the reply's
+	// fill is applied: the order may keep filling after its reply (#999).
+	afterSubmit func(o orders.Order, id string)
+	// stateReads counts GetOrderState calls per order id, so a test can wait
+	// for cycles to pass instead of sleeping (#999).
+	stateReads map[string]int
+	// positionReads counts GetPositions calls: one per cycle's position check.
+	positionReads int
 
 	// Like a real exchange, positions follow fills (byID/applied track how
 	// much of each order is already in positions).
@@ -232,6 +240,9 @@ func (f *fakeExchange) Submit(_ context.Context, o orders.Order) (orders.Fill, e
 	}
 	f.orderStates[id] = orders.OrderStateInfo{OrderID: id, State: state, FilledAmount: fill.Qty, AvgPrice: fill.FillPrice}
 	f.applyFillLocked(o, id, fill.Qty, fill.FillPrice)
+	if f.afterSubmit != nil {
+		f.afterSubmit(o, id)
+	}
 	return fill, nil
 }
 
@@ -271,6 +282,10 @@ func (f *fakeExchange) GetOrderState(_ context.Context, id string) (orders.Order
 	if err := f.downErr("private/get_order_state"); err != nil {
 		return orders.OrderStateInfo{}, err
 	}
+	if f.stateReads == nil {
+		f.stateReads = map[string]int{}
+	}
+	f.stateReads[id]++
 	return f.orderStates[id], nil
 }
 
@@ -307,6 +322,7 @@ func (f *fakeExchange) GetPositions(context.Context, string) ([]orders.RawPositi
 	if err := f.downErr("private/get_positions"); err != nil {
 		return nil, err
 	}
+	f.positionReads++
 	// kind=option, as the executor asks: a perpetual hedge is not listed (#657).
 	out := []orders.RawPosition{}
 	for _, p := range f.positions {
@@ -633,7 +649,7 @@ type journalEntry struct {
 	trigger    string
 	orderType  string
 	reason     string
-	qty        float64 // opens and closes: the fill; cancels: the requested size
+	qty        float64 // opens and closes: the fill; cancels: the requested size; reconciled: the book's new size
 	targetQty  float64 // opens: the order's requested size
 	filledQty  float64 // cancels: what filled before the cancel
 	fillPrice  float64 // closes: the fill price
@@ -665,7 +681,7 @@ func (j *recordingJournal) LogClose(pos *orders.Position, fill orders.Fill, trig
 		qty: fill.Qty, fillPrice: fill.FillPrice, ctx: ctx})
 }
 func (j *recordingJournal) LogReconciled(pos *orders.Position, ctx orders.EventContext) {
-	j.add(journalEntry{event: orders.EventReconciled, instrument: pos.Instrument, ctx: ctx})
+	j.add(journalEntry{event: orders.EventReconciled, instrument: pos.Instrument, qty: pos.Qty, ctx: ctx})
 }
 func (j *recordingJournal) LogSkipped(reason string, ctx orders.EventContext) {
 	j.add(journalEntry{event: orders.EventSkipped, reason: reason, ctx: ctx})
@@ -719,6 +735,7 @@ type strategyFixture struct {
 	oi      strategy.OISource          // optional
 	futures strategy.FuturesTrader     // optional: the futures hedge experiment (#657)
 	hedgeAt string                     // optional: its mode file
+	candles strategy.DailyCandles      // optional: the breakout hedge's daily candles (nil: from exch)
 	shadow  *shadow.Book               // optional: the shadow legs record (#676)
 	hedge   strategy.HedgeReporter     // optional: nopHedge{} when nil
 	// hedgeRecheck, when set, shortens a halted hedge's re-check.
@@ -793,6 +810,7 @@ func newStrategyFixture(t *testing.T) *strategyFixture {
 			Market: f.market, Exchange: f.exch, State: f.state,
 			Journal: journal, Hedge: hedgeReport, GEX: f.gex, OI: f.oi, Regimes: f.regimes, Directions: f.dirs,
 			Futures: f.futures, HedgeModePath: f.hedgeAt, HedgeRecheck: f.hedgeRecheck, ShadowLegs: f.shadow,
+			Candles: f.candles,
 		})
 		if f.beforeRun != nil {
 			f.beforeRun(f.strat)
@@ -1058,6 +1076,15 @@ func TestStrategy_StopLossPartialFillKeepsRemainder(t *testing.T) {
 			return orders.Fill{Qty: 0.1, FillPrice: 0.04} // thin book: one lot
 		}
 		return orders.Fill{Qty: o.Qty, FillPrice: 0.04}
+	}
+	// The exchange cancels the first order's unfilled rest: it is over, so
+	// the stop re-fires on the remainder. (An order still open is followed
+	// instead and nothing more is bought meanwhile: late_close_test.go, #999.)
+	f.exch.afterSubmit = func(o orders.Order, id string) {
+		if st := f.exch.orderStates[id]; st.State == "open" && o.OrderType == orders.TypeMarket {
+			st.State = "cancelled"
+			f.exch.orderStates[id] = st
+		}
 	}
 	f.startRun()
 

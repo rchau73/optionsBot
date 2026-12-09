@@ -39,7 +39,7 @@ Your development checkout runs neither.
 | Monitor | <http://localhost:3000> | <http://localhost:3100> |
 | Data | its own `data/`: the track record, never reset | its own `data/` |
 | Market recorder | on | off (`BOT_RECORD_MARKET=0`): one dataset, no duplicate mainnet calls |
-| BTC direction source (`gex_direction`) | `bias` (`config_btc.yaml`) | `sma` (`config_btc.mvp.yaml`, `BOT_CONFIG_BTC` in `deploy.env`, #168): the two react to the same BTC moves with different shed rules |
+| BTC direction source (`gex_direction`) | `sma` (`config_btc.yaml`; `bias` from 2026-10-12 to the trial's end, #574) | `sma` (`config_btc.mvp.yaml`, `BOT_CONFIG_BTC` in `deploy.env`, #168; identical to stable's since #574) |
 | Agents | the SME agent judges performance here | the agents run from this clone; the SME agent verifies fixes here |
 | Bots | `bot-btc`, `bot-eth` | also `bot-sol` and `bot-xrp` (#837, `BOT_LINEAR=1` in `deploy.env`), each on its **own** testnet account with 5,000 USDC |
 
@@ -71,7 +71,7 @@ scripts/envctl.sh stable down
 ```
 
 Each clone's `deploy.env` holds `OPTIONSBOT_ENV`, `MONITOR_PORT` and `BOT_RECORD_MARKET`, plus, in mvp, `BOT_CONFIG_BTC=./config_btc.mvp.yaml` and `BOT_LINEAR=1` (`deploy.env.example` shows both).
-`config_btc.mvp.yaml` is `config_btc.yaml` with only `gex_direction` changed, and `TestConfig_MVPBTCDiffersOnlyInDirection` fails on any other difference: when you change `config_btc.yaml`, copy the change there.
+`config_btc.mvp.yaml` is identical to `config_btc.yaml` since the bias trial ended (#574), and `TestConfig_MVPBTCEqualsStable` fails on any difference: when you change `config_btc.yaml`, copy the change there.
 `envctl.sh` also sets `BOT_VERSION` (`git describe`), and the bots report `deployment` and `version` in `/api/status`, which the monitor header shows (**STABLE · v0.3.0**, **MVP · v0.3.0-4-gabc123**).
 
 **The SOL and XRP bots (mvp, #837).**
@@ -110,6 +110,11 @@ scripts/promote.sh v0.3.2 --commit 9c58ea6 --escalate "stop-loss bug on BTC"   #
 Nothing to release → a one-line note on the E6 epic.
 `AUTO_RELEASE=0` in `agents.env` stops it; a person can still promote by hand.
 An escalation (`--escalate "<reason>"`, with `--commit`) skips only the soak: the commit must have run in mvp and no `sme:not-fixed` may be open.
+
+**What's new notes** (#979, [docs/product/releases/README.md](product/releases/README.md)): after a healthy release, `release.sh` drafts the note in `data/agents/release/notes/<tag>.md` and notifies with the path; a person edits it and merges it as `docs/product/releases/<tag>.md`.
+Each tick copies main's notes to `~/dev/go/optionsBot-env/history/releases/`, which compose mounts as the bell's folder in both environments, so stable shows a note merged after its release without a new tag.
+That mount reaches stable's compose only with the next promotion; until then stable shows the notes of its own checkout.
+A promotion by hand gets no draft: write the note from the README's format.
 
 **What a new tag goes on** (#360): the newest `mvp` deploy line of `deploys.tsv` (never a `rollback` line) that is at least `PROMOTE_SOAK_DAYS` old — not the build mvp runs now, which a merge replaces several times a day and so never soaks.
 Every later deploy contains it (mvp runs `main`), so the soak gate below passes by construction and still checks it.
@@ -390,6 +395,7 @@ No one runs it by hand: the weekly usage report (`scripts/agents/usage.sh`) appe
 It prints counts, shares and minutes only: a manager is an 8-character hash, never a name, and no setting value, amount or account appears.
 A request file that cannot be read is counted as unreadable; an empty window says "no requests in the window" and exits 0.
 A deliberate drop (#890, `POST /api/lab/runs/<id>/drop`, `dropped/<id>.json`) counts beside the recorded changes, and "Done runs ending in a decision (recorded or dropped)" is the lab's metric; a run with both files counts once, as recorded.
+The replay coverage (#926) counts the done runs replayed on under 4 of their days (no confirm token), those replayed on every day (the share with full coverage, the metric of #926) and those done before the count existed.
 The section ends with one more line, the requests the agents' tick started in the last 28 days (below).
 
 ### Lab runner on the tick
@@ -469,10 +475,11 @@ When the monitor is not running the script reads the clone's `data/monitor/` ins
 Only these files are copied, as they are: the users (`auth.db`: accounts, sign-in lockouts, survey answers; passwords and tokens only as hashes), the analytics events (`events.jsonl`), the request queue (`requests.jsonl`, `requests_status.jsonl`, #409), the assistant's review log, `assistant.jsonl` (#438), and the audit trail, `audit.jsonl` with every archive `audit.<UTC time>.jsonl` (#619).
 Any other file of the volume stays there.
 Every copied `.jsonl` must parse (`go run ./cmd/backupcheck -lines <copy>`) and the audit trail's hash chain must hold on the copy (`go run ./cmd/backupcheck -audit <copy folder>`, the Audit page's "chain intact" check), so a damaged or altered copy fails the backup.
+Damage the newest copy before today (good or `.failed`) already held at the same place is the live file's past, not a new failure (#942): the log line counts it as `known=` and the backup passes (`docs/agents/backup.md`).
 No `.env` or secret is copied.
 Each copy passes a restore check, `go run ./cmd/backupcheck`: the journal must replay with `orders.ReplayFile` and hold no fewer events than the night before (each copy keeps its result in `check.json`).
 The newest 14 days are kept.
-A failed check notifies on the Mac, keeps the copy as `<date>.failed`, leaves every earlier backup in place, and is retried once on a later tick; why it failed is in `data/agents/backup/<date>.log` and the run ledger (`python3 scripts/agents/runs.py --agent backup`).
+A failed check notifies on the Mac, files one `[E6] Backup failed: <date>` bug in Triage (none while one is open), keeps the copy as `<date>.failed`, leaves every earlier backup in place, and is retried once on a later tick; why it failed is in `data/agents/backup/<date>.log` and the run ledger (`python3 scripts/agents/runs.py --agent backup`).
 To run it again today, remove `data/agents/backup/<date>.done` and `<date>.attempts` and wait for the next tick, or run the script by hand.
 
 **Restore** a bot from a backup (the bot must be stopped: it appends to its journal and rewrites nothing else):
@@ -496,6 +503,7 @@ At startup the bot replays the restored journal (realised P&L, trades, stop and 
 ```bash
 b=~/dev/go/optionsBot-env/history/backups/2026-10-24/stable/monitor   # the newest good one
 go run ./cmd/backupcheck -audit "$b"                                  # the copied audit chain still holds
+# a known break (#942): add -previous <the day before>/stable/monitor; known=1 is the break the backup let through
 scripts/envctl.sh stable stop monitor
 # A one-off container on the same volume moves the current files aside.
 scripts/envctl.sh stable run --rm --no-deps --user root --entrypoint sh monitor -c 'cd /app/data/monitor && d="before-restore/$(date -u +%Y%m%dT%H%M%SZ)" && mkdir -p "$d" && for f in auth.db events.jsonl assistant.jsonl requests.jsonl requests_status.jsonl audit*.jsonl; do [ -f "$f" ] && mv "$f" "$d/"; done; true'

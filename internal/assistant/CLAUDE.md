@@ -18,7 +18,11 @@ bash scripts/product/assistant_run.sh --env mvp [--accept]   # live golden-set r
       entries allowed or why not, IM against its limit, slots held, each vacant slot's latest skip — percentages and counts only,
       from the cached `/api/status` + `/api/positions` and the journal read, "unknown: …" when status is down +
       (#742) for a manager's or an admin's comparison question only (`asksAboutLab`; `labRuns` reads nothing for a user) the lab's latest runs as `lab:<run id>/headline` and requests not run yet as `lab:<request id>/status` (`labPassages`, cached 10 s, golden `lab` cases):
-      return, worst week, drawdown and fees of current and proposed in percentages only, labelled backtested, a failed or expired request's reason, `lab:none` with no run; the analysis is never quoted ("not available yet" while the L10 gate is closed)
+      return, worst week, drawdown and fees of current and proposed in percentages only, labelled backtested, a failed or expired request's reason, `lab:none` with no run; the analysis is never quoted ("not available yet" while the L10 gate is closed) +
+      (#911) for an access question only (`asksAboutAccess`: why can't I, can I, who can, my role, permission, the Lab/Users/Audit page, manual close) the asker's own access as `you:role` and `you:can/<action>` (`accessPassages`, `lib/assistant/access.js`; golden `access` cases):
+      built from the session's role and the role matrix (`lib/auth/routeRoles.js`), what the role may do or which roles may and that an admin gives another role, a manager's own linked account ids (`myAccess`) — nobody else's data, no username or email +
+      (#983) for a what-could-I-lose question only (`asksAboutWorstCase`) the bot's `/api/summary` `worst_case` as `live:<bot>/worst-case` (`worstCasePassage`, cached 10 s, golden `worst_case` cases):
+      each modelled one-day move with its signed result in % of equity, the DVOL, "a model, not a limit or a forecast", the options alone beside a perpetual — percentages only, "no open position" or the bot's reason instead of a figure
     - — a mixed question gets its facts answered and only the advice declined with `Refusal`, `ANTHROPIC_API_KEY` in the monitor's `.env` or 503,
       Q&A logged in `data/monitor/assistant.jsonl`, `POST /api/assistant/flag`, `POST /api/assistant/feedback` (#579: "Helped"/"Didn't help", the asker only, two lines per answer), 30 questions/h per person;
     - #409: a question that reads as a report runs the request check — `lib/assistant/request.js`, the model's structured verdict checked server-side for what/where/evidence/not explained,
@@ -39,4 +43,5 @@ bash scripts/product/assistant_run.sh --env mvp [--accept]   # live golden-set r
   - the golden set `docs/product/assistant/golden.jsonl` (#313, #258: categories with minimum counts, expected sources, `must_say`/`must_not_say`, refuse/dont_know)
     is checked by `tests/assistant_questions_test.go` (sources resolve to OptionStrategy.md headings or index passages, one question per tuned setting and per close reason `PlainReason` explains)
     and graded offline by `scripts/product/assistant_grade.py` (answers JSONL → score per category);
+  - its coverage guard (#936, `tests/assistant_coverage_test.go`): every menu page, hedge term (`hedgeTerms`) and role needs a golden question citing its guide section, glossary tip or the guide's Roles section, or a line with its reason in `coverageAllowList`, which can only shrink;
   - `tests/assistant_guard_test.go` keeps the replies equal in the guard, the contract and the grader and checks every `must_not_say` is rejected.

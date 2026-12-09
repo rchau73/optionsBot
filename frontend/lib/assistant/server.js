@@ -18,6 +18,7 @@ import {
   LAB_CACHE_MS,
   LIVE_CACHE_MS,
   PERF_CACHE_MS,
+  accessPassages,
   bookPassage,
   explainPassages,
   hedgePassage,
@@ -26,6 +27,7 @@ import {
   livePassages,
   perfPassages,
   pnlPassages,
+  worstCasePassage,
 } from "./service";
 
 const KEY = Symbol.for("optionsbot.monitor.assistant");
@@ -35,7 +37,7 @@ const JOURNAL_TIMEOUT_MS = 5000;
 const LIVE_TIMEOUT_MS = 3000;
 
 function shared() {
-  globalThis[KEY] ??= { index: null, limiter: new QuestionLimiter(), model: undefined, journals: new Map(), lives: new Map(), perfs: new Map(), hedges: new Map(), lab: null };
+  globalThis[KEY] ??= { index: null, limiter: new QuestionLimiter(), model: undefined, journals: new Map(), lives: new Map(), perfs: new Map(), hedges: new Map(), summaries: new Map(), lab: null };
   return globalThis[KEY];
 }
 
@@ -55,7 +57,7 @@ export function assistantModel() {
   return s.model === undefined ? anthropicClient() : s.model;
 }
 
-/** Tests: a fake model (undefined = back to the real client), a fresh limiter and no cached journal, live, performance, hedge or lab data. */
+/** Tests: a fake model (undefined = back to the real client), a fresh limiter and no cached journal, live, performance, hedge, summary or lab data. */
 export function setAssistantModel(model) {
   const s = shared();
   s.model = model;
@@ -64,6 +66,7 @@ export function setAssistantModel(model) {
   s.lives = new Map();
   s.perfs = new Map();
   s.hedges = new Map();
+  s.summaries = new Map();
   s.lab = null;
 }
 
@@ -161,6 +164,31 @@ export async function botHedge(bot, journal = [], nowMs = Date.now()) {
 }
 
 /**
+ * A configured bot's worst case now (#983) as one passage (worstCasePassage),
+ * from its GET /api/summary, read once and kept LIVE_CACHE_MS per bot. A bot
+ * that does not answer gets the passage that says the worst case is unknown
+ * and why, with a WARN (not cached: the next question tries again). null for
+ * a bot that is not configured.
+ */
+export async function botWorstCase(bot, nowMs = Date.now()) {
+  const target = configuredBots().find((b) => b.name === bot);
+  if (!target) return null;
+  const s = shared();
+  const cached = s.summaries.get(bot);
+  let summary = cached && nowMs - cached.at < LIVE_CACHE_MS ? cached.summary : null;
+  if (!summary) {
+    try {
+      summary = await readBot(target, "/api/summary");
+      s.summaries.set(bot, { at: nowMs, summary });
+    } catch (err) {
+      authLog("WARN", "assistant: bot summary unavailable", { component: "assistant", bot, error: err.message });
+      return [worstCasePassage(bot, { error: "the bot's summary route did not answer", nowMs })];
+    }
+  }
+  return [worstCasePassage(bot, { summary, nowMs })];
+}
+
+/**
  * A configured bot's performance over the last 7 and 30 days (#648) as
  * passages (perfPassages): /api/performance?range=7d and ?range=30d, read
  * together and kept PERF_CACHE_MS per bot. A bot that does not answer
@@ -182,6 +210,27 @@ export async function botPerformance(bot, nowMs = Date.now()) {
     authLog("WARN", "assistant: bot performance unavailable", { component: "assistant", bot, error: err.message });
     return [];
   }
+}
+
+/**
+ * The asking person's own access (#911) as passages (accessPassages): their
+ * session role and, for a manager, the account ids linked to them — read for
+ * that person only (auth.store.accountLinks of their own id), never anyone
+ * else's row, and no username or email. A manager's links read that fails →
+ * [] with a WARN: a manager's passages without their links would say they act
+ * on every account, which may be wrong.
+ */
+export function myAccess(auth, user) {
+  let links = [];
+  if (user?.role === "manager") {
+    try {
+      links = auth.store.accountLinks(user.id);
+    } catch (err) {
+      authLog("WARN", "assistant: account links unavailable", { component: "assistant", error: err.message });
+      return [];
+    }
+  }
+  return accessPassages({ role: user?.role, links });
 }
 
 /**

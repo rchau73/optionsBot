@@ -740,7 +740,8 @@
             "Header › a \"← Monitor\""
           ],
           "under_44": [
-            "Header › a \"← Monitor\""
+            "Header › a \"← Monitor\"",
+            "What went live › button \"PR ↕\""
           ],
           "title_only": [
             "Page › button"
@@ -754,7 +755,8 @@
             "Header › a \"← Monitor\""
           ],
           "under_44": [
-            "Header › a \"← Monitor\""
+            "Header › a \"← Monitor\"",
+            "What went live › button \"PR ↕\""
           ],
           "title_only": [
             "Page › Ask"
@@ -768,7 +770,8 @@
             "Header › a \"← Monitor\""
           ],
           "under_44": [
-            "Header › a \"← Monitor\""
+            "Header › a \"← Monitor\"",
+            "What went live › button \"PR ↕\""
           ],
           "title_only": [
             "Page › Ask"
@@ -816,6 +819,104 @@
           "header_height_px": 0
         }
       }
+    },
+    "notifications": {
+      "widths": {
+        "360": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [
+            "What the bell lists › input \"The status of your requests\"",
+            "What the bell lists › input \"What the bot did to your book\"",
+            "What the bell lists › input \"What's new in a release\""
+          ],
+          "under_44": [
+            "What the bell lists › input \"The status of your requests\"",
+            "What the bell lists › input \"What the bot did to your book\"",
+            "What the bell lists › input \"What's new in a release\""
+          ],
+          "title_only": [
+            "Page › button"
+          ],
+          "header_height_px": 93
+        },
+        "768": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [
+            "What the bell lists › input \"The status of your requests\"",
+            "What the bell lists › input \"What the bot did to your book\"",
+            "What the bell lists › input \"What's new in a release\""
+          ],
+          "under_44": [
+            "What the bell lists › input \"The status of your requests\"",
+            "What the bell lists › input \"What the bot did to your book\"",
+            "What the bell lists › input \"What's new in a release\""
+          ],
+          "title_only": [
+            "Page › Ask"
+          ],
+          "header_height_px": 73
+        },
+        "1280": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [
+            "What the bell lists › input \"The status of your requests\"",
+            "What the bell lists › input \"What the bot did to your book\"",
+            "What the bell lists › input \"What's new in a release\""
+          ],
+          "under_44": [
+            "What the bell lists › input \"The status of your requests\"",
+            "What the bell lists › input \"What the bot did to your book\"",
+            "What the bell lists › input \"What's new in a release\""
+          ],
+          "title_only": [
+            "Page › Ask"
+          ],
+          "header_height_px": 73
+        }
+      }
+    },
+    "reset": {
+      "widths": {
+        "360": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [],
+          "under_44": [
+            "Page › button \"Set password\"",
+            "Page › input \"Confirm new password\"",
+            "Page › input \"New password\""
+          ],
+          "title_only": [],
+          "header_height_px": 0
+        },
+        "768": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [],
+          "under_44": [
+            "Page › button \"Set password\"",
+            "Page › input \"Confirm new password\"",
+            "Page › input \"New password\""
+          ],
+          "title_only": [],
+          "header_height_px": 0
+        },
+        "1280": {
+          "overflow_px": 0,
+          "overflow_causes": [],
+          "under_24": [],
+          "under_44": [
+            "Page › button \"Set password\"",
+            "Page › input \"Confirm new password\"",
+            "Page › input \"New password\""
+          ],
+          "title_only": [],
+          "header_height_px": 0
+        }
+      }
     }
   },
   "dialogs": {
@@ -841,6 +942,185 @@
       },
       "landscape": {
         "fits": true
+      }
+    },
+    "active_sessions": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "download_my_data": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "delete_account": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "payoff": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "hedge_switch_off": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "reset_link": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "account_links": {
+      "portrait": {
+        "fits": true
+      },
+      "landscape": {
+        "fits": true
+      }
+    },
+    "notification_bell": {
+      "portrait": {
+        "fits": false,
+        "not_measured": "under 640 px the bell opens the /notifications page instead of a dropdown (measured as pages.notifications)"
+      },
+      "landscape": {
+        "fits": true
+      }
+    }
+  },
+  "keyboard": {
+    "pages": {
+      "overview": {
+        "stops": 23,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 7,
+        "out_of_order": 0
+      },
+      "details": {
+        "stops": 80,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 1,
+        "out_of_order": 0
+      },
+      "positions": {
+        "stops": 24,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 1,
+        "out_of_order": 0
+      },
+      "income": {
+        "stops": 14,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 5,
+        "out_of_order": 0
+      },
+      "worst-case": {
+        "stops": 13,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 1,
+        "out_of_order": 0
+      },
+      "activity": {
+        "stops": 10,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 1,
+        "out_of_order": 0
+      },
+      "account": {
+        "stops": 15,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 1,
+        "out_of_order": 0
+      },
+      "how-it-works": {
+        "stops": 13,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 1,
+        "out_of_order": 0
+      },
+      "users": {
+        "stops": 20,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 1,
+        "out_of_order": 0
+      },
+      "audit": {
+        "stops": 13,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 1,
+        "out_of_order": 0
+      },
+      "analytics": {
+        "stops": 18,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 1,
+        "out_of_order": 0
+      },
+      "analytics-delivery": {
+        "stops": 32,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 1,
+        "out_of_order": 0
+      },
+      "sign-in": {
+        "stops": 3,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 0,
+        "out_of_order": 0
+      },
+      "notifications": {
+        "stops": 17,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 1,
+        "out_of_order": 0
+      },
+      "reset": {
+        "stops": 3,
+        "no_visible_focus": 0,
+        "low_focus_contrast": 0,
+        "out_of_order": 0
+      }
+    },
+    "dialogs": {
+      "close": {
+        "focus_moved_inside": "fail",
+        "tab_stays_inside": "fail",
+        "closes": "pass",
+        "focus_returned": "fail"
+      },
+      "rebalance": {
+        "focus_moved_inside": "fail",
+        "tab_stays_inside": "fail",
+        "closes": "pass",
+        "focus_returned": "fail"
+      },
+      "assistant": {
+        "focus_moved_inside": "fail",
+        "tab_stays_inside": "pass",
+        "closes": "pass",
+        "focus_returned": "pass"
       }
     }
   }

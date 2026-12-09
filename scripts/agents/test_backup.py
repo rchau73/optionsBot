@@ -41,6 +41,26 @@ done
 exit 1
 """
 FAKE_OSASCRIPT = '#!/usr/bin/env bash\necho "$*" >> "$FAKE_NOTIFY_LOG"\n'
+# gh (#942): `repo view` names the repo, `issue list` prints $FAKE_GH_OPEN (the
+# open titles), `issue create` writes its arguments and body to
+# $FAKE_GH_CREATED. Every call is logged; anything else (the board) fails.
+FAKE_GH = """#!/usr/bin/env bash
+echo "$*" >> "$FAKE_GH_LOG"
+case "$1 $2" in
+  "repo view") echo owner/repo ;;
+  "issue list") cat "$FAKE_GH_OPEN" 2>/dev/null || true ;;
+  "issue create")
+    echo "ARGS $*" >> "$FAKE_GH_CREATED"
+    while [[ $# -gt 0 ]]; do
+      [[ "$1" == "--body-file" ]] && cat "$2" >> "$FAKE_GH_CREATED"
+      shift
+    done
+    echo "https://github.com/owner/repo/issues/950" ;;
+  *) exit 1 ;;
+esac
+"""
+# The assistant log's damage of 2026-10-29 (#942): an append cut short, the next answer on its line.
+TORN_MID = '{"kind":"answer","id":"a"}\n{"kind":"answer","id":"b","sources":["live:{"kind":"answer","id":"c"}\n'
 
 
 def today():
@@ -55,7 +75,7 @@ class BackupTest(unittest.TestCase):
         subprocess.run(["go", "build", "-o", cls.check, "./cmd/backupcheck"], cwd=REPO, check=True)
         cls.fake_bin = os.path.join(cls.bin_dir, "fake")
         os.makedirs(cls.fake_bin)
-        for name, text in (("docker", FAKE_DOCKER), ("osascript", FAKE_OSASCRIPT)):
+        for name, text in (("docker", FAKE_DOCKER), ("osascript", FAKE_OSASCRIPT), ("gh", FAKE_GH)):
             path = os.path.join(cls.fake_bin, name)
             with open(path, "w") as f:
                 f.write(text)
@@ -110,16 +130,23 @@ class BackupTest(unittest.TestCase):
         with open(self.docker_log) as f:
             return f.read().splitlines()
 
-    def run_backup(self, notify=False):
+    def run_backup(self, notify=False, bots="btc eth"):
+        """bots: BACKUP_BOTS, or None for each environment's own (env_bots, #1004)."""
         env = {k: v for k, v in os.environ.items()
-               if k not in ("MONITOR_URL", "MVP_MONITOR_URL", "MONITOR_TOKEN", "MVP_MONITOR_TOKEN")}
+               if k not in ("MONITOR_URL", "MVP_MONITOR_URL", "MONITOR_TOKEN", "MVP_MONITOR_TOKEN", "BACKUP_BOTS")}
         self.docker_log = os.path.join(self.tmp, "docker.log")
         self.notify_log = os.path.join(self.tmp, "notify.log")
+        self.gh_log = os.path.join(self.tmp, "gh.log")
+        self.gh_created = os.path.join(self.tmp, "gh_created.log")
+        self.gh_open = os.path.join(self.tmp, "gh_open.txt")
+        env.update(FAKE_GH_LOG=self.gh_log, FAKE_GH_CREATED=self.gh_created, FAKE_GH_OPEN=self.gh_open)
         env.update(OPTIONSBOT_ENVS=self.envs, AGENT_STATE_DIR=self.state, AGENT_RUNS_FILE=self.ledger,
-                   AGENT_NOTIFY="1" if notify else "0", BACKUP_BOTS="btc eth", BACKUP_CHECK_BIN=self.check,
+                   AGENT_NOTIFY="1" if notify else "0", BACKUP_CHECK_BIN=self.check,
                    AGENTS_ENV_FILE=os.path.join(self.tmp, "agents.env"),
                    PATH=self.fake_bin + os.pathsep + os.environ["PATH"],
                    FAKE_DOCKER_LOG=self.docker_log, FAKE_NOTIFY_LOG=self.notify_log)
+        if bots is not None:
+            env["BACKUP_BOTS"] = bots
         p = subprocess.run(["bash", os.path.join(HERE, "backup_data.sh")], env=env,
                            capture_output=True, text=True, timeout=120)
         self.output = p.stdout + p.stderr
@@ -133,6 +160,30 @@ class BackupTest(unittest.TestCase):
 
     def dated(self):
         return sorted(d for d in os.listdir(self.backups) if len(d) == 10) if os.path.isdir(self.backups) else []
+
+    def test_an_environment_with_bot_linear_backs_up_sol_and_xrp(self):
+        """#1004 Scenario: an environment with BOT_LINEAR=1 — each of BTC, ETH, SOL and XRP has a checked backup copy."""
+        self.write("mvp/deploy.env", "OPTIONSBOT_ENV=mvp\nMONITOR_PORT=3100\nBOT_LINEAR=1\n")
+        for bot in ("eth", "sol", "xrp"):
+            self.bot("mvp", bot, 2)
+        self.assertEqual(self.run_backup(bots=None), 0, self.output)
+        day = today()
+        for bot in ("btc", "eth", "sol", "xrp"):
+            check = os.path.join(self.backups, day, "mvp", bot, "check.json")
+            self.assertTrue(os.path.isfile(check), f"mvp {bot}\n{self.output}")
+        self.assertEqual(json.load(open(os.path.join(self.backups, day, "mvp", "sol", "check.json")))["events"], 2)
+        self.assertIn("backed_up", [r.get("outcome") for r in self.ledger_lines()])
+
+    def test_an_environment_without_bot_linear_backs_up_btc_and_eth_only(self):
+        """#1004 Scenario: an environment without BOT_LINEAR — only BTC and ETH, nothing failed for SOL or XRP."""
+        self.write("stable/deploy.env", "OPTIONSBOT_ENV=stable\nMONITOR_PORT=3000\n")
+        self.bot("stable", "sol", 2)  # a folder left from elsewhere: not a bot this stack runs
+        self.assertEqual(self.run_backup(bots=None), 0, self.output)
+        day = today()
+        self.assertTrue(os.path.isfile(os.path.join(self.backups, day, "stable", "btc", "check.json")), self.output)
+        self.assertFalse(os.path.exists(os.path.join(self.backups, day, "stable", "sol")))
+        self.assertNotIn("stable sol", self.output)
+        self.assertFalse(os.path.exists(self.gh_created))
 
     def test_nightly_backup_is_made(self):
         """Scenario: A nightly backup is made."""
@@ -286,6 +337,74 @@ class BackupTest(unittest.TestCase):
             self.assertIn("optionsBot backup failed", f.read())
         ends = [r for r in self.ledger_lines() if r["event"] == "end"]
         self.assertEqual([r["outcome"] for r in ends], ["failed"])
+
+    def created(self):
+        if not os.path.exists(self.gh_created):
+            return ""
+        with open(self.gh_created) as f:
+            return f.read()
+
+    def test_scenario_damage_already_in_the_previous_copy_is_backed_up(self):
+        """#942: the live assistant log and audit trail carry old damage, which the previous night's
+        failed copy held too → the backup completes and is verified, the damage logged as known."""
+        unchained = '{"time":"2026-11-04T13:18:07.241Z","action":"events_pruned","username":"system"}'
+        # Yesterday's failed copy, as the nightly run left it.
+        yday = os.path.join(self.backups, "2026-01-02.failed", "mvp", "monitor")
+        os.makedirs(yday)
+        with open(os.path.join(AUDIT_FIXTURE, "audit.jsonl")) as f:
+            trail = f.read() + unchained + "\n"
+        with open(os.path.join(AUDIT_FIXTURE, AUDIT_ARCHIVE)) as f:
+            archive = f.read()
+        for name, text in (("assistant.jsonl", TORN_MID), ("audit.jsonl", trail), (AUDIT_ARCHIVE, archive)):
+            with open(os.path.join(yday, name), "w") as f:
+                f.write(text)
+        # An older good backup: the bots' comparison is with it.
+        os.makedirs(os.path.join(self.backups, "2026-01-01", "mvp", "btc"))
+        vol = self.deployed("mvp")
+        body = json.dumps({"time": "2026-11-04T14:27:40.547Z", "action": "events_pruned",
+                           "prev": hashlib.sha256(unchained.encode()).hexdigest()}, separators=(",", ":"))
+        sealed = body[:-1] + ',"line_hash":"' + hashlib.sha256(body.encode()).hexdigest() + '"}\n'
+        self.write(f"{vol}/audit.jsonl", trail + sealed)
+        self.write(f"{vol}/{AUDIT_ARCHIVE}", archive)
+        self.write(f"{vol}/assistant.jsonl", TORN_MID + '{"kind":"flag","id":"a"}\n')
+        self.assertEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp assistant.jsonl ok — lines=2 skipped=0 known=1", self.output)
+        self.assertIn("mvp audit chain intact — checked=5 legacy=0 skipped=0 known=1", self.output)
+        self.assertIn("already in the 2026-01-02.failed copy", self.output)
+        dst = os.path.join(self.backups, today(), "mvp", "monitor")
+        self.assertEqual(sorted(os.listdir(dst)), sorted(["assistant.jsonl", "audit.jsonl", AUDIT_ARCHIVE]))
+        self.assertFalse(os.path.exists(os.path.join(self.backups, f"{today()}.failed")))
+        ends = [r for r in self.ledger_lines() if r["event"] == "end"]
+        self.assertEqual([r["outcome"] for r in ends], ["backed_up"])
+        self.assertEqual(self.created(), "")  # nothing filed
+
+    def test_scenario_new_damage_fails_and_files_one_issue(self):
+        """#942: damage the previous copy did not hold fails the night and alerts within that run —
+        a notification and one bug in Triage naming the date and env/bot only."""
+        prev = os.path.join(self.backups, "2026-01-01", "mvp", "monitor")
+        os.makedirs(prev)
+        with open(os.path.join(prev, "assistant.jsonl"), "w") as f:
+            f.write('{"kind":"answer","id":"a"}\n')
+        self.write("mvp/data/monitor/assistant.jsonl", TORN_MID)
+        self.assertNotEqual(self.run_backup(notify=True), 0, self.output)
+        self.assertIn("mvp monitor failed: assistant.jsonl check", self.output)
+        with open(self.notify_log) as f:
+            self.assertIn("optionsBot backup failed", f.read())
+        created = self.created()
+        self.assertIn(f"--title [E6] Backup failed: {today()}", created)
+        self.assertIn("--label bug --label E6", created)
+        self.assertIn("- `mvp/monitor`", created)
+        self.assertIn("attempt 1 of 2", created)
+        issue_body = "\n".join(l for l in created.splitlines() if not l.startswith("ARGS "))
+        for private in (self.tmp, SECRET, "not JSON", '"kind"'):  # no path, secret or line of a file
+            self.assertNotIn(private, issue_body)
+        self.assertIn("put on the board", self.output)  # the fake board fails: logged, the run goes on
+        # The retry on a later tick fails too; an open issue means none is filed again.
+        with open(self.gh_open, "w") as f:
+            f.write(f"[E6] Backup failed: {today()}\n")
+        self.assertNotEqual(self.run_backup(), 0, self.output)
+        self.assertIn("a backup-failed issue is already open, none filed", self.output)
+        self.assertEqual(self.created().count("ARGS issue create"), 1)
 
     def test_scenario_the_monitor_container_is_down(self):
         """#650: no running monitor → the clone's data/monitor is used, the log names it, the backup does not fail for that."""

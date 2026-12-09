@@ -2,7 +2,8 @@
 # backup_data.sh — the nightly backup of the bots' history, with a restore
 # check (#328). tick.sh starts it every tick; it does nothing once today's
 # (UTC) done-marker exists, so the first tick after 00:00 UTC runs it:
-#   for each environment (stable, mvp) and bot (BACKUP_BOTS, "btc eth") whose
+#   for each environment (stable, mvp) and bot it runs (env_bots: btc eth,
+#   plus sol xrp with BOT_LINEAR=1, #1004; BACKUP_BOTS overrides it) whose
 #   folder <clone>/data/<bot> exists, copy orders.log, data/pnl_history.jsonl,
 #   data/regime_history.jsonl, data/direction_history.jsonl, data/shadow_legs.jsonl and data/archive/
 #   to <envs>/history/backups/<date>/<env>/<bot>/ (orders.log, the four
@@ -14,22 +15,25 @@
 #   the container not running, logged — from the clone's data/monitor;
 #   then go run ./cmd/backupcheck on each copy: the journal must replay
 #   (orders.ReplayFile) and hold no fewer events than the previous good copy;
-#   every monitor .jsonl must parse and the audit chain must hold.
+#   every monitor .jsonl must parse and the audit chain must hold — damage the
+#   newest copy before today (good or failed) already held at the same place
+#   is logged as known and passes (#942); new damage fails.
 # The copy is built in <backups>/.<date>.partial and becomes <date> only when
 # every check passes; then the newest BACKUP_KEEP_DAYS (14) are kept. A failed
-# check keeps the copy as <date>.failed, notifies the person, ends the run
+# check keeps the copy as <date>.failed, notifies the person, files one bug
+# `[E6] Backup failed: <date>` in Triage (none while one is open), ends the run
 # failed, prunes nothing (the previous good backups stay) and is retried once on
 # a later tick; after the second attempt the day is marked done whatever
 # happened: data/agents/backup/<date>.done. A bot folder that the previous good
 # backup had and is now gone fails the check too.
 # Reads the live files only (cp, docker compose cp out of the container): never
 # writes to them or to the volume, never deletes anything in a clone's data/.
-# No Claude call, no git, no Deribit call.
+# No Claude call, no git, no Deribit call; gh only to file a failure.
 set -euo pipefail
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$AGENT_REPO_DIR"
-BOTS="${BACKUP_BOTS:-btc eth}"
+BOTS="${BACKUP_BOTS:-}" # empty: each environment's own bots (env_bots, #1004)
 KEEP="${BACKUP_KEEP_DAYS:-14}"
 day="$(date -u +%Y-%m-%d)"
 state="$AGENT_STATE_DIR/backup"
@@ -47,11 +51,22 @@ prev=""
 for d in "$backups"/$DATED; do
   if [[ -d "$d" && "${d##*/}" < "$day" ]]; then prev="$d"; fi
 done
+# The newest copy before today, good or failed: what the monitor files'
+# damage is compared with (#942). Damage it already held at the same place is
+# the live file's past (logged as known=), not a new failure: one torn line of
+# 2026-10-29 and one unchained audit line of a 2026-11-04 rollback failed
+# every night for weeks. New damage fails its night, and is known the next.
+seen=""; seen_day=""
+for d in "$backups"/$DATED "$backups"/$DATED.failed; do
+  [[ -d "$d" ]] || continue
+  n="${d##*/}"; n="${n%.failed}"
+  if [[ "$n" < "$day" && ( -z "$seen_day" || "$n" > "$seen_day" ) ]]; then seen="$d"; seen_day="$n"; fi
+done
 
 # What there is to copy: "env bot" lines. Nothing at all → no backup, no run.
 sources=""
 for env in $ENV_NAMES; do
-  for bot in $BOTS; do
+  for bot in ${BOTS:-$(env_bots "$env")}; do
     if [[ -d "$(env_dir "$env")/data/$bot" ]] || [[ -n "$prev" && -d "$prev/$env/$bot" ]]; then
       sources="$sources$env $bot"$'\n'
     fi
@@ -80,6 +95,15 @@ fail() { # env, bot, reason
   failed="$failed $1/$2"
   printf '%s %s: %s\n' "$1" "$2" "$3" >> "$state/$day.log"
   log "backup: $1 $2 failed: $3"
+}
+# known_note <env> <what> <check output> <unit> — logs the damage a passing
+# check let through because the previous copy already held it (#942).
+known_note() {
+  local k
+  k="$(printf '%s' "$3" | sed -n 's/.* known=\([0-9][0-9]*\).*/\1/p')"
+  [[ -n "$k" && "$k" != 0 ]] || return 0
+  printf '%s monitor: %s has %s %s already in %s (known, not a new failure)\n' "$1" "$2" "$k" "$4" "${seen##*/}" >> "$state/$day.log"
+  log "backup: $1 $2 has $k $4 already in the ${seen##*/} copy — kept, not a new failure (#942)"
 }
 
 if [[ -z "$check" ]]; then
@@ -165,28 +189,68 @@ for env in $ENV_NAMES; do
     cp -p "$closures" "$mdst/"
   fi
   [[ -d "$mdst" && -z "$failed" ]] || continue
+  mprev=()
+  [[ -z "$seen" ]] || mprev=(-previous "$seen/$env/monitor")
   for f in "$mdst"/*.jsonl; do
     [[ -f "$f" ]] || continue
-    if out="$("$check" -lines "$f" 2>&1)"; then
+    fprev=()
+    [[ -z "$seen" ]] || fprev=(-previous "$seen/$env/monitor/${f##*/}")
+    if out="$("$check" -lines "$f" ${fprev[@]+"${fprev[@]}"} 2>&1)"; then
       log "backup: $env ${f##*/} ok — ${out#RESULT }"
+      known_note "$env" "${f##*/}" "$out" "damaged line(s)"
     else
       fail "$env" monitor "${f##*/} check: $(printf '%s' "$out" | grep -v '^[[:space:]]*$' | tail -1)"
     fi
   done
   if [[ -f "$mdst/audit.jsonl" ]] || compgen -G "$mdst/$AUDIT_ARCHIVE" > /dev/null; then
-    if out="$("$check" -audit "$mdst" 2>&1)"; then
+    if out="$("$check" -audit "$mdst" ${mprev[@]+"${mprev[@]}"} 2>&1)"; then
       log "backup: $env audit chain intact — ${out#RESULT }"
+      known_note "$env" "audit trail" "$out" "chain break(s)"
     else
       fail "$env" monitor "audit chain check: $(printf '%s' "$out" | grep -v '^[[:space:]]*$' | tail -1)"
     fi
   fi
 done
 
+# file_failure <failed list> — a failed run also files one bug in Triage
+# (#942: the desktop notification alone went unseen for 24 nights), as lab.sh
+# files a stalled queue: none while one is open, never a path, a line of a
+# file or a secret — the date, the attempt and the env/bot names only.
+file_failure() {
+  local title="[E6] Backup failed: $day" body="$state/$day.issue.md" slug open url
+  {
+    echo "🗄️ **Nightly backup** — the restore check failed on $day (attempt $attempt of 2) for:"
+    echo
+    for x in $1; do echo "- \`$x\`"; done
+    echo
+    echo "Nothing of that night was kept as a good backup; the earlier ones are untouched and nothing was pruned."
+    echo "The reasons are in \`data/agents/backup/$day.log\` and the copy in \`<envs>/history/backups/$day.failed\` on the runner."
+    echo "Damage already in the previous night's copy is not a failure (#942): this is new damage, or a check that could not run."
+    echo
+    echo "Filed by \`scripts/agents/backup_data.sh\`. Names only."
+    echo "<!-- backup-failed: $day -->"
+  } > "$body"
+  if ! command -v gh >/dev/null; then
+    log "backup: no gh on PATH, the failure is not filed"
+  elif ! slug="$(repo_slug)" || ! open="$(gh issue list -R "$slug" --state open -L 50 \
+    --search '"Backup failed" in:title' --json title -q '.[].title')"; then
+    log "backup: could not list issues, the failure is not filed"
+  elif grep -qF "[E6] Backup failed" <<< "$open"; then
+    log "backup: a backup-failed issue is already open, none filed"
+  elif url="$(gh issue create -R "$slug" --label bug --label E6 --title "$title" --body-file "$body")"; then
+    log "backup: filed $url"
+    add_to_board "$url" "Triage" >/dev/null || log "backup: $url filed but not put on the board"
+  else
+    log "backup: could not file \"$title\""
+  fi
+}
+
 if [[ -n "$failed" ]]; then
   rm -rf "$backups/$day.failed"
   mv "$work" "$backups/$day.failed"
   log "backup: restore check failed for$failed — copy kept in $backups/$day.failed, earlier backups untouched"
   notify "optionsBot backup failed" "Restore check failed for$failed ($day). See $state/$day.log"
+  file_failure "$failed"
   [[ $attempt -lt 2 ]] || date -u +%Y-%m-%dT%H:%M:%SZ > "$done_marker"
   run_end failed "restore check"
   exit 1

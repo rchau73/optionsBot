@@ -40,13 +40,24 @@ It shows "N of base", the share, the people by weeks since their last visit (1, 
 Counts only: no id or name, as the rest of the report.
 No new page, so the menu (`lib/menu.js`) and its test do not change.
 
+### Notification bell (Q3, #1005)
+
+The Q3 card ends with **Notification bell**, read from the report's `bell` block (`usage.Bell`, event plan §11) by `bellView` in `lib/analytics/usageView.js`.
+- One line per week, the report's week and the 3 before, oldest first: "opened by N of active people (share) · followed by N (share) · follows: kind n, …".
+- Under 10 active people (`min_users`) the report gives no share, so none is shown, with a `too few to judge` text badge.
+- A week with no events reads "no events", never 0.
+- Under the lines, the report's "Needs you items acted on within 7 days" sentence (`not measured` and why).
+- A report written before #1005 has no `bell`: the card says it has no notification bell figures (`BELL_ABSENT`).
+Counts and shares only, as the report wrote them; no new page, so the menu does not change.
+
 ### Activation in the first day (Q2, Q4, #620)
 
 `components/ActivationCard.jsx` reads the report's `activation` block (`usage.Activation`, event plan §8) and follows "Stopped coming back" in the cards' grid.
 A new person is activated when, within 24 h of their first session, they opened the Overview and then a worst-case view, a trade's reason, or a tip or the assistant.
 - The top line is the report's own week: "N of new people", the share and the median minutes to that step (`minutesShort`).
 - The table lists the last 12 weeks that had events, newest first: new people, opened the Overview, activated, share, median.
-- Under 10 new people (`usage.ActivationMinUsers`) the share and the median are "too few", with a `too few to judge` text badge for the week; no alert is ever raised on it.
+- Under 10 new people (`usage.ActivationMinUsers`) the share and the median are "too few", with a `too few to judge` text badge for the week, and the drop check raises nothing on it.
+- The share falling 20 points or more under the 3 weeks before's pooled share is the drop check's `activation` (#918, event plan §7): a DROP in **Needs your attention**, read "New people activated in their first day: 25 % of 12 new people, was 60 % of 40 (−35 pts)".
 - A week with no event at all is not a row: it is named under the table ("not counted as zero"); the report's own week without events says so in words.
 - A report written before #620 has no `activation`: the card says so (`activationView` returns null).
 Counts and shares only, as the rest of the report; the menu does not change.

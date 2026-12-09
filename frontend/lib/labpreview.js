@@ -5,11 +5,43 @@
 // Every doubt fails closed: a value that cannot be read gives no token.
 import crypto from "node:crypto";
 import labSettings from "@/content/lab-settings.json";
-import { LAB_LABEL } from "@/lib/lab";
+import { FRAGILITY_NOT_RUN, LAB_LABEL, fragilityOf } from "@/lib/lab";
 import { catalogueKey, validateProposal } from "@/lib/labvalidate";
 
 /** A run past this age gives no token: its 7 days of data (cmd/labrun) no longer overlap today's window. */
 export const PREVIEW_MAX_AGE_DAYS = 7;
+
+/**
+ * A run whose replay on recorded books covered fewer of its days than this gives no token (#926):
+ * a change is not confirmed on evidence that is mostly missing. 4 of 7 is an assumption the product
+ * owner may change, like PREVIEW_MAX_AGE_DAYS; compare.LabMinReplayDays (cmd/labstats) holds the same value.
+ */
+export const PREVIEW_MIN_REPLAY_DAYS = 4;
+
+/** What the preview says of a run without a 12-week history (#982): compare.HistoryNotRun, the same words. */
+export const HISTORY_NOT_RUN = "the 12-week history was not run for this run";
+
+/** What the preview says while the history pass is still running (#982). */
+export const HISTORY_RUNNING = "the 12-week history is still being computed: look again later";
+
+/**
+ * A history marked running for longer than this has stopped (the runner died): the pass's own limit is
+ * 60 minutes (compare.LabHistoryTimeout), plus room for the analysis before it.
+ */
+export const HISTORY_RUNNING_MAX_MINUTES = 90;
+
+/** Why the run has no history in plain words; null when it has one. Never a reason to refuse. */
+export function historyNote(run, now) {
+  if (run.history) return null;
+  const st = run.history_status;
+  if (st?.state === "running") {
+    const age = now - Date.parse(st.started_at);
+    if (age <= HISTORY_RUNNING_MAX_MINUTES * 60 * 1000) return HISTORY_RUNNING;
+    return `${HISTORY_NOT_RUN}: the history pass stopped before it finished`;
+  }
+  if (st?.state === "not_run" && st.note) return `${HISTORY_NOT_RUN}: ${st.note}`;
+  return HISTORY_NOT_RUN;
+}
 
 /** The audit action of a preview read (auth.recordAction). */
 export const PREVIEW_AUDIT_ACTION = "parameter_change_previewed";
@@ -72,11 +104,35 @@ function tooOld(time, now) {
   return !(age <= PREVIEW_MAX_AGE_DAYS * DAY_MS);
 }
 
-/** The fragility check of a report: the cliffs flagged, or null cliffs and a note when it was not run. */
+/** Why the replay's coverage is too thin to confirm on, in plain words; null when it is enough. */
+function coverageReason(run) {
+  const { replay_days: days, window_days: of } = run;
+  if (!Number.isInteger(days) || !Number.isInteger(of)) {
+    return "coverage unknown: this run was made before the lab counted the days replayed on recorded market data";
+  }
+  if (days < PREVIEW_MIN_REPLAY_DAYS) {
+    return `the replay on recorded market data covered only ${days} of ${of} days, fewer than the ${PREVIEW_MIN_REPLAY_DAYS} needed to confirm`;
+  }
+  return null;
+}
+
+/**
+ * The fragility check of a report (#1017): `checks` per checked setting with its cliffs, `cliffs` all of them,
+ * `not_checked` the settings with the reason, `key` the first checked (kept for older readers). `checked` is
+ * false and `cliffs` null when no setting was checked; `note` names what was not checked. Never a reason to refuse.
+ */
 function fragility(report) {
-  const n = report.neighbours;
-  if (!n) return { checked: false, key: null, cliffs: null, note: "no fragility check was run for this setting" };
-  return { checked: true, key: n.key ?? null, cliffs: Array.isArray(n.cliffs) ? n.cliffs : [], note: null };
+  const f = fragilityOf(report);
+  if (!f) return { checked: false, key: null, cliffs: null, checks: [], not_checked: [], note: FRAGILITY_NOT_RUN };
+  const missed = f.not_checked.map((n) => `${n.key} (${n.reason})`);
+  return {
+    checked: f.checked.length > 0,
+    key: f.checked[0]?.key ?? null,
+    cliffs: f.cliffs,
+    checks: f.checked,
+    not_checked: f.not_checked,
+    note: missed.length ? `not checked for fragility: ${missed.join("; ")}` : null,
+  };
 }
 
 /** The text of the audit line: the person, the account, the run and both values. */
@@ -106,6 +162,8 @@ export function buildPreview(run, person, now) {
   const reasons = [...staleReasons];
   if (coreKeys.length) reasons.push(`${coreKeys.join(", ")}: ${labSettings.policy_note}`);
   if (!hasNumbers) reasons.push("the run has no backtested numbers for the proposed value");
+  const coverage = coverageReason(run);
+  if (coverage) reasons.push(coverage);
 
   const preview = {
     run_id: run.id,
@@ -113,7 +171,20 @@ export function buildPreview(run, person, now) {
     person,
     account: { underlying, config: labSettings.configs[underlying]?.file ?? null },
     changes,
-    backtested: { label: LAB_LABEL, backtest: run.backtest, replay: run.replay, stress_ran: run.stress_ran, windows: run.windows },
+    backtested: {
+      label: LAB_LABEL,
+      backtest: run.backtest,
+      replay: run.replay,
+      replay_days: run.replay_days,
+      window_days: run.window_days,
+      stress_ran: run.stress_ran,
+      // The standard shocks, current against proposed in percent (#998): shown, never a reason to refuse.
+      stress: run.stress,
+      windows: run.windows,
+      // The 12-week history (#982): shown, never a reason to refuse; null with a note when it is still running or was not run.
+      history: run.history ?? null,
+      history_note: historyNote(run, now),
+    },
     fragility: fragility(report),
     needs_product_owner: coreKeys.length > 0,
     stale: staleReasons.length > 0,

@@ -1,6 +1,6 @@
 # Accessibility baseline of the monitor (E12, #763)
 
-What the monitor misses today on colour contrast, text size, tap targets and screen-reader structure, ranked by the pages affected, and what each fix needs from the designer.
+What the monitor misses today on colour contrast, text size, tap targets, screen-reader structure and keyboard focus, ranked by the pages affected, and what each fix needs from the designer.
 It measures only: no component or colour changes with it.
 The fixes come with the E12 UI stories, once the prototype (#654) is approved.
 For each failing contrast pair, the nearest passing colours and what each does to the same token's other pairs are in [`responsive-a11y-contrast-candidates.md`](responsive-a11y-contrast-candidates.md) (#878), the designer's decision sheet.
@@ -51,14 +51,62 @@ The admin pages (Users, Audit, Analytics) are outside the customer's view and ar
 
 `npm run test:phone` measures them too since #883: `users`, `audit`, `analytics`, `analytics-delivery` (signed in as the throwaway admin) and `sign-in` (signed out), each in `a11y-report.json` at 360 px.
 They enter `ranked` with the menu pages, so a finding shared with the header is counted on them as well; rows found only on these pages are marked **admin** (or **sign-in**) here.
-Measured by the first reviewed run (2026-11-26, `e2e/phone-baseline.json` committed; counts at 360 px against the 44 px and 12 px bars, `resize` from #887):
+Measured by the first reviewed run (2026-11-26, `e2e/phone-baseline.json` committed; counts at 360 px against the 44 px and 12 px bars, `resize` from #887).
+The two Analytics rows are measured with their cards on screen since #925 (run of 2026-11-29): the run answers the Analytics routes with a fixed analytics fixture (`frontend/e2e/analyticsFixture.js`) and fails, naming the card, if `UsageCards`, `DeliveryTiles` or `ReleaseTrain` is missing before measuring.
+The Delivery table's "PR ↕" sort button, shown only with data, entered `e2e/phone-baseline.json` with it; no other page's entry moved.
 
 | Finding | Measured (360 px) | Pages affected | What the fix needs | Owner |
 |---|---|---|---|---|
 | Table actions 22 px high ("Delete" 55×22, "Reset link" 73×22), the role `select` 87×25, "Reset password" and "Sign out everywhere" 38 px, the Add user form's inputs 34 px and button 28 px | 12 controls under 44 px, 3 under 24 px; no overflow, nothing clipped at 200 % or 320 px | admin: Users | the touch size of #1 for table actions and form fields | designer, then developer |
 | Filter fields and buttons 29–30 px (Apply, Clear, Export CSV, From, To, Person, Action) | 8 controls under 44 px, 1 under 24 px; at 200 % text the filter form overflows by 118 px and pushes 2 fields off screen | admin: Audit | as #1, and a filter row that wraps at large text | designer, then developer |
-| Small text in the tiles, release train and usage cards (`DeliveryTiles`, `ReleaseTrain`, `UsageCards`) | not seen: 0 small text, 1 control under 24 px (the shared "← Monitor" link). The phone check has no analytics data, so these cards may not render; re-measure with data before closing this row | admin: Analytics, Analytics · Delivery | as #4 | designer |
+| Small text in the DORA tiles and the release train (`DeliveryTiles`: the week bars' labels "W44", "n/r" and values at 10–11 px; `ReleaseTrain`: the day labels and release tags at 11 px); the table's "PR ↕" sort button 29 × 44 px | 41 texts under 12 px (8 kinds), 2 controls under 44 px, 1 under 24 px (the shared "← Monitor" link, 66 × 20); at 200 % text the page overflows by 8 px and pushes the table's "Search by PR, epic or date" field off screen, nothing at 320 px | admin: Analytics · Delivery | as #4, and the touch size of #1 for the sort button | designer |
+| Small text in the usage cards (`UsageCards`: Q1 "Who is active", the day bars' counts and dates at 10 px) | 14 texts under 12 px (2 kinds), 1 control under 44 px and under 24 px (the "← Monitor" link); the cohort table's caption is clipped and the page overflows by 259 px at 200 % text and by 5 px at 320 px | admin: Analytics | as #4, and a cohort table that scrolls in its own box or wraps at large text | designer |
 | Inputs 34 px (Username, Password), Sign in 38 px; 14 px inputs zoom on iOS | 3 controls under 44 px, none under 24 px; no overflow, nothing clipped at 200 % or 320 px | sign-in | as #1, and 16 px inputs | designer, then developer |
+
+### Chart labels, off-menu pages and dialogs (#990)
+
+Since #990 `small_text` reports a chart label at the size it is drawn on screen: its font size × the SVG's scale (a `viewBox` wider than its box shrinks it), with its CSS size (`css_font_px`) and the chart named.
+The same run measures Notifications (on a fixed list) and Set a new password (signed out, with a made-up token so its form shows), and checks eleven dialogs for fit at 360 × 640 and 640 × 360.
+The consent notice is on every signed-in page measured (the throwaway admin has never answered); the overview waits for it before it is measured, so it is not counted as a page of its own.
+First reviewed run: 2026-12-04, demo data, at 360 px; recorded in `frontend/e2e/phone-baseline.json`, no existing entry changed.
+
+| # | Finding | Measured (360 px) | Pages or dialogs affected | What the fix needs | Owner |
+|---|---|---|---|---|---|
+| 1 | Regime chart labels at 11 px (Recharts draws them at their own size: ceiling, floor, flip, now, swing high and low, the axis prices) | 11 px drawn, 11 px CSS; 8 kinds | 2: Overview (phone), the assistant over it | as #4: a smallest type size of 12 px for chart labels | designer |
+| 2 | Payoff chart labels drawn at about 5 px: the SVG's `viewBox` is 640 wide, shown about 330 px wide | 5.2 px (break-even, floor, ceiling, call and put stop, CSS 11 px), 5.7 px ("now …", CSS 12 px) | 1: Positions | labels sized for the drawn width (or fewer labels on a phone, the figures staying in the words under the chart) | designer, then developer |
+| 3 | The three setting checkboxes 20 × 20 px | 3 controls under 24 px | 1: Notifications | the 44 px row as the target (the label already wraps the box) | designer, then developer |
+| 4 | The "Unread:" label clipped at large text | `clipped_text` 2 at 200 % and at 320 px | 1: Notifications | a label box that grows with its text | developer |
+| 5 | New password, Confirm new password and Set password 34 px tall; 14 px inputs zoom on iOS | 3 controls under 44 px, none under 24 px; no overflow, nothing clipped | 1: Set a new password | as sign-in: 44 px fields and 16 px inputs | designer, then developer |
+
+Every listed dialog fits both viewports: Active sessions, Download my data, Delete my account (its first screen; it is never confirmed), the payoff modal (full screen on a phone), the futures hedge's switch-off (on a canned preview), Reset link and the account links (for a manager added to the Users list in the browser), and the notification bell's dropdown at 640 × 360.
+Nothing these dialogs could send reaches a bot or the user database: the run answers or refuses every close, rebalance, hedge switch and user change in the browser, and any other write to `/api` while they are open is refused and fails the run.
+
+Not measured, with the reason:
+- the bell's dropdown at 360 × 640: under 640 px the bell opens the Notifications page instead (`dialogs.notification_bell.portrait.not_measured`); that page is measured;
+- the overview's band chart (estimated about 5 px labels at 330 px): not on a phone at all, so that estimate does not apply.
+  It is in the desktop overview (`hidden sm:block` in `Monitor.jsx`); the phone overview has none, and its menu's Details (pro) opens `/details`, which has none either.
+  From 640 px up its drawn label size is not measured yet (`small_text` is taken at 360 px only; a follow-up);
+- How it works' pictures: on demo data the menu page asks to choose a bot first, so no picture is on screen when it is measured; since #1018 the content state `how-it-works-bot` measures the page with BTC chosen (below);
+- the Users page's confirmation dialog (`UserActionDialog`) and Delete my account's final screen: outside this story's list, and the final screen is one click from deleting the account.
+
+### Content states and the WebKit pass (#1018)
+
+The pages above are measured as the demo leaves them, so some screens a person sees were measured only empty.
+Since #1018 the same run measures ten content states at 360 × 800 and 390 × 844, report-only, under `content_states` of `frontend/docs/responsive-measured.json` (`frontend/docs/testing.md` "Content states"):
+the assistant panel with an answer and its source chips, a report's request check, a draft request card, My requests and the NPS card (replies answered in the browser, no model call);
+How it works with the BTC bot chosen; and a USDC-settled bot (`cmd/monitor-demo -underlying SOL`) on the phone overview, Positions, Income and Worst case.
+Each is checked for page overflow, controls under 44 px, form fields under 16 px (iOS zooms on focus) and clipped text; screen-reader-only text, clipped on purpose, is not counted.
+First reviewed run: 2026-12-07, demo data, Chromium; all ten rendered (none in `not_rendered`), the baseline's pages and dialogs unchanged.
+
+| # | Finding | Measured (360 and 390 px) | States affected | What the fix needs | Owner |
+|---|---|---|---|---|---|
+| 1 | The question box ("Your question") is 14 px: iOS zooms the page when it gets focus | `small_fields`, 14 px | 4: assistant-answer, assistant-draft, assistant-request-check, assistant-survey (the box is under My requests too, not shown on that tab) | 16 px text in the question box, as sign-in's inputs (pattern 5) | designer, then developer |
+
+No state overflows the page, has a control under 44 px or clips text, at either width; How it works' pictures and the four USDC screens have no finding.
+Small text (`small_text`, chart labels at their drawn size) is not one of the four findings, so How it works' in-picture labels (9–10 px in the source) are still not measured at their drawn size: a follow-up.
+
+**The WebKit pass** (`npm run test:phone:webkit`, a local run, not in CI) measures every page and these states in WebKit, iPhone Safari's engine, into `frontend/e2e/webkit-report.json`, apart from Chromium's figures.
+It has not had a reviewed run yet: the WebKit browser is not installed where this story was built, so its time and findings are to be added here by the first person who runs it.
 
 ## Screen-reader structure
 
@@ -90,6 +138,56 @@ Counts from `resize.ranked` of the run of 2026-11-26 on demo data (pages affecte
 | 1 | Page scrolls sideways (`overflow_px` > 0) | 200 % text, 320 px | 4: account, assistant, details, overview at 200 %; details also at 320 px | the designer decides which tables wrap, stack or scroll inside their own box at these sizes | designer, then developer |
 | 2 | Text clipped by its box (`clipped_text` > 0) | 200 % text, 320 px | 3: assistant, details, overview, at 200 % and at 320 px | boxes that grow with their text (no fixed height) or show the full text another way | designer, then developer |
 | 3 | Controls pushed off screen (`offscreen_controls` > 0) | 200 % text | 3: assistant, details, overview at 200 %; none at 320 px | a header and menu bar that wrap or collapse instead of running past the edge | designer, then developer |
+
+## Keyboard and focus
+
+Whether a person with a keyboard (an external one on a phone, or a screen reader's keys) reaches every action in order and always sees where they are (WCAG 2.1.1, 2.4.3, 2.4.7; the indicator's contrast, 1.4.11).
+Measured by `npm run test:phone` into `keyboard` of `frontend/e2e/a11y-report.json` (#963), at 360 × 800; report-only, no component, colour or layout changed.
+- **Tab pass, every page but the assistant:** from the top of the page, Tab up to 80 stops.
+  At each stop: is a focus indicator visible (an outline or box-shadow that differs from the same control unfocused), its contrast against the colour behind the control (3:1, where it can be computed), and does the stop follow reading order (top to bottom, left to right)?
+  A control fixed to the screen (the floating Ask button) is left out of the order check, and a table that scrolls sideways is measured in its own coordinates.
+- **Dialog pass:** Close (on Details), Rebalance (on Account) and the assistant (on the Overview), each opened with Enter on its focused button.
+  The steps: focus moved inside, Tab stays inside, Escape (or Cancel) closes it, focus back on the button that opened it; each pass or fail.
+
+Counts of the first reviewed run (2026-12-02, demo data; the rows marked #990 from the run of 2026-12-04), also kept under `keyboard` in `frontend/e2e/phone-baseline.json` (never compared: the run exits 0 whatever it finds).
+"Not computed" is the browser's own two-tone ring (outline style `auto`), visible but not measurable as one colour.
+
+| Page | Tab stops | No visible focus | Indicator under 3:1 | Not computed | Out of reading order |
+|---|---|---|---|---|---|
+| Overview (phone) | 23 | 0 | 7 | 1 | 0 |
+| Details | 80 (the cap) | 0 | 1 | 7 | 0 |
+| Positions | 24 | 0 | 1 | 0 | 0 |
+| Income | 14 | 0 | 5 | 0 | 0 |
+| Worst case | 13 | 0 | 1 | 0 | 0 |
+| Activity | 10 | 0 | 1 | 0 | 0 |
+| Account | 15 | 0 | 1 | 3 | 0 |
+| How it works | 13 | 0 | 1 | 0 | 0 |
+| Users (admin) | 20 | 0 | 1 | 3 | 0 |
+| Audit (admin) | 13 | 0 | 1 | 1 | 0 |
+| Analytics (admin) | 18 | 0 | 1 | 3 | 0 |
+| Analytics · Delivery (admin) | 32 | 0 | 1 | 3 | 0 |
+| Sign in | 3 | 0 | 0 | 0 | 0 |
+| Notifications (#990) | 17 | 0 | 1 | 0 | 0 |
+| Set a new password (#990) | 3 | 0 | 0 | 0 | 0 |
+
+| Dialog | Focus moved inside | Tab stays inside | Escape closes | Focus returned |
+|---|---|---|---|---|
+| Close | fail: stays on "Close…" | fail: leaves at the first Tab | pass | fail: lands on a page control |
+| Rebalance | fail: stays on "Rebalance" | fail: leaves at the first Tab | pass | fail: lands on a page control |
+| Assistant (phone sheet) | fail: stays on "Ask" | pass | pass | pass |
+
+The assistant's row is measured with the assistant off, as the check runs it (no API key): its input is disabled, so nothing inside takes focus; the panel's code focuses the input when the assistant is on, which this run cannot show.
+
+Ranked by pages affected, with what each fix needs:
+
+| # | Finding | Measured | Pages or dialogs affected | What the fix needs | Owner |
+|---|---|---|---|---|---|
+| 1 | Focus ring 2.9:1: Chrome's default ring colour (`#005fcc`) on the panel (`#111a2e`), on controls with `focus-visible:outline-2` and no colour of their own — the "Change it in Account" link of "Help us improve the monitor", the phone overview's ☰ Menu, BTC, ETH and its three "→" links, Income's "← Overview", coin, USD and "% of start" | focus contrast | 13: every signed-in page (Notifications since #990) | one focus colour for every control (the controls with `outline-testnet` already pass) | designer (token), then developer |
+| 2 | Close and Rebalance: focus stays on the opener, Tab leaves the dialog for the page behind it, and focus does not come back to the opener | dialog steps | 2: Close, Rebalance | which control takes focus when each opens (Cancel, the safe choice, or the title) and the trap the assistant's phone sheet already has | designer, then developer |
+| 3 | Assistant off: nothing inside the sheet takes focus | dialog steps | 1: the assistant (only while it is off) | where focus goes when the input is disabled (the close button or the off notice) | designer |
+| 4 | Details has 80 or more Tab stops before its end (each row's controls) | Tab stops | 1: Details | whether rows need a skip link or fewer stops per row | designer |
+
+No page has a control without a visible focus, and no page's Tab order departs from its reading order; Sign in passes every check.
 
 ## What passes
 

@@ -29,6 +29,8 @@ const report = (over = {}) => ({
   backtest: { ran: true, equity_usd: 100000, base: figures, proposed: figures },
   replay: { ran: false },
   stress: { ran: true },
+  replay_days: 7,
+  window_days: 7,
   ...over,
 });
 
@@ -132,6 +134,24 @@ describe("Scenario: A manager confirms an allowed change", () => {
     expect(configs.map((f) => fs.readFileSync(f, "utf8"))).toEqual(before);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(logs.join("\n")).toContain("lab change recorded");
+  });
+
+  test("#1017: the risks count cliffs across every checked setting and name each setting not checked (compare.CandidateRisks' lines)", async () => {
+    const reason = "a choice setting has no neighbours, only numbers do";
+    const id = newRun({
+      neighbours: { key: FILLS, cliffs: [{ detail: "a" }] },
+      neighbours_more: [{ key: "gamma_flip_buffer_sd", cliffs: [{ detail: "b" }] }],
+      neighbours_not_checked: [{ key: "gex_direction", number: false, reason }],
+    });
+    const { cookie } = await manager();
+    const preview = await (await PREVIEW(new Request(`${ORIGIN}/api/lab/runs/${id}/preview`, { headers: { cookie } }), { params: Promise.resolve({ id }) })).json();
+    const body = await (await post(cookie, id, { confirm_token: preview.confirm_token })).json();
+    expect(body.risks).toEqual([
+      "backtest: worst week -0.80 %, largest drawdown 1.50 %, fees 0.40 % of the starting equity",
+      "2 fragile spot(s) near the proposed value: a small change around it moved the result sharply",
+      `gex_direction not checked for fragility: ${reason}`,
+      "past data only: the market can move in ways these days did not show",
+    ]);
   });
 
   test("an admin may confirm too", async () => {
@@ -298,6 +318,8 @@ describe("the server re-checks what the preview checks", () => {
     ["a value out of range", { diffs: [diff(FILLS, "0.001", "not a number")] }, "this run cannot be confirmed: "],
     ["a run that started from another value", { diffs: [diff(FILLS, "0.005", "0.002")] }, "the run started from 0.005, the account now has 0.001"],
     ["a run with no numbers for the proposal", { backtest: { ran: true, equity_usd: 1, base: figures, proposed: { error: "boom" } } }, "no backtested numbers"],
+    ["a run replayed on 2 of 7 days (#926)", { replay_days: 2 }, "covered only 2 of 7 days"],
+    ["a run with no coverage count (#926)", { replay_days: undefined, window_days: undefined }, "coverage unknown"],
     ["a run that changed nothing", { diffs: [] }, "there is nothing to confirm"],
   ])("%s is refused even with a valid token", async (_, over, reason) => {
     const id = newRun(over);

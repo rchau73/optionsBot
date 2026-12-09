@@ -9,19 +9,18 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
-
-	"optionsbot/internal/config"
 )
 
 // The lab's run requests (#641, epic E9): the monitor's POST /api/lab/requests
 // writes one small file per request into a private queue folder
 // (data/compare/requests/<id>.json, frontend/lib/labrequests.js); the runner
 // (cmd/labrun, scripts/lab_runner.sh) takes one queued request at a time and
-// runs cmd/compare with -set for each proposed value and -neighbours for the
-// changed number, then writes the status back: running, then done (with the
+// runs cmd/compare with -set for each proposed value and -neighbours for each
+// (#1017: the numbers are checked, the others listed as not checked), then writes the status back: running, then done (with the
 // report's id) or failed (with a short reason). A request still queued a day
 // after it was made is expired. After a run is done the runner asks for its
 // AI analysis (#792, an injected AnalyzeFunc: cmd/analyze's code), best
@@ -72,6 +71,42 @@ type LabRequest struct {
 	RunID       string       `json:"run_id,omitempty"` // the report folder under data/compare, once done
 	Reason      string       `json:"reason,omitempty"` // why it failed or expired
 	Note        string       `json:"note,omitempty"`   // a done run's status note: why its analysis was not written
+	// A done run's replay coverage, copied from its report.json (#926):
+	// days with a recorded book of the window's days. Counts, never an
+	// amount; nil when the report has none (written before #926).
+	ReplayDays *int `json:"replay_days,omitempty"`
+	WindowDays *int `json:"window_days,omitempty"`
+	// The history pass (#982): the weeks of the LabHistoryWeeks the backtest
+	// history ran in (nil: not run), and why it was not run, when it failed.
+	HistoryWeeks *int   `json:"history_weeks,omitempty"`
+	HistoryNote  string `json:"history_note,omitempty"`
+	// How many standard shocks ran for each config (#998), copied from the
+	// report (ReportStressShocks): counts only; nil for a report without a
+	// stress section.
+	StressShocksBase     *int `json:"stress_shocks_base,omitempty"`
+	StressShocksProposed *int `json:"stress_shocks_proposed,omitempty"`
+	// The fragility check (#1017), copied from the report (FragilityCounts):
+	// the number settings checked and those not checked; nil for a report
+	// without a check, or written before the count.
+	FragilityChecked *int `json:"fragility_checked,omitempty"`
+	FragilityMissed  *int `json:"fragility_missed,omitempty"`
+}
+
+// ReportCoverage reads replay_days and window_days from a report.json; nil
+// for each the file does not hold or cannot be read.
+func ReportCoverage(reportPath string) (replayDays, windowDays *int) {
+	raw, err := os.ReadFile(reportPath)
+	if err != nil {
+		return nil, nil
+	}
+	var c struct {
+		ReplayDays *int `json:"replay_days"`
+		WindowDays *int `json:"window_days"`
+	}
+	if json.Unmarshal(raw, &c) != nil {
+		return nil, nil
+	}
+	return c.ReplayDays, c.WindowDays
 }
 
 // LabSetting is one proposed value of a request.
@@ -90,6 +125,14 @@ type LabRunOptions struct {
 	Stress   string // data/stress/{u}: passed only when it exists
 	CSV      string // backtest data; "" = cmd/compare's default
 	Days     int    // the window: the last Days whole UTC days
+	// History runs the second pass after a done run (#982): the last
+	// LabHistoryWeeks whole ISO weeks, week by week, into the run's report.
+	History bool
+	// HistoryTimeout bounds the history pass; ≤ 0 = LabHistoryTimeout.
+	HistoryTimeout time.Duration
+	// NeighboursTimeout bounds the fragility checks (#1017); ≤ 0 =
+	// LabNeighboursTimeout.
+	NeighboursTimeout time.Duration
 }
 
 // CompareFunc runs cmd/compare with args and returns its standard output;
@@ -162,19 +205,47 @@ func ExpireDue(r LabRequest, now time.Time) bool {
 	return r.Status == StatusQueued && now.Sub(r.RequestedAt) > RequestMaxAge
 }
 
-// NeighbourKey is the setting -neighbours studies: the first proposed value
-// that is a number of a number setting at one place (no "[]": a neighbour
-// moves one value). "" when there is none.
-func NeighbourKey(settings []LabSetting) string {
+// NeighbourKeys are the settings -neighbours is asked to check (#1017): every
+// proposed setting, in the request's order, each once. cmd/compare checks
+// the number ones ("[]" moves every element together) and lists the others
+// as not checked, with the reason, so the preview can name them.
+func NeighbourKeys(settings []LabSetting) []string {
+	var out []string
 	for _, s := range settings {
-		if _, ok := s.Value.(float64); !ok || strings.Contains(s.Key, "[]") {
-			continue
-		}
-		if t, ok := TunableFor(s.Key); ok && (t.Kind == config.KindNumber || t.Kind == config.KindInteger) {
-			return s.Key
+		if !slices.Contains(out, s.Key) {
+			out = append(out, s.Key)
 		}
 	}
-	return ""
+	return out
+}
+
+// LabNeighboursTimeout bounds a run's fragility checks together (#1017): up
+// to 5 settings of 4 neighbours each, every one a backtest and a replay. 20
+// minutes keeps a run with its checks near the 30-minute median target
+// (LabTargetMedianMinutes); an assumption to revisit with cmd/labstats. A
+// setting not finished by then is listed as not checked; the run stays done.
+const LabNeighboursTimeout = 20 * time.Minute
+
+// FragilityCounts reads, from a report.json, how many number settings its
+// fragility check covered and how many it left unchecked (#1017, for
+// cmd/labstats); nil for both when the file cannot be read, and for a report
+// without a check.
+func FragilityCounts(reportPath string) (checked, missed *int) {
+	raw, err := os.ReadFile(reportPath)
+	if err != nil {
+		return nil, nil
+	}
+	var r Report
+	if json.Unmarshal(raw, &r) != nil || !r.FragilityAsked() {
+		return nil, nil
+	}
+	c, m := len(r.FragilityChecks()), 0
+	for _, nc := range r.NeighboursNotChecked {
+		if nc.Number {
+			m++
+		}
+	}
+	return &c, &m
 }
 
 // LabWindow is the run's window: the last days whole UTC days, ending yesterday.
@@ -213,9 +284,14 @@ func CompareArgs(r LabRequest, o LabRunOptions, now time.Time, exists func(strin
 		}
 		args = append(args, "-set", s.Key+"="+string(v))
 	}
-	if k := NeighbourKey(r.Settings); k != "" {
+	for _, k := range NeighbourKeys(r.Settings) {
 		args = append(args, "-neighbours", k)
 	}
+	timeout := o.NeighboursTimeout
+	if timeout <= 0 {
+		timeout = LabNeighboursTimeout
+	}
+	args = append(args, "-neighbours-timeout", timeout.String())
 	if o.CSV != "" {
 		args = append(args, "-csv", o.CSV)
 	}
@@ -225,6 +301,31 @@ func CompareArgs(r LabRequest, o LabRunOptions, now time.Time, exists func(strin
 		}
 	}
 	return args, nil
+}
+
+// HistoryArgs are cmd/compare's arguments for r's history pass (#982): the
+// same configs and data as CompareArgs, over LabHistoryWindow, written into
+// reportDir (-history-into) instead of a new report; no -neighbours. -stress
+// stays: it gives the replay its starting balance (the stress is not run).
+func HistoryArgs(r LabRequest, o LabRunOptions, now time.Time, exists func(string) bool, reportDir string) ([]string, error) {
+	args, err := CompareArgs(r, o, now, exists)
+	if err != nil {
+		return nil, err
+	}
+	from, to := LabHistoryWindow(now)
+	var out []string
+	for i := 0; i < len(args); i += 2 {
+		switch flag, val := args[i], args[i+1]; flag {
+		case "-neighbours", "-neighbours-timeout", "-out":
+		case "-from":
+			out = append(out, flag, from.Format(time.DateOnly))
+		case "-to":
+			out = append(out, flag, to.Format(time.DateOnly))
+		default:
+			out = append(out, flag, val)
+		}
+	}
+	return append(out, "-history-into", reportDir), nil
 }
 
 // reportIDRe is a report folder's name (OutDir).
@@ -254,10 +355,13 @@ func ShortReason(err error) string {
 
 // RunLabQueue is one runner pass: it takes the lock (ErrRunnerBusy when
 // another runner holds it), marks a request a stopped runner left running as
-// failed, expires the requests that waited too long, then runs the queued
-// ones oldest first, one at a time, until none is left. A failed run is
-// marked failed and the queue moves on. A done run gets one analyze call
-// (nil = none); its failure only writes the run's Note.
+// failed (and a history it left running as not run), expires the requests
+// that waited too long, then runs the queued ones oldest first, one at a
+// time, until none is left. A failed run is marked failed and the queue moves
+// on. A done run gets one analyze call (nil = none), whose failure only
+// writes the run's Note, then, with o.History, its history pass (#982): the
+// run is published done with the history marked running, then saved again
+// with its outcome.
 func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run CompareFunc, analyze AnalyzeFunc) (LabRunSummary, error) {
 	var sum LabRunSummary
 	unlock, err := lockQueue(o.QueueDir, now())
@@ -278,6 +382,10 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 			case r.Status == StatusRunning: // the lock is ours: a runner stopped mid-run
 				sum.Orphaned++
 				if err := finish(o.QueueDir, r, now(), StatusFailed, "", "the runner stopped before the run finished"); err != nil {
+					return sum, err
+				}
+			case r.Status == StatusDone && r.HistoryNote == HistoryRunning: // the lock is ours: a runner stopped mid-history
+				if err := stopHistory(o, r, now()); err != nil {
 					return sum, err
 				}
 			case ExpireDue(*r, now()):
@@ -312,23 +420,94 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 			continue
 		}
 		sum.Done++
+		next.ReplayDays, next.WindowDays = ReportCoverage(filepath.Join(o.OutDir, id, "report.json"))
+		next.StressShocksBase, next.StressShocksProposed = ReportStressShocks(filepath.Join(o.OutDir, id, "report.json"))
+		next.FragilityChecked, next.FragilityMissed = FragilityCounts(filepath.Join(o.OutDir, id, "report.json"))
+		log := slog.With("component", "lab", "request_id", next.ID, "run_id", id)
+		reportDir := filepath.Join(o.OutDir, id)
+		if o.History {
+			// Marked before the run is published as done, so the monitor
+			// says "still being computed" during the pass, never "not run".
+			next.HistoryNote = HistoryRunning
+			if err := MarkHistory(reportDir, HistoryStatus{State: HistoryStateRunning, StartedAt: now().UTC()}); err != nil {
+				log.Warn("lab history not marked running", "reason", err)
+			}
+		}
 		if err := finish(o.QueueDir, next, now(), StatusDone, id, ""); err != nil {
 			return sum, err
 		}
-		if analyze == nil {
-			continue
+		// The analysis reads the 7-day report before the history is added
+		// (#982): its prompt and grounding check stay those of the headline.
+		if analyze != nil {
+			if err := analyze(ctx, filepath.Join(reportDir, "report.json")); err != nil {
+				log.Warn("lab analysis not written", "reason", err)
+				next.Note = AnalysisNotWritten + ShortReason(err)
+				if err := SaveLabRequest(o.QueueDir, *next); err != nil {
+					return sum, err
+				}
+			} else {
+				log.Info("lab analysis written")
+			}
 		}
-		log := slog.With("component", "lab", "request_id", next.ID, "run_id", id)
-		if err := analyze(ctx, filepath.Join(o.OutDir, id, "report.json")); err != nil {
-			log.Warn("lab analysis not written", "reason", err)
-			next.Note = AnalysisNotWritten + ShortReason(err)
-			if err := SaveLabRequest(o.QueueDir, *next); err != nil {
+		if o.History {
+			runHistory(ctx, o, next, now, exists, run, log)
+			// Saved as done again: UpdatedAt now includes the history pass,
+			// the run time cmd/labstats reports.
+			if err := finish(o.QueueDir, next, now(), StatusDone, id, ""); err != nil {
 				return sum, err
 			}
-			continue
 		}
-		log.Info("lab analysis written")
 	}
+}
+
+// stopHistory records the history pass a stopped runner left running on a
+// done run as not run, on the request and in its report.
+func stopHistory(o LabRunOptions, r *LabRequest, now time.Time) error {
+	r.HistoryWeeks, r.HistoryNote = nil, HistoryNotWritten+HistoryRunnerStopped
+	st := HistoryStatus{State: HistoryStateNotRun, StartedAt: now.UTC(), Note: HistoryRunnerStopped}
+	if err := MarkHistory(filepath.Join(o.OutDir, r.RunID), st); err != nil {
+		slog.Warn("lab history not marked stopped", "component", "lab", "run_id", r.RunID, "reason", err)
+	}
+	return SaveLabRequest(o.QueueDir, *r)
+}
+
+// runHistory is the second pass of a done run (#982): one more cmd/compare
+// call, bounded by o.HistoryTimeout, that writes the history into the run's
+// report. Its outcome goes on r only (HistoryWeeks, or HistoryNote saying
+// why it was not run): the run stays done either way.
+func runHistory(ctx context.Context, o LabRunOptions, r *LabRequest, now func() time.Time, exists func(string) bool,
+	run CompareFunc, log *slog.Logger) {
+	timeout := o.HistoryTimeout
+	if timeout <= 0 {
+		timeout = LabHistoryTimeout
+	}
+	reportDir := filepath.Join(o.OutDir, r.RunID)
+	started := now().UTC()
+	args, err := HistoryArgs(*r, o, started, exists, reportDir)
+	if err == nil {
+		hctx, cancel := context.WithTimeout(ctx, timeout)
+		_, err = run(hctx, args)
+		if errors.Is(hctx.Err(), context.DeadlineExceeded) {
+			err = fmt.Errorf("the history took longer than %s", timeout)
+		}
+		cancel()
+	}
+	if err == nil {
+		if r.HistoryWeeks = ReportHistoryWeeks(filepath.Join(reportDir, "report.json")); r.HistoryWeeks == nil {
+			err = errors.New("the comparison wrote no history into the report")
+		}
+	}
+	if err != nil {
+		reason := ShortReason(err)
+		r.HistoryWeeks, r.HistoryNote = nil, HistoryNotWritten+reason
+		log.Warn("lab history not run", "reason", err)
+		if err := MarkHistory(reportDir, HistoryStatus{State: HistoryStateNotRun, StartedAt: started, Note: reason}); err != nil {
+			log.Warn("lab history not marked not run", "reason", err)
+		}
+		return
+	}
+	r.HistoryNote = ""
+	log.Info("lab history written", "backtest_weeks", *r.HistoryWeeks, "of", LabHistoryWeeks)
 }
 
 func finish(dir string, r *LabRequest, now time.Time, status, runID, reason string) error {

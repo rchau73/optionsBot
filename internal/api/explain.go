@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"optionsbot/internal/gateway"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/strategy"
 )
@@ -119,6 +120,8 @@ var hedgeWords = map[string]string{
 	orders.HedgeStoodDown: "The book holds one side only (calls or puts), so the futures hedge stands down: its perpetual is closed, the book keeps its direction, " +
 		"and the GEX shed protects it as with the hedge off. The hedge holds the delta again once the book holds both sides.",
 	orders.HedgeBack: "The book holds calls and puts again, so the futures hedge holds the book's direction again: the GEX shed keeps its legs.",
+	orders.HedgeSignal: "The futures hedge's breakout signal changed: from the daily candles, the perpetual is now held long or short by a fixed share of the balance, " +
+		"flipped when the price closes past the opposite swing line or moves 25 % against the hedge. The option legs are not touched by it.",
 	orders.HedgeLeftOpen: "The kill switch left a perpetual future open: it was beyond what the bot itself held, such as one held by hand. " +
 		"It stays on the account until a person closes it.",
 }
@@ -219,7 +222,11 @@ var riskWords = map[string]func(l journalLine) string{
 	orders.RiskIMUnderUseDone: func(journalLine) string {
 		return "The unused-margin alert ends: margin in use is back at 60 % of its limit or more, or new trades are no longer allowed."
 	},
-	orders.RiskDVOLRejected: func(journalLine) string {
+	orders.RiskDVOLRejected: func(l journalLine) string {
+		if strings.Contains(l.Detail, marketdata.DVOLFallbackMarker) {
+			return "The volatility index (DVOL) has disagreed with the option prices for hours, so the bot now uses the options' own at-the-money volatility " +
+				"for the margin band and the GEX buffer, until DVOL agrees with them again."
+		}
 		return "A volatility index (DVOL) reading was ignored: it disagreed with the option prices, or jumped while the price stayed flat. " +
 			"The last good reading stays in use for the margin band and the GEX buffer."
 	},
@@ -343,6 +350,14 @@ func ExplainEvent(e orders.RecentEvent) (plain, unknown string) {
 	case orders.EventClosed:
 		return ExplainTrade(orders.Trade{Kind: "close", OptionType: l.OptionType, Reason: l.CloseReason, Detail: l.Detail})
 	case orders.EventReconciled:
+		if strings.HasPrefix(l.Detail, strategy.PositionCheckPrefix) {
+			if l.Qty <= 0 {
+				return fmt.Sprintf("The exchange no longer holds this %s, so the bot took it out of its book; "+
+					"no buy-back price was recorded for it, so its result is missing from the realised profit and loss.", legName(l)), ""
+			}
+			return fmt.Sprintf("The exchange holds a different size of this %s than the bot's book, "+
+				"so the bot set its book to the exchange's size; the detail gives both sizes.", legName(l)), ""
+		}
 		return fmt.Sprintf("Found a short %s on the exchange at startup and took it into the book; "+
 			"the bot manages it like a position it sold itself.", legName(l)), ""
 	case orders.EventSkipped:

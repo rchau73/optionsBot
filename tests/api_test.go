@@ -70,6 +70,20 @@ func TestAPI_StatusNamesItsDeployment(t *testing.T) {
 	}
 }
 
+// Scenario: no DVOL for SOL (#1027) — /api/status names the volatility
+// reading behind market.dvol: DVOL for BTC and ETH, the chain's 30-day ATM IV
+// for SOL and XRP (marketdata.VolSource), so the assistant calls it by name.
+func TestAPI_StatusNamesItsVolSource(t *testing.T) {
+	for coin, want := range map[string]string{"BTC": "DVOL", "ETH": "DVOL", "SOL": "chain ATM IV 30d", "XRP": "chain ATM IV 30d"} {
+		v := sampleView()
+		v.Underlying = coin
+		_, body := getJSON(t, api.New(staticView{v}, orders.NewWriterLogger(io.Discard, 0)).Handler(), "/api/status")
+		if body["vol_source"] != want {
+			t.Errorf("%s: vol_source = %v, want %q", coin, body["vol_source"], want)
+		}
+	}
+}
+
 func TestAPI_StatusSummarisesTheBot(t *testing.T) {
 	logger := orders.NewWriterLogger(io.Discard, 0)
 	logger.LogSkipped("no_expiry", orders.EventContext{})
@@ -129,6 +143,10 @@ func TestAPI_StatusShowsConnectionDrops(t *testing.T) {
 	}
 	if tc["last_drop_at"] != "2026-10-14T11:53:00Z" || tc["last_drop_reason"] == "" {
 		t.Errorf("trading last drop = %v (%v)", tc["last_drop_at"], tc["last_drop_reason"])
+	}
+	// The window the counts cover (#966): a tracker never started covers the UTC day.
+	if tc["counting_since"] != "2026-10-14T00:00:00Z" {
+		t.Errorf("trading counting_since = %v, want the UTC midnight", tc["counting_since"])
 	}
 	if pc := conns["mainnet-public"].(map[string]any); pc["last_drop_at"] != nil || pc["reconnects_today"].(float64) != 0 {
 		t.Errorf("a gateway that never dropped shows null and 0: %v", pc)

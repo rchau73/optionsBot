@@ -49,7 +49,7 @@ Never reintroduce env-var overrides for logic parameters.
 **Two local environments, sharing nothing** (#129; details, accounts and `deploy.env`: `docs/operations.md` "Environments"):
 - `~/dev/go/optionsBot-env/stable` (a release tag, moved only by `scripts/promote.sh`; the track record, market recorder on) and `~/dev/go/optionsBot-env/mvp` (main, auto-deployed by `deploy.sh`; the agents run from it).
 - Each clone has its own `.env` — **its own Deribit account** (a bot cancels every order of its currency at startup and adopts every short it finds); `env_check` refuses a shared port or account (#538), compose refuses without `OPTIONSBOT_ENV`.
-- mvp runs BTC on `config_btc.mvp.yaml` (`gex_direction: sma`, #168): `config_btc.yaml` with only that line different (`TestConfig_MVPBTCDiffersOnlyInDirection`): change both.
+- mvp runs BTC on `config_btc.mvp.yaml` (#168), identical to `config_btc.yaml` since the bias trial ended (#574, `TestConfig_MVPBTCEqualsStable`): change both.
 - mvp also runs `bot-sol`, `bot-xrp` (#837, `BOT_LINEAR=1`), each on its own account (`SOL_`/`XRP_DERIBIT_CLIENT_ID`).
 - The dev checkout runs nothing; `data/btc` there links to stable's for the research tools.
 - The monitor requires a signed-in session on every page and `/api` route (#170, `frontend/README.md` "Sign-in");
@@ -176,7 +176,7 @@ Each rule's history, numbers and mechanics continue in `internal/strategy/CLAUDE
   Rolled (take-profit / delta-drift) legs reopen at once.
   Held repairs are journaled as `repair_held` skips.
 - **Confirmed negative regime, side by trend** (`regimeside.go`, pure `RegimeSideBlockReason`):
-  under a confirmed negative gamma regime, no new puts in a bear trend and no new calls in a bull trend (`GammaDecision.TrendDir`)
+  under a confirmed negative gamma regime, no new puts in a bear trend or a down structure (`TrendStructure`: SMA9 < SMA21, price < SMA21; #550), no calls in the mirror
   — entries open the other leg alone, repairs of that side are held (`repair_held`), and a top-up adds both sides or none (held as `regime_side`, `rearmRebalance` retries it).
 - **GEX gating:** trading decisions use `GammaDecision.Action`, never raw `gamma.Trend()`.
   Entry and repair skip a leg only when the action sheds that leg type.
@@ -184,20 +184,20 @@ Each rule's history, numbers and mechanics continue in `internal/strategy/CLAUDE
   below the flip, in a NEGATIVE regime, with a trend (bull → calls, bear → puts).
   `Action` is the live signal (entry and repair skip that leg type);
   the shed itself uses `Shed`, the same action once it has held on `gex_shed_confirm_snapshots` (2) consecutive GEX snapshots (counted by `ComputedAt`, so cycles on one snapshot count once).
-- **Direction source** (`gex_direction`, `gamma.go`): the side to avoid in a negative regime comes from the SMA trend (`sma`, default and live) or the reference script's ACCELERATION BIAS
+- **Direction source** (`gex_direction`, `gamma.go`): the side to avoid in a negative regime comes from the SMA trend (`sma`, default) or the reference script's ACCELERATION BIAS
   (`bias`: `BiasDir` = spot above flip × (1 + buffer) → up, below flip × (1 − buffer) → down, else neutral; positive regime = neutral).
 - **Manual close** (`manualclose.go`, pure `ManualCloseBlockReason`): the monitor may buy back a short leg at market only while `RegimeSideBlockReason` blocks its side
   (confirmed negative regime; puts in a bear trend, calls in a bull trend) — the leg the bot no longer sells but may still hold (2026-10-09 BTC: puts re-sold during two minutes of neutral trend).
 - **Kill switch:** cancel all orders for the currency → read back and book what each working entry filled (`settleLeg` + `finalizePending`)
   → flatten at market with retries on a detached context, the book matched to the exchange's shorts before each pass (`syncBookToExchange`, no drift confirmation) and the exchange checked flat at the end
   → close the bot's own perpetual too: the hedge ledger's size at most, capped by the exchange, the rest left and journaled (`flattenPerp`, `perp_left_open`, #667) → stay idle (don't exit; Docker would restart into trading).
-- **Futures hedge experiment** (`futureshedge.go`, #657; off unless switched from the monitor, `data/hedge_mode.json`, testnet only): while on, the GEX shed closes nothing (`shed_hedged` skip)
-  and the perpetual holds the **coin** delta (each leg's delta less its mark in coin, `TotalCoinDelta`: what a coin-margined account's equity moves with)
-  within 5 % of the margin balance (`hedge.HedgeOrder`, IOC, ≤ 12 orders/h); stops, exits and the MM cut still close legs (`internal/strategy/CLAUDE.md`).
-  A hedge that cannot trade, or a one-sided book, gives the shed back (`hedge_unavailable` #664, `hedge_stood_down` #813).
+- **Futures hedge experiment** (`futureshedge.go`, #657; off unless switched from the monitor, `data/hedge_mode.json`, testnet only); stops, exits and the MM cut still close legs:
+  - `delta`: the GEX shed closes nothing (`shed_hedged`), the perpetual holds the **coin** delta (`TotalCoinDelta`) within 5 % of the balance (IOC, ≤ 12 orders/h);
+    a hedge that cannot trade, or a one-sided book, gives the shed back (#664, #813).
+  - `breakout` (`breakout.go`): the shed works; the perpetual holds 50 % of the balance long or short by daily swing breakouts: BTC flips (a 25 % stop), ETH exits on swings (#1040); a late join has its own stop.
 - **Startup** (reconcile, regrouping, slot assignment: `internal/strategy/CLAUDE.md`).
   **No new risk without fresh GEX** (`gexready.go`, pure `GEXWaitReason`): with GEX wired, entries (`gex_wait` skip), top-ups and repairs wait until the first snapshot and whenever it is older than `GEXStaleAfter` (5 min)
-  — before it the regime and trend are unknown (2026-10-09: both bots sold puts seconds after a restart into a negative regime with a bear trend).
+  — before it the regime and trend are unknown (2026-10-09: both bots sold puts seconds after a restart into a negative, bear market).
   Exits, balancing and the MM cut do not wait.
 - **Exit thresholds bracket the entry delta:** `delta_drift_threshold` ≤ 75 % of every entry delta (`config.MaxDriftToEntryRatio`) and `delta_exit_threshold` above every entry delta
   — `Validate` rejects anything else, because a leg sold at a threshold is rolled or exited on the next cycle, over and over.

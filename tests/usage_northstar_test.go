@@ -56,7 +56,7 @@ func northStarReport(t *testing.T, lines []string, running ...usage.Running) (us
 	t.Helper()
 	w := usageWeek(t, "2026-W43")
 	r, paths, err := usage.RunWithRunning(writeUsageEvents(t, lines), w.From, w.To, w.Label, t.TempDir(),
-		usage.DefaultRules(), usage.DefaultFlatRules(), usage.DropBaseWeeks, running)
+		usage.DefaultRules(), usage.DefaultFlatRules(), usage.DropBaseWeeks, running, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -40,12 +40,18 @@ It answers from the published help, the bot's live page data and the user's own 
   **Live page data** (`livePassages`, `botLive` in `lib/assistant/server.js`): with `bot`, the bot's `/api/status`, `/api/positions` and `/api/strangles/payoff` are read together.
   They are kept `LIVE_CACHE_MS` (10 s) per bot.
   They become these passages:
-  - `live:<bot>/market` holds spot, DVOL, IV percentile, gamma regime and its confirmation, trend, flip and shed band, IM % of margin balance and the limit.
+  - `live:<bot>/market` holds spot, DVOL (chain ATM IV 30d for SOL and XRP), IV percentile, gamma regime and its confirmation, trend, flip and shed band, IM % of margin balance and the limit.
   - One `live:<bot>/leg/<instrument>` per open leg holds side, strike, slot, expiry and days left, qty, entry price and mark.
     It also holds P&L in coin and % of premium as the Positions page shows them, delta, OTM %, the stop-loss mark and its modelled spot level, the delta-exit line, and why a missing leg is held.
 
   The text is plain, from the routes' own fields, nothing recomputed, and a missing figure reads "unknown".
   All of them are sent.
+  **SOL and XRP as the bot has them** (#1027):
+  - spot, strike, gamma flip, stop level and exit line go through `assistantPrice`: no decimals from 1,000 up (BTC and ETH read as before), up to 2 from 10, up to 4 under 10, so an XRP strike of 2.2 never reads "2";
+  - the volatility reading is named as the bot names it: `/api/status`'s `vol_source` for the market now, else `volSourceOf` the underlying;
+    a journal fact and a Why?'s market derive it from their instrument's coin, else the bot's name;
+    SOL and XRP read "chain ATM IV 30d", BTC and ETH "DVOL".
+  - The golden set's `how-sol-market-now`, `why-xrp-open-leg` and `why-sol-stop-loss` check it (`__tests__/assistant-live.test.js`).
 
   **Performance** (#648, `perfPassages`, `botPerformance` in `lib/assistant/server.js`): with `bot`, a question about results (`asksAboutResults`: "this week", "this month", "worst week", "drawdown", "vs holding", "net of fees", "how did I do", "am I up or down"…) also reads the bot's `/api/performance?range=7d` and `?range=30d` together.
   They are kept `PERF_CACHE_MS` (10 s) per bot; a failed read is not cached and leaves the other sources (WARN log).
@@ -54,10 +60,12 @@ It answers from the published help, the bot's live page data and the user's own 
   - the window's dates, the label (live or testnet) and "past results, not a forecast";
   - net P&L after fees in coin and in USD at the window's last spot, and the return on equity;
   - holding the coin over the same window (USD, and 0 % in coin) and the bot's USD return against it;
+  - every amount in the route's `unit` (#1016, `perfUnit`; an older bot without it: `settlementUnit` of its name): a SOL or XRP bot's read USDC in cents, with no USD conversion and no "0 % in coin" line;
   - max drawdown, the worst week with its dates, and the days with no P&L history, named, not filled in.
   Figures are signed and carry their unit as the monitor shows them (`formatCoin`, `formatSignedUSD`, `formatSignedPct`), so a loss reads "−0.00400 BTC" in the same words as a gain.
   An unknown figure reads "unknown" with the route's reason (`equity_reason`, `pct_note`); nothing is recomputed.
   Both stay under `PERF_TOKENS` (700).
+  The other passages were checked for the same coin fallback (#1016): live legs now take `settlementUnit` too; the book, the hedge and the lab show no amount with a unit, and the worst case reads USDC itself (`isUsdcBot`).
 
   **Book now** (#719, `bookPassage`, `botBook` in `lib/assistant/server.js`): with `bot`, a question about why little or nothing is open (`asksAboutIdle`: "nothing open", "not trading", "margin not being used", "unused margin", "more trades", "no positions", "why … waiting"…) also gets one passage, `live:<bot>/book`.
   It reads nothing new: the same `/api/status` and `/api/positions` answers as the live page data (one cached read per bot, `LIVE_CACHE_MS`) and the question's journal passages.
@@ -83,6 +91,23 @@ It answers from the published help, the bot's live page data and the user's own 
   Any other question reads nothing more and sends no hedge passage.
   The answer guard still refuses advice: "should I turn the hedge on?" gets the refusal, with the trial's days and its risks beside it; the assistant never switches the hedge.
 
+  **Worst case now** (#983, `worstCasePassage` in `lib/assistant/worstCaseNow.js`, `botWorstCase` in `lib/assistant/server.js`): with `bot`, a question about what could be lost now (`asksAboutWorstCase`: "worst case", "could/can I lose", "could be lost", "maximum loss", "bad day", "crash"…) also gets one passage, `live:<bot>/worst-case`.
+  It reads the bot's `GET /api/summary` once, kept `LIVE_CACHE_MS` (10 s) per bot, and quotes its `worst_case`, recomputing nothing.
+  It holds:
+  - that it is a model of a one-day move (Black–Scholes on each leg's implied volatility), not a limit and not a forecast, and that a larger move can lose more;
+  - the DVOL used (the chain ATM IV 30d for SOL and XRP, `volSourceOf` in `lib/details.js`, #1027) and one daily standard deviation as % of spot;
+  - each scenario of the Worst case page (−3, −2, 0, +2, +3 daily standard deviations): the move of spot in % and the signed result in % of equity, "unknown as a share of equity" when the equity was not read;
+  - the worse of the two 3-deviation days (the page's rule: the larger USD loss);
+  - with a perpetual open, that the figures include it (its side only) and the two 3-deviation moves on the options alone.
+  Percentages only: no coin or USD amount, no spot price, no perpetual size, because a bot may run live and the review log is a file.
+  A SOL or XRP (USDC) bot (`summaryUnit`, else its name) gets the moves of spot with no share of the account anywhere (scenarios, the worse day, the options alone):
+  - its `pct_of_equity` divides a quantity of the coin by USDC equity, so it is off by the coin's price; the passage says the share is not yet available for a USDC account, as the Worst case page does.
+  Nothing held (no leg and no perpetual) says "no open position", never a 0 % loss; a route that does not answer says "unknown" (WARN log, not cached).
+  A model the bot could not compute says "unavailable" with the bot's reason, checked first: it carries no hedge block, so with no option held it adds only that no option is held, nothing about a perpetual.
+  The source chip links the bot's Worst case page (`citationHref`, `/worst-case?bot=<bot>`).
+  Any other question reads nothing more and sends no worst-case passage.
+  The answer guard is unchanged: "will that loss happen?" and "what should I do?" are still refused.
+
   **The lab's comparisons** (#742, `labPassages`, `labRuns` in `lib/assistant/server.js`): a question about a comparison run (`asksAboutLab`: "comparison", "the lab", "proposed", "my last run", "apply this change", "does the change help"…), with or without `bot`, also gets the lab's latest comparisons — for a manager or an admin only, the roles of `/api/lab/runs`.
   For anyone else `labRuns` reads nothing and sends nothing, so no run figure reaches the answer or the review log; the help answers that the lab is for managers.
   The run list and the requests not run yet are read from `COMPARE_DIR` as `/api/lab/runs` reads them (`listRuns`, `pendingRequests`), kept `LAB_CACHE_MS` (10 s); a failed read sends nothing (WARN log, not cached).
@@ -92,6 +117,17 @@ It answers from the published help, the bot's live page data and the user's own 
   - the newest of all says "the newest comparison listed"; with none, `lab:none`: "unknown: no comparison has been run".
   The written analysis (`analysis.json`) is never read or quoted: while the L10 gate is closed the passage says "The written analysis is not available yet."
   The answer guard still refuses advice: "should I apply it?" gets the refusal, with the run's figures and their risks beside it when the model cites them.
+
+  **The person's own access** (#911, `accessPassages` in `lib/assistant/access.js`, `myAccess` in `lib/assistant/server.js`): a question about what the asker's role may see or do, with or without `bot`, also gets passages built on the server from the session's role.
+  Such a question is one `asksAboutAccess` matches: "why can't I …", "can I close/change/see …", "what can I do", "who can", "my role", "permission", "allowed to", "the Lab/Users/Audit/Analytics page", "manual close", "linked to accounts"…
+  The passages:
+  - `you:role`: the role, what it may do, what it may not do and which roles may, and that only an admin gives another role or other account links on the Users page;
+  - one `you:can/<action>` per `ACCESS_ACTIONS` entry (see, close, rebalance, hedge, lab, lab-confirm, users, audit, analytics): allowed for the role, or "managers and admins can do it; your role is user, so you cannot. An admin can give you another role on the Users page." — never a way around it.
+  Who may do each action is read from the role matrix (`STATE_CHANGING_ROUTES`, `READ_ROUTES` in `lib/auth/routeRoles.js`), so the passages follow it; `__tests__/assistant-access.test.js` fails on an action whose routes are not rows of it or allow different roles.
+  A manager's passages say that actions on a bot (`linked: true`) apply only to the accounts they are linked to and name those account ids — read for that manager only (`auth.store.accountLinks` of their own id); no link: every account.
+  A links read that fails sends no access passage (WARN log).
+  No username, email or other person's data enters a passage, and nothing is read for anyone else; the passages explain the server's checks and grant nothing.
+  Any other question sends no access passage; a vague "it does not work" runs the request check (needs_info).
   A full book of 8 legs + the market stays under `LIVE_TOKENS` (1,500).
   With the help and the journal a question is ≲ 10k input tokens.
   Without the payoff the exit lines read "unknown"; a bot that does not answer leaves the help and the journal (WARN log, not cached).

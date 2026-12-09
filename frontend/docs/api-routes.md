@@ -27,6 +27,7 @@ browser ──1 s polls──▶ Next.js server ──read-only proxy──▶ b
   - `median_flip` is the bias window's median flip under `gex_direction: bias`, 0 otherwise.
   - `gex_as_of` is when the GEX snapshot behind `market` was computed, null before the first.
   - `flip_buffer_pct` and `market.gamma_flip` are as before.
+- `GET /api/status` names the volatility reading behind `market.dvol` in `vol_source` (#1027, `marketdata.VolSource`): "DVOL" for BTC and ETH, "chain ATM IV 30d" for SOL and XRP (#834), so the assistant calls it by its name.
 - `GET /api/summary` (#177; in the proxy allow-list since #246, readable by any signed-in role, shown as the investor summary) answers a holder's four questions in one call.
   Coin amounts are in `underlying` (BTC or ETH), USD at today's `spot` unless said otherwise:
   - `holding` — `strangles`, `legs`, `calls`, `puts`, `notional_coin`, `notional_usd`, `nearest_expiry` and `nearest_dte` (null with no legs), `nearest` (#320: `{expiry, put_strike, call_strike}` — the highest short put and the lowest short call on the nearest expiry, a side with no short leg null; null with no legs), `coin`.
@@ -82,11 +83,12 @@ browser ──1 s polls──▶ Next.js server ──read-only proxy──▶ b
     - `blocked` (entries not allowed), `held`, `seq` and `at` of the journal line (0/null without one), `plain` its sentence, `detail` its numbers; no amount and no secret.
 - `GET /api/performance?range=7d|30d|all` (#232; default `30d`, any other range → 400; in the proxy allow-list, readable by any signed-in role and the read-only service token; not shown on screen yet) is `internal/perf`'s summary of the bot's P&L history (`data/pnl_history.jsonl`, every recorded point, never a Deribit call).
   `all` starts at the first recorded point.
-  Coin amounts are in the bot's underlying:
+  Amounts are in `unit` (#1016): the coin for BTC and ETH, USDC for SOL and XRP (the history's `pnl_unit`, else the settlement currency of the underlying, as `/api/summary`):
+  - `unit` — the amounts' unit; an older bot without it is read as the settlement unit of its name (`settlementUnit`).
   - `label` — `live` or `testnet` (from `DERIBIT_ENV`): show it, so testnet figures are never read as live.
     `range`, `from`, `to`, `as_of`, `points`, `source`.
   - `net_pnl` (coin: change of the cumulative total, realised + unrealised net of fees, first point → last), `net_pnl_known` (false with no point), `net_pnl_usd` (at the window's last spot; null without a spot).
-  - `equity` (coin, at the window start: Deribit's margin balance from the first line that carries one — a USD balance under cross collateral is converted at that line's spot; never computed from P&L), `equity_known`, `equity_reason` (why it is unknown, or where it came from).
+  - `equity` (coin, at the window start: Deribit's margin balance from the first line that carries one — a USD balance under cross collateral is converted at that line's spot, except for a USDC bot, whose USD or USDC balance is taken as it is (#1016, `EquityInPnLUnit`); never computed from P&L), `equity_known`, `equity_reason` (why it is unknown, or where it came from).
     While equity is unknown **every percentage of equity is null** — `return_pct`, `return_usd_pct`, `excess_return_pct`, `max_drawdown.pct`, `worst_week.pct` — show "unknown", never 0.
   - Hold the coin: `hold_known`, `spot_start`, `spot_end`, `hold_return_usd_pct` (spot end ÷ start − 1), `hold_return_coin_pct` (0: a held coin stays one coin); `return_usd_pct` (the strategy in USD) and `excess_return_pct` (= `return_usd_pct` − `hold_return_usd_pct`) need both equity and spot.
   - `max_drawdown` `{coin (≤ 0), pct}`; `worst_week` `{known (false until the window holds 7 days), start, end, coin, pct}`.
@@ -205,6 +207,12 @@ Says what confirming a finished lab run would change, on the monitor's own serve
 Managers and admins.
 - Each setting's current and proposed value, the account, the person, the numbers labelled as backtested, the fragility flags and the text of the audit line.
 - `confirm_token` is null when `needs_product_owner` or `stale` is true, or the run has no numbers for the proposal; `reasons` says why.
+- It is null too when the replay covered fewer than `PREVIEW_MIN_REPLAY_DAYS` (4) of the run's days, or the report has no count (written before #926: "coverage unknown"); `backtested` carries `replay_days` and `window_days` (#926).
+- `backtested.stress` (#998) is the run's stress block, as on `GET /api/lab/runs` (`stressOf`, `lib/lab.js`): each standard shock's current and proposed return, lowest equity and highest maintenance margin in percent, the book's time and the changed settings the stress does not see; shown only, never a reason to refuse.
+  The shock titles and its two fixed sentences come from `content/lab-stress.json`, which `go run ./cmd/paramdocs` writes from `evidence.ShockTitles` (`tests/lab_stress_test.go` fails when stale).
+- `fragility` (#1017, `fragilityOf`, `lib/lab.js`) covers every changed setting: `checks` (each checked setting with its `cliffs`), `cliffs` (all of them; null when none was checked), `not_checked` (each with its `title` and `reason`, for example not a number, out of time, no neighbour to try or no figures to compare) and a `note` naming them; `key` is the first checked, for older readers.
+  A setting not checked is never read as "no sharp change"; shown only, never a reason to refuse, and the confirm token does not depend on it.
+  `GET /api/lab/runs` and `/<id>` carry the same as `cliffs` (counted across every check) and `fragility` (`checked` keys, `not_checked`); an older report with one `neighbours` reads as before.
 - `may_confirm` (#890) says whether this person may confirm for this account; when false, `may_confirm_reason` says why in plain words and `confirm_token` is null.
   It is the apply route's own role and account-link check (`decisionRefusal`, `lib/labapply.js`), so the field and the refusal cannot disagree.
 - Each answered preview writes one audit line, `parameter_change_previewed`; a refusal writes none.
@@ -258,5 +266,6 @@ Managers and admins, same-origin JSON `{"key", "value", "underlying"?}` (BTC by 
   The bots' APIs know nothing about it: they stay unpublished on the compose network and the monitor reaches them as before (with `BOT_ADMIN_TOKEN` for close and rebalance).
 - `GET /api/auth/sessions` and `DELETE /api/auth/sessions/<id>` (#584) are the monitor's own, never forwarded to a bot: a person's sessions and signing out the other ones ([Sign-in](sign-in.md#active-sessions), [Users and roles](users-and-roles.md)).
 - `GET /api/auth/security-summary` (#803) is the monitor's own, never forwarded to a bot: the signed-in person's previous sign-in and the wrong passwords typed for their username since ([Sign-in](sign-in.md#sign-in-summary), [Users and roles](users-and-roles.md)).
+  Its `access` field (#968) is the accounts the person may act on, for the Account page's "Accounts you can act on" card.
 - `GET /api/auth/my-data` (#750) is the monitor's own, never forwarded to a bot: the signed-in person's own data as one JSON file ([Sign-in](sign-in.md#download-my-data), [Users and roles](users-and-roles.md)).
 - `GET /api/admin/audit/export?user=&action=&from=&to=` (#702) is the monitor's own too, never forwarded to a bot: an admin downloads the filtered audit trail as CSV, at most 50,000 lines, and the export writes an `audit_exported` line ([Audit](audit.md#routes)).

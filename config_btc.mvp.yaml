@@ -1,8 +1,9 @@
-# config_btc.mvp.yaml — the mvp environment's BTC config (#168): config_btc.yaml with ONE
-# difference, gex_direction: sma (stable keeps bias), so the two environments
-# can be compared on the same BTC moves. Selected by BOT_CONFIG_BTC in mvp's
-# deploy.env. tests/config_effective_test.go fails if anything else differs:
-# change config_btc.yaml, then copy it here and keep only that line different.
+# config_btc.mvp.yaml — the mvp environment's BTC config (#168), selected by
+# BOT_CONFIG_BTC in mvp's deploy.env. Since the bias trial ended (2026-11-29,
+# #574: both environments on gex_direction: sma) it is identical to
+# config_btc.yaml; tests/config_effective_test.go fails on any difference:
+# change config_btc.yaml, then copy it here. The lab tooling still treats the
+# two as twins (internal/compare/labpr.go).
 
 underlying: BTC
 
@@ -30,7 +31,7 @@ repair_cooldown_hours:  72      # a stopped-out leg is re-sold no sooner than th
 
 # ── Gamma monitor ─────────────────────────────────────────────────────────────
 gamma_flip_buffer_sd:      1.5  # shed a leg only when spot is this many daily std devs (DVOL/sqrt(365)) beyond the gamma flip — BTC ~3.0%, ETH ~4.0% today (1.0 until 2026-10-14)
-gex_direction:             sma  # MVP ONLY (#168): stable runs bias on BTC, mvp runs sma, to compare the two on the same market — side to avoid in a negative regime: sma (SMA trend) | bias (script's ACCELERATION BIAS: spot vs flip ± the buffer). Both are recorded (data/direction_history.jsonl); stress 2026-10-12: bias −16…−139 % vs sma
+gex_direction:             sma  # side to avoid in a negative regime: sma (SMA trend, the official direction since 2026-11-29, #574) | bias (script's ACCELERATION BIAS: spot vs flip ± the buffer). Both are recorded (data/direction_history.jsonl); the bias trial on stable BTC 2026-10-12 → 11-29 ended: replay to 11-29 sma beat bias by 6–8 pt on BTC, 9–10 pt on ETH
 
 # ── Margin policy (all figures are Deribit's: % of margin balance) ────────────
 # Initial-margin limit by DVOL IV-percentile band: rich premium allows more,

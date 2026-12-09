@@ -78,17 +78,21 @@ GO_READS = (
     "docs/operations.md", "docs/parameters.md", "docs/product/", "docs/usability/",
     "frontend/Dockerfile", "frontend/README.md", "frontend/app/api/", "frontend/content/", "frontend/docs/",
     "frontend/lib/analytics/", "frontend/lib/assistant/", "frontend/lib/audit.js", "frontend/lib/auth/store.js",
-    "frontend/lib/menu.js", "frontend/package.json", "frontend/test/demoScenarios.json",
-    "scripts/agents/", "scripts/product/README.md", "tests/",
+    "frontend/lib/labpreview.js", "frontend/lib/menu.js", "frontend/lib/users.js", "frontend/package.json",
+    "frontend/test/demoScenarios.json", "scripts/agents/", "scripts/product/README.md", "tests/",
 )  # scripts/agents/: ledger_coverage_test.go reads the folder's scripts (#722)
+# frontend/lib/labpreview.js: lab_coverage_test.go keeps its PREVIEW_MIN_REPLAY_DAYS in step (#926)
+# frontend/lib/users.js: security_access_test.go keeps its UNUSED_DAYS equal to the digest's 90 days (#919)
 # frontend/test/demoScenarios.json: usability_keys_test.go checks the answer keys against it (#743)
 # Docs of frontend/ and files outside it the frontend tests open; other
 # non-doc paths under frontend/ always run them.
 FRONTEND_READS = (
     "OptionStrategy.md", "config_", "docs/parameters.md", "docs/product/",
     "cmd/labrun/main.go", "frontend/README.md", "frontend/content/", "frontend/docs/",
-    "internal/api/", "internal/assistant/guard/", "internal/compare/requests.go", "scripts/lab_runner.sh", "tests/testdata/",
+    "internal/api/", "internal/assistant/guard/", "internal/compare/requests.go", "internal/marketdata/chainiv.go",
+    "scripts/lab_runner.sh", "tests/testdata/",
 )  # internal/api/: role-matrix.test.js checks every bot POST route is in the monitor's role table (#490)
+# internal/marketdata/chainiv.go: assistant-live.test.js keeps the assistant's volatility source names equal to Go's (#1027)
 # cmd/labrun, internal/compare/requests.go, scripts/lab_runner.sh: lab-requests.test.js checks none writes a config (#641)
 # What the scripts job tests (shellcheck, the Python unit tests) and what those tests read.
 SCRIPTS_READS = (".githooks/", ".github/", "cmd/", "docs/legal/", "docs/product/", "docs/usability/", "go.mod",
@@ -106,6 +110,9 @@ DOC_TESTS = {
     "tests/docs_line_length_test.go": lambda f: f.endswith(".md"),
 }
 DOC_TESTS_RUN = "^(TestClaudeDocs|TestDocs_)"  # ci.yml runs these when the Go tests are skipped
+# Gitignored output of a local run, never a change a PR carries: a test naming it
+# (ci.yml's artifact path) does not read it, though it exists after `npm run test:phone` (#925).
+LOCAL_OUTPUT = ("frontend/test-results/",)
 
 
 def matches(path, entries):
@@ -201,6 +208,8 @@ def _resolve(repo, bases, literal):
         cand = os.path.normpath(os.path.join(base, p))
         # A top-level folder alone is a helper's base (readFrontend), not a read.
         if cand in (".", "") or cand.startswith("..") or ("/" not in cand and os.path.isdir(os.path.join(repo, cand))):
+            continue
+        if matches(cand + "/", LOCAL_OUTPUT):
             continue
         if os.path.exists(os.path.join(repo, cand)):
             return cand

@@ -13,6 +13,7 @@ package compare
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"optionsbot/internal/backtest"
@@ -65,11 +66,27 @@ type Report struct {
 	Backtest   Backtest  `json:"backtest"`
 	Replay     Replay    `json:"replay"`
 	Stress     Stress    `json:"stress"`
+	// ReplayDays is how many UTC days of the window hold at least one
+	// recorded book (#926), out of WindowDays (From to To, both included).
+	// Counts, never an amount; a report written before #926 has neither.
+	ReplayDays int `json:"replay_days"`
+	WindowDays int `json:"window_days"`
 	// Windows is the comparison per week or day (-windows); nil without it.
 	Windows *WindowReport `json:"windows,omitempty"`
-	// Neighbours is the fragility check of one proposed setting
-	// (-neighbours); nil without it.
+	// Neighbours is the fragility check of the first checked setting
+	// (-neighbours); nil without one. Kept for older readers (#1017).
 	Neighbours *Neighbours `json:"neighbours,omitempty"`
+	// NeighboursMore are the checks of the other settings (#1017), and
+	// NeighboursNotChecked the settings asked for and not checked, each with
+	// the reason (not a number, out of time); FragilityChecks reads them all.
+	NeighboursMore       []Neighbours `json:"neighbours_more,omitempty"`
+	NeighboursNotChecked []NotChecked `json:"neighbours_not_checked,omitempty"`
+	// History is the lab's second pass (#982): the last LabHistoryWeeks
+	// whole ISO weeks, week by week; nil when it was not run.
+	History *History `json:"history,omitempty"`
+	// HistoryStatus says the history is still being computed or why it was
+	// not run (MarkHistory); nil once it is written, or for an older report.
+	HistoryStatus *HistoryStatus `json:"history_status,omitempty"`
 }
 
 // Backtest is both configs through the daily backtest.
@@ -154,6 +171,10 @@ type Stress struct {
 // stress outcomes come in in, from RunStress). It reads in.CSV; nothing else.
 func Run(in Inputs) Report {
 	r := Report{Disclaimer: Disclaimer, Base: in.BasePath, Proposed: in.ProposedPath, From: in.From, To: in.To}
+	r.ReplayDays, r.WindowDays = ReplayCoverage(in.Snaps, in.From, in.To)
+	if in.Market == "" {
+		r.ReplayDays = 0 // no -replay: no book was read for the replay
+	}
 	if in.Base == nil || in.Proposed == nil {
 		note := "both configs are needed"
 		r.Backtest.Note, r.Replay.Note, r.Stress.Note = note, note, note
@@ -169,6 +190,9 @@ func Run(in Inputs) Report {
 }
 
 const noBacktestData = "no backtest data (-csv)"
+
+// noBacktestDays is a backtest run's error when the CSV has no day in its span.
+const noBacktestDays = "no backtest data between"
 
 func runBacktests(in Inputs) Backtest {
 	b := Backtest{Source: in.CSV, EquityUSD: BacktestEquityUSD}
@@ -193,6 +217,11 @@ func runBacktest(cfg *config.Config, csv string, from, to time.Time) BacktestRun
 		return BacktestRun{Error: err.Error()}
 	}
 	snaps := engine.Snapshots()
+	if len(snaps) == 0 {
+		// No row of the CSV in the span: not run, never a run that made 0
+		// (#982: a missing week is not a tie).
+		return BacktestRun{Error: fmt.Sprintf("%s %s – %s", noBacktestDays, from.Format(time.DateOnly), to.Format(time.DateOnly))}
+	}
 	r := BacktestRun{RealisedUSD: s.TotalPnLUSD, FeesUSD: s.TotalCommissionUSD,
 		MaxDrawdownUSD: s.MaxDrawdownUSD, MaxDrawdownPct: s.MaxDrawdownPct, Trades: s.TotalTrades,
 		Stops: s.StopLossTriggers, DeltaExits: s.DeltaExits, Sheds: s.GammaCloseTriggers,
@@ -290,6 +319,35 @@ func hasBook(snaps []recorder.Snapshot, from, to time.Time) bool {
 		}
 	}
 	return false
+}
+
+// CoverageLine is the report's sentence on the replay's coverage: "Replay
+// covered 3 of 7 days".
+func CoverageLine(replayDays, windowDays int) string {
+	unit := "days"
+	if windowDays == 1 {
+		unit = "day"
+	}
+	return fmt.Sprintf("Replay covered %d of %d %s", replayDays, windowDays, unit)
+}
+
+// ReplayCoverage counts the UTC days from from to to (both included) that
+// hold at least one recorded book (replayDays), out of all of them
+// (windowDays). A window that ends before it starts has 0 days.
+func ReplayCoverage(snaps []recorder.Snapshot, from, to time.Time) (replayDays, windowDays int) {
+	first, last := from.UTC().Truncate(24*time.Hour), to.UTC().Truncate(24*time.Hour)
+	if last.Before(first) {
+		return 0, 0
+	}
+	windowDays = int(last.Sub(first)/(24*time.Hour)) + 1
+	seen := map[time.Time]bool{}
+	for _, s := range snaps {
+		day := s.At.UTC().Truncate(24 * time.Hour)
+		if !day.Before(first) && !day.After(last) {
+			seen[day] = true
+		}
+	}
+	return len(seen), windowDays
 }
 
 // lastInstant is the last moment of day's UTC day.

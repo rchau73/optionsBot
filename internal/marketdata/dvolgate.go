@@ -22,11 +22,20 @@ import (
 //     last accepted one while spot moved less than DVOLSpotFlatPct is
 //     rejected, unless the readings have been rejected for DVOLHoldMax
 //     (the new level stays: the gate must not hold a stale value for ever).
+//
+// A marks rejection that lasts DVOLMarksFallbackAfter (#932) is no longer a
+// bad print but a feed that is off the market (testnet BTC DVOL 75–82 for
+// days against marks ≈ 50, 2026-11-26 → 29): from then on the marks' ATM IV
+// is the value used, reading after reading, until DVOL agrees with the marks
+// again. The fallback is reported once per episode.
 const (
 	DVOLMarkRatioMax = 1.5              // reading ÷ ATM mark IV (or its inverse) accepted up to this
 	DVOLJumpMaxPct   = 25.0             // % move from the last accepted reading counted as a jump
 	DVOLSpotFlatPct  = 1.0              // % spot move under which a jump has no market behind it
 	DVOLHoldMax      = 30 * time.Minute // longest a jump without marks is held off
+	// DVOLMarksFallbackAfter is how long the marks may disagree with DVOL
+	// before their ATM IV replaces it (#932): four re-reports of the episode.
+	DVOLMarksFallbackAfter = 4 * DVOLHoldMax
 	// DVOLMarkMaxAge is how old an option's last ticker may be to count as a mark.
 	DVOLMarkMaxAge = 10 * time.Minute
 	// DVOLATMTargetDTE is the expiry DVOL tracks (30-day implied volatility).
@@ -48,29 +57,50 @@ type DVOLGate struct {
 	last       DVOLReading // last accepted; zero before the first
 	rejectFrom time.Time   // first rejection of the current episode; zero when none
 	reported   time.Time   // when the episode was last reported
+	fallback   bool        // the episode fell back to the marks (#932)
 }
+
+// Reasons a DVOLRejection gives.
+const (
+	DVOLReasonMarks         = "marks"          // off the option marks: the value in use stays
+	DVOLReasonJump          = "jump"           // a jump with spot flat and no marks: the value in use stays
+	DVOLReasonMarksFallback = "marks_fallback" // off the marks too long: their ATM IV is used (#932)
+)
+
+// DVOLFallbackMarker is in a fallback's detail, so the journal's readers
+// (the monitor's plain words) tell it from a rejection.
+const DVOLFallbackMarker = "the marks' ATM IV replaces"
 
 // DVOLRejection is one episode of rejected readings, as first seen.
 type DVOLRejection struct {
 	At     time.Time
 	Value  float64 // the rejected reading
-	Kept   float64 // the value still in use
+	Kept   float64 // the value in use after it (the marks' ATM IV in a fallback)
 	Spot   float64
 	ATMIV  float64 // 0 when the marks were unknown
-	Reason string  // marks | jump
+	Reason string  // DVOLReasonMarks | DVOLReasonJump | DVOLReasonMarksFallback
 	Detail string  // both values and the numbers behind the call
 }
 
-// CheckDVOL decides whether r is used; inUse is the value that stays in use
-// if it is not (the tracker's, which may come from the startup history). It
-// returns a rejection for the first rejected reading of an episode and then
-// at most once per DVOLHoldMax while it lasts, so the journal is not flooded
-// by the once-a-second feed. Pure: the caller passes the time.
-func (g *DVOLGate) CheckDVOL(r DVOLReading, inUse float64) (accept bool, rej *DVOLRejection) {
+// CheckDVOL decides which value r makes the tracker record: use is r.Value
+// when the reading is accepted, the marks' ATM IV during a fallback (#932),
+// and 0 when nothing is recorded and inUse stays (the tracker's value, which
+// may come from the startup history). It returns a rejection for the first
+// rejected reading of an episode and then at most once per DVOLHoldMax while
+// it lasts, so the journal is not flooded by the once-a-second feed; a
+// fallback is reported once and then goes on silently. Pure: the caller
+// passes the time.
+func (g *DVOLGate) CheckDVOL(r DVOLReading, inUse float64) (use float64, rej *DVOLRejection) {
+	if g.fallback && r.ATMIV <= 0 && r.At.Sub(g.last.At) < DVOLHoldMax {
+		return 0, nil // the marks paused: their last ATM IV stays a while
+	}
 	reason, detail := g.rejectReason(r, inUse)
 	if reason == "" {
-		g.last, g.rejectFrom = r, time.Time{}
-		return true, nil
+		g.last, g.rejectFrom, g.fallback = r, time.Time{}, false
+		return r.Value, nil
+	}
+	if !g.rejectFrom.IsZero() && reason == DVOLReasonMarks && r.At.Sub(g.rejectFrom) >= DVOLMarksFallbackAfter {
+		return r.ATMIV, g.fallBack(r, inUse)
 	}
 	if g.rejectFrom.IsZero() {
 		g.rejectFrom, g.reported = r.At, r.At
@@ -80,17 +110,33 @@ func (g *DVOLGate) CheckDVOL(r DVOLReading, inUse float64) (accept bool, rej *DV
 		g.reported = r.At
 		detail += fmt.Sprintf(" (rejecting since %s)", r.At.Sub(g.rejectFrom).Round(time.Minute))
 	} else {
-		return false, nil
+		return 0, nil
 	}
-	return false, &DVOLRejection{At: r.At, Value: r.Value, Kept: inUse, Spot: r.Spot,
+	return 0, &DVOLRejection{At: r.At, Value: r.Value, Kept: inUse, Spot: r.Spot,
 		ATMIV: r.ATMIV, Reason: reason, Detail: detail}
+}
+
+// fallBack makes the marks' ATM IV the value in use for a long marks
+// episode (#932) and returns the one report of it (nil after the first). The
+// jump rule then compares later readings with that value.
+func (g *DVOLGate) fallBack(r DVOLReading, inUse float64) *DVOLRejection {
+	first := !g.fallback
+	g.fallback = true
+	g.last = DVOLReading{At: r.At, Value: r.ATMIV, Spot: r.Spot, ATMIV: r.ATMIV}
+	if !first {
+		return nil
+	}
+	detail := fmt.Sprintf("DVOL %.1f off the option marks' ATM IV %.1f (%.2f×, limit ×/÷ %.1f) for %s: %s %.1f with %.1f until DVOL agrees with them again",
+		r.Value, r.ATMIV, r.Value/r.ATMIV, DVOLMarkRatioMax, r.At.Sub(g.rejectFrom).Round(time.Minute), DVOLFallbackMarker, inUse, r.ATMIV)
+	return &DVOLRejection{At: r.At, Value: r.Value, Kept: r.ATMIV, Spot: r.Spot,
+		ATMIV: r.ATMIV, Reason: DVOLReasonMarksFallback, Detail: detail}
 }
 
 // rejectReason is why r is not used, or "".
 func (g *DVOLGate) rejectReason(r DVOLReading, inUse float64) (reason, detail string) {
 	if r.ATMIV > 0 {
 		if ratio := r.Value / r.ATMIV; ratio > DVOLMarkRatioMax || ratio < 1/DVOLMarkRatioMax {
-			return "marks", fmt.Sprintf("DVOL %.1f rejected, %.1f kept: the option marks' ATM IV is %.1f (%.2f×, limit ×/÷ %.1f)",
+			return DVOLReasonMarks, fmt.Sprintf("DVOL %.1f rejected, %.1f kept: the option marks' ATM IV is %.1f (%.2f×, limit ×/÷ %.1f)",
 				r.Value, inUse, r.ATMIV, ratio, DVOLMarkRatioMax)
 		}
 		return "", ""
@@ -112,7 +158,7 @@ func (g *DVOLGate) rejectReason(r DVOLReading, inUse float64) (reason, detail st
 	if math.Abs(spotMove) >= DVOLSpotFlatPct {
 		return "", ""
 	}
-	return "jump", fmt.Sprintf("DVOL %.1f rejected, %.1f kept: %+.0f %% in %s with spot %+.2f %% (limits %.0f %% / %.0f %%), no option marks to check",
+	return DVOLReasonJump, fmt.Sprintf("DVOL %.1f rejected, %.1f kept: %+.0f %% in %s with spot %+.2f %% (limits %.0f %% / %.0f %%), no option marks to check",
 		r.Value, inUse, jump, r.At.Sub(g.last.At).Round(time.Second), spotMove, DVOLJumpMaxPct, DVOLSpotFlatPct)
 }
 

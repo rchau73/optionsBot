@@ -56,6 +56,11 @@ Read both before changing a rule.
     and so does a shutdown (`settleRestingCloses` when Run's context ends, on a detached 5 s context; `main` keeps the trading gateway open until Run returns);
     a failed cancel or read-back goes to the unknown-outcome path (cancel by label).
   - While it rests, leg balancing skips the strangle and the position check does not adopt the exchange being less short on that instrument.
+- **Late fills of a market buy-back** (`lateclose.go`, #999; 2026-12-04 stable ETH: a stop answered 190 of 256, the other 66 filled after the reply and left the book unbooked, ~6.9 ETH):
+  - a market close whose reply filled less than asked is read back (`GetOrderState`) and every fill past the reply's is booked once on the position, at that part's price (`LatePartPrice`), its detail ending "filled after the reply";
+  - an order still open is followed each cycle for up to 10 min (`checkLateCloses`, also in the kill switch before each sync); meanwhile the position check does not take the exchange being less short on that instrument as drift;
+  - the stop goes out as before; a re-fired close is capped by the exchange and by what the followed order may still fill (`capToLateOpen`: the exchange's short less every open remainder), so it never buys the same contracts twice and leaves the account long.
+  - Every size the position check sets is journaled `reconciled` with a `position check:` detail (`PositionCheckDetail`), a removal as size 0 naming the contracts removed and "price unknown": no close, no P&L is booked for them.
 - **Even legs** — a leg an exit closed in part (`closinglegs.go`, #554): a piece of a stop-loss, DTE roll, delta exit, drift or take-profit that leaves a remainder marks the leg closing (`bookClose` → `noteClosingPiece`).
   - Leg balancing skips the strangle while either leg is marked; the mark holds while the leg's rule fires and `ClosingHold` (30 min, `config.FixedClosingHoldMinutes`) after the last piece once it stops, and goes with the position.
   - In memory: a restart forgets it (the strangle is balanced at once if still uneven).
@@ -76,6 +81,9 @@ Read both before changing a rule.
   - The SMA trend reads the price against SMA9 with a band of `sma9_band_sd` (0.10, fixed) daily σ:
     `SMA9Side` changes side only past SMA9 × (1 ± band), within it the side it was on (`GammaMonitor.sma9Side`, updated in `PushPriceAt`; `SMALevelsBand`; `cmd/stress -sma9band`)
     — #243: spot on SMA9 flipped the trend every cycle and a put repair sent in a one-cycle blip filled 100 lots.
+  - The hold also reads the slow structure (`TrendStructure`, `GammaDecision.Structure`, #550): with the trend neutral, puts stay held while SMA9 < SMA21 and price < SMA21, calls in the mirror case; a bull trend (breakout) still lifts the put hold.
+    It applies under both direction sources: stable BTC on `bias` read neutral inside the flip buffer and never held a put (replay 2026-10-12 → 11-29: 0 side holds); stable ETH repaired a 558-lot put in a 40-second neutral (2026-10-28, −16 ETH).
+    Manual close, top-ups (`complementHold`) and `cancelRegimeBlockedSides` read the same structure; `cmd/stress -replay -regimeholds trend,confirmed` compares it with the rule before (`trend`).
   - Its confirmation lifted the freeze and ETH topped up puts in a bear trend (2026-10-09).
   - Stress: blocking all new risk instead cost ETH 21–27 %; this rule +0.4–1.8 % ETH, +20–24 % BTC.
 - **GEX gating:**
@@ -101,7 +109,7 @@ Read both before changing a rule.
   - Both sources are always computed: journal `portfolio.sma_trend`/`gex_bias`,
     and `data/direction_history.jsonl` (`history.DirectionLog`, one line per change, with `other_action` = what the unused source would shed).
   - Stress 2026-10-12: bias −16…−139 % vs sma (3–5× the sheds); live trial on BTC since 2026-10-12, ETH on sma as the control;
-    since 2026-10-18 only stable's BTC runs bias, mvp's BTC runs sma (#168).
+    since 2026-10-18 only stable's BTC ran bias, mvp's BTC sma (#168); since 2026-11-29 both run sma, the product owner's decision on #574 (replay to 11-29: sma 6–8 pt better on BTC; under bias the regime-side rule never held a put).
 - **Manual rebalance** (`manualrebalance.go`): `RequestRebalance` hands the request to the Run goroutine (`rebalanceCh`), which reads fresh margin and applies `RebalanceBlockReason`
   — the same pure gate `applyMarginPolicy` uses, so the two never drift — then runs `runRebalance`; it skips only "limit unchanged" and `rebalanceRetryAt`.
   - `rebalancePositions(…, dryRun)` reports every decision (`RebalanceReport`/`RebalanceAction`); with `dryRun` it works on copies of the strangles, sends nothing, journals nothing and does not re-arm.
@@ -158,6 +166,25 @@ Read both before changing a rule.
     advantage = hedge P&L + Σ (shed price − later price) × qty — an estimate, labelled so on the monitor.
     `shedNoted` is in memory, so after a restart the persisted ledger says what is already followed (`Ledger.KeptQty` per instrument): a kept leg is never counted twice.
     The band, rate and fee have no `cmd/stress` flag: the backtest has no perpetual, funding or re-hedge fills, so the benchmark studies them live.
+- **Futures hedge, breakout method** (`breakout.go` pure `BreakoutHedgeState`, `breakouthedge.go`; the product owner's go, 2026-12-08): `hedge.ModeState.Method` = `breakout` (`POST /api/hedge` `{"enabled": true, "method": "breakout"}`; absent = `delta`).
+  - The signal replays `FixedBreakoutHistoryDays` (500) daily candles of the **mainnet** perpetual (`Deps.Candles`, read every 15 min and on a new UTC day), so a restart rebuilds it with no stored state.
+  - Swings: `FixedBreakoutSwingBars` (5) days each side (Pine `ta.pivothigh` ties); a breakout is a daily close past the newest unbroken line, an upside one confirmed by the next close above the breakout day's high.
+  - BTC's rules: the first breakout opens the hedge, an opposite one flips it at the close, and a trade `FixedBreakoutEmergencyPct` (25) % against its entry flips at the stop (the open on a gap), today's candle included; no target, no trailing stop.
+  - **Per coin** (`BreakoutParamsFor`, #1040): ETH confirms both breakouts and has no emergency stop.
+    Its stop is the opposite swing capped `FixedBreakoutETHStopCapPct` (15) % from the entry, trailed to each new swing in favour (today's candle included).
+    It exits at the close of the `FixedBreakoutETHExitSwings` (2)nd new swing in favour, flips on an opposite breakout, and after a stop or an exit holds nothing until the next breakout.
+    ETH grid (200 configurations, Binance 1D 2017–2026): CAGR÷DD 1.10 against 0.50 for the flip; picked on the same history, so neither half is out-of-sample.
+  - The perpetual is traded to side × `FixedBreakoutHedgeSharePct` (50) % of the margin balance (`BreakoutTargetUSD`, `BreakoutOrder`: one order when outside the 5 % band, a flip in one order) by `tradePerp`, the delta method's order path (rate, halts, price guard, ledger).
+  - The GEX shed keeps working (`hedgeKeepsShed` is the delta method's only): the replay of 12 Oct–8 Dec showed always-full strangles −28 % against +3 % with the shed. No stand-down on a one-sided book.
+  - Journaled `hedge_signal` when the side, day or event changes, or ETH's stop or swing count moves (and once at start); `GET /api/hedge` gives `method`, `breakout` and `breakout_target_usd`.
+  - **Late join** (`BreakoutJoinFor`, `BreakoutJoinHit`; `hedge.ModeState.BreakoutJoin` in the mode file, cleared by every switch): a side taken after the day following its breakout (a start, a switch mid-trade)
+    keeps its own stop 25 % (ETH: 15 %, its cap; `JoinStopPct`) against the join's spot: the signal's stop is measured from an entry the bot never got.
+    A hit closes the perpetual until the signal changes (`hedge_signal` lines for the join and the hit).
+    Study 2026-12-09 (late starts every 3rd day 2017–2026): flat at the own stop keeps the signal's mean and cuts ETH's worst 180-day path −98 % → −73 %;
+    flipping there, or at the nearer 3/3 swing walls, was worse (BTC 90-day mean 17.7 % → 14.7 %, ETH worst −124 %).
+  - For the Overview's charts (#1036) `breakout` also carries `signals` (every change of side in the replay, the chart's markers), `confirm_high` (an upside breakout waiting for its next close) and the view `breakout_read_at`;
+    ETH's adds `stop_price`, `swings_in_favour`, `exit_swings` and `stop_cap_pct`.
+  - Inverse perpetuals only: a linear (SOL, XRP) bot refuses the method. Study: Python port of the TradingView script, Binance 1D 2017–2026, identical day by day to `BreakoutHedgeState` (both coins' rule sets, 0 mismatches in 3,401 days).
 - **Shadow legs** (`shadowlegs.go`, `internal/shadow`, #676; the full-strangle study, #677): records only — no order, no rule, no journal line, no new exchange call beyond a ticker per followed leg; both hedge modes, both bots.
   - Each cycle after repair, every missing leg `heldLegViews` shows as held (the same `repairGate` chain, then repair's own `no_strike` and `premium_floor`) opens one shadow leg: the strike `SelectStrike` picks, the open leg's size, sold at the bid.
     A one-sided entry is covered once it fills, as its strangle then has a missing leg.

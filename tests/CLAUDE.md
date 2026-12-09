@@ -25,6 +25,8 @@ Notable files:
   (the one-off "nothing lost" check was retired after it merged).
 - `tips_coverage_test.go` (#492): every `config.Tunables()` key has a tip in `docs/product/education/tips.json` and every glossary term has `short` + `risk_income`;
   no sentence over 25 words, no jargon word without a glossary entry, no promised return; a new tunable needs its tip in the same PR.
+- `assistant_coverage_test.go` (#936): each page of `frontend/lib/menu.js` (bar and admin pages), each `hedgeTerms` term, each role of `frontend/docs/users-and-roles.md` and each `notificationTerms` term (#950) has a golden question citing its source passage;
+  a failure names the item; an item in `coverageAllowList` (alphabetical, a reason each) passes until it gets a question, then must leave the list.
 - `tip_placement_test.go` (#728): `docs/product/education/tip-placement.md` has a section per menu page, every term and setting in it has a tip, every video id is in `videos.json`, keys are in order and nothing is dropped (placed or listed with a reason); a problem names the page and the key.
 - `personal_data_inventory_test.go` (#647): `frontend/docs/personal-data.md` names every column of `auth.db` (from `store.js`) with a purpose and a retention, no column that is gone, every audit action of `lib/audit.js`;
   a new column or audit action needs its row in the same PR.
@@ -32,6 +34,7 @@ Notable files:
 - `evidence_pack_test.go` (#700): the evidence pack equals its source files; a loss's headline matches a gain's with the numbers masked; a live account has no amount; no output holds a promised return.
 - `evidence_gaptrend_test.go` (#820): the gap over 12 weekly reports — a table of verdicts (stable, drifting by sign and by range, thin, partial / not-comparable / no-gap weeks), the summary's figures, the Markdown, the pack's rows and the live account's percentages only.
 - `evidence_sample_test.go` (#772): every pack figure with a number and every weekly headline figure carries its sample; a thin one reads "too few to conclude" with its days, its number still shown; the floors at their boundary.
+- `evidence_settings_test.go` (#1026): settings changes from the journal's `config_loaded` lines — one test per ticket scenario (a change marked, a plain restart, an old journal), the track record, trend and pack rows, the direction live row's source, the trial end equal in Go and Python.
 - `pipe_guard_test.go` (#683): no workflow step, script or git hook pipes a failing command into a filter (`tee`, `head`, `grep`, …) without `pipefail`, unless its left side only prints or `# pipe-ok: <why>` explains it.
 - `ledger_coverage_test.go` (#722): every `scripts/agents/*.sh` opens and ends a run (`run_begin`/`run_end`) or is on `ledgerExempt` with a reason; every agent name is in `runs.py`, `docs/agents/run-ledger.md` and `scripts/agents/CLAUDE.md`.
 - `lab_follow_test.go` (#855): `cmd/labfollow` — one test per ticket scenario (full window, too early, no data, worse than the backtest, bad input exits 1 writing nothing, read-only with no value, amount or name printed), and the `.live` day with `-all`;
