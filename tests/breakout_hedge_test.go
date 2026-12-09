@@ -348,3 +348,59 @@ func TestBreakoutHedge_MethodSwitchKeepsTheModeOn(t *testing.T) {
 		t.Errorf("an unknown method is refused")
 	}
 }
+
+// ETH's rule set (#1040): both breakouts confirmed, a stop at the opposite
+// swing capped 15 % from the entry and trailed, an exit at the 2nd new swing
+// in favour, flat between trades. Expected values from the study's Python
+// port (docs/studies/breakout_hedge_sim.py, mode base, 5/5, cap 15, exit 2).
+func TestBreakout_ETHRuleSet(t *testing.T) {
+	eth := strategy.BreakoutParamsFor("ETH")
+	if btc := strategy.BreakoutParamsFor("BTC"); btc != strategy.DefaultBreakoutParams() || btc.JoinStopPct() != 25 || eth.JoinStopPct() != 15 {
+		t.Fatalf("BTC keeps the flip rule set (late join 25 %%), ETH's late join stops at its 15 %% cap; got %+v / %+v", btc, eth)
+	}
+	day := func(i int) time.Time { return breakoutStart.AddDate(0, 0, i) }
+	run := func(after ...float64) strategy.BreakoutState {
+		closes := append(append([]float64(nil), s1...), after...)
+		return strategy.BreakoutHedgeState(breakoutDays(breakoutStart, closes), orders.DailyClose{}, eth)
+	}
+	// The downside breakout (day 21, close 75) waits for a close under that day's low (74).
+	if st := run(); st.Side != 0 || len(st.Signals) != 0 {
+		t.Fatalf("an unconfirmed downside breakout opens nothing, got %+v", st)
+	}
+	st := run(73)
+	if st.Side != -1 || st.EntryPx != 73 || !st.Since.Equal(day(22)) || math.Abs(st.StopPx-83.95) > 1e-9 || st.EmergencyPx != 0 ||
+		st.ExitSwings != 2 || st.StopCapPct != 15 || st.InFavour != 0 {
+		t.Fatalf("want short at 73 on day 22, stop at the swing high capped 15 %% (83.95), no emergency; got %+v", st)
+	}
+	if !strings.Contains(st.Detail(), "stop at 83.95") || !strings.Contains(st.Detail(), "0 of 2 new swings in favour") {
+		t.Errorf("the journal names the stop and the swing count, got %q", st.Detail())
+	}
+	// A day reaching the stop closes the hedge at it: flat until the next breakout.
+	st = run(73, 72, 85)
+	if st.Side != 0 || st.Event != strategy.BreakoutStop || !st.Since.Equal(day(24)) || math.Abs(st.Signals[len(st.Signals)-1].Price-83.95) > 1e-9 {
+		t.Fatalf("want flat on day 24 at the stop 83.95, got %+v", st)
+	}
+	if !strings.Contains(st.Detail(), "flat since") {
+		t.Errorf("a flat state says so, got %q", st.Detail())
+	}
+	// Two new swing lows under the entry (60 on day 27, 50 on day 34): the
+	// second, confirmed on day 39, exits at that close (67).
+	st = run(73, 72, 71, 70, 69, 60, 68, 67, 66, 65, 64, 62, 50, 63, 64, 65, 66, 67)
+	if st.Side != 0 || st.Event != strategy.BreakoutTarget || !st.Since.Equal(day(39)) {
+		t.Fatalf("want flat on day 39 after the 2nd swing in favour, got %+v", st)
+	}
+	want := []strategy.BreakoutSignal{{Date: day(22), Side: -1, Event: strategy.BreakoutOpen, Price: 73}, {Date: day(39), Event: strategy.BreakoutTarget, Price: 67}}
+	if len(st.Signals) != 2 || st.Signals[0] != want[0] || st.Signals[1] != want[1] {
+		t.Errorf("want signals %+v, got %+v", want, st.Signals)
+	}
+	// One day before: one swing in favour, still short.
+	if st = run(73, 72, 71, 70, 69, 60, 68, 67, 66, 65, 64, 62, 50, 63, 64, 65, 66); st.Side != -1 || st.InFavour != 1 {
+		t.Errorf("want still short with 1 swing in favour, got %+v", st)
+	}
+	// Today's candle reaching the stop closes it before the close.
+	live := orders.DailyClose{Date: day(24), Open: 72, High: 90, Low: 71, Close: 80}
+	st = strategy.BreakoutHedgeState(breakoutDays(breakoutStart, append(append([]float64(nil), s1...), 73, 72)), live, eth)
+	if st.Side != 0 || !st.Live || st.Event != strategy.BreakoutStop || math.Abs(st.Signals[len(st.Signals)-1].Price-83.95) > 1e-9 {
+		t.Errorf("today's high past the stop: flat (live) at 83.95, got %+v", st)
+	}
+}
