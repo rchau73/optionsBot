@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
 import evidence_week  # noqa: E402
@@ -189,6 +190,23 @@ class Comment(unittest.TestCase):
     def row(self, text, env, bot):
         return next(l for l in text.splitlines() if l.startswith(f"| {env}") and f"| {bot} |" in l)
 
+    def test_settings_change_restart_and_old_journal(self):
+        # Scenarios (#1026): a settings change is marked; a plain restart; an old journal.
+        changed = {"status": "changed", "source": "data/btc/orders.log (config_loaded lines)", "changes": [
+            {"at": "2026-10-21T09:00:00Z", "day": "2026-10-21", "version": "v0.3.1",
+             "keys": [{"key": "gex_direction", "title": "Direction source"}, {"key": "liquidity_cap_oi_pct"}]}]}
+        self.put("stable", "btc", report(settings=changed), dotenv="DERIBIT_ENV=live\n")
+        self.put("stable", "eth", report(settings={"status": "no change", "changes": []}), dotenv="DERIBIT_ENV=live\n")
+        self.put("mvp", "btc", report(settings={"status": "not recorded", "changes": []}))
+        self.put("mvp", "eth", report())  # written before #1026
+        text = self.build(("btc", "eth"))
+        self.assertIn("- **stable (live) btc**: **settings changed: 1** — 2026-10-21 `gex_direction` (Direction source), "
+                      "`liquidity_cap_oi_pct`, version v0.3.1", text)
+        self.assertIn("- **stable (live) eth**: no change", text)
+        self.assertIn("- **mvp btc**: not recorded", text)
+        self.assertIn("- **mvp eth**: not in the report (built before #1026)", text)
+        self.assertIn("figures across a change are not one strategy's record", text)
+
     def test_every_env_and_bot_has_a_row_with_its_sections(self):
         for env in ("stable", "mvp"):
             for bot in ("btc", "eth"):
@@ -211,11 +229,12 @@ class Comment(unittest.TestCase):
         self.assertIn("`stable/data/evidence/2026-W43/btc.md`", row)
         self.assertIn("+0.0123 ETH", self.row(text, "mvp", "eth"))
         self.assertEqual(sum(l.startswith("| stable") or l.startswith("| mvp") for l in text.splitlines()), 4)
-        # One gap split line (#802) and one gap-over-time line (#820) per env × bot.
+        # One gap split line (#802), one gap-over-time line (#820) and one settings line (#1026) per env × bot.
         self.assertIn("**Gap split**", text)
         self.assertIn("**Gap over time**", text)
+        self.assertIn("**Settings**", text)
         self.assertEqual(sum(l.startswith(f"- **{env} {bot}**: ") for l in text.splitlines()
-                             for env in ("stable", "mvp") for bot in ("btc", "eth")), 8)
+                             for env in ("stable", "mvp") for bot in ("btc", "eth")), 12)
         self.assertIn("- **stable btc**: — (report without the gap split)", text)
         self.assertIn("- **stable btc**: — (report without the gap trend)", text)
 
@@ -323,7 +342,33 @@ class DirectionTrial(unittest.TestCase):
     def test_trial_weeks_start_at_w43(self):
         self.assertEqual(evidence_week.trial_weeks("2026-W42"), [])
         self.assertEqual(evidence_week.trial_weeks("2026-W45"), ["2026-W43", "2026-W44", "2026-W45"])
-        self.assertEqual(evidence_week.trial_weeks("2027-W01")[-2:], ["2026-W53", "2027-W01"])
+        self.assertEqual(evidence_week.trial_weeks("2027-W01")[-1], "2026-W48")  # the last trial week (#1026)
+        with mock.patch.object(evidence_week, "TRIAL_LAST_WEEK", "2099-W52"):
+            self.assertEqual(evidence_week.trial_weeks("2027-W01")[-2:], ["2026-W53", "2027-W01"])
+
+    def test_after_the_last_week_no_scorecard_block_or_ticket(self):
+        # Scenario: the decided trial stays quiet (#1026).
+        for w in evidence_week.trial_weeks("2026-W48"):
+            self.card(w, bias=-1.0, sma=1.0, gaps=(0.5, 0.5), live_sheds=(1, 1))
+        self.card("2026-W49", live_sheds=(1, 1))
+        self.assertFalse(evidence_week.trial_ended("2026-W48"))
+        self.assertTrue(evidence_week.trial_ended("2026-W49"))
+        self.assertEqual(evidence_week.direction_weeks("2026-W49", self.stable), [])
+        self.assertEqual(evidence_week.direction_weeks("2027-W10", self.stable), [])
+        self.assertEqual(evidence_week.trial_tickets("2026-W49", self.stable, []), [])
+        text = self.comment("2026-W49")
+        self.assertEqual(text.count("Direction trial: decided 2026-11-29 (#574)"), 1)
+        self.assertNotIn("**Direction trial** —", text)
+        self.assertNotIn("🚩", text)
+        # Rebuilding a trial week works as before.
+        self.assertNotEqual(evidence_week.trial_tickets("2026-W48", self.stable, []), [])
+        self.assertIn("**Direction trial** —", self.comment("2026-W48"))
+        self.assertNotIn("decided 2026-11-29", self.comment("2026-W48"))
+
+    def test_trial_open_command(self):
+        cmd = [sys.executable, os.path.join(SCRIPTS, "agents", "evidence_week.py"), "trial-open"]
+        self.assertEqual(subprocess.run(cmd + ["2026-W48"]).returncode, 0)
+        self.assertEqual(subprocess.run(cmd + ["2026-W49"]).returncode, 1)
 
     def test_back_fill_lists_the_missing_weeks_and_always_the_last(self):
         self.card("2026-W44")
@@ -450,6 +495,10 @@ class DirectionTrial(unittest.TestCase):
         self.card("2026-W47", book_days=("a", "b", "c"))
         self.card("2026-W48", book_days=("a", "b", "c"))
         self.assertIsNone(evidence_week.trial_state(self.stable, "2026-W48")["review_reason"])
+        # The brief's review-date rule, as if the trial ran on past 2026-W48 (it ended there, #1026).
+        patcher = mock.patch.object(evidence_week, "TRIAL_LAST_WEEK", "2099-W52")
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.card("2026-W49", bias=0.5, sma=0.5)
         self.assertIn("review date 2026-12-07 is reached with 5 of 6",
                       evidence_week.trial_state(self.stable, "2026-W49")["review_reason"])
@@ -749,7 +798,35 @@ class EvidenceScript(unittest.TestCase):
     def created(self):
         return self.read("created.txt").splitlines()
 
+    def reopen_trial(self):
+        """The trial ended in 2026-W48 (#1026) and these tests run on today's
+        last week: move its end far out, in the copied script and here."""
+        path = self.t("repo", "scripts", "agents", "evidence_week.py")
+        with open(path) as f:
+            text = f.read()
+        self.assertIn(f'TRIAL_LAST_WEEK = "{evidence_week.TRIAL_LAST_WEEK}"', text)
+        write(path, text.replace(f'TRIAL_LAST_WEEK = "{evidence_week.TRIAL_LAST_WEEK}"', 'TRIAL_LAST_WEEK = "2099-W52"'))
+        patcher = mock.patch.object(evidence_week, "TRIAL_LAST_WEEK", "2099-W52")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_the_decided_trial_stays_quiet(self):
+        # Scenario: the decided trial stays quiet (#1026) — today's last week is after 2026-W48.
+        self.assertTrue(evidence_week.trial_ended(self.week))
+        write(self.t("scorecard.json"), json.dumps(scorecard(live_sheds=(1, 1), bias_sheds=2)))
+        self.run_script()
+        self.assertEqual([l for l in self.read("go.log").splitlines() if "-compare-direction" in l], [])
+        self.assertFalse(os.path.exists(self.t("envs", "stable", "data", "evidence", "direction")))
+        self.assertEqual(self.created(), [])
+        self.assertNotIn("Direction trial in:title", self.read("gh.log"))
+        comment = self.comments()[0]
+        self.assertEqual(comment.count("Direction trial: decided 2026-11-29 (#574)"), 1)
+        self.assertNotIn("**Direction trial** —", comment)
+        self.assertNotIn("🚩", comment)
+        self.assertTrue(self.done())
+
     def test_weekly_scorecard_posted(self):
+        self.reopen_trial()
         self.run_script()
         for ext in ("md", "json"):
             self.assertTrue(os.path.exists(self.t("envs", "stable", "data", "evidence", "direction", f"{self.week}.{ext}")))
@@ -762,6 +839,7 @@ class EvidenceScript(unittest.TestCase):
         self.assertFalse(any("first GEX shed" in c for c in self.created()))
 
     def test_first_shed_flagged_once(self):
+        self.reopen_trial()
         write(self.t(f"scorecard-{self.week}.json"), json.dumps(scorecard(live_sheds=(0, 1))))
         self.run_script()
         title = f"[E2] Direction trial: first GEX shed in {self.week}, review bias vs sma"
@@ -773,6 +851,7 @@ class EvidenceScript(unittest.TestCase):
         self.assertEqual(self.created().count(title), 1)
 
     def test_scorecard_fails(self):
+        self.reopen_trial()
         write(self.t("direction_fails"), "")
         self.run_script()
         comment = self.comments()[0]
@@ -784,6 +863,7 @@ class EvidenceScript(unittest.TestCase):
         self.assertTrue(self.done())
 
     def test_an_unreadable_issue_list_files_no_ticket(self):
+        self.reopen_trial()
         write(self.t(f"scorecard-{self.week}.json"), json.dumps(scorecard(bias_sheds=2)))
         write(self.t("issues_down"), "")
         self.run_script()

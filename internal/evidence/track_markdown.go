@@ -70,19 +70,20 @@ func WriteTrackMarkdown(w io.Writer, t TrackRecord) error {
 
 	p("## Weeks\n\nOne row per ISO week of the span, read from its weekly report; %% of the margin balance at that week's start. ")
 	p("\"%s\": no weekly report for the week (not recomputed). \"%s\": the report predates the field. \"unknown\": the report has no value (e.g. equity unknown).\n\n", NotReported, NotMeasured)
-	p("| Week | Net %s | Net %% | Net USD %% | Hold %% | Excess pp | Max DD %% | RoM live %% | RoM replay %% | Gap %s | Gap %% | Utilisation %% | Stops %% of buy-backs | Stops, delta exits, sheds | Days missing |\n", u, u)
-	p("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	p("| Week | Net %s | Net %% | Net USD %% | Hold %% | Excess pp | Max DD %% | RoM live %% | RoM replay %% | Gap %s | Gap %% | Utilisation %% | Stops %% of buy-backs | Stops, delta exits, sheds | Days missing | Settings |\n", u, u)
+	p("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, r := range t.Weeks {
 		if !r.Reported {
-			p("| %s | %s | | | | | | | | | | | | | |\n", r.Week, NotReported)
+			p("| %s | %s | | | | | | | | | | | | | | %s |\n", r.Week, NotReported, settingsCell(r))
 			continue
 		}
-		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %d | %s |\n", r.Week,
+		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %d | %s | %s |\n", r.Week,
 			coinCell(r.Net), cell(r, r.NetPct, ""), cell(r, r.NetUSDPct, "hold"), cell(r, r.HoldPct, "hold"), cell(r, r.ExcessPP, "hold"),
 			cell(r, r.MaxDDPct, ""), cell(r, r.ROMLivePct, "rom_live"), cell(r, r.ROMReplPct, "rom_replay"),
-			coinCellOr(r, r.Gap, "gap"), cell(r, r.GapPct, "gap"), unsignedCell(r, r.UtilPct, "utilisation"), unsignedCell(r, r.StopShare, "stop_share"), r.TailEvents, daysCell(r.MissingDays))
+			coinCellOr(r, r.Gap, "gap"), cell(r, r.GapPct, "gap"), unsignedCell(r, r.UtilPct, "utilisation"), unsignedCell(r, r.StopShare, "stop_share"), r.TailEvents, daysCell(r.MissingDays), settingsCell(r))
 	}
 	p("\n")
+	writeSettingsNote(p, t.Settings, t.Counts, len(t.Weeks))
 	writeCounts(p, t.Counts, "net in "+amountWord(t.Bot, t.Unit))
 	writeUnreadable(p, t.Unreadable)
 
@@ -111,19 +112,20 @@ func WriteTrendMarkdown(w io.Writer, tr Trend) error {
 		p("**Weeks with no report:** %s (listed, never filled in).\n\n", strings.Join(missing, ", "))
 	}
 	p("\"%s\": the report predates the field. \"unknown\": the report has no value (e.g. equity unknown).\n\n", NotMeasured)
-	p("| Week | Net %% | Net USD %% | RoM live %% | RoM replay %% | Gap (replay − live) %% | Hold %% | Excess pp | Max DD %% | Utilisation %% | Stops %% of buy-backs | Stops, delta exits, sheds | Days missing |\n")
-	p("|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	p("| Week | Net %% | Net USD %% | RoM live %% | RoM replay %% | Gap (replay − live) %% | Hold %% | Excess pp | Max DD %% | Utilisation %% | Stops %% of buy-backs | Stops, delta exits, sheds | Days missing | Settings |\n")
+	p("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, r := range tr.Weeks {
 		if !r.Reported {
-			p("| %s | %s | | | | | | | | | | | |\n", r.Week, NotReported)
+			p("| %s | %s | | | | | | | | | | | | %s |\n", r.Week, NotReported, settingsCell(r))
 			continue
 		}
-		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %d | %s |\n", r.Week,
+		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %d | %s | %s |\n", r.Week,
 			cell(r, r.NetPct, ""), cell(r, r.NetUSDPct, "hold"), cell(r, r.ROMLivePct, "rom_live"), cell(r, r.ROMReplPct, "rom_replay"),
 			cell(r, r.GapPct, "gap"), cell(r, r.HoldPct, "hold"), cell(r, r.ExcessPP, "hold"), cell(r, r.MaxDDPct, ""),
-			unsignedCell(r, r.UtilPct, "utilisation"), unsignedCell(r, r.StopShare, "stop_share"), r.TailEvents, daysCell(r.MissingDays))
+			unsignedCell(r, r.UtilPct, "utilisation"), unsignedCell(r, r.StopShare, "stop_share"), r.TailEvents, daysCell(r.MissingDays), settingsCell(r))
 	}
 	p("\n")
+	writeSettingsNote(p, tr.Settings, tr.Counts, len(tr.Weeks))
 	writeCounts(p, tr.Counts, "net %")
 	writeUnreadable(p, tr.Unreadable)
 	_, err := io.WriteString(w, b.String())
@@ -137,6 +139,20 @@ func writeROMLine(p func(string, ...any), name string, m perf.MarginReturn) {
 	}
 	p("- %s (%s): **%+.2f %%** of a mean IM used of %.4f (%.1f %% of equity) · %+.2f %% per 30 days over %.1f h\n",
 		name, perf.MarginApprox, m.ReturnPct, m.MeanIM, m.MeanIMPct, m.Return30dPct, m.SpanHours)
+}
+
+// writeSettingsNote stands under a weeks table (#1026): the settings
+// column's source, the weeks it changed and that a change splits the record.
+func writeSettingsNote(p func(string, ...any), source string, c Counts, weeks int) {
+	if source == "" {
+		source = "not read"
+	}
+	changed := "none"
+	if len(c.SettingsChangedWeeks) > 0 {
+		changed = strings.Join(c.SettingsChangedWeeks, ", ")
+	}
+	p("Settings: from %s — a first record or a restart with the same settings is no change; \"%s\": no config_loaded line at or before the week. "+
+		"Status known for %d of %d weeks; changed in: %s. **%s**\n\n", source, SettingsNotRecorded, c.SettingsKnown, weeks, changed, SettingsCaveat)
 }
 
 func writeCounts(p func(string, ...any), c Counts, lostBy string) {

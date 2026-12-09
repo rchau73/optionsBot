@@ -10,3 +10,5 @@ test-results/
 docs/responsive-measured.json
 # The WebKit pass's report (npm run test:phone:webkit, #1018)
 e2e/webkit-report.json
+# The phone run's data use per page (npm run test:phone, #1029)
+e2e/data-use-report.json

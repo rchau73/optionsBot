@@ -11,8 +11,12 @@
 //	go run ./cmd/evidence -env mvp -from 2026-10-12 -to 2026-10-18 -books-root ~/dev/go/optionsBot-env/stable
 //
 // -compare-direction writes the direction trial scorecard instead (#245):
-// stable's BTC (bias) and mvp's (sma) live, and stable's books replayed with
-// each source, as percentages only → <stable>/data/evidence/direction/.
+// stable's BTC and mvp's live (each row named by the gex_direction its
+// journal's config_loaded lines say it ran that week, #1026), and stable's
+// books replayed with each source, as percentages only →
+// <stable>/data/evidence/direction/. The trial was decided on 2026-11-29
+// (#574, last week 2026-W48): the weekly job no longer runs it; by hand it
+// still does.
 //
 //	go run ./cmd/evidence -compare-direction -week 2026-W43
 //
@@ -148,7 +152,8 @@ func runTrack(env, root, bots string, track, trend bool) error {
 		}
 		if trend {
 			md, js := evidence.TrendOutPaths(root, bot)
-			if err := evidence.WriteTrend(evidence.BuildTrend(env, bot, in.WeeklySource, in.Weekly, in.Unreadable), md, js); err != nil {
+			tr := evidence.WithTrendSettings(evidence.BuildTrend(env, bot, in.WeeklySource, in.Weekly, in.Unreadable), in.Settings)
+			if err := evidence.WriteTrend(tr, md, js); err != nil {
 				return err
 			}
 			fmt.Printf("%s %s trend: %s, %s\n", env, bot, md, js)

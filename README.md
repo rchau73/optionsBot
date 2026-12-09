@@ -531,9 +531,11 @@ go run ./cmd/evidence -env stable -track-record -trend        # both bots; -bot 
   A field an older report does not carry (e.g. return on margin before #278) reads "not measured".
   A file that does not parse is listed and its week counts as not reported.
   Counts (facts, no forecast): weeks reported and not reported, weeks beating holding (of those with the excess known), weeks lost (net in coin < 0), the longest losing streak (a week not reported ends a streak) and the worst week.
+  Each week also has a **Settings** cell from the journal's `config_loaded` lines (#1026): "settings changed: N" with the days and setting keys (keys only, never a value), `no change`, or `not recorded` when no line is at or before the week.
+  Under the table: the weeks whose settings changed, how many weeks have the status known, and that figures across a change are not one strategy's record.
 - **Trend** → `data/evidence/trend/<bot>.md|.json`.
   It is the same weekly rows from the first weekly report to the last, with every week between listed.
-  It is **percentages only** (the coin net, drawdown and gap are left out), so it can be shown for a live account.
+  It is **percentages only** (the coin net, drawdown and gap are left out), so it can be shown for a live account; it carries the same Settings column and note.
   The same counts follow, with a loss judged by the net %.
 
 Both outputs are deterministic: the same files give byte-identical JSON.
