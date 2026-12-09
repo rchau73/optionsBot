@@ -129,6 +129,7 @@ func (s *Strategy) switchOnAtFirstStart(now time.Time) {
 	prev := s.fh.mode
 	s.fh.mode.Enabled, s.fh.mode.Since = true, now
 	s.fh.mode.By = hedge.Actor{User: FirstStartActor.User, Role: FirstStartActor.Role}
+	s.fh.mode.BreakoutJoin = nil
 	s.fh.mode.Ledger.Since = now
 	s.fh.dirty = true
 	if err := s.saveHedge(now, true); err != nil {
@@ -1026,6 +1027,7 @@ func (s *Strategy) switchHedge(ctx context.Context, enable bool, method string, 
 	}
 	prev := s.fh.mode
 	s.fh.mode.Enabled, s.fh.mode.Since, s.fh.mode.By = enable, now, hedge.Actor{User: actor.User, Role: actor.Role}
+	s.fh.mode.BreakoutJoin = nil // a new start joins the signal afresh
 	if s.fh.mode.Ledger.Since.IsZero() {
 		s.fh.mode.Ledger.Since = now
 	}
@@ -1071,6 +1073,7 @@ func (s *Strategy) switchHedgeMethod(method string, actor orders.Actor, now time
 	prev := s.fh.mode
 	from := prev.MethodOf()
 	s.fh.mode.Method, s.fh.mode.By = method, hedge.Actor{User: actor.User, Role: actor.Role}
+	s.fh.mode.BreakoutJoin = nil
 	s.fh.dirty = true
 	if err := s.saveHedge(now, true); err != nil {
 		s.fh.mode = prev
