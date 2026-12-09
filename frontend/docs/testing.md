@@ -11,7 +11,13 @@ It builds and starts the monitor on 127.0.0.1:3290, wired to those two bots only
 The monitor runs with a throwaway admin and a random `AUTH_SECRET` on an in-memory user database.
 It has no audit, analytics or service token, and a `.env.local` cannot redirect it.
 On the same build, `e2e/headers.spec.js` (#980) checks the security headers ([`sign-in.md`](sign-in.md) "Security headers") of every menu and admin page, sign-in, the reset page, API answers, the My data download, a 401 and the redirect to sign-in.
-It then loads the Overview's charts and the assistant panel and fails on a resource the policy blocked; `npm run test:phone -- headers.spec` runs it alone.
+**Script policy (#1006):** it checks that every page's `script-src` nonce differs between two requests, that every `<script>` of the page carries it and that the policy has no `'unsafe-inline'` or `'unsafe-eval'`.
+It then opens every page of `viewportPages()` signed in (the assistant opened, the Overview's charts drawn), every dialog of `DIALOG_NAMES` at 640 × 360 (left with Escape), and, signed out, sign-in and the reset page, where a wrong password must be answered on the page.
+A signed-in page counts as loaded once its own first `/api` request shows in its resource entries (`scriptsRan`: only its scripts send one), a signed-out page at its load event; each then waits `REPORT_SETTLE_MS` (250 ms) for a late violation report, never a fixed sleep per page.
+It fails on any policy violation, one line each as page, directive and blocked source (e.g. `/positions: script-src-elem blocked an inline script`), recorded from the browser's `securitypolicyviolation` events (`watchPolicy`, `e2e/csp.js`).
+The dialogs and the routes answered for them are `e2e/dialogs.js`, shared with the viewport check; any other write to `/api` is refused and fails the run (`guardApiWrites`, `e2e/contentStates.js`).
+Last, it adds an inline script without the nonce to the Overview's HTML in the browser and checks it does not run, while the monitor's own scripts do (the assistant opens).
+`npm run test:phone -- headers.spec` runs it alone.
 It renders **every page of the menu**, plus the assistant panel opened over the overview, each at 360, 768 and 1280 px.
 The page list is read from `lib/menu.js` (`viewportPages()` in `e2e/phone.js`), so a page added to the menu is checked without editing the test.
 It also renders the pages a person reaches off the menu bar (#883): the admin pages of the person's menu (`ADMIN_PAGES`: `users`, `audit`, `analytics`), Analytics' Delivery topic (`analytics-delivery`, `/admin/analytics?topic=delivery`) and Sign in (`sign-in`, `/login`).
@@ -27,7 +33,7 @@ It is a usage report (week 2026-W44) and a delivery report built from the Jest f
 Before measuring Analytics and its Delivery topic, the run waits for their cards (`ANALYTICS_CARDS` in `e2e/phone.js`: `UsageCards`, `DeliveryTiles`, `ReleaseTrain`, each by a heading) and fails naming any that is missing (`missingCards`).
 On each it measures horizontal overflow of the document and its cause (panel, table, menu bar), every control's box (kinds under 24 and 44 px), hover-only `title`s and the header's height.
 **Dialogs:** each dialog of `DIALOG_NAMES` (`e2e/phone.js`) is opened from its page and checked for fit at 360 × 640 and 640 × 360: Close, Rebalance, Change password, and since #990 Active sessions, Download my data, Delete my account (its first screen only, never confirmed), the payoff modal, the futures hedge's switch-off, Reset link, the account links and the notification bell's dropdown.
-How each opens is `DIALOGS` in the spec; every one is left with Escape.
+How each opens is `DIALOGS` in `e2e/dialogs.js` (shared with the headers check since #1006); every one is left with Escape.
 What a dialog needs is answered in the browser only, so nothing reaches a bot or the user database.
 The answers are Close and Rebalance enabled (`enableOrderDialogs`), the hedge on with a canned switch-off preview (`HEDGE_ROUTES`), a manager added to the Users list with two demo accounts (`USERS_ROUTES`) and the bell's fixed list (`NOTIFICATION_ROUTES`).
 Every close, rebalance, hedge switch and change to a user is refused or answered there.
@@ -69,6 +75,16 @@ Each page is opened with the Chromium run's `openPage`, so a page whose Analytic
 No finding fails it and it reads no baseline; only a write to `/api` no route answers fails it, as in the Chromium run.
 It is not in CI: the WebKit browser and its system libraries are a second install of the job, and its run time has not been measured on CI's runner yet; `npm run test:phone` stays Chromium only.
 The ranked findings of a reviewed run go in `docs/product/responsive-a11y-baseline.md` "Content states and the WebKit pass".
+
+### Data use per page
+
+**Data use (#1029), report-only.** Every poller of the monitor goes through `pollWhileVisible` (`lib/poll.js`): while `document.visibilityState` is hidden it asks for nothing, and on return it reads at once, then resumes its interval.
+`npm run test:phone` also runs `e2e/datause.spec.js`: each menu page at 360 px, every response counted for a minute while visible, then for 15 s while hidden (`DATA_USE_WINDOWS_MS` in `e2e/dataUse.js`).
+In CI (`CI` set) the visible window is 10 s (`DATA_USE_CI_WINDOWS_MS`): CI needs only the hidden check, and the ranking for the baseline doc comes from a run with the full minute.
+The page is told it is hidden by a `visibilitychange` event, as a phone's browser in the background does; headless Chromium keeps every tab visible.
+It writes `e2e/data-use-report.json` (git-ignored): per page and state the requests (bot data `/api/bots/…`, other `/api`, assets), bytes and per-minute figures, and `ranked`, heaviest visible page first; the log prints the same ranking as a table.
+It reads no baseline and fails only on a bot data request sent while hidden; the ranking of a reviewed run goes in `docs/product/responsive-a11y-baseline.md` "Data use per page".
+`npm run test:phone -- datause.spec` runs it alone; `__tests__/poll-visibility.test.jsx` covers the loop, the pollers while hidden and the report's helpers in Jest.
 
 ### In CI
 

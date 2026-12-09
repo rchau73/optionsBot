@@ -27,6 +27,7 @@ browser ──1 s polls──▶ Next.js server ──read-only proxy──▶ b
   - `median_flip` is the bias window's median flip under `gex_direction: bias`, 0 otherwise.
   - `gex_as_of` is when the GEX snapshot behind `market` was computed, null before the first.
   - `flip_buffer_pct` and `market.gamma_flip` are as before.
+- `GET /api/status` names the volatility reading behind `market.dvol` in `vol_source` (#1027, `marketdata.VolSource`): "DVOL" for BTC and ETH, "chain ATM IV 30d" for SOL and XRP (#834), so the assistant calls it by its name.
 - `GET /api/summary` (#177; in the proxy allow-list since #246, readable by any signed-in role, shown as the investor summary) answers a holder's four questions in one call.
   Coin amounts are in `underlying` (BTC or ETH), USD at today's `spot` unless said otherwise:
   - `holding` — `strangles`, `legs`, `calls`, `puts`, `notional_coin`, `notional_usd`, `nearest_expiry` and `nearest_dte` (null with no legs), `nearest` (#320: `{expiry, put_strike, call_strike}` — the highest short put and the lowest short call on the nearest expiry, a side with no short leg null; null with no legs), `coin`.

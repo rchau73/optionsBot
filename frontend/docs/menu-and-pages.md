@@ -277,6 +277,13 @@ The warning chips stay in the page header.
 - The held strikes as faint lines labelled "floor"/"ceiling" with their DTE slot (`/api/positions`).
 - A marker at the last price.
 
+- The **breakout hedge** (#1036, `lib/breakout.js` `breakoutView` over `/api/hedge`), only while the hedge is on with `method: "breakout"`:
+  the active swing high and low of the breakout rules (`breakout.resistance` / `support`), the entry and the emergency flip as teal dashed lines (labels "breakout resistance/support", never the walls' slate),
+  a teal triangle on each candle where `breakout.signals` changed side, and `components/BreakoutNote.jsx` under the chart: the side and the close that would flip it, with its distance from spot.
+  A line further than 15 % from spot is not used to stretch the price axis (the emergency flip, 25 % away, usually is not drawn).
+  The bot stale, `breakout_read_at` older than an hour, or no candles → the note says why and no line is drawn; the delta method or the hedge off → nothing.
+  The desktop band chart (`components/BandChart.jsx`, `lib/band.js` `breakoutGeometry`) draws the same, without a pill.
+
 Every line kind toggles from the legend (`aria-pressed`, 44 px, wraps on a phone).
 The chart's `aria-label` (and a `figcaption`) is its text alternative.
 It gives regime, trend and reason, spot vs the flip and its band, spot vs SMA9 / SMA21, and the swings.

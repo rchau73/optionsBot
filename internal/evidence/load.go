@@ -82,6 +82,7 @@ func Load(env, bot string, p Paths, w Window, equity float64, notes io.Writer) I
 		in.Equity = replay.ReadEquity(acct, AmountUnit(bot, ""))
 		in.EquitySource = acct + " (margin balance when captured)"
 	}
+	in.Settings = LoadSettings(p.Journal, note)
 	loadEarlier(&in, p, bot, note)
 	in.Hedge = LoadHedge(p.HedgeMode, time.Now().UTC())
 	if in.Hedge.Err != "" {
