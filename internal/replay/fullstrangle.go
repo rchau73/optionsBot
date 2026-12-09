@@ -35,19 +35,27 @@ type FullStrangleVariant struct {
 	// CooldownHours, frozen or not.
 	Hedged        bool
 	CooldownHours int
+	// NoPerp keeps Hedged's relaxed rules (full strangles) without the
+	// perpetual: the book alone, for a hedge studied outside the replay.
+	NoPerp bool
 }
 
 func (v FullStrangleVariant) String() string {
 	switch {
 	case !v.Hedged:
 		return "today"
+	case v.NoPerp && v.CooldownHours == DefaultHedgedCooldownHours:
+		return "full"
+	case v.NoPerp:
+		return fmt.Sprintf("full:%d", v.CooldownHours)
 	case v.CooldownHours == DefaultHedgedCooldownHours:
 		return "hedged"
 	}
 	return fmt.Sprintf("hedged:%d", v.CooldownHours)
 }
 
-// ParseFullStrangle reads today | hedged | hedged:H (H = the cooldown in hours).
+// ParseFullStrangle reads today | hedged | hedged:H | full | full:H (H = the
+// cooldown in hours; full = hedged's rules without the perpetual).
 func ParseFullStrangle(s string) (FullStrangleVariant, error) {
 	name, arg, hasArg := strings.Cut(strings.TrimSpace(s), ":")
 	switch {
@@ -55,12 +63,14 @@ func ParseFullStrangle(s string) (FullStrangleVariant, error) {
 		return FullStrangleVariant{}, nil
 	case name == "hedged" && !hasArg:
 		return FullStrangleVariant{Hedged: true, CooldownHours: DefaultHedgedCooldownHours}, nil
-	case name == "hedged":
+	case name == "full" && !hasArg:
+		return FullStrangleVariant{Hedged: true, NoPerp: true, CooldownHours: DefaultHedgedCooldownHours}, nil
+	case name == "hedged" || name == "full":
 		if h, err := strconv.Atoi(arg); err == nil && h >= 0 {
-			return FullStrangleVariant{Hedged: true, CooldownHours: h}, nil
+			return FullStrangleVariant{Hedged: true, NoPerp: name == "full", CooldownHours: h}, nil
 		}
 	}
-	return FullStrangleVariant{}, fmt.Errorf("fullstrangle %q: want today | hedged | hedged:H with H ≥ 0 hours", s)
+	return FullStrangleVariant{}, fmt.Errorf("fullstrangle %q: want today | hedged | hedged:H | full | full:H with H ≥ 0 hours", s)
 }
 
 // ParseFullStrangles reads a comma-separated list.
@@ -126,7 +136,7 @@ func (e *engine) coinDelta() float64 {
 // orders a rolling hour. MODEL: filled at spot, and the options' delta is the
 // last hourly book's, so what a move inside the hour adds is not seen.
 func (e *engine) holdBookDelta(at time.Time, marginBalance, spot float64) {
-	if !e.set.FullStrangle.Hedged && !e.set.Hedge.on() {
+	if (!e.set.FullStrangle.Hedged || e.set.FullStrangle.NoPerp) && !e.set.Hedge.on() {
 		return
 	}
 	options := e.coinDelta()
@@ -291,6 +301,23 @@ func FullStrangleMarkdown(coin string, rows []FullStrangleRow, missing []time.Ti
 		}
 		fmt.Fprintf(b, " | %+.2f | %+.2f | %.1f | %s | %.1f | %.1f | %d | %d | %d | %s |\n", WorstDay(res.Days, res.Equity0), ww, res.AvgIMPct, perIM,
 			res.MaxMMPct, res.MaxGapLossPct, res.Stops, res.DeltaExits, res.MMCuts, FullStrangleVerdict(r, base[r.CostMultiple], maxMMPct))
+	}
+	return b.String()
+}
+
+// DaysCSV is a replay's days as CSV, one line per day after a "start" line
+// with the opening margin balance: date, spot, DVOL, the live regime, whether
+// it was a confirmed negative one, the IM limit and use (%), the margin balance
+// at the day's end, the day's P&L and fees (coin), GEX sheds and repairs. A
+// hedge studied outside the replay (docs/studies/breakout-hedge.md) is added
+// to it day by day.
+func DaysCSV(res Result) string {
+	var b strings.Builder
+	b.WriteString("date,spot,dvol,regime,confirmed_negative,limit_pct,im_pct,equity,pnl,fees,sheds,repairs\n")
+	fmt.Fprintf(&b, "start,,,,,,,%.8f,,,,\n", res.Equity0)
+	for _, d := range res.Days {
+		fmt.Fprintf(&b, "%s,%.2f,%.2f,%s,%t,%.2f,%.2f,%.8f,%.8f,%.8f,%d,%d\n", d.Date.Format("2006-01-02"), d.Spot, d.DVOL, d.Regime,
+			d.ConfirmedNegative, d.LimitPct, d.IMPct, d.Equity, d.PnL, d.Fees, d.Sheds, d.Reps)
 	}
 	return b.String()
 }
