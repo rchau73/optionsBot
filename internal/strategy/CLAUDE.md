@@ -166,6 +166,14 @@ Read both before changing a rule.
     advantage = hedge P&L + Σ (shed price − later price) × qty — an estimate, labelled so on the monitor.
     `shedNoted` is in memory, so after a restart the persisted ledger says what is already followed (`Ledger.KeptQty` per instrument): a kept leg is never counted twice.
     The band, rate and fee have no `cmd/stress` flag: the backtest has no perpetual, funding or re-hedge fills, so the benchmark studies them live.
+- **Futures hedge, breakout method** (`breakout.go` pure `BreakoutHedgeState`, `breakouthedge.go`; the product owner's go, 2026-12-08): `hedge.ModeState.Method` = `breakout` (`POST /api/hedge` `{"enabled": true, "method": "breakout"}`; absent = `delta`).
+  - The signal replays `FixedBreakoutHistoryDays` (500) daily candles of the **mainnet** perpetual (`Deps.Candles`, read every 15 min and on a new UTC day), so a restart rebuilds it with no stored state.
+  - Swings: `FixedBreakoutSwingBars` (5) days each side (Pine `ta.pivothigh` ties); a breakout is a daily close past the newest unbroken line, an upside one confirmed by the next close above the breakout day's high.
+  - The first breakout opens the hedge, an opposite one flips it at the close, and a trade `FixedBreakoutEmergencyPct` (25) % against its entry flips at the stop (the open on a gap), today's candle included; no target, no trailing stop.
+  - The perpetual is traded to side × `FixedBreakoutHedgeSharePct` (50) % of the margin balance (`BreakoutTargetUSD`, `BreakoutOrder`: one order when outside the 5 % band, a flip in one order) by `tradePerp`, the delta method's order path (rate, halts, price guard, ledger).
+  - The GEX shed keeps working (`hedgeKeepsShed` is the delta method's only): the replay of 12 Oct–8 Dec showed always-full strangles −28 % against +3 % with the shed. No stand-down on a one-sided book.
+  - Journaled `hedge_signal` when the side, day or event changes (and once at start); `GET /api/hedge` gives `method`, `breakout` and `breakout_target_usd`.
+  - Inverse perpetuals only: a linear (SOL, XRP) bot refuses the method. Study: Python port of the TradingView script, Binance 1D 2017–2026, identical day by day to `BreakoutHedgeState`.
 - **Shadow legs** (`shadowlegs.go`, `internal/shadow`, #676; the full-strangle study, #677): records only — no order, no rule, no journal line, no new exchange call beyond a ticker per followed leg; both hedge modes, both bots.
   - Each cycle after repair, every missing leg `heldLegViews` shows as held (the same `repairGate` chain, then repair's own `no_strike` and `premium_floor`) opens one shadow leg: the strike `SelectStrike` picks, the open leg's size, sold at the bid.
     A one-sided entry is covered once it fills, as its strangle then has a missing leg.

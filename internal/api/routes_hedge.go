@@ -92,7 +92,13 @@ func (s *Server) cachedPreview(ctx context.Context) (strategy.HedgePreview, erro
 	return c.out, c.err
 }
 
-// hedgeSwitch: {"enabled": bool, "actor": {...}} → the switch's result.
+// hedgeMethodSwitcher is a controller that can also choose the hedge's
+// method (the strategy; test fakes may not).
+type hedgeMethodSwitcher interface {
+	SetFuturesHedgeMethod(ctx context.Context, enable bool, method string, by orders.Actor) (strategy.HedgeSwitchResult, error)
+}
+
+// hedgeSwitch: {"enabled": bool, "method": "delta"|"breakout" (optional), "actor": {...}} → the switch's result.
 // 403 on a live bot, 409 when the strategy refuses (e.g. the perpetual could
 // not be closed: the experiment stays on), 504 when the loop did not take it.
 func (s *Server) hedgeSwitch(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +113,7 @@ func (s *Server) hedgeSwitch(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Enabled *bool         `json:"enabled"`
+		Method  string        `json:"method"` // optional: "delta" | "breakout"; "" keeps the current one
 		Actor   *orders.Actor `json:"actor"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.Enabled == nil {
@@ -121,7 +128,14 @@ func (s *Server) hedgeSwitch(w http.ResponseWriter, r *http.Request) {
 	slog.Warn("futures hedge switch requested", "enabled", *body.Enabled, "by", actor, "remote", r.RemoteAddr)
 	ctx, cancel := context.WithTimeout(r.Context(), hedgeSwitchWait)
 	defer cancel()
-	res, err := s.hedge.SetFuturesHedge(ctx, *body.Enabled, actor)
+	var res strategy.HedgeSwitchResult
+	if mh, ok := s.hedge.(hedgeMethodSwitcher); ok {
+		res, err = mh.SetFuturesHedgeMethod(ctx, *body.Enabled, body.Method, actor)
+	} else if body.Method != "" {
+		err = errors.New("this bot cannot choose the hedge method")
+	} else {
+		res, err = s.hedge.SetFuturesHedge(ctx, *body.Enabled, actor)
+	}
 	switch {
 	case err == nil:
 		s.hedgePreview.mu.Lock()
