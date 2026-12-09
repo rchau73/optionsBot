@@ -63,7 +63,7 @@ export function isApiWrite(method, url) {
 
 /**
  * The dialogs whose fit is checked at both DIALOG_VIEWPORTS, in the order the
- * spec opens them (e2e/phone.spec.js DIALOGS holds how each is opened).
+ * spec opens them (e2e/dialogs.js DIALOGS holds how each is opened).
  */
 export const DIALOG_NAMES = [
   "close",
