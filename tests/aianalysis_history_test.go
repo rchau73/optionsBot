@@ -53,6 +53,9 @@ func TestAIAnalysis_DisagreementSaid(t *testing.T) {
 		{"said without naming the tool", historyJSON(2, 9), withSentence("The 7-day result and the history disagree."), aianalysis.KindCaveat},
 		{"negated", historyJSON(2, 9), withSentence("The replay history does not contradict the 7-day result."), aianalysis.KindCaveat},
 		{"negated, contracted", historyJSON(2, 9), withSentence("The replay history doesn’t disagree with the 7-day result."), aianalysis.KindCaveat},
+		{"said, then no setting pointed to", historyJSON(2, 9), withSentence("In the replay the 7-day result and the history disagree, so this run does not point to one setting."), ""},
+		{"negated, does not point the other way", historyJSON(2, 9), withSentence("The replay history does not point the other way from the 7-day result."), aianalysis.KindCaveat},
+		{"negated, doesn't point the other way", historyJSON(2, 9), withSentence("The replay history doesn't point the other way."), aianalysis.KindCaveat},
 		{"unrelated sentence without the history", historyJSON(2, 9), withSentence("In the replay, calls and puts moved in opposite directions."), aianalysis.KindCaveat},
 		{"history agrees", historyJSON(9, 2), goodAnalysis, ""},
 		{"history tied", historyJSON(5, 5), goodAnalysis, ""},
@@ -123,9 +126,17 @@ func TestAIAnalysis_MissingHistoryWeeksMustBeSaid(t *testing.T) {
 	if got := kinds(aianalysis.Check(report, goodAnalysis)); got != aianalysis.KindCaveat {
 		t.Errorf("missing weeks not said: %q", got)
 	}
-	ok := withSentence("Some weeks are missing from the replay history, so it covers fewer weeks than the window.")
-	if vs := aianalysis.Check(report, ok); len(vs) != 0 {
-		t.Errorf("missing weeks said: %v", vs)
+	for _, s := range []string{
+		"Some weeks are missing from the replay history, so it covers fewer weeks than the window.",
+		"The replay history is missing 2026-W33.", // the week named by its label alone
+	} {
+		if vs := aianalysis.Check(report, withSentence(s)); len(vs) != 0 {
+			t.Errorf("missing weeks said in %q: %v", s, vs)
+		}
+	}
+	// A label that is not one of the missing weeks does not stand for "week".
+	if got := kinds(aianalysis.Check(report, withSentence("The replay history is missing 2026-W34."))); got == "" {
+		t.Errorf("another week's label accepted")
 	}
 	for _, s := range []string{"No weeks are missing from the replay history.", "In the replay history, no week is missing."} {
 		if got := kinds(aianalysis.Check(report, withSentence(s))); got != aianalysis.KindCaveat {

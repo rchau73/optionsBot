@@ -31,8 +31,8 @@ Four sections, in this order, in plain words:
 - The history is admitted too (#1030, `missing_caveat`):
   - when a tool's net return over the report's window (`window_days`, 7 from the lab; `net_usd` for the backtest, `net` for the replay, proposed against current) favours one side and its history's weeks `better` and `worse` favour the other,
     one sentence names the tool and the "history" and says they disagree ("disagree", "contradict", "opposite", "point the other way"); a tie on either side favours nothing;
-  - when a tool's history has `missing` weeks, one sentence names the tool and the weeks as "missing" or "no data";
-  - a negated sentence does not count ("does not contradict", "no weeks are missing");
+  - when a tool's history has `missing` weeks, one sentence names the tool and says "missing" or "no data" with the word "week" or a missing week's label ("The replay history is missing 2026-W33.");
+  - a negated sentence does not count ("does not contradict", "does not point the other way", "no weeks are missing"), while "does not point to one setting" is no negation;
   - when `history_status` is `not_run`, one sentence says the history was "not run" (`12`, the history's length, is then an allowed figure; in any other report a `12` must be a value of the report).
 - No forward-looking return statement; no "you should".
 

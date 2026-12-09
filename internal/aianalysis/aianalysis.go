@@ -119,7 +119,7 @@ type historySource struct {
 	name          string
 	run           int
 	better, worse int
-	missing       int
+	missing       []string // the missing weeks' labels, lower-cased
 }
 
 type input struct {
@@ -169,9 +169,14 @@ func readInput(raw []byte) (*input, error) {
 			if s == nil {
 				continue
 			}
-			missing, _ := s["missing"].([]any)
+			var missing []string
+			weeks, _ := s["missing"].([]any)
+			for _, w := range weeks {
+				label, _ := w.(string)
+				missing = append(missing, strings.ToLower(label))
+			}
 			in.history = append(in.history, historySource{name: name, run: int(field(s, "run")),
-				better: int(field(s, "better")), worse: int(field(s, "worse")), missing: len(missing)})
+				better: int(field(s, "better")), worse: int(field(s, "worse")), missing: missing})
 		}
 	}
 	if st, ok := doc["history_status"].(map[string]any); ok && st["state"] == "not_run" {
@@ -259,7 +264,7 @@ func caveats(in *input, sents []string) []Violation {
 var (
 	disagreeWords   = []string{"disagree", "contradict", "opposite", "point the other way", "points the other way"}
 	disagreeNegated = []string{"not disagree", "n't disagree", "not contradict", "n't contradict", "no disagreement",
-		"no contradiction", "not opposite", "not point", "n't point", "not in disagreement"}
+		"no contradiction", "not opposite", "not point the other way", "n't point the other way", "not in disagreement"}
 	missingWeekWord = []string{"missing", "no data"}
 	missingNegated  = []string{"no weeks are missing", "no week is missing", "no weeks missing", "no missing", "not missing",
 		"none missing", "none are missing", "none is missing", "nothing is missing", "no data is missing", "no data missing"}
@@ -317,14 +322,29 @@ func historyCaveats(in *input, sents []string) []Violation {
 				"the %s's net return over the report's window favours the %s settings but the history's weeks (%d better, %d worse) favour the other, and the analysis does not say they disagree",
 				h.name, side(sign(t.diffNet)), h.better, h.worse)})
 		}
-		if h.missing > 0 && !sentenceWith(sents, []string{h.name, "week"}, missingWeekWord, missingNegated) {
-			out = append(out, Violation{Kind: KindCaveat, Text: fmt.Sprintf("the %s history has %d missing weeks and the analysis does not say so", h.name, h.missing)})
+		if len(h.missing) > 0 && !missingWeeksSaid(sents, h) {
+			out = append(out, Violation{Kind: KindCaveat, Text: fmt.Sprintf("the %s history has %d missing weeks and the analysis does not say so", h.name, len(h.missing))})
 		}
 	}
 	if in.historyNotRun && !sentenceWith(sents, []string{"history"}, notRunWords, nil) {
 		out = append(out, Violation{Kind: KindCaveat, Text: "the 12-week history was not run and the analysis does not say so"})
 	}
 	return out
+}
+
+// missingWeeksSaid reports whether one sentence names the source and says
+// its history is missing weeks, by the word "week" or by one of the missing
+// weeks' labels ("The replay history is missing 2026-W33.").
+func missingWeeksSaid(sents []string, h historySource) bool {
+	if sentenceWith(sents, []string{h.name, "week"}, missingWeekWord, missingNegated) {
+		return true
+	}
+	for _, label := range h.missing {
+		if label != "" && sentenceWith(sents, []string{h.name, label}, missingWeekWord, missingNegated) {
+			return true
+		}
+	}
+	return false
 }
 
 func sign(x float64) int {
