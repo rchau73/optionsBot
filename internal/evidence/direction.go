@@ -40,8 +40,14 @@ var DirectionSources = []string{DirectionBias, DirectionSMA}
 // DirectionEnv is one environment's inputs.
 type DirectionEnv struct {
 	Env       string // stable | mvp
-	Direction string // its bot's gex_direction (from Config)
-	Config    string
+	Direction string // its bot's gex_direction (from Config, today's)
+	// Ran is the gex_direction the bot ran over the week, from its journal's
+	// config_loaded lines (SettingValueIn: "bias", "bias → sma", or
+	// SettingsNotRecorded); set by LoadDirection, it names the live row
+	// (#1026: a rebuilt week must not take today's config for that week's).
+	// Empty = Direction.
+	Ran    string
+	Config string
 
 	Trades  []orders.Trade
 	Journal string
@@ -265,7 +271,11 @@ func reasonSet(triggers ...string) map[string]bool {
 }
 
 func buildDirectionLive(e DirectionEnv, w Window) DirectionLive {
-	row := DirectionLive{Source: e.Direction, Env: e.Env, Label: LiveRowLabel,
+	source := e.Direction
+	if e.Ran != "" {
+		source = e.Ran
+	}
+	row := DirectionLive{Source: source, Env: e.Env, Label: LiveRowLabel,
 		Files:     []string{e.Journal, e.DirHistory, e.Config},
 		BySlotPct: map[string]float64{}, EquitySource: e.EquitySource, EquityKnown: e.Equity > 0}
 	type side struct {
@@ -309,7 +319,7 @@ func buildDirectionLive(e DirectionEnv, w Window) DirectionLive {
 			row.BySlotPct[k] = *pct(v, e.Equity)
 		}
 	}
-	row.Shed, row.Shadow = ShedHours(e.Directions, e.Direction, w)
+	row.Shed, row.Shadow = ShedHours(e.Directions, source, w)
 	return row
 }
 

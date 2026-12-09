@@ -39,6 +39,7 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	missing("recorded books", r.Missing.BookDays)
 	missing("minute GEX records", r.Missing.GEXDays)
 	p("\n")
+	writeSettings(p, r.Settings) // which strategy the figures come from (#1026)
 	writeCoverage(p, r.Coverage) // the hours behind those days (#362)
 	writeSamples(p, r.Samples)   // and how much data stands behind each headline figure (#772)
 
