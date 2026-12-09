@@ -56,8 +56,10 @@ const (
 )
 
 // CandidateConfigs are the shipped files a record may name: the lab's
-// (config.LabShippedConfigs) and mvp's BTC.
-var CandidateConfigs = []string{"config_btc.yaml", "config_btc.mvp.yaml", "config_eth.yaml"}
+// (config.LabShippedConfigs, with mvp's USDC-settled SOL and XRP, #949) and
+// mvp's BTC. SOL and XRP have no twin (ConfigTwins): their pull request
+// changes their one file.
+var CandidateConfigs = []string{"config_btc.yaml", "config_btc.mvp.yaml", "config_eth.yaml", "config_sol.yaml", "config_xrp.yaml"}
 
 var runIDRe = regexp.MustCompile(`^\d{8}T\d{6}Z$`)
 

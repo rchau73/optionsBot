@@ -23,6 +23,7 @@ jest.mock("@/lib/track", () => ({ track: jest.fn(() => true) }));
 jest.mock("@/components/PnlChart", () => () => null);
 
 const incomeRow = (c, month) => within(within(c).getByRole("region", { name: "Each month, where the money came from" })).getByText(month).closest("tr");
+const holdRow = (c, month) => within(within(c).getByRole("region", { name: "Each month, the bot beside holding the coin" })).getByText(month).closest("tr");
 const exact = (s) => (_, el) => el?.textContent === s && [...el.children].every((c) => c.textContent !== s);
 const containing = (re) => (_, el) => re.test(el?.textContent ?? "") && [...el.children].every((c) => !re.test(c.textContent));
 
@@ -43,6 +44,7 @@ const PAGES = [
     results: (kind, s) => [
       ["coin", (c) => within(incomeRow(c, "Oct 2026")).getByText(`${s}0.00400 BTC`)],
       ["usd", (c) => within(incomeRow(c, "Oct 2026")).getByText(`${s}$410`)],
+      ["bot beside holding (#923)", (c) => within(holdRow(c, "Oct 2026")).getByText(`${s}0.40 %`)],
     ],
   },
   {
@@ -88,7 +90,7 @@ describe("Scenario: a losing month on each page", () => {
           shownResult(page, container, exact(el.textContent));
           if (kind === "loss") {
             expect(el.textContent).toMatch(/−/); // the sign: colour is never the only cue
-            expect(el.textContent).toMatch(/BTC|\$/); // the unit
+            expect(el.textContent).toMatch(/BTC|\$|%/); // the unit
           }
           (styles[label] ??= {})[kind] = sizeAndWeight(el);
           document.body.innerHTML = "";
@@ -103,6 +105,27 @@ describe("Scenario: a losing month on each page", () => {
   test("Income names the losing month in words, not colour alone", () => {
     render(<IncomeView bot="btc" income={incomeFor("loss")} />);
     expect(incomeRow(document.body, "Oct 2026")).toHaveTextContent("· loss");
+  });
+
+  // #923: the loss fixture is also the month holding the coin beat the bot.
+  test("Income: a month holding won is as visible as a month the bot won", () => {
+    const shown = (kind) => {
+      const container = render(<IncomeView bot="btc" income={incomeFor(kind)} />).container;
+      const row = holdRow(container, "Oct 2026");
+      const [bot, hold] = within(row).getAllByText(/^[+−]\d+\.\d\d %$/);
+      shownResult("Income", container, exact(hold.textContent));
+      const out = { bot: bot.textContent, hold: hold.textContent, botStyle: sizeAndWeight(bot), holdStyle: sizeAndWeight(hold) };
+      document.body.innerHTML = "";
+      return out;
+    };
+    const botWon = shown("profit");
+    const holdWon = shown("loss");
+    expect([botWon.bot, botWon.hold]).toEqual(["+0.40 %", "−1.50 %"]);
+    expect([holdWon.bot, holdWon.hold]).toEqual(["−0.40 %", "+1.50 %"]);
+    // same size and weight whichever side won, and for both figures of a month
+    expect(holdWon.holdStyle).toEqual(botWon.holdStyle);
+    expect(holdWon.botStyle).toEqual(botWon.botStyle);
+    expect(holdWon.botStyle).toEqual(holdWon.holdStyle);
   });
 
   test("Worst case marks a losing day with the word loss", () => {
@@ -150,6 +173,17 @@ describe("Scenario: nothing held", () => {
     const container = show();
     expect([page, container.textContent]).toEqual([page, expect.stringMatching(words)]);
     expect([page, container.textContent.match(ZERO)?.[0] ?? null]).toEqual([page, null]);
+  });
+
+  // #923: no spot recorded and nothing closed: words in both cells, never 0 %.
+  test("Income's bot beside holding says not enough data, never 0", () => {
+    for (const unit of ["coin", "usd"]) {
+      const { container } = render(<IncomeView bot="btc" income={incomeFor("none")} unit={unit} />);
+      const row = holdRow(container, "Oct 2026");
+      expect([unit, row.cells[1].textContent, row.cells[2].textContent]).toEqual([unit, "no closes", "not enough data"]);
+      expect([unit, row.textContent.match(/\d+\.\d+ %/)?.[0] ?? null]).toEqual([unit, null]);
+      document.body.innerHTML = "";
+    }
   });
 
   test("the phone overview's cards say nothing open instead of a zero", () => {

@@ -448,7 +448,7 @@ func anyNeighbourTried(rows []NeighbourRow) bool {
 
 func neighbourBacktest(in Inputs, cfg *config.Config) NeighbourFigures {
 	if in.CSV == "" {
-		return NeighbourFigures{Note: noBacktestData}
+		return NeighbourFigures{Note: backtestNote(in)}
 	}
 	return backtestFigures("", runBacktest(cfg, in.CSV, in.From, in.To))
 }

@@ -38,6 +38,9 @@ Folder notes for `CLAUDE.md`; UI/UX documentation lives in `frontend/README.md` 
   a new text colour needs its pair, a new failing pair fails, and a fixed one leaves `KNOWN_FINDINGS`. `npm run test:phone` writes `e2e/a11y-report.json` (small text, small tap targets at 360 px), report-only.
   The pairs and `KNOWN_FINDINGS` live in `test/contrastPairs.js`; `__tests__/contrast-candidates.test.js` (#878) writes the designer's sheet of the nearest passing colours, `docs/product/responsive-a11y-contrast-candidates.md` (`UPDATE_CONTRAST_SHEET=1` regenerates it).
   `__tests__/a11y-pages.test.jsx` (#840) pins each menu page's and the phone overview's screen-reader structure (axe, `PAGE_RULES`) in `a11y-pages-baseline.json`, ranked in `docs/product/responsive-a11y-baseline.md`; a new menu page gets its row in `PAGES`.
+- **Phone parity** (#996, epic E12): `__tests__/phone-parity.test.jsx` checks the inventory of `test/phoneParity.js` (every fact and action of the desktop overview: `on_screen`, `elsewhere` with its page and taps, or `missing`).
+  A new region, heading, button, link or alert on the desktop overview, and new width-dependent code under `app/` or `components/`, fail until listed (`ITEMS`, `WIDTH_BRANCHES`).
+  The sheet `docs/product/responsive-phone-parity.md` is generated (`UPDATE_PARITY_SHEET=1 npm test -- phone-parity`).
 - **Text resize and reflow** (#887, epic E12): the same phone run repeats each page at 200 % root font size and at 320 px (`measureResize`, `RESIZE_PASSES`)
   and writes overflow, clipped text and off-screen controls under `resize` in `e2e/a11y-report.json`, report-only; ranked in `docs/product/responsive-a11y-baseline.md`.
 - **Keyboard and focus** (#963, epic E12): the same run Tabs through each page at 360 px and opens Close, Rebalance and the assistant by keyboard (`walkKeyboard`, `dialogKeyboard`; pure `summariseKeyboard`, `summariseDialogFocus`)

@@ -4,8 +4,9 @@
 // is the one model call, made only by a person running the tool, and nothing
 // here serves an endpoint or touches trading. Check takes the comparison's report.json (internal/compare)
 // and a text and lists everything that breaks the contract: a number not in
-// the run, advice or return-promise wording, a missing AI label, and a thin
-// result presented without saying so.
+// the run, advice or return-promise wording, a missing AI label, a thin
+// result presented without saying so, and a 12-week history (#1030) whose
+// disagreement with the window's result, missing weeks or failed pass go unsaid.
 //
 // Nothing is shown to a user before legal question L10 is answered; until
 // then only the comparison's own numbers are shown.
@@ -19,6 +20,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"optionsbot/internal/compare"
 )
 
 // Model is the model the prompt is written for (cmd/analyze sends it).
@@ -107,7 +110,16 @@ func Check(input []byte, analysis string) []Violation {
 type tool struct {
 	name           string
 	ran            bool
-	base, proposed int // trades
+	base, proposed int     // trades
+	diffNet        float64 // the window's net return, proposed − base (only its sign is used)
+}
+
+// historySource is one source of the report's 12-week history (#1030).
+type historySource struct {
+	name          string
+	run           int
+	better, worse int
+	missing       []string // the missing weeks' labels, lower-cased
 }
 
 type input struct {
@@ -115,6 +127,10 @@ type input struct {
 	dates   map[string]bool
 	tools   []tool
 	missing []string
+	history []historySource
+	// historyNotRun: the report says its history pass failed or stopped
+	// (history_status not_run), so the analysis must say so (#1030).
+	historyNotRun bool
 }
 
 func (in *input) has(n number) bool {
@@ -123,7 +139,11 @@ func (in *input) has(n number) bool {
 			return true
 		}
 	}
-	return n.value == MinTrades && n.decimals == 0 // the contract's own threshold
+	// The contract's own figures: its trade threshold, and, only when the
+	// history was not run, its length, which the "the 12-week history was not
+	// run" sentence names while the report holds no history (#1030; a written
+	// history holds it as history.weeks).
+	return n.decimals == 0 && (n.value == MinTrades || (in.historyNotRun && n.value == compare.LabHistoryWeeks))
 }
 
 func readInput(raw []byte) (*input, error) {
@@ -135,12 +155,32 @@ func readInput(raw []byte) (*input, error) {
 	}
 	in := &input{dates: map[string]bool{}}
 	in.walk(doc)
-	for _, name := range []string{"backtest", "replay"} {
-		sec, _ := doc[name].(map[string]any)
+	for _, src := range []struct{ name, net string }{{"backtest", "net_usd"}, {"replay", "net"}} {
+		sec, _ := doc[src.name].(map[string]any)
 		if sec == nil {
 			continue
 		}
-		in.tools = append(in.tools, tool{name: name, ran: sec["ran"] == true, base: trades(sec["base"]), proposed: trades(sec["proposed"])})
+		in.tools = append(in.tools, tool{name: src.name, ran: sec["ran"] == true, base: trades(sec["base"]), proposed: trades(sec["proposed"]),
+			diffNet: field(sec["proposed"], src.net) - field(sec["base"], src.net)})
+	}
+	if h, ok := doc["history"].(map[string]any); ok {
+		for _, name := range []string{"backtest", "replay"} {
+			s, _ := h[name].(map[string]any)
+			if s == nil {
+				continue
+			}
+			var missing []string
+			weeks, _ := s["missing"].([]any)
+			for _, w := range weeks {
+				label, _ := w.(string)
+				missing = append(missing, strings.ToLower(label))
+			}
+			in.history = append(in.history, historySource{name: name, run: int(field(s, "run")),
+				better: int(field(s, "better")), worse: int(field(s, "worse")), missing: missing})
+		}
+	}
+	if st, ok := doc["history_status"].(map[string]any); ok && st["state"] == "not_run" {
+		in.historyNotRun = true
 	}
 	if cov, ok := doc["coverage"].(map[string]any); ok {
 		days, _ := cov["missing_days"].([]any)
@@ -153,11 +193,14 @@ func readInput(raw []byte) (*input, error) {
 	return in, nil
 }
 
-func trades(v any) int {
-	run, _ := v.(map[string]any)
-	n, _ := run["trades"].(json.Number)
-	i, _ := n.Int64()
-	return int(i)
+func trades(v any) int { return int(field(v, "trades")) }
+
+// field is v's number named key (0 when v is not an object or has none).
+func field(v any, key string) float64 {
+	obj, _ := v.(map[string]any)
+	n, _ := obj[key].(json.Number)
+	f, _ := n.Float64()
+	return f
 }
 
 // walk collects every number of the document, and the numbers and dates
@@ -212,7 +255,113 @@ func caveats(in *input, sents []string) []Violation {
 	if len(in.missing) > 0 && !said("missing") {
 		out = append(out, Violation{Kind: KindCaveat, Text: fmt.Sprintf("the run has %d missing days and the analysis does not say so", len(in.missing))})
 	}
+	return append(out, historyCaveats(in, sents)...)
+}
+
+// Words that say the window's result and the history disagree, that history
+// weeks are missing, and that the history was not run (#1030), and the
+// negated forms that say the opposite and so do not count.
+var (
+	disagreeWords   = []string{"disagree", "contradict", "opposite", "point the other way", "points the other way"}
+	disagreeNegated = []string{"not disagree", "n't disagree", "not contradict", "n't contradict", "no disagreement",
+		"no contradiction", "not opposite", "not point the other way", "n't point the other way", "not in disagreement"}
+	missingWeekWord = []string{"missing", "no data"}
+	missingNegated  = []string{"no weeks are missing", "no week is missing", "no weeks missing", "no missing", "not missing",
+		"none missing", "none are missing", "none is missing", "nothing is missing", "no data is missing", "no data missing"}
+	notRunWords = []string{"not run", "wasn't run", "did not run", "didn't run", "not computed"}
+)
+
+// sentenceWith reports whether one sentence holds every word of all, one of
+// any and none of not, case-insensitively.
+func sentenceWith(sents []string, all, any, not []string) bool {
+	for _, s := range sents {
+		low := strings.ReplaceAll(strings.ToLower(s), "’", "'")
+		if containsAll(low, all) && !containsAny(low, not) && containsAny(low, any) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsAll(s string, words []string) bool {
+	for _, w := range words {
+		if !strings.Contains(s, w) {
+			return false
+		}
+	}
+	return true
+}
+
+func containsAny(s string, words []string) bool {
+	for _, w := range words {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// historyCaveats asks the analysis to treat the 12-week history (#1030):
+// per source, one sentence naming the source and the history saying the
+// window's net return and the history's weeks better and worse disagree when
+// they favour opposite sides, one saying the history has missing weeks, and
+// one saying the history was not run when its pass failed. A negated sentence
+// ("does not contradict", "no weeks are missing") does not count.
+func historyCaveats(in *input, sents []string) []Violation {
+	var out []Violation
+	window := map[string]tool{}
+	for _, t := range in.tools {
+		window[t.name] = t
+	}
+	for _, h := range in.history {
+		t, ok := window[h.name]
+		weeks := sign(float64(h.better - h.worse))
+		if ok && t.ran && h.run > 0 && weeks != 0 && sign(t.diffNet) == -weeks &&
+			!sentenceWith(sents, []string{h.name, "history"}, disagreeWords, disagreeNegated) {
+			out = append(out, Violation{Kind: KindCaveat, Text: fmt.Sprintf(
+				"the %s's net return over the report's window favours the %s settings but the history's weeks (%d better, %d worse) favour the other, and the analysis does not say they disagree",
+				h.name, side(sign(t.diffNet)), h.better, h.worse)})
+		}
+		if len(h.missing) > 0 && !missingWeeksSaid(sents, h) {
+			out = append(out, Violation{Kind: KindCaveat, Text: fmt.Sprintf("the %s history has %d missing weeks and the analysis does not say so", h.name, len(h.missing))})
+		}
+	}
+	if in.historyNotRun && !sentenceWith(sents, []string{"history"}, notRunWords, nil) {
+		out = append(out, Violation{Kind: KindCaveat, Text: "the 12-week history was not run and the analysis does not say so"})
+	}
 	return out
+}
+
+// missingWeeksSaid reports whether one sentence names the source and says
+// its history is missing weeks, by the word "week" or by one of the missing
+// weeks' labels ("The replay history is missing 2026-W33.").
+func missingWeeksSaid(sents []string, h historySource) bool {
+	if sentenceWith(sents, []string{h.name, "week"}, missingWeekWord, missingNegated) {
+		return true
+	}
+	for _, label := range h.missing {
+		if label != "" && sentenceWith(sents, []string{h.name, label}, missingWeekWord, missingNegated) {
+			return true
+		}
+	}
+	return false
+}
+
+func sign(x float64) int {
+	switch {
+	case x > 1e-12:
+		return 1
+	case x < -1e-12:
+		return -1
+	}
+	return 0
+}
+
+func side(s int) string {
+	if s > 0 {
+		return "proposed"
+	}
+	return "current"
 }
 
 type number struct {
