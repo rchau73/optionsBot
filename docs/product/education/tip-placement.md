@@ -141,6 +141,7 @@ Roles: user, manager, admin.
 | "% of start" view, tiles | term | % of start | video.income_month |
 | month table, fees column | term | exchange fees | video.income_month |
 | month table, "holding alone" column | term | holding alone | video.income_month |
+| bot beside holding the coin, "Holding the coin" column | term | holding the coin | video.income_month |
 | page title and card | term | income over months | video.income_month |
 | month table, month column | term | month | video.income_month |
 | "% of start" view, start strip | term | start balance | video.income_month |

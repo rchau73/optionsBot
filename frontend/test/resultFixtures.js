@@ -161,6 +161,8 @@ export function incomeFor(kind) {
         worst_week: { known: false, coin: 0, pct: null, start: null, end: null },
         missing_days: [],
       },
+      // A balance but no spot recorded: the bot closed nothing, holding is unknown (#923).
+      start: startFor([{ month: MONTH, closes: 0, result_pct: 0, hold_pct: null }]),
     };
   }
   const buyback = kind === "loss" ? 0.013 : 0.005;
@@ -198,6 +200,21 @@ export function incomeFor(kind) {
       worst_week: { known: false, coin: 0, pct: null, start: null, end: null },
       missing_days: [],
     },
+    // Each month from its own 1 BTC balance (#923): the bot ±0.40 %; holding
+    // the coin lost 1.50 % on the profit fixture and won 1.50 % on the loss
+    // fixture, so the loss fixture is also the month holding beat the bot.
+    start: startFor([{ month: MONTH, closes: 2, result_pct: sign(kind) * 0.4, hold_pct: -sign(kind) * 1.5 }]),
+  };
+}
+
+/** /api/income's start (#629): a 1 BTC balance from the month's start, the given months' % figures. */
+function startFor(months) {
+  return {
+    known: true,
+    at: "2026-10-01T00:00:00Z",
+    balance_coin: 1,
+    to: "2026-10-28T15:00:00Z",
+    months: months.map((m) => ({ partial: false, from: "2026-10-01T00:00:00Z", balance_coin: 1, combined_pct: null, ...m })),
   };
 }
 
