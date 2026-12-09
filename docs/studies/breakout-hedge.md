@@ -90,3 +90,7 @@ python3 -I docs/studies/breakout_hedge_sim.py btc_1d.csv
 ```
 
 Not modelled: the perpetual's margin in the bot's margin model, funding, and a rally window with the bot's real book.
+
+**Follow-ups:**
+- The late-join stop (#1041) is in `internal/strategy/CLAUDE.md`, under "Late join".
+- The per-coin rule sets (#1040) and the four studies (ATR sizing, a 200-day filter, an ATR stop, a weekly-structure filter) are in `breakout-hedge-rulesets.md`. ETH runs option A, BTC still flips.
