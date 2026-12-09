@@ -14,7 +14,8 @@ Notable files:
   they also cover `--findings` and the free-text column (#810) and check that `docs/usability/round-1-run-sheet.md` quotes the kit's script word for word.
 - `usability_keys_test.go` (#727): every figure in the kit's fenced `key` blocks equals `cmd/monitor-demo`'s value, per scenario and question; a stale key fails naming both.
   It checks `frontend/test/demoScenarios.json` (#743, the demo's answers per scenario for `scenario-answers.test.jsx`) against the same keys; `-args -update-scenarios` rewrites it from the demo (`-only-scenarios=hedged` just those, keeping the rest, #827).
-  `monitor_demo_scenarios_test.go` covers `-scenario hedged` (#827): the hedge on at `/api/hedge`, the worst case = the options alone plus the perpetual's share, a hedge trade as the Last action, an unknown scenario refused.
+  `monitor_demo_scenarios_test.go` covers `-scenario hedged` (#827): the hedge on at `/api/hedge`, the worst case = the options alone plus the perpetual's share, a hedge trade as the Last action, an unknown scenario refused;
+  and `-scenario frozen` (#975, the kit's section 6d): idle `risk_frozen` from a journal line, a one-sided book, the stop-loss as the Last action, no order sent.
   `usability_round_test.go` runs `scripts/usability_round.sh` on a copy of the layout with stub `go`, `npm`, `npx` and `curl`.
 - `accounts_json_test.go` (#655): `cmd/accounts -check -json`/`-out` — decoded with unknown fields refused, no key material, key id, client id or scope string in it, the status file owner-only and atomic.
 - `prd_decisions_test.go` (#464): the PRD's decision log is one file per decision in `docs/product/decisions/`; the old rows are all there and each file is complete.
@@ -27,6 +28,9 @@ Notable files:
   no sentence over 25 words, no jargon word without a glossary entry, no promised return; a new tunable needs its tip in the same PR.
 - `assistant_coverage_test.go` (#936): each page of `frontend/lib/menu.js` (bar and admin pages), each `hedgeTerms` term, each role of `frontend/docs/users-and-roles.md` and each `notificationTerms` term (#950) has a golden question citing its source passage;
   a failure names the item; an item in `coverageAllowList` (alphabetical, a reason each) passes until it gets a question, then must leave the list.
+- `help_numbers_test.go` (#981): every figure in the glossary, tips, captions, empty states, confirm notes and monitor guide has a line in `testdata/help_numbers.json` naming its source
+  (a setting, a Go or JS constant, a pattern, or `example:` with a reason); a stale value, an untied figure or a line whose quote left the text fails, naming it.
+  The rules of the lines are at the top of the test (a figure that claims several values names every source); a new figure in the help needs its line in the same PR.
 - `tip_placement_test.go` (#728): `docs/product/education/tip-placement.md` has a section per menu page, every term and setting in it has a tip, every video id is in `videos.json`, keys are in order and nothing is dropped (placed or listed with a reason); a problem names the page and the key.
 - `personal_data_inventory_test.go` (#647): `frontend/docs/personal-data.md` names every column of `auth.db` (from `store.js`) with a purpose and a retention, no column that is gone, every audit action of `lib/audit.js`;
   a new column or audit action needs its row in the same PR.

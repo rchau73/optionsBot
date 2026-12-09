@@ -236,6 +236,8 @@ Under the rows, **why it is not trading** (`components/IdleNote.jsx`, #781), fro
 - Blocked reads "Not opening new positions." in amber, text-base semibold like the holdings line; otherwise "Waiting.".
 - A one-click *Why?* (44 px) opens the journal line's own sentence, its numbers and its time; *All actions, explained →* opens Activity.
 - The phone overview's *What it holds* card and the investor summary show the same note; `__tests__/idle-words.test.jsx` fails on a Go skip reason without a sentence.
+- Each sentence a bot can show while idle says the pause is on purpose, and none says "error", implies a loss or states a return (#975; `NOT_ON_PURPOSE` in `lib/idleWords.js` lists the exceptions, each with its reason).
+- The first-screen guards render the demo's `frozen` scenario idle for each reason `/api/summary` can give (`test/idleScenarios.js`, read from `internal/api/idle.go`): the four answers still hold, the note beside them ("The four answers on the demo scenarios" in `testing.md`).
 - The header's held-back line (frozen, held legs) is unchanged; this line answers the positions question in place.
 **5. Since you last looked** (`components/SinceLastVisit.jsx`, helpers in `lib/sincevisit.js`, #618), under the four answers (`overview-four-answers.test.jsx` pins the order).
 - The last visit is a time kept only in this browser (`localStorage`, `monitor.lastVisit.<bot>`, with that moment's worst case and header warnings; `hooks/useLastVisit.js`).

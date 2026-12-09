@@ -10,6 +10,7 @@ import (
 
 	"optionsbot/internal/api"
 	"optionsbot/internal/orders"
+	"optionsbot/internal/strategy"
 )
 
 // cmd/monitor-demo -scenario good|mixed|drawdown (#203): demo data with
@@ -201,7 +202,7 @@ func TestMonitorDemo_UnknownScenarioIsRefused(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() != 2 {
 		t.Fatalf("-scenario nothing: err %v, want exit status 2\n%s", err, out)
 	}
-	for _, name := range []string{"good", "mixed", "drawdown", "hedged"} {
+	for _, name := range []string{"good", "mixed", "drawdown", "hedged", "frozen"} {
 		if !strings.Contains(string(out), name) {
 			t.Errorf("the error %q does not list %s", out, name)
 		}
@@ -264,6 +265,98 @@ func TestMonitorDemo_HedgedLastActionIsAHedgeTrade(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("no hedge trade as the last action within 30 s: %+v", s.LastAction)
+		}
+	}
+}
+
+// cmd/monitor-demo -scenario frozen (#975): a bot that opens nothing new,
+// served through the real API code, so the idle note is the API's own.
+
+// Scenario: the frozen demo says why it is not trading, and still answers the
+// four questions — a book held, a losing month, a worst case, a last action.
+func TestMonitorDemo_FrozenIsIdleOnPurpose(t *testing.T) {
+	get := demoAPI(t, "-scenario", "frozen")
+	assertDemoMarker(t, get, "frozen")
+	var s struct {
+		demoSummary
+		Holding struct {
+			Strangles int `json:"strangles"`
+			Legs      int `json:"legs"`
+			Calls     int `json:"calls"`
+			Puts      int `json:"puts"`
+		} `json:"holding"`
+		LastAction *struct {
+			Kind string `json:"kind"`
+			Rule string `json:"rule"`
+		} `json:"last_action"`
+		Idle *api.Idle `json:"idle"`
+	}
+	get("/api/summary", &s)
+	if s.Idle == nil || s.Idle.Reason != "risk_frozen" || !s.Idle.Blocked || !s.Idle.Held || s.Idle.Seq == 0 || s.Idle.Plain == "" || s.Idle.Detail == "" {
+		t.Errorf("idle %+v: want risk_frozen, blocked, held, from a journal line with its sentence and numbers", s.Idle)
+	}
+	// One-sided on purpose: the stopped put's repair is held.
+	if s.Holding.Strangles != 3 || s.Holding.Legs != 5 || s.Holding.Calls != 3 || s.Holding.Puts != 2 {
+		t.Errorf("holding %+v: want 3 strangles, 5 legs (3 calls, 2 puts)", s.Holding)
+	}
+	if a := s.LastAction; a == nil || a.Kind != "close" || a.Rule != "stop_loss" {
+		t.Errorf("last action %+v: want the put's stop-loss", a)
+	}
+	losing := 0
+	for _, m := range s.Income.Months {
+		if m.Closes > 0 && m.RealisedCoin < 0 && m.RealisedUSD < 0 {
+			losing++
+		}
+	}
+	if losing == 0 || !s.WorstCase.Available {
+		t.Errorf("want a losing month and a worst case: months %+v, worst case %+v", s.Income.Months, s.WorstCase)
+	}
+	// The screens beyond the summary agree with the freeze (#978 review): the
+	// regime is negative with the flip above spot, and the stopped put is a
+	// held leg with its stop and cooldown, as a real bot serves it.
+	var st struct {
+		Market   orders.MarketSnapshot  `json:"market"`
+		HeldLegs []strategy.HeldLegView `json:"held_legs"`
+	}
+	get("/api/status", &st)
+	if m := st.Market; !strings.HasPrefix(m.GEXRegime, "NEGATIVE") || m.GammaFlip <= m.Spot {
+		t.Errorf("market %+v: want a negative regime with the flip above spot", m)
+	}
+	if len(st.HeldLegs) != 1 {
+		t.Fatalf("held legs %+v: want the stopped put only", st.HeldLegs)
+	}
+	if h := st.HeldLegs[0]; h.StrangleID != "st-3" || h.Missing != "put" || h.Rule != strategy.HoldStopped ||
+		!strings.Contains(h.Reason, "entries frozen") || h.StoppedAt == nil || h.CooldownUntil == nil || !h.CooldownUntil.After(*h.StoppedAt) {
+		t.Errorf("held leg %+v: want st-3's put held after its stop, entries frozen, with a cooldown", h)
+	}
+	// The journal says each reason in order: GEX wait, the freeze, the held repair.
+	var feed struct {
+		Events []struct {
+			Event string `json:"event"`
+			Data  struct {
+				SkipReason string `json:"skip_reason"`
+				Change     string `json:"change"`
+			} `json:"data"`
+		} `json:"events"`
+	}
+	get("/api/events", &feed)
+	var seen []string
+	for _, e := range feed.Events {
+		switch {
+		case e.Data.SkipReason != "":
+			seen = append(seen, strings.SplitN(e.Data.SkipReason, ":", 2)[0])
+		case e.Data.Change != "":
+			seen = append(seen, e.Data.Change)
+		}
+	}
+	if got := strings.Join(seen, ","); !strings.Contains(got, "gex_wait") || !strings.Contains(got, "frozen") || !strings.Contains(got, "repair_held") {
+		t.Errorf("journal reasons %q: want gex_wait, frozen and repair_held", got)
+	}
+	// Nothing new is sold: the journal holds no submitted or filled order.
+	// The demo's step() returns before any trade for frozen, so no wait is needed (a fixed sleep proved nothing, #978 review).
+	for _, e := range feed.Events {
+		if e.Event == orders.EventSubmitted || e.Event == orders.EventFilled {
+			t.Errorf("frozen demo journaled %s", e.Event)
 		}
 	}
 }
