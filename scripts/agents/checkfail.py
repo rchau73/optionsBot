@@ -80,6 +80,12 @@ GO_READS = (
     "frontend/lib/analytics/", "frontend/lib/assistant/", "frontend/lib/audit.js", "frontend/lib/auth/store.js",
     "frontend/lib/labpreview.js", "frontend/lib/menu.js", "frontend/lib/users.js", "frontend/package.json",
     "frontend/test/demoScenarios.json", "scripts/agents/", "scripts/product/README.md", "tests/",
+    # The constants the help quotes: help_numbers_test.go reads them (#981).
+    "frontend/components/OverviewPnl.jsx",
+    "frontend/lib/account.js", "frontend/lib/api/survey.js", "frontend/lib/assistantRequests.js", "frontend/lib/auth/idle.js",
+    "frontend/lib/auth/limits.js", "frontend/lib/auth/service.js", "frontend/lib/auth/tokens.js",
+    "frontend/lib/details.js", "frontend/lib/notifications.js", "frontend/lib/notificationsServer.js",
+    "frontend/lib/sincevisit.js",
 )  # scripts/agents/: ledger_coverage_test.go reads the folder's scripts (#722)
 # frontend/lib/labpreview.js: lab_coverage_test.go keeps its PREVIEW_MIN_REPLAY_DAYS in step (#926)
 # frontend/lib/users.js: security_access_test.go keeps its UNUSED_DAYS equal to the digest's 90 days (#919)
@@ -216,11 +222,18 @@ def _resolve(repo, bases, literal):
     return None
 
 
+# A Go test whose reads are named in a data file, not in its source: the help
+# numbers manifest quotes "code:<file>#…", "match:…", "min:…", "max:…" (#981).
+MANIFEST_READS = {"tests/help_numbers_test.go": "tests/testdata/help_numbers.json"}
+MANIFEST_SOURCE = re.compile(r'(?:code|match|min|max):([^#"\s]+)#')
+
+
 def go_reads(repo, test_file, src=None):
     """Repo paths (files or folders) a Go test file opens."""
     src = _read(repo, test_file) if src is None else src
     base = os.path.dirname(test_file)
-    out = set()
+    manifest = MANIFEST_READS.get(test_file)
+    out = set(MANIFEST_SOURCE.findall(_read(repo, manifest))) if manifest else set()
     for s in GO_STRING.findall(src):
         r = _resolve(repo, (base, ""), s)
         if r:

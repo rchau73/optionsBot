@@ -27,6 +27,23 @@ Index of the education material.
   - `tests/tip_placement_test.go` fails, naming the page and the key, on a menu page with no section, a term or setting with no tip, a video id missing from `videos.json`, a key out of alphabetical order, and a term or setting neither placed nor listed.
   - A new menu page, glossary term or tunable needs its row there in the same PR. No screen uses the map yet.
 
+## Numbers in the help (#981)
+
+Every figure written in digits in the glossary, the tips, the video titles, tasks and captions, the empty states, the confirm notes and the monitor guide has a line in `tests/testdata/help_numbers.json`.
+The line quotes the words around the figure and says where it comes from:
+- a setting of the effective BTC and ETH configs (`config:`, or `btc:` and `eth:` where they differ and the sentence names both),
+- a Go or JS constant (`code:`), or a value a pattern reads from a file (`match:`),
+- the smallest or largest of every value a pattern finds (`min:`, `max:`),
+- or `example:` with the reason, for an illustrative figure or a definition.
+
+A figure that claims several values (two coins, every slot) names each source, joined by ` | `, or `*` in a setting's path for every slot; all must equal it.
+A source is the code that applies the value, not a copy of it for display; where several places apply or show it, the line names them all.
+Comment lines are never read as a source.
+
+`tests/help_numbers_test.go` fails, naming the file, the entry and the number, when a source changes, a figure has no line, or a line's quote left the text.
+A new figure needs its line in the same PR; the file keeps its keys in alphabetical order.
+A value spelled in words ("twelve weeks") is not checked, so write rule values in digits.
+
 ## Measuring use (#642)
 
 The events `tip_opened`, `video_played`, `video_completed` and `help_resolved` (analytics event plan §2) carry catalogue ids only, never an amount or text, and follow the E13 consent: with analytics off nothing is sent.

@@ -170,6 +170,16 @@ class Touched(unittest.TestCase):
         self.assertTrue(checkfail.touched(self.repo, "go", "TestNowhere", ["scripts/x.sh"]))
         self.assertTrue(checkfail.touched(self.repo, "jest", "__tests__/gone.test.js", ["scripts/x.sh"]))
 
+    def test_a_file_the_help_manifest_quotes(self):
+        # help_numbers_test.go names the files it reads only in its manifest (#981).
+        write(self.repo, "tests/help_numbers_test.go",
+              'package tests\nconst m = "tests/testdata/help_numbers.json"\nfunc TestHelp(t *testing.T) {}\n')
+        write(self.repo, "tests/testdata/help_numbers.json",
+              '{"a": [["1 or 2", "code:frontend/lib/x.js#x | match:docs/guide.md#(\\\\d)", "example:a"]]}\n')
+        for f in ("frontend/lib/x.js", "docs/guide.md"):
+            self.assertTrue(checkfail.touched(self.repo, "go", "TestHelp", [f]), f)
+        self.assertFalse(checkfail.touched(self.repo, "go", "TestHelp", ["frontend/lib/y.js"]))
+
     def test_jest_follows_imports(self):
         self.assertTrue(checkfail.touched(self.repo, "jest", "__tests__/x.test.js", ["frontend/lib/x.js"]))
         self.assertFalse(checkfail.touched(self.repo, "jest", "__tests__/x.test.js", ["frontend/lib/y.js"]))
