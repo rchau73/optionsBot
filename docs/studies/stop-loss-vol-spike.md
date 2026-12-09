@@ -139,6 +139,56 @@ Every rule gave the **same** result on every shock, for both coins (no stop held
 - **The model cannot make the 12-04 case.** Its option prices are Black–Scholes on DVOL with a fixed skew, so a far leg's price and delta move together: a 16-delta leg reaches |Δ| 0.30 (the delta exit) before a 2× loss, and no rule is ever asked to hold a stop.
   The flash wick's one BTC stop is a put in a fall with |Δ| past every gate.
 - So the modelled runs show the variants do not change the shocks the stop was tuned on, but they **cannot measure the tail the issue names**: a far call held through a volatility jump that is followed by a real rally.
+  The next section adds that shock (#1024).
+
+## Results — modelled with an implied-volatility jump (#1024)
+
+**Modelled, not replayed.** Added 2026-12-09 for #1024; every figure below comes from a scripted path, not from a recording.
+
+The shock (`replay.IVJump`, `cmd/stress -shock ivjump | ivjumprally`):
+- days 1–2: spot falls slowly (−0.5 %, −1 %), so it is below every leg's sale and `fallcall` applies;
+- day 2 at 20:00 UTC (the decision nearest 21:00 at 6 decisions a day): **every option's price ×3.5 at the same delta for 4 hours** (`-ivjump 3.5 -ivjumphours 4`, the defaults), then back to the model.
+  3.5× is what the 12-04 stops paid (3.3–3.5× the premium); at 3× the calls had decayed just enough to stay under today's 2× loss, and no rule was asked to hold them;
+- then `ivjump`: two quiet weeks, the spike **reverts**; `ivjumprally`: a rally of about +46 % (BTC; +69 % ETH with `-volscale 1.4`) with DVOL up a third, **through the captured call's strike** (the `IVJUMP` line says `through`).
+- The paths' DVOL is a % of the captured DVOL, so the book is not repriced by a DVOL the market never had; the spike is in the prices only.
+- The book is mvp's capture of 2026-12-06 (`data/stress/<coin>/` in the mvp clone): one short 29JAN27 call at |Δ| 0.18 (BTC 63000-C) and 0.16 (ETH 2000-C).
+  Stable's capture is flat (no positions), so **no stable table**.
+  The model prices the captured call above 3× its premium at the start, so it is stopped on day 0 under every rule (the "day 0 jump" of the README's limits); the legs the spike tests are the ones the bot opens on days 0–1, at |Δ| 0.14–0.16 when the spike comes.
+
+```bash
+go run ./cmd/stress -dir <mvp>/data/stress/btc -shock ivjump -stopvariant today
+go run ./cmd/stress -dir <mvp>/data/stress/btc -shock ivjumprally -stopvariant fallcall:3
+go run ./cmd/stress -dir <mvp>/data/stress/eth -currency ETH -volscale 1.4 -slots 30,50 -shock ivjump -stopvariant fallcall:3
+```
+
+| Coin | Shock | Rule | Net (% of balance) | vs today (pt) | Worst equity (% vs start) | Max MM (%) | Stops | Stops held | MM cuts | Delta exits |
+|---|---|---|---|---|---|---|---|---|---|---|
+| BTC | ivjump (reverts) | today | −37.81 | | −45.18 | 28.8 | 5 | 0 | 0 | 0 |
+| BTC | ivjump (reverts) | fallcall:3 | −38.22 | −0.41 | −44.62 | 28.8 | 3 | 2 | 2 | 0 |
+| BTC | ivjumprally | today | −43.63 | | −48.19 | 31.2 | 5 | 0 | 0 | 2 |
+| BTC | ivjumprally | fallcall:3 | −43.49 | +0.14 | −46.53 | 28.8 | 3 | 2 | 2 | 2 |
+| ETH | ivjump (reverts) | today | −47.38 | | −58.49 | 30.4 | 5 | 0 | 0 | 0 |
+| ETH | ivjump (reverts) | fallcall:3 | −50.59 | −3.21 | −57.83 | 34.6 | 3 | 2 | 2 | 0 |
+| ETH | ivjumprally | today | −55.68 | | −58.59 | 34.8 | 5 | 0 | 0 | 2 |
+| ETH | ivjumprally | fallcall:3 | −55.42 | +0.26 | −57.83 | 34.6 | 3 | 2 | 2 | 2 |
+
+Stops include the captured call's day-0 stop; MM cuts are counted from the day-by-day table (the run without `-quiet`).
+Max MM is read after each decision's actions, so the spike's own MM, cut at once, does not show in it.
+
+- **The shock now changes the outcome** in both cases (the issue's metric, shocks where a stop rule changes the outcome: 0 → 2, on both coins): today stops both short calls at the spike (2.2–2.6× loss), `fallcall:3` holds them.
+- **But the held calls do not survive the spike.** The model raises IM with the prices (×3.5), MM passes its limit, and the MM cut buys back 75–80 % of each held call at the spike's price, at market.
+  So the looser stop mostly changes *which rule* pays the spike, not whether it is paid.
+- **Reverts:** the looser stop did worse, by −0.41 pt (BTC) and −3.21 pt (ETH).
+  Today's book was empty after its stops and re-entered during the spike at the inflated prices, then took profit as they fell back; `fallcall:3` kept a cut-down book and sold nothing new.
+- **Rally:** the looser stop's extra loss is **none here**: +0.14 pt (BTC) and +0.26 pt (ETH), with a smaller worst equity.
+  The 20–25 % of each call the MM cut left was closed by the delta exit at |Δ| 0.30 early in the rally; today's re-entered calls met the same delta exit.
+- **Every row loses 38–56 %**, mostly the puts: the jump lifts every option ×3.5, and puts have no looser rule, so they are stopped at 3.5× under both rules.
+  This is harsher than 12-04, where only the far calls were stopped; read the "vs today" column, not the levels.
+
+What this cannot say:
+- **One scripted path per case, one book, modelled prices, margin and fills.** The spike's size and length are chosen, the 12-04 night is one sample.
+- The MM cut decides most of the result. How far IM really rises in such a spike (Deribit's portfolio margin, not the model's ×3.5 scan) decides whether a held call survives; the model cannot tell.
+- A spike in the calls alone (a skew move) would leave the puts and much of the IM alone; that was not modelled.
 
 ## What the numbers say
 
@@ -160,4 +210,6 @@ The 12-04 fills were on testnet, the day-later prices are mainnet's.
   - the delta exit at 0.30 is unchanged.
   `deltagate:0.14` removes the premium stop below the delta exit for every leg, puts included, and leaves only the delta exit; that is a larger change for the same result here.
 - Before any change, measure the tail the model misses: add a scripted implied-volatility jump to `cmd/stress` (prices up 3× at constant delta for a few hours, then either back or a real rally through the strike), and re-run on a longer recording.
+  Done for the jump (#1024, "Results — modelled with an implied-volatility jump"): in the model `fallcall:3` neither saved nor cost much in the rally (+0.1 to +0.3 pt), cost −0.4 to −3.2 pt when the spike reverted, and its held calls were mostly bought back by the MM cut at the spike's price.
+  It adds no case for `fallcall:3`; the longer recording is still to come.
 - A narrower, separate question: the mainnet book's spread (0.0105 / 0.0695) would have made the spread guard wait, but the testnet book the stop traded on looked normal; see Follow-ups in the PR.
