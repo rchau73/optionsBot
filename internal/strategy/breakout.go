@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"optionsbot/internal/config"
+	"optionsbot/internal/hedge"
 	"optionsbot/internal/orders"
 )
 
@@ -288,6 +289,40 @@ func BreakoutHedgeState(days []orders.DailyClose, live orders.DailyClose, p Brea
 		}
 	}
 	return st
+}
+
+// BreakoutJoinFor is the bot's trade for the signal st (pure): nil without a
+// side; prev when it is the same signal (side and since day); otherwise a new
+// join at spot, now. The join is late when now's UTC day is after the day
+// following the breakout's close (st.Since is that candle's day, seen at the
+// next day's first cycle): a start or a switch mid-trade. A late join gets
+// its own stop pct % against its price (the signal's emergency is measured
+// from the signal's entry, which a late joiner did not get).
+func BreakoutJoinFor(prev *hedge.BreakoutJoin, st BreakoutState, spot float64, now time.Time, pct float64) *hedge.BreakoutJoin {
+	if st.Side == 0 || spot <= 0 {
+		return nil
+	}
+	if prev != nil && prev.Side == st.Side && prev.Since.Equal(st.Since) {
+		return prev
+	}
+	today := now.UTC().Truncate(24 * time.Hour)
+	late := today.After(st.Since.UTC().Truncate(24*time.Hour).AddDate(0, 0, 1))
+	j := &hedge.BreakoutJoin{Side: st.Side, Since: st.Since, Price: spot, At: now, Late: late}
+	if late && pct > 0 {
+		j.Stop = spot * (1 - float64(st.Side)*pct/100)
+	}
+	return j
+}
+
+// BreakoutJoinHit says a late join's own stop is reached at spot (pure).
+func BreakoutJoinHit(j *hedge.BreakoutJoin, spot float64) bool {
+	if j == nil || !j.Late || j.Stopped || j.Stop <= 0 || spot <= 0 {
+		return false
+	}
+	if j.Side > 0 {
+		return spot <= j.Stop
+	}
+	return spot >= j.Stop
 }
 
 // BreakoutTargetUSD is the perpetual's target (USD, signed: negative short):

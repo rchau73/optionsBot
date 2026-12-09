@@ -177,20 +177,124 @@ func (fc fakeCandles) GetDailyCloses(context.Context, string, int) ([]orders.Dai
 // method and s1 (scaled so its last close is the fixture's 100,000) as the
 // mainnet candles up to yesterday: a short signal.
 func newBreakoutFixture(t *testing.T) (*strategyFixture, *fakeFutures) {
+	return newBreakoutFixtureAfter(t, nil, nil)
+}
+
+// newBreakoutFixtureAfter is newBreakoutFixture with more closes after the
+// short breakout (on s1's scale: 75 = the fixture's 100,000) and a saved
+// breakout_join record (nil = none).
+func newBreakoutFixtureAfter(t *testing.T, after []float64, join func(since time.Time) *hedge.BreakoutJoin) (*strategyFixture, *fakeFutures) {
 	t.Helper()
 	f, ff := newHedgeFixture(t, 0.06, -0.2905, false)
 	f.hedgeAt = filepath.Join(t.TempDir(), "hedge_mode.json")
-	if err := hedge.SaveMode(f.hedgeAt, hedge.ModeState{Enabled: true, Method: hedge.MethodBreakout, Since: time.Now(),
-		By: hedge.Actor{User: "tester", Role: "admin"}}); err != nil {
+	closes := append(append([]float64(nil), s1...), after...)
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	start := today.AddDate(0, 0, -len(closes))
+	mode := hedge.ModeState{Enabled: true, Method: hedge.MethodBreakout, Since: time.Now(), By: hedge.Actor{User: "tester", Role: "admin"}}
+	if join != nil {
+		mode.BreakoutJoin = join(start.AddDate(0, 0, len(s1)-1)) // the breakout's day
+	}
+	if err := hedge.SaveMode(f.hedgeAt, mode); err != nil {
 		t.Fatal(err)
 	}
-	scaled := make([]float64, len(s1))
-	for i, c := range s1 {
+	scaled := make([]float64, len(closes))
+	for i, c := range closes {
 		scaled[i] = c * 100000 / 75
 	}
-	today := time.Now().UTC().Truncate(24 * time.Hour)
-	f.candles = fakeCandles{days: breakoutDays(today.AddDate(0, 0, -len(s1)), scaled)}
+	f.candles = fakeCandles{days: breakoutDays(start, scaled)}
 	return f, ff
+}
+
+// A bot that takes a side days after its breakout (a start or a switch
+// mid-trade) gets its own stop 25 % against its join price; one on time does
+// not (the signal's own emergency covers it).
+func TestBreakout_JoinLateGetsItsOwnStop(t *testing.T) {
+	since := time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC)
+	st := strategy.BreakoutState{Side: -1, EntryPx: 75000, EmergencyPx: 93750, Since: since}
+	onTime := strategy.BreakoutJoinFor(nil, st, 74000, since.Add(25*time.Hour), 25)
+	if onTime == nil || onTime.Late || onTime.Stop != 0 || strategy.BreakoutJoinHit(onTime, 200000) {
+		t.Errorf("seen the day after the breakout: on time, no own stop; got %+v", onTime)
+	}
+	late := strategy.BreakoutJoinFor(nil, st, 48000, since.AddDate(0, 0, 85), 25)
+	if late == nil || !late.Late || late.Price != 48000 || late.Stop != 60000 {
+		t.Fatalf("85 days late at 48,000: want a late join with its stop at 60,000, got %+v", late)
+	}
+	if strategy.BreakoutJoinFor(late, st, 50000, since.AddDate(0, 0, 90), 25) != late {
+		t.Errorf("the same signal keeps its join (price and stop unchanged)")
+	}
+	if strategy.BreakoutJoinHit(late, 59999) || !strategy.BreakoutJoinHit(late, 60000) {
+		t.Errorf("a short's own stop is hit at or above 60,000")
+	}
+	long := strategy.BreakoutJoinFor(nil, strategy.BreakoutState{Side: 1, EntryPx: 50000, Since: since}, 80000, since.AddDate(0, 0, 10), 25)
+	if long.Stop != 60000 || !strategy.BreakoutJoinHit(long, 60000) || strategy.BreakoutJoinHit(long, 60001) {
+		t.Errorf("a long joined at 80,000: stop at 60,000, hit at or under it; got %+v", long)
+	}
+	late.Stopped = true
+	if strategy.BreakoutJoinHit(late, 70000) {
+		t.Errorf("a stop already hit does not fire again")
+	}
+	flipped := strategy.BreakoutJoinFor(late, strategy.BreakoutState{Side: 1, EntryPx: 81000, Since: since.AddDate(0, 0, 88)}, 81000, since.AddDate(0, 0, 89), 25)
+	if flipped == late || flipped.Side != 1 || flipped.Late || flipped.Stopped {
+		t.Errorf("a new signal starts a new join, on time and not stopped; got %+v", flipped)
+	}
+	if strategy.BreakoutJoinFor(late, strategy.BreakoutState{}, 50000, since, 25) != nil {
+		t.Errorf("no side, no join")
+	}
+}
+
+// Scenario: the bot starts four days into a short signal — it sells, says it
+// joined late and keeps its own stop in the mode file and the view.
+func TestBreakoutHedge_LateStartKeepsItsOwnStop(t *testing.T) {
+	f, _ := newBreakoutFixtureAfter(t, []float64{74, 73, 75}, nil)
+	f.startRun()
+	eventually(t, 2*time.Second, "perpetual sold", func() bool { return len(f.exch.perpOrders()) >= 1 })
+	if o := f.exch.perpOrders()[0]; o.Direction != orders.DirectionSell || o.Qty != 57850 {
+		t.Fatalf("late start still holds the signal's side: got %+v", o)
+	}
+	eventually(t, 2*time.Second, "join saved", func() bool {
+		st, _ := hedge.LoadMode(f.hedgeAt)
+		return st.BreakoutJoin != nil
+	})
+	st, _ := hedge.LoadMode(f.hedgeAt)
+	if j := st.BreakoutJoin; !j.Late || j.Side != -1 || j.Price != 100000 || j.Stop != 125000 || j.Stopped {
+		t.Errorf("the mode file keeps a late short join at 100,000 with its stop at 125,000, got %+v", j)
+	}
+	var joined bool
+	for _, r := range f.journal.hedgeChanges(orders.HedgeSignal) {
+		joined = joined || strings.Contains(r.Detail, "joined the short side late at 100000.00")
+	}
+	if !joined {
+		t.Errorf("a hedge_signal line says the bot joined late, got %+v", f.journal.hedgeChanges(orders.HedgeSignal))
+	}
+	eventually(t, 2*time.Second, "view with the join", func() bool { return f.strat.HedgeState().BreakoutJoin != nil })
+	if v := f.strat.HedgeState().BreakoutJoin; v.Stop != 125000 {
+		t.Errorf("GET /api/hedge shows the join's stop, got %+v", v)
+	}
+}
+
+// Scenario: after a restart the saved late join's stop is already reached
+// (spot 100,000 ≥ its 90,000): the bot holds nothing and says why, until the
+// signal changes.
+func TestBreakoutHedge_LateJoinStopClosesUntilTheSignalChanges(t *testing.T) {
+	f, _ := newBreakoutFixtureAfter(t, []float64{74, 73, 75}, func(since time.Time) *hedge.BreakoutJoin {
+		return &hedge.BreakoutJoin{Side: -1, Since: since, Price: 72000, At: since.AddDate(0, 0, 2), Late: true, Stop: 90000}
+	})
+	f.startRun()
+	eventually(t, 2*time.Second, "stop noted", func() bool {
+		for _, r := range f.journal.hedgeChanges(orders.HedgeSignal) {
+			if strings.Contains(r.Detail, "reached the late join's own stop 90000.00") {
+				return true
+			}
+		}
+		return false
+	})
+	time.Sleep(150 * time.Millisecond) // several cycles
+	if n := len(f.exch.perpOrders()); n != 0 {
+		t.Errorf("a stopped late join holds nothing: %d perpetual orders", n)
+	}
+	if st, _ := hedge.LoadMode(f.hedgeAt); st.BreakoutJoin == nil || !st.BreakoutJoin.Stopped {
+		t.Errorf("the stop is kept across restarts, got %+v", st.BreakoutJoin)
+	}
 }
 
 // Scenario: under the breakout method the perpetual is sold to half the

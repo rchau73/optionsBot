@@ -62,7 +62,7 @@ describe("Scenario: the hedge runs the breakout method and holds a side", () => 
     expect(v.lines.map((l) => l.key)).toEqual(["resistance", "support", "entry", "emergency"]);
     expect(v.text).toContain("Hedge long since 2026-10-25 at $96,000.");
     expect(v.text).toContain("A daily close under $94,500 flips it short — 4.3 % away.");
-    expect(v.text).toContain("Any price of $72,000 (25 % against the entry) flips it at once — 27.1 % away.");
+    expect(v.text).toContain("A price at or under $72,000 (25 % under the signal's entry) flips it at once — 27.1 % away.");
     expect(v.signals.map((s) => s.label)).toEqual(["short opened $93,000", "long flipped $96,000"]);
   });
 
@@ -70,7 +70,7 @@ describe("Scenario: the hedge runs the breakout method and holds a side", () => 
     const v = breakoutView(hedge(SHORT), 98700);
     expect(v.side).toBe("short");
     expect(v.text).toContain("A daily close above $101,000 flips it long, if the next day also closes above that day's high — 2.3 % away.");
-    expect(v.text).toContain("Any price of $118,750 (25 % against the entry)");
+    expect(v.text).toContain("A price at or above $118,750 (25 % over the signal's entry)");
   });
 
   test("an upside breakout waiting for its next-day confirmation names the high to beat", () => {
@@ -82,6 +82,33 @@ describe("Scenario: the hedge runs the breakout method and holds a side", () => 
 
   test("spot already past the line: today's close decides, no distance", () => {
     expect(breakoutView(hedge(), 94000).text).toContain("A daily close under $94,500 flips it short: spot is under it now, today's close decides.");
+  });
+
+  test("joined late: the bot's own stop as a line and in words", () => {
+    const join = { side: -1, since: "2026-10-25T00:00:00Z", price: 80000, late: true, stop: 100000 };
+    const v = breakoutView(hedge(SHORT, { breakout_join: join }), 98700);
+    expect(v.lines.map((l) => l.key)).toEqual(["resistance", "support", "entry", "joinstop", "emergency"]);
+    expect(v.text).toContain("It joined this side late, at $80,000: a price at or above $100,000 (25 % against that) closes it until the signal changes — 1.3 % away.");
+    expect(v.stopped).toBe(false);
+  });
+
+  test("joined late and its own stop hit: nothing held until the signal changes, no entry or emergency line", () => {
+    const join = { side: -1, since: "2026-10-25T00:00:00Z", price: 80000, late: true, stop: 100000, stopped: true, stopped_at: "2026-11-02T13:00:00Z" };
+    const v = breakoutView(hedge(SHORT, { breakout_join: join }), 101000);
+    expect(v.stopped).toBe(true);
+    expect(v.lines.map((l) => l.key)).toEqual(["resistance", "support"]);
+    expect(v.text).toContain("The hedge closed on 2026-11-02: it joined this side late at $80,000 and the price reached its own stop of $100,000. It holds nothing until the signal changes.");
+    expect(v.text).not.toContain("flips it at once");
+  });
+
+  test("a join on time, or for an older signal, adds nothing", () => {
+    const onTime = { side: -1, since: "2026-10-25T00:00:00Z", price: 95000, late: false };
+    const older = { side: 1, since: "2026-10-01T00:00:00Z", price: 90000, late: true, stop: 67500 };
+    for (const j of [onTime, older]) {
+      const v = breakoutView(hedge(SHORT, { breakout_join: j }), 98700);
+      expect(v.lines.map((l) => l.key)).not.toContain("joinstop");
+      expect(v.text).not.toContain("joined this side late");
+    }
   });
 
   test("no side yet: the closes that would open it, no entry or emergency", () => {

@@ -62,7 +62,8 @@ A click opens its payoff chart.
 Its lines are teal and dashed, so they stand apart from the grey swing walls of the trend.
 - *Breakout high* and *breakout low*: the swing lines the hedge watches, 5 days each side.
 - *Hedge entry*: the price where the hedge took its side.
-- *Emergency flip*: the price 25 % against the entry that flips it at once; it is drawn only when it is near the chart's prices.
+- *Emergency flip*: the price 25 % against the signal's entry that flips it at once; it is drawn only when it is near the chart's prices.
+- *Own stop*: shown when the bot took its side days after the breakout (a start or a switch mid-trade). The signal's entry is then far from the bot's, so the bot keeps its own stop 25 % against the price it joined at; reaching it closes the hedge until the signal changes, and the line under the chart says so.
 - Teal marks on the candles show where the hedge opened or changed side: a triangle up for long, down for short.
 
 Under the chart, one line says the side and what would flip it, for example "A daily close under $94,500 flips it short — 4.3 % away".

@@ -47,7 +47,7 @@ export default function BandChart({ status, payoff, coin, hedge = null, stale = 
       {!g ? (
         <p className="py-6 text-center text-sm text-muted">Candles unknown: the bot has not reported its daily price history yet.</p>
       ) : (
-        <svg role="img" aria-label={bandChartText(coin, status, payoff, breakout)}viewBox={`0 0 ${g.box.width} ${g.box.height}`} className="h-auto max-h-60 w-full">
+        <svg role="img" aria-label={bandChartText(coin, status, payoff, breakout)} viewBox={`0 0 ${g.box.width} ${g.box.height}`} className="h-auto max-h-60 w-full">
           <defs>
             <clipPath id={clip}>
               <rect x={g.box.left} y={g.box.top} width={g.box.plotRight - g.box.left} height={g.box.plotBottom - g.box.top} />

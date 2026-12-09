@@ -165,7 +165,7 @@ export function bandChart(status, payoff, layers = ALL_BAND_LAYERS, box = BAND_B
   };
 }
 
-const SHORT = { resistance: "breakout high", support: "breakout low", entry: "hedge entry", emergency: "emergency flip" };
+const SHORT = { resistance: "breakout high", support: "breakout low", entry: "hedge entry", joinstop: "own stop", emergency: "emergency flip" };
 
 /**
  * The breakout hedge's lines and markers on the band chart (#1036): each line

@@ -175,7 +175,7 @@ export default function RegimeChart({ status, positions, coin, hedge = null, sta
                       stroke={BREAKOUT_COLOR}
                       strokeWidth={l.key === "resistance" || l.key === "support" ? 1.5 : 1}
                       strokeDasharray={l.key === "resistance" || l.key === "support" ? "10 4" : "2 3"}
-                      label={label(l.label, BREAKOUT_COLOR, l.key === "support" || l.key === "emergency" ? "insideBottomLeft" : "insideTopLeft")}
+                      label={label(l.label, BREAKOUT_COLOR, l.key === "support" || l.key === "emergency" || l.key === "joinstop" ? "insideBottomLeft" : "insideTopLeft")}
                       ifOverflow="hidden"
                     />
                   ))
