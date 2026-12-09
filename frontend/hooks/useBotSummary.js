@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchBotSummary, fetchMonitorConfig } from "@/lib/api/bots";
+import { pollWhileVisible } from "@/lib/poll";
 
 /** The worst-case page polls no faster than this: the model moves with prices, not every second. */
 export const SUMMARY_MIN_POLL_MS = 5000;
@@ -33,7 +34,6 @@ export function useBotSummary(bot) {
 
   useEffect(() => {
     if (!bot) return undefined;
-    let timer;
     let stopped = false;
     const controller = new AbortController();
     const tick = async () => {
@@ -47,13 +47,12 @@ export function useBotSummary(bot) {
         setError(e.message);
       }
       setPolledAt(Date.now());
-      timer = setTimeout(tick, pollMs);
     };
-    tick();
+    const stop = pollWhileVisible(tick, pollMs);
     return () => {
       stopped = true;
       controller.abort();
-      clearTimeout(timer);
+      stop();
     };
   }, [bot, pollMs]);
 

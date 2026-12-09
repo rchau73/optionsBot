@@ -92,6 +92,7 @@ type replayOpts struct {
 	shed                                              string // what a GEX shed does in one replay (#637): today (the bot) | none | partial:K | delta:D | hedge
 	sheds, costs                                      string // the shed study's variants ("all" = the issue's) and cost multiples; "" = one replay
 	fullStrangle                                      string // the full-strangle study's rule sets (e.g. "today,hedged", #677); "" = one replay
+	daysOut                                           string // with fullStrangle: a folder for each row's days as CSV ("" = none)
 	hedgeModes                                        string // the one-sided hedge study's modes (e.g. "bot,onesided,trend+after", #812); "" = one replay
 	deltaExits                                        string // the delta-exit study's thresholds (e.g. "0.25,0.30,0.35,off", #769); "" = one replay
 	stopVariant                                       string // the stop-loss rule of one replay (#1000): today (the bot) | deltagate:M | fallcall:K
@@ -646,6 +647,14 @@ func runFullStrangleStudy(snaps []recorder.Snapshot, set replay.Settings, o repl
 		config.FixedFuturesHedgeBandPct, config.FixedFuturesHedgeMaxPerHour, replay.DefaultHedgedCooldownHours,
 		replay.PerpFeeRate*100, set.PerpFundingPct, (1-replay.GapMove)*100, replay.GapIVMultiple)
 	fmt.Print(replay.FullStrangleMarkdown(config.SettlementCurrency(set.Cfg.Underlying), rows, replay.MissingDays(snaps, set.From, set.To), set.Cfg.MaxMMPct))
+	if o.daysOut != "" { // each row's days as CSV, for a hedge added outside the replay (docs/studies/breakout-hedge.md)
+		for _, r := range rows {
+			path := filepath.Join(o.daysOut, fmt.Sprintf("%s_x%g.csv", r.Variant, r.CostMultiple))
+			if err := os.WriteFile(path, []byte(replay.DaysCSV(r.Result)), 0o644); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 

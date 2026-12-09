@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { fetchPnlHistory } from "@/lib/api/bots";
 import { coinHistory, combineHistories } from "@/lib/monitor";
+import { pollWhileVisible } from "@/lib/poll";
 
 const REFRESH_MS = 10_000; // history buckets are at least seconds wide; no need to poll faster
 
@@ -18,7 +19,6 @@ export function usePnlHistory(names, range) {
 
   useEffect(() => {
     if (!names?.length || !range || range === "live") return undefined;
-    let timer;
     const controller = new AbortController();
     const load = async () => {
       const results = await Promise.allSettled(names.map((n) => fetchPnlHistory(n, range, controller.signal)));
@@ -31,12 +31,11 @@ export function usePnlHistory(names, range) {
         perBot: Object.fromEntries(ok.map((s) => [s.bot, coinHistory(s.points)])),
         error: failed ? `${failed} bot(s) without history` : null,
       });
-      timer = setTimeout(load, REFRESH_MS);
     };
-    load();
+    const stop = pollWhileVisible(load, REFRESH_MS);
     return () => {
       controller.abort();
-      clearTimeout(timer);
+      stop();
     };
   }, [names, range]);
 
