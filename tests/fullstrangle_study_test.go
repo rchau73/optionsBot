@@ -289,7 +289,8 @@ func TestParseFullStrangle(t *testing.T) {
 	}{
 		{"today", "today", true}, {"hedged", "hedged", true}, {" hedged ", "hedged", true}, {"hedged:0", "hedged:0", true},
 		{"hedged:24", "hedged", true}, {"hedged:72", "hedged:72", true},
-		{"hedged:-1", "", false}, {"hedged:x", "", false}, {"hedged:", "", false}, {"today:1", "", false}, {"full", "", false}, {"", "", false},
+		{"full", "full", true}, {"full:24", "full", true}, {"full:0", "full:0", true},
+		{"hedged:-1", "", false}, {"hedged:x", "", false}, {"hedged:", "", false}, {"today:1", "", false}, {"full:-1", "", false}, {"fullx", "", false}, {"", "", false},
 	} {
 		v, err := replay.ParseFullStrangle(c.in)
 		if (err == nil) != c.ok || (c.ok && v.String() != c.want) {
@@ -301,5 +302,36 @@ func TestParseFullStrangle(t *testing.T) {
 	}
 	if _, err := replay.ParseFullStrangles("today,bogus"); err == nil {
 		t.Error("a bad rule set in the list: want an error")
+	}
+}
+
+// full is hedged's relaxed rules without the perpetual: every strangle stays
+// full and no perpetual is traded, so a hedge studied outside the replay can
+// be added to its days (docs/studies/breakout-hedge.md, cmd/stress -daysout).
+func TestFullStrangleStudy_FullHasNoPerpetual(t *testing.T) {
+	t.Parallel()
+	snaps, set := shedBooks(t, 5, func(int) float64 { return 100000 })
+	rows, err := replay.FullStrangleStudy(snaps, set, fullVariants(t, "today,full,hedged"), []float64{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	today, full, hedged := fullRow(t, rows, "today", 1), fullRow(t, rows, "full", 1), fullRow(t, rows, "hedged", 1)
+	if full.Sheds != 0 || full.MissingLegHours != 0 {
+		t.Errorf("full: sheds %d, missing %.1f leg-hours; want every strangle full", full.Sheds, full.MissingLegHours)
+	}
+	if full.HedgeTrades != 0 || full.PerpTradedUSD != 0 || full.PerpFees != 0 || full.HedgePnL != 0 {
+		t.Errorf("full: %d perp orders, %.0f USD traded, fees %.6f, hedge P&L %.6f; want no perpetual",
+			full.HedgeTrades, full.PerpTradedUSD, full.PerpFees, full.HedgePnL)
+	}
+	if hedged.HedgeTrades == 0 || today.Sheds == 0 {
+		t.Fatalf("fixture: hedged %d perp orders, today %d sheds; want both", hedged.HedgeTrades, today.Sheds)
+	}
+	csv := replay.DaysCSV(full)
+	lines := strings.Split(strings.TrimSpace(csv), "\n")
+	if len(lines) != len(full.Days)+2 || !strings.HasPrefix(lines[0], "date,spot,dvol,regime") || !strings.HasPrefix(lines[1], "start,") {
+		t.Fatalf("days CSV: %d lines (want a header, the start and %d days):\n%s", len(lines), len(full.Days), csv)
+	}
+	if d := full.Days[0]; !strings.HasPrefix(lines[2], d.Date.Format("2006-01-02")+",") {
+		t.Errorf("first day line %q, want it to start with %s", lines[2], d.Date.Format("2006-01-02"))
 	}
 }
