@@ -1,7 +1,9 @@
 import { render, within } from "@testing-library/react";
 import InvestorSummary from "@/components/InvestorSummary";
 import PhoneOverview from "@/components/PhoneOverview";
+import { IDLE_WORDS } from "@/lib/idleWords";
 import DEMO from "@/test/demoScenarios.json";
+import { idleReasons, withIdle } from "@/test/idleScenarios";
 import { longSentences, undefinedJargon } from "@/test/plainWords";
 
 // #844 (epic E3): the words a first-time visitor reads on the first screen —
@@ -14,7 +16,7 @@ import { longSentences, undefinedJargon } from "@/test/plainWords";
 jest.mock("@/components/RegimeChart", () => () => null);
 
 // The kit's scenario names → the fixture's (as in scenario-answers.test.jsx).
-const SCENARIOS = { baseline: "default", mixed: "mixed", drawdown: "drawdown", hedged: "hedged" };
+const SCENARIOS = { baseline: "default", mixed: "mixed", drawdown: "drawdown", hedged: "hedged", frozen: "frozen" };
 
 const botOf = (scenario) => {
   const served = DEMO[SCENARIOS[scenario]];
@@ -131,6 +133,28 @@ describe("Scenario: Every scenario passes on both layouts", () => {
       expect(String(reason).trim().length).toBeGreaterThan(0);
       expect([sentence, seen.has(sentence)]).toEqual([sentence, true]);
     }
+  });
+});
+
+// #975: the frozen demo idle for each reason the API can give, read as the
+// person reads it — the idle note inside "What it holds" with the rest.
+describe("Scenario: every idle reason reads in plain words", () => {
+  const cases = idleReasons().flatMap((reason) => Object.keys(LAYOUTS).map((layout) => [reason, layout]));
+
+  test.each(cases)("idle %s · %s: short sentences, every jargon term explained", (reason, layout) => {
+    const c = LAYOUTS[layout](withIdle(botOf("frozen"), reason));
+    const note = within(section(c, layout, "What it holds")).getByTestId("idle-note-btc");
+    expect(visibleLines(note).join(" ")).toContain(IDLE_WORDS[reason].text);
+    expect(problemsOf(`frozen (idle ${reason})`, layout, c)).toEqual([]);
+  });
+
+  test("an idle sentence over 25 words fails naming the scenario, the layout and the section", () => {
+    const text = Array.from({ length: 30 }, () => "wait").join(" ") + ".";
+    const bot = withIdle(botOf("frozen"), "risk_frozen");
+    const c = LAYOUTS.phone({ ...bot, summary: { ...bot.summary, idle: { ...bot.summary.idle, reason: "unknown_reason" } } });
+    // An unknown reason shows the fallback; a long sentence placed in the note is caught as any other.
+    within(c).getByTestId("idle-note-btc").querySelector("p").textContent = `Waiting. ${text}`;
+    expect(problemsOf("frozen", "phone", c)).toEqual([`scenario frozen · layout phone · section "What it holds": a sentence over 25 words: "${text}"`]);
   });
 });
 
