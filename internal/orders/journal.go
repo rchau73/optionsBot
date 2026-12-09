@@ -33,6 +33,7 @@ const (
 	HedgeLeftOpen    = "perp_left_open"     // the kill switch left a perpetual beyond the bot's ledger alone (#667)
 	HedgeStoodDown   = "hedge_stood_down"   // the book holds one side only: the perpetual closed, the GEX shed back (#813)
 	HedgeBack        = "hedge_back"         // the book holds both sides again: the hedge holds its delta (#813)
+	HedgeSignal      = "hedge_signal"       // breakout method: the daily signal's side, entry and emergency stop changed (breakout method)
 )
 
 // HedgeRecord is one futures-hedge decision with the figures behind it.

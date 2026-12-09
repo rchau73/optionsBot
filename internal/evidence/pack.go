@@ -78,7 +78,8 @@ type Pack struct {
 	Label        string        `json:"label"`
 	Env          string        `json:"env"`
 	Bot          string        `json:"bot"`
-	Account      string        `json:"account"` // testnet | live
+	Unit         string        `json:"unit,omitempty"` // the amounts' unit when not the bot's coin: USDC for SOL/XRP (#1004)
+	Account      string        `json:"account"`        // testnet | live
 	AmountsShown bool          `json:"amounts_shown"`
 	Sections     []PackSection `json:"sections"`
 	Unreadable   []string      `json:"unreadable,omitempty"` // files that did not parse
@@ -153,7 +154,7 @@ func packDisplay(v float64, unit string) string {
 
 // BuildPack is the pure pack: the same inputs give the same JSON.
 func BuildPack(in PackInputs) Pack {
-	p := Pack{Label: PackLabel, Env: in.Env, Bot: in.Bot, Account: packAccount(in), Unreadable: in.Unreadable}
+	p := Pack{Label: PackLabel, Env: in.Env, Bot: in.Bot, Unit: unitField(in.Bot, packUnit(in)), Account: packAccount(in), Unreadable: in.Unreadable}
 	p.AmountsShown = p.Account != AccountLive
 	caveat := PackCaveat
 	if !p.AmountsShown {
@@ -175,6 +176,7 @@ func BuildPack(in PackInputs) Pack {
 	section("Replay vs live", packReplayVsLive(in, p.AmountsShown, caveat), packUnmodelled(in.Latest))
 	section("Weeks missing", packWeeksMissing(in, caveat),
 		"A week with no report counts in no weekly figure, and nothing is filled in; the week in progress has no report until it ends.")
+	section("Settings changes", packSettings(in, caveat), SettingsCaveat)
 	section("Futures hedge trial", packHedge(in, p.AmountsShown, caveat), HedgeTrialLabel)
 	return p
 }
@@ -195,6 +197,21 @@ func packAccount(in PackInputs) string {
 		}
 	}
 	return AccountTestnet
+}
+
+// packUnit is the amounts' unit the reports read say (#1004): the track
+// record's, else the latest weekly report's, else the bot's settlement
+// currency — so a USDC bot's amounts are never labelled with its coin.
+func packUnit(in PackInputs) string {
+	switch {
+	case in.Track != nil && in.Track.Unit != "":
+		return in.Track.Unit
+	case in.Track != nil && in.Track.Perf.Unit != "":
+		return in.Track.Perf.Unit
+	case in.Latest != nil && in.Latest.Unit != "":
+		return in.Latest.Unit
+	}
+	return AmountUnit(in.Bot, "")
 }
 
 // packRVLLabel is the latest report's replay-vs-live state in one word.
@@ -265,13 +282,14 @@ func packHeadline(in PackInputs, amounts bool, caveat string) packRows {
 		return r
 	}
 	r.source = in.TrackPath
-	s, unit := in.Track.Perf, strings.ToUpper(in.Bot)
+	s, unit := in.Track.Perf, packUnit(in)
+	inUnit := " in " + amountWord(in.Bot, unit) // " in coin", " in USDC" (#1004)
 	known := s.EquityKnown
 	// The results rest on the days of history and the tail events in them;
 	// holding the coin on the days only.
 	r.sample = ptrTo(SpanSample(s.DaysCovered, intPtr(c.TailEvents), TailEventsName))
 	if amounts {
-		r.value("Net return in coin", s.NetPnL, unit)
+		r.value("Net return"+inUnit, s.NetPnL, unit)
 	}
 	r.valueOr("Net return, % of the starting equity, in coin", s.ReturnPct, packPct, known)
 	hold := packRows{source: r.source, window: r.window, caveat: caveat, sample: ptrTo(SpanSample(s.DaysCovered, nil, ""))}
@@ -282,7 +300,7 @@ func packHeadline(in PackInputs, amounts bool, caveat string) packRows {
 	if s.WorstWeekKnown {
 		worst := packRows{source: r.source, window: packMinutes(s.WorstWeekStart, s.WorstWeekEnd), caveat: caveat, sample: r.sample}
 		if amounts {
-			worst.value("Worst 7 days in coin", s.WorstWeek, unit)
+			worst.value("Worst 7 days"+inUnit, s.WorstWeek, unit)
 		}
 		worst.valueOr("Worst 7 days, % of the starting equity", s.WorstWeekPct, packPct, known)
 		r.figures = append(r.figures, worst.figures...)
@@ -291,7 +309,7 @@ func packHeadline(in PackInputs, amounts bool, caveat string) packRows {
 	}
 	packWorstISOWeek(&r, c)
 	if amounts {
-		r.value("Max drawdown in coin", s.MaxDrawdown, unit)
+		r.value("Max drawdown"+inUnit, s.MaxDrawdown, unit)
 	}
 	r.valueOr("Max drawdown, % of the starting equity", s.MaxDrawdownPct, packPct, known)
 	return r
@@ -370,17 +388,18 @@ func packReplayVsLive(in PackInputs, amounts bool, caveat string) packRows {
 	if !s.Comparable {
 		return r
 	}
-	unit := strings.ToUpper(in.Bot)
+	unit := packUnit(in)
+	inUnit := " in " + amountWord(in.Bot, unit)
 	if amounts && s.Replay.Net != nil && s.Live.Net != nil {
-		r.value("Replay result in coin", *s.Replay.Net, unit)
-		r.value("Live result in coin", *s.Live.Net, unit)
+		r.value("Replay result"+inUnit, *s.Replay.Net, unit)
+		r.value("Live result"+inUnit, *s.Live.Net, unit)
 	}
 	r.value("Replay result, % of the starting equity", s.Replay.NetPct, packPct)
 	r.value("Live result, % of the starting equity", s.Live.NetPct, packPct)
 	r.value("Replay worst day, % of the starting equity", s.Replay.WorstDayPct, packPct)
 	r.value("Live worst day, % of the starting equity", s.Live.WorstDayPct, packPct)
 	if amounts && s.GapCoin != nil {
-		r.value("Gap (replay − live) in coin", *s.GapCoin, unit)
+		r.value("Gap (replay − live)"+inUnit, *s.GapCoin, unit)
 	}
 	if s.GapEquityPP != nil {
 		r.value("Gap (replay − live), of the starting equity", *s.GapEquityPP, packPP)
@@ -388,14 +407,14 @@ func packReplayVsLive(in PackInputs, amounts bool, caveat string) packRows {
 	if s.GapPct != nil {
 		r.value("Gap, % of the live result", *s.GapPct, packPct)
 	}
-	packGapSplit(&r, rep.Split, amounts, unit)
+	packGapSplit(&r, rep.Split, amounts, unit, inUnit)
 	return r
 }
 
 // packGapSplit adds the gap's causes (#802), each with its legs as its
 // sample: a share of the gap always, coin and pp of equity on testnet only.
 // A report written before the split has none.
-func packGapSplit(r *packRows, s GapSplit, amounts bool, unit string) {
+func packGapSplit(r *packRows, s GapSplit, amounts bool, unit, inUnit string) {
 	if !s.Known {
 		return
 	}
@@ -405,7 +424,7 @@ func packGapSplit(r *packRows, s GapSplit, amounts bool, unit string) {
 			r.add(PackFigure{Name: name, Value: ptr(v), Unit: unit, Display: packDisplay(v, unit), Sample: &sample})
 		}
 		if amounts && pt.Coin != nil {
-			row("Gap split, "+pt.Part+", in coin", *pt.Coin, unit)
+			row("Gap split, "+pt.Part+","+inUnit, *pt.Coin, unit)
 			row("Gap split, "+pt.Part+", of the starting equity", pt.EquityPP, packPP)
 		}
 		if pt.GapPct != nil {
@@ -481,6 +500,31 @@ func packWeeksMissing(in PackInputs, caveat string) packRows {
 	return r
 }
 
+// packSettings is the weeks' settings status as the track record (or the
+// trend) wrote it (#1026): how many weeks have it known, and each week whose
+// settings changed, with its days and keys.
+func packSettings(in PackInputs, caveat string) packRows {
+	rows, c, source := packWeeks(in)
+	r := packRows{source: source, window: NotReported, caveat: caveat}
+	if rows == nil {
+		r.source = in.TrackPath
+		r.text("Settings status known", NotReported)
+		return r
+	}
+	r.window = rows[0].Week + " → " + rows[len(rows)-1].Week
+	r.add(PackFigure{Name: "Weeks with the settings status known", Value: ptr(float64(c.SettingsKnown)), Unit: packCount,
+		Display: fmt.Sprintf("%d of %d (\"%s\" before the journal's first config_loaded line)", c.SettingsKnown, len(rows), SettingsNotRecorded),
+		Sample:  ptrTo(WeeksSample(len(rows), nil, ""))})
+	r.add(PackFigure{Name: "Weeks whose settings changed", Value: ptr(float64(len(c.SettingsChangedWeeks))), Unit: packCount,
+		Display: fmt.Sprintf("%d", len(c.SettingsChangedWeeks)), Sample: ptrTo(WeeksSample(len(rows), nil, ""))})
+	for _, w := range rows {
+		if w.Settings == SettingsChanged {
+			r.add(PackFigure{Name: w.Week, Display: settingsCell(w), Window: w.Week})
+		}
+	}
+	return r
+}
+
 func packHedge(in PackInputs, amounts bool, caveat string) packRows {
 	r := packRows{source: in.LatestPath + " (hedge_trial)", window: NotReported, caveat: caveat}
 	if in.Latest == nil || in.Latest.Hedge.Label == "" {
@@ -512,7 +556,7 @@ func packHedge(in PackInputs, amounts bool, caveat string) packRows {
 	count("Paper trades", h.PaperTrades)
 	count("Counterfactual legs", h.Legs)
 	if amounts && h.Advantage != nil {
-		unit := strings.ToUpper(in.Bot)
+		unit := packUnit(in)
 		r.value("Advantage of the hedge over the shed", *h.Advantage, unit)
 		if h.HedgePnL != nil {
 			r.value("Hedge P&L, net of fees", *h.HedgePnL, unit)

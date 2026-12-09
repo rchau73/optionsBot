@@ -3,8 +3,16 @@
 Part of [Agentic development](../../AGENTIC.md).
 
 The bots' track record builds itself too (#244, epic E2).
-On the first tick of each Monday (UTC), [`evidence.sh`](../../scripts/agents/evidence.sh) runs the [evidence report](../../README.md#evidence-report) for the last complete ISO week on **stable** and on **mvp**, for every bot (`EVIDENCE_BOTS`, default `btc eth`).
+On the first tick of each Monday (UTC), [`evidence.sh`](../../scripts/agents/evidence.sh) runs the [evidence report](../../README.md#evidence-report) for the last complete ISO week on **stable** and on **mvp**, for every bot that environment runs.
 It makes no Claude call and places no order.
+
+**Which bots** (#1004): `env_bots <env>` (`scripts/env_lib.sh`, from `scripts/env_registry.py`, the list `env_check` matches accounts with) — `btc eth`, plus `sol xrp` with `BOT_LINEAR=1` in the clone's `deploy.env`.
+An environment without `BOT_LINEAR` processes BTC and ETH only and reports nothing missing for SOL or XRP; `EVIDENCE_BOTS` still overrides the list for every environment.
+**A SOL or XRP bot's amounts are USDC** (its P&L history's `pnl_unit`, `perf.Summary.Unit`): the report, the track record, the pack and the E2 comment label them USDC, never SOL or XRP (the JSON's `unit` field; absent for BTC and ETH, whose output is unchanged).
+Holding the coin stays the benchmark; its USD figures take a USDC amount as dollars, never × the coin's spot.
+What cannot be computed for it says why, never a zero: the **stress** section reads `Not run` (`evidence.LinearStressNote`: cmd/stress's shocks are validated for the inverse BTC and ETH options only), and `stress_inputs.sh` captures only its book and account (the starting USDC balance) — Deribit has no DVOL for it;
+the **replay** and the gap read `Not run: no recorded book in the week (<path>)` while no environment records its books.
+A bot's first week names the days it covers ("N of 7 days" in the Live section, the missing days listed); the sample-size floors apply as to any bot.
 
 1. For each environment and bot, `scripts/stress_inputs.sh <bot>` captures the week-end book into that clone's `data/stress/<bot>/`, through that environment's monitor with its read-only `MONITOR_API_TOKEN`.
 2. `go run ./cmd/evidence -env <env> -root <clone> -bot <bot> -week <week>` writes `data/evidence/<week>/<bot>.md` and `.json` in the clone.
@@ -25,7 +33,22 @@ It makes no Claude call and places no order.
    The script posts on E2 only; the E1 figures ride in that comment.
    **Live accounts:** an environment whose `.env` has `DERIBIT_ENV=live` gets percentages and the report's path only — no coin or USD amount, no failure detail (the rule of `sme_review.sh`).
 
-**Direction trial** (#440, [`docs/direction-trial.md`](../direction-trial.md)): after the per-bot reports, `go run ./cmd/evidence -compare-direction -bot btc -week <week>` writes the bias-vs-sma scorecard to `<stable>/data/evidence/direction/<week>.md|json` — for last week and every week since 2026-W43 still without one (the back-fill, `evidence_week.py direction-weeks`).
+**Settings changes** (#1026): every start journals a `config_loaded` line with the setting keys changed since the previous one (#256).
+Each weekly report has a "Settings" section (`settings` in the JSON): for every start in the week that changed a setting, the day, the keys with their catalogue titles (`config.Tunables`; a fixed value shows its key alone) and the version.
+A first record and a restart with the same settings are no change; a week with no `config_loaded` line at or before its end reads `not recorded`, never `no change` (a journal not read says so too).
+Keys only, never a value, so a live account shows it whole.
+The comment carries one **Settings** line per env × bot (`evidence_week.py settings_line`; a report written before #1026 says so).
+The track record, the trend and the evidence pack read the journal's lines themselves, so every week of the span has its status, reported or not: a `Settings` column ("settings changed: N (days, keys)", `no change` or `not recorded`),
+and under the table the weeks it changed, how many weeks have their status known and the caveat that figures across a change are not one strategy's record (`evidence.SettingsCaveat`); the pack's "Settings changes" section copies the same rows.
+
+**Direction trial — decided** (#1026): the trial was decided on 2026-11-29 (#574, `sma` on both environments).
+Its last week is **2026-W48** (`evidence_week.py TRIAL_LAST_WEEK`, `evidence.DirectionTrialLastWeek`, pinned equal by `tests/evidence_settings_test.go`).
+For a later week the job runs no scorecard, posts no block and files no ticket (`evidence_week.py trial-open`); the comment carries the one line "Direction trial: decided 2026-11-29 (#574)".
+Rebuilding a week up to 2026-W48 works as below, and `cmd/evidence -compare-direction` still runs by hand.
+Its live rows are named by the `gex_direction` each bot's journal says it ran that week (`evidence.SettingValueIn`: `bias`, `bias → sma` across a change, or `not recorded`), never by today's config — a row that is not one source has no live − replay gap.
+Tickets #940 and #941, filed after the decision, are closed by a person, not by an agent.
+
+**Direction trial** (#440, [`docs/direction-trial.md`](../direction-trial.md)), up to 2026-W48: after the per-bot reports, `go run ./cmd/evidence -compare-direction -bot btc -week <week>` writes the bias-vs-sma scorecard to `<stable>/data/evidence/direction/<week>.md|json` — for last week and every week since 2026-W43 still without one (the back-fill, `evidence_week.py direction-weeks`).
 The comment gets a "Direction trial" block: each source's replay net %, max drawdown and sheds, the live sheds, live − replay, and the brief's counters (weeks counted toward 6, weeks excluded for more than 2 days of missing books, mean bias − sma, the noise, the early-stop streak, the first GEX shed, the review).
 Percentages and counts only.
 The first week with a GEX shed (a replay or live row with sheds > 0) is named on the comment's first line, and three decision tickets go to **Triage** labelled `agent:needs-human`,
@@ -97,7 +120,7 @@ The causes' shares sum each part's pp of equity over the comparable weeks that c
 ## Daily recording check
 
 A short recorded day is told the next morning, not in the weekly report (#716).
-On the first tick of each UTC day, [`recording_check.sh`](../../scripts/agents/recording_check.sh) checks **yesterday** for every environment that records the market (its `deploy.env` without `BOT_RECORD_MARKET=0`: stable) and bot (`RECORDING_BOTS`, default `btc eth`) whose folder exists.
+On the first tick of each UTC day, [`recording_check.sh`](../../scripts/agents/recording_check.sh) checks **yesterday** for every environment that records the market (its `deploy.env` without `BOT_RECORD_MARKET=0`: stable) and bot it runs (`env_bots`: `btc eth`, plus `sol xrp` with `BOT_LINEAR=1`, #1004; `RECORDING_BOTS` overrides it) whose folder exists.
 It makes no Claude call and no Deribit call, and writes nothing in a clone.
 
 1. `go run ./cmd/datacoverage -dir <clone>/data/<bot> -yesterday -json` (`evidence.CheckYesterday`, the reader of `cmd/datacoverage` and of the weekly coverage section) gives, per market recording (the books and the minute GEX; not the P&L history), the covered hours of the previous UTC day out of its 24 market hours, the share, the longest gap and each gap over `LongGapHours` (3 h).

@@ -102,6 +102,13 @@ env_accounts_distinct() {
 # in its deploy.env, #837).
 env_linear() { [[ "$(env_file_var "$(env_dir "$1")/deploy.env" BOT_LINEAR)" == "1" ]]; }
 
+# env_bots <env> → the bots the environment runs, as their data folder names:
+# "btc eth", plus "sol xrp" with BOT_LINEAR=1 (#1004). One definition, the one
+# env_check matches accounts with (env_registry.py env_bots): the weekly
+# evidence, the nightly backup and the recording check go through it, each
+# *_BOTS variable still overriding it.
+env_bots() { python3 "$_env_repo/scripts/env_registry.py" bots "$(env_dir "$1")"; }
+
 # env_linear_check <env> — with BOT_LINEAR=1, each linear bot has its own
 # credentials in .env. Prints what is missing and fails otherwise.
 env_linear_check() {

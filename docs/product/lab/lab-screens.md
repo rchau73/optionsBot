@@ -37,7 +37,7 @@ Each step names its route, the fields it shows and its role check; the role chec
    Shows each entry of `requests`: `settings`, `requested_at`, `status` (`queued`, `running`, `failed` with `reason`, `expired`), `updated_at`.
    A request whose report is listed moves to `runs`; its row there opens step 5.
    Role: manager or admin (`ROLE_GUARDED_READS`).
-5. **Read the comparison.** `GET /api/lab/runs/<id>`: the run's list row (`changed`, `backtest`, `replay`, `stress`, `stress_ran`, `windows`, `cliffs`, `history`, `label`), `report` (its `disclaimer`) and `analysis`.
+5. **Read the comparison.** `GET /api/lab/runs/<id>`: the run's list row (`changed`, `backtest`, `replay`, `stress`, `stress_ran`, `windows`, `cliffs`, `fragility`, `history`, `label`), `report` (its `disclaimer`) and `analysis`.
    Shows the comparison screen (section 3); `analysis` stays hidden (section 4).
    Role: manager or admin (`ROLE_GUARDED_READS`).
 6. **Preview the change.** `GET /api/lab/runs/<id>/preview`, on the button "Preview this change".
@@ -104,10 +104,12 @@ The heart of the page: current against proposed, risk beside return, for each so
 - `history: null` → the preview's `history_note`: "The 12-week history is still being computed: look again later." while `history_status.state` is `running`, else "The 12-week history was not run for this run." with its reason when known; the 7-day figures stand alone.
 - The history never disables Confirm: a worse history is read, not enforced.
 
-**Fragility** (`cliffs`, null → "Fragility check not run"):
-- 0 → "No sharp change found when the setting moves 10 % or 20 % either way."
-- n > 0 → "{n} sharp changes found when the setting moves 10 % or 20 % either way: small moves change the result a lot."
-- The preview's `fragility` (`checked`, `key`, `cliffs` or `note`) gives the same in step 6.
+**Fragility** (`cliffs`, counted across every checked setting, #1017; null → "Fragility check not run"):
+- 0 → "No sharp change found when {the settings checked} move 10 % or 20 % either way."
+- n > 0 → "{n} sharp changes found when {the settings checked} move 10 % or 20 % either way: small moves change the result a lot."
+- Each setting in `fragility.not_checked` is a line of its own, with its title and reason: "{title}: not checked — {reason}." It is never folded into the count, never drawn as 0 and never shown as "no sharp change".
+- Settings named by their catalogue `title`, the key in the tip; `fragility.checked` lists the keys checked.
+- The preview's `fragility` (`checked`, `key`, `cliffs`, `checks` per setting, `not_checked`, `note`) gives the same in step 6; it never disables Confirm.
 
 **Words with a tip** (E11): every term on this screen carries the glossary's tip; `backtest`, `worst week` and `exchange fees` exist.
 The UI story adds glossary entries, each with `short` and `risk_income`, for `max drawdown`, `replay`, `stress test`, `fragility`, `window` and `core policy`,

@@ -8,3 +8,5 @@ data/
 # The phone-width check's screenshots and report (npm run test:phone, #309)
 test-results/
 docs/responsive-measured.json
+# The WebKit pass's report (npm run test:phone:webkit, #1018)
+e2e/webkit-report.json

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"optionsbot/internal/config"
 	"optionsbot/internal/history"
 	"optionsbot/internal/perf"
 )
@@ -32,16 +33,18 @@ type PointSource interface {
 // null while equity is unknown (EquityReason says why) — never 0. Label is
 // "live" or "testnet", so testnet figures cannot be shown as live.
 type Performance struct {
-	AsOf        time.Time `json:"as_of"`
-	Range       string    `json:"range"`
-	From        time.Time `json:"from"`
-	To          time.Time `json:"to"`
-	Label       string    `json:"label"` // live | testnet
-	Points      int       `json:"points"`
-	Source      string    `json:"source"`
-	NetPnL      float64   `json:"net_pnl"`       // coin
-	NetPnLUSD   *float64  `json:"net_pnl_usd"`   // at the window's last spot; null without a spot
-	NetPnLKnown bool      `json:"net_pnl_known"` // at least one point in the window
+	AsOf  time.Time `json:"as_of"`
+	Range string    `json:"range"`
+	From  time.Time `json:"from"`
+	To    time.Time `json:"to"`
+	Label string    `json:"label"` // live | testnet
+	// Unit is the amounts' unit (#1016): the coin for BTC and ETH, USDC for SOL and XRP.
+	Unit        string   `json:"unit"`
+	Points      int      `json:"points"`
+	Source      string   `json:"source"`
+	NetPnL      float64  `json:"net_pnl"`       // in Unit
+	NetPnLUSD   *float64 `json:"net_pnl_usd"`   // at the window's last spot; null without a spot
+	NetPnLKnown bool     `json:"net_pnl_known"` // at least one point in the window
 
 	Equity       *float64 `json:"equity"` // coin, at the window start
 	EquityKnown  bool     `json:"equity_known"`
@@ -118,19 +121,57 @@ func firstBalance(points []history.Point) (i int, equity float64, reason string,
 	return -1, 0, "no P&L history line in the window carries Deribit's margin balance", false
 }
 
-// BuildPerformance is the pure payload for points within [from, to].
-func BuildPerformance(points []history.Point, from, to time.Time, rangeName, environment string) Performance {
+// EquityInPnLUnit is the equity at the window start in the unit of the P&L,
+// so return, drawdown and worst week in % of equity divide like by like.
+// A coin bot's is EquityAtStart. A USDC bot's P&L is USDC (#1016): a balance
+// in USD or USDC is taken as it is (never divided by the coin's spot), one in
+// a coin is valued at that line's spot.
+func EquityInPnLUnit(points []history.Point) (equity float64, reason string, ok bool) {
+	// The P&L's unit is the last point's, as perf.Summarize reads it.
+	if len(points) == 0 || points[len(points)-1].PnLUnit != history.LinearPnLUnit {
+		return EquityAtStart(points)
+	}
+	for _, p := range points {
+		if p.MarginBalance == nil || *p.MarginBalance <= 0 || p.Unit == "" {
+			continue
+		}
+		at := p.T.UTC().Format(time.RFC3339)
+		if strings.EqualFold(p.Unit, "USD") || strings.EqualFold(p.Unit, history.LinearPnLUnit) {
+			return *p.MarginBalance, "margin balance in " + p.Unit + " at " + at + ", taken as USDC (the P&L's unit)", true
+		}
+		if p.Spot <= 0 {
+			continue
+		}
+		return *p.MarginBalance * p.Spot, "margin balance in " + p.Unit + " at " + at + ", valued in USDC at that line's spot", true
+	}
+	return 0, "no P&L history line in the window carries Deribit's margin balance", false
+}
+
+// PerformanceUnit is the unit of the payload's amounts: USDC when the history
+// says its P&L is USDC, else the settlement currency of the underlying (the
+// coin for BTC and ETH, USDC for SOL and XRP), as /api/summary's income.
+func PerformanceUnit(pnlUnit, underlying string) string {
+	if pnlUnit != "" {
+		return pnlUnit
+	}
+	return config.SettlementCurrency(underlying)
+}
+
+// BuildPerformance is the pure payload for points within [from, to];
+// underlying names the bot's coin (the unit when no point says it).
+func BuildPerformance(points []history.Point, from, to time.Time, rangeName, environment, underlying string) Performance {
 	var in []history.Point
 	for _, p := range points {
 		if !p.T.Before(from) && !p.T.After(to) {
 			in = append(in, p)
 		}
 	}
-	equity, reason, known := EquityAtStart(in)
+	equity, reason, known := EquityInPnLUnit(in)
 	s := perf.Summarize(in, equity, from, to)
 
 	out := Performance{
 		AsOf: to, Range: rangeName, From: from, To: to, Label: PerformanceLabel(environment),
+		Unit:   PerformanceUnit(s.Unit, underlying),
 		Points: s.Points, Source: "data/pnl_history.jsonl (the bot's P&L history)",
 		NetPnL: s.NetPnL, NetPnLKnown: s.Points > 0,
 		EquityKnown: known && s.EquityKnown, EquityReason: reason,

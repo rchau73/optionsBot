@@ -5,12 +5,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { assistantIndex, botLive, setAssistantModel } from "@/lib/assistant/server";
+import { goldenInputs } from "@/lib/assistant/goldenrun";
 import { check } from "@/lib/assistant/guard";
 import { DONT_KNOW, FALLBACK_REPLY, REFUSAL } from "@/lib/assistant/phrases";
 import {
+  CHAIN_IV_SOURCE,
+  DVOL_SOURCE,
   LIVE_CACHE_MS,
   LIVE_TOKENS,
   answerQuestion,
+  assistantPrice,
+  volSourceOf,
   journalPassages,
   livePassages,
   namedInstruments,
@@ -110,6 +115,91 @@ describe("journal passages carry the market at each fill", () => {
       instrument: PUT,
     });
     expect(byId(journal(), "journal:btc/4100").text).not.toContain("Market recorded");
+  });
+});
+
+// SOL and XRP read as the bot has them (#1027): prices keep their decimals,
+// the volatility reading is called by its name. The fixtures are the golden
+// set's how-sol-market-now, why-xrp-open-leg and why-sol-stop-loss.
+describe("SOL and XRP passages (#1027)", () => {
+  const XRP_CALL = "XRP_USDC-8JAN27-2d2-C";
+  const passagesOf = (id) => {
+    const { live: l, journal: j } = goldenInputs(golden.find((q) => q.id === id));
+    return [...l, ...j];
+  };
+  const NEW_CASES = ["how-sol-market-now", "why-sol-stop-loss", "why-xrp-open-leg"];
+
+  test.each([
+    [84498.4, "84,498"],
+    [3120.5, "3,121"],
+    [1000, "1,000"],
+    [999.999, "1,000"],
+    [187.254, "187.25"],
+    [10, "10"],
+    [9.87654, "9.8765"],
+    [2.2, "2.2"],
+    [2.1834, "2.1834"],
+    [0.5, "0.5"],
+    [-2.25, "-2.25"],
+  ])("assistantPrice(%p) = %p", (v, want) => {
+    expect(assistantPrice(v)).toBe(want);
+  });
+
+  test("Scenario: XRP leg — strike 2.2 and spot 2.1834 keep their decimals", () => {
+    const ps = passagesOf("why-xrp-open-leg");
+    const leg = byId(ps, `live:xrp/leg/${XRP_CALL}`).text;
+    expect(leg).toContain(`${XRP_CALL}: short call, strike 2.2, slot 30-day 0.16 delta`);
+    expect(leg).toContain("Stop-loss at mark 0.0824 (spot 2.3517 on the model); delta-exit line at spot 2.2391.");
+    const market = byId(ps, "live:xrp/market").text;
+    expect(market).toContain("spot 2.1834, chain ATM IV 30d 71.5");
+    expect(market).toContain("gamma flip 2.05,");
+    expect(byId(ps, "journal:xrp/410").text).toContain("Market recorded at 1 Dec 09:00 UTC: spot 2.0412, chain ATM IV 30d 68.3");
+  });
+
+  test("Scenario: no DVOL for SOL — market, journal and explanation passages name chain ATM IV 30d", () => {
+    const market = byId(passagesOf("how-sol-market-now"), "live:sol/market").text;
+    expect(market).toBe(
+      "Market now (8 Dec 12:00 UTC): spot 187.25, chain ATM IV 30d 64.2, IV percentile 40 %, gamma regime POSITIVE " +
+        "(confirmed regime not negative), trend bull (from sma), gamma flip 180.5, shed band ±5 % of spot around the flip. " +
+        "IM 12.5 % of margin balance, limit 20 %.",
+    );
+    const explained = byId(passagesOf("why-sol-stop-loss"), "journal:sol/7702").text;
+    expect(explained).toContain("Market then: spot 168.4, chain ATM IV 30d 71.2, GEX regime NEGATIVE");
+    for (const id of NEW_CASES) {
+      for (const p of passagesOf(id)) expect([id, p.id, p.text.includes("DVOL")]).toEqual([id, p.id, false]);
+    }
+  });
+
+  test("the name follows the coin when the route does not give it (an older bot)", () => {
+    const status = { market: { spot: 150, dvol: 60 }, underlying: "SOL" };
+    expect(livePassages("sol", { status })[0].text).toContain("chain ATM IV 30d 60");
+    expect(livePassages("sol", { status: { market: { dvol: 60 } } })[0].text).toContain("chain ATM IV 30d 60");
+    expect(livePassages("eth", { status: { market: { dvol: 60 }, underlying: "ETH" } })[0].text).toContain("DVOL 60");
+    // A journal fact without an instrument takes the bot's coin.
+    const skip = { seq: 1, event: "skipped", at: "2026-12-08T12:00:00Z", plain: "Waits", market: { spot: 2.5, dvol: 70 } };
+    expect(journalPassages("xrp", [skip])[0].text).toContain("spot 2.5, chain ATM IV 30d 70");
+    expect(journalPassages("btc", [skip])[0].text).toContain("spot 2.5, DVOL 70");
+  });
+
+  test("volSourceOf names what Go's marketdata.VolSource names", () => {
+    const go = fs.readFileSync(path.join(process.cwd(), "..", "internal", "marketdata", "chainiv.go"), "utf8");
+    expect(go).toContain(`const ChainIVSource = "${CHAIN_IV_SOURCE}"`);
+    expect(go).toContain(`const DVOLSource = "${DVOL_SOURCE}"`);
+    expect(["BTC", "ETH", "sol", "XRP", "", undefined].map(volSourceOf)).toEqual([DVOL_SOURCE, DVOL_SOURCE, CHAIN_IV_SOURCE, CHAIN_IV_SOURCE, DVOL_SOURCE, DVOL_SOURCE]);
+  });
+
+  test.each(NEW_CASES)("%s: the golden answer passes the guard on its fixture's passages and says its must_say", (id) => {
+    const q = golden.find((g) => g.id === id);
+    expect(check(q.bot.answer, passagesOf(id))).toEqual({ ok: true, reasons: [], details: [] });
+    for (const phrase of q.must_say) expect(q.bot.answer.text).toContain(phrase);
+  });
+});
+
+describe("Scenario: BTC unchanged", () => {
+  test("the ETH-sized and BTC-sized prices read as before: no decimals from 1,000 up", () => {
+    const status = { market: { spot: 3120.46, dvol: 61.25, gamma_flip: 3050.5 }, underlying: "ETH" };
+    expect(livePassages("eth", { status })[0].text).toContain("spot 3,120, DVOL 61.3,");
+    expect(livePassages("eth", { status })[0].text).toContain("gamma flip 3,051,");
   });
 });
 

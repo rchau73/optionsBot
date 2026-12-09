@@ -40,12 +40,18 @@ It answers from the published help, the bot's live page data and the user's own 
   **Live page data** (`livePassages`, `botLive` in `lib/assistant/server.js`): with `bot`, the bot's `/api/status`, `/api/positions` and `/api/strangles/payoff` are read together.
   They are kept `LIVE_CACHE_MS` (10 s) per bot.
   They become these passages:
-  - `live:<bot>/market` holds spot, DVOL, IV percentile, gamma regime and its confirmation, trend, flip and shed band, IM % of margin balance and the limit.
+  - `live:<bot>/market` holds spot, DVOL (chain ATM IV 30d for SOL and XRP), IV percentile, gamma regime and its confirmation, trend, flip and shed band, IM % of margin balance and the limit.
   - One `live:<bot>/leg/<instrument>` per open leg holds side, strike, slot, expiry and days left, qty, entry price and mark.
     It also holds P&L in coin and % of premium as the Positions page shows them, delta, OTM %, the stop-loss mark and its modelled spot level, the delta-exit line, and why a missing leg is held.
 
   The text is plain, from the routes' own fields, nothing recomputed, and a missing figure reads "unknown".
   All of them are sent.
+  **SOL and XRP as the bot has them** (#1027):
+  - spot, strike, gamma flip, stop level and exit line go through `assistantPrice`: no decimals from 1,000 up (BTC and ETH read as before), up to 2 from 10, up to 4 under 10, so an XRP strike of 2.2 never reads "2";
+  - the volatility reading is named as the bot names it: `/api/status`'s `vol_source` for the market now, else `volSourceOf` the underlying;
+    a journal fact and a Why?'s market derive it from their instrument's coin, else the bot's name;
+    SOL and XRP read "chain ATM IV 30d", BTC and ETH "DVOL".
+  - The golden set's `how-sol-market-now`, `why-xrp-open-leg` and `why-sol-stop-loss` check it (`__tests__/assistant-live.test.js`).
 
   **Performance** (#648, `perfPassages`, `botPerformance` in `lib/assistant/server.js`): with `bot`, a question about results (`asksAboutResults`: "this week", "this month", "worst week", "drawdown", "vs holding", "net of fees", "how did I do", "am I up or down"…) also reads the bot's `/api/performance?range=7d` and `?range=30d` together.
   They are kept `PERF_CACHE_MS` (10 s) per bot; a failed read is not cached and leaves the other sources (WARN log).
@@ -54,10 +60,12 @@ It answers from the published help, the bot's live page data and the user's own 
   - the window's dates, the label (live or testnet) and "past results, not a forecast";
   - net P&L after fees in coin and in USD at the window's last spot, and the return on equity;
   - holding the coin over the same window (USD, and 0 % in coin) and the bot's USD return against it;
+  - every amount in the route's `unit` (#1016, `perfUnit`; an older bot without it: `settlementUnit` of its name): a SOL or XRP bot's read USDC in cents, with no USD conversion and no "0 % in coin" line;
   - max drawdown, the worst week with its dates, and the days with no P&L history, named, not filled in.
   Figures are signed and carry their unit as the monitor shows them (`formatCoin`, `formatSignedUSD`, `formatSignedPct`), so a loss reads "−0.00400 BTC" in the same words as a gain.
   An unknown figure reads "unknown" with the route's reason (`equity_reason`, `pct_note`); nothing is recomputed.
   Both stay under `PERF_TOKENS` (700).
+  The other passages were checked for the same coin fallback (#1016): live legs now take `settlementUnit` too; the book, the hedge and the lab show no amount with a unit, and the worst case reads USDC itself (`isUsdcBot`).
 
   **Book now** (#719, `bookPassage`, `botBook` in `lib/assistant/server.js`): with `bot`, a question about why little or nothing is open (`asksAboutIdle`: "nothing open", "not trading", "margin not being used", "unused margin", "more trades", "no positions", "why … waiting"…) also gets one passage, `live:<bot>/book`.
   It reads nothing new: the same `/api/status` and `/api/positions` answers as the live page data (one cached read per bot, `LIVE_CACHE_MS`) and the question's journal passages.
@@ -87,7 +95,7 @@ It answers from the published help, the bot's live page data and the user's own 
   It reads the bot's `GET /api/summary` once, kept `LIVE_CACHE_MS` (10 s) per bot, and quotes its `worst_case`, recomputing nothing.
   It holds:
   - that it is a model of a one-day move (Black–Scholes on each leg's implied volatility), not a limit and not a forecast, and that a larger move can lose more;
-  - the DVOL used and one daily standard deviation as % of spot;
+  - the DVOL used (the chain ATM IV 30d for SOL and XRP, `volSourceOf` in `lib/details.js`, #1027) and one daily standard deviation as % of spot;
   - each scenario of the Worst case page (−3, −2, 0, +2, +3 daily standard deviations): the move of spot in % and the signed result in % of equity, "unknown as a share of equity" when the equity was not read;
   - the worse of the two 3-deviation days (the page's rule: the larger USD loss);
   - with a perpetual open, that the figures include it (its side only) and the two 3-deviation moves on the options alone.

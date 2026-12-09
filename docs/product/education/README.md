@@ -1,6 +1,8 @@
 # In-product education (E11)
 
 Index of the education material.
+- `education-screens.md` (#1028): the spec the E11 prototype is built from: where tips, videos, risk notes and empty states appear, their states, phone and accessibility rules, and the UI stories that follow.
+  - `tests/education_screens_test.go` fails, naming it, on a menu page, video, risk note, event or empty-state panel the spec does not place.
 - `video-storyboards.md`: the how-to videos, one `video.<id>` section each.
 - `comprehension-test.md`: the protocol that measures whether the tips and videos work.
   - `comprehension-example.csv` is a synthetic results table; `scripts/product/comprehension_score.py` scores a round from one (how: `comprehension-test.md` section 6a, #718).
