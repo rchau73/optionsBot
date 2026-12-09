@@ -70,6 +70,15 @@ No finding fails it and it reads no baseline; only a write to `/api` no route an
 It is not in CI: the WebKit browser and its system libraries are a second install of the job, and its run time has not been measured on CI's runner yet; `npm run test:phone` stays Chromium only.
 The ranked findings of a reviewed run go in `docs/product/responsive-a11y-baseline.md` "Content states and the WebKit pass".
 
+### Data use per page
+
+**Data use (#1029), report-only.** Every poller of the monitor goes through `pollWhileVisible` (`lib/poll.js`): while `document.visibilityState` is hidden it asks for nothing, and on return it reads at once, then resumes its interval.
+`npm run test:phone` also runs `e2e/datause.spec.js`: each menu page at 360 px, every response counted for a minute while visible, then for 15 s while hidden (`DATA_USE_WINDOWS_MS` in `e2e/dataUse.js`).
+The page is told it is hidden by a `visibilitychange` event, as a phone's browser in the background does; headless Chromium keeps every tab visible.
+It writes `e2e/data-use-report.json` (git-ignored): per page and state the requests (bot data `/api/bots/…`, other `/api`, assets), bytes and per-minute figures, and `ranked`, heaviest visible page first; the log prints the same ranking as a table.
+It reads no baseline and fails only on a bot data request sent while hidden; the ranking of a reviewed run goes in `docs/product/responsive-a11y-baseline.md` "Data use per page".
+`npm run test:phone -- datause.spec` runs it alone; `__tests__/poll-visibility.test.jsx` covers the loop, the pollers while hidden and the report's helpers in Jest.
+
 ### In CI
 
 **The CI job (#739).** CI's "Phone viewport check" job (`.github/workflows/ci.yml`, `phone`) sets up Go and Node, runs `npx playwright install --with-deps chromium`, then `npm run test:phone`, the full set of widths (Chromium only).

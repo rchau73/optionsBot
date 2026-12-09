@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchBotEvents, fetchBotState, fetchBotTrades, fetchMonitorConfig } from "@/lib/api/bots";
 import { isHedgeEvent } from "@/lib/hedgeWords";
+import { pollWhileVisible } from "@/lib/poll";
 import { mergeTrades } from "@/lib/trades";
 import { STALE_AFTER_SEC, describeEvent, mergeFeed, summarise, totalsByBot } from "@/lib/monitor";
 
@@ -11,8 +12,8 @@ const TRADE_PAGE = 1000; // fetchBotTrades' limit
 const HEDGE_EVENTS = 500; // as many as the bot keeps in memory
 
 /**
- * Polls every configured bot (interval from the server's MONITOR_POLL_MS)
- * and keeps the latest state, a merged activity feed and a session P&L history.
+ * Polls every configured bot (interval from the server's MONITOR_POLL_MS;
+ * paused while the page is hidden, read at once on return: pollWhileVisible) and keeps the latest state, a merged activity feed and a session P&L history.
  * Returns { names, bots, feed, history, trades, tradesComplete, hedgeEvents, error, pollMs }; trades is
  * every open and close per bot from the journals (fetched incrementally);
  * tradesComplete says, per bot, that the last page has been read; hedgeEvents
@@ -60,7 +61,6 @@ export function useMonitor() {
   // Poll every bot.
   useEffect(() => {
     if (!names?.length) return undefined;
-    let timer;
     let stopped = false;
     const controller = new AbortController();
 
@@ -116,13 +116,12 @@ export function useMonitor() {
       setHedgeEvents((prev) => (names.some((n) => prev[n]?.at(-1)?.seq !== hedgeRef.current[n]?.at(-1)?.seq) ? { ...hedgeRef.current } : prev));
       setTradesComplete((prev) => (names.some((n) => prev[n] !== completeRef.current[n]) ? { ...completeRef.current } : prev));
       setPolledAt(Date.now());
-      timer = setTimeout(tick, intervalMs);
     };
-    tick();
+    const stop = pollWhileVisible(tick, intervalMs);
     return () => {
       stopped = true;
       controller.abort();
-      clearTimeout(timer);
+      stop();
     };
   }, [names, intervalMs]);
 

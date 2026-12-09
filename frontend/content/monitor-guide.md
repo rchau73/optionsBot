@@ -14,6 +14,8 @@ A figure the monitor does not have says "unknown" or "not yet" and gives the rea
 Every figure is a fact from the bot's journal or from Deribit, or a labelled estimate.
 Nothing here is a forecast or advice.
 
+A page you are not looking at (another tab, or the phone's browser in the background) asks the bots for nothing, so it uses no data; when you come back it reads at once, and until then the old figures keep their age and their STALE mark.
+
 ## Overview
 
 The first page.
