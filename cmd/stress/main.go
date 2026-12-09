@@ -1032,7 +1032,7 @@ func main() {
 	// The implied-volatility jump (#1024) starts on a decision too (day 2,
 	// 21:00 UTC with -steps 24 or finer; the nearest decision before it otherwise).
 	var ivJump replay.IVJump
-	if strings.HasPrefix(*name, "ivjump") {
+	if isIVJump {
 		ivJump = replay.IVJump{Multiple: *ivJumpMult, Length: time.Duration(*ivJumpHours * float64(time.Hour)),
 			Start: start.Add(time.Duration(*calm+*warm+1)*24*time.Hour + time.Duration(21**steps/24)*24*time.Hour/time.Duration(*steps))}
 		if err := ivJump.Check(); err != nil {
@@ -1107,7 +1107,7 @@ func main() {
 		if on := priceJump != 1; on != jumpOn {
 			jumpOn = on
 			if on {
-				act("IV JUMP (MODEL): every option's price ×%.1f at the same delta for %.0f h", priceJump, *ivJumpHours)
+				act("IV JUMP (MODEL): every option's price ×%.1f at the same delta for %g h", priceJump, ivJump.Length.Hours())
 			} else {
 				act("IV JUMP over: prices back to the model")
 			}
