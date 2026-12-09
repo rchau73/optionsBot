@@ -17,6 +17,8 @@ go run ./cmd/analyze -report data/compare/<time>/report.json   # AI analysis of 
   - `DiffConfigs` lists the differing YAML keys first (flattened leaves; fixed values and `.env` are never compared), every report is headed `Disclaimer` ("Backtested/replayed, not a promise");
   - differing keys `cmd/stress` does not take are listed as `Stress.NotModelled` (`evidence.StressModels` — a new `StressArgs` flag needs its key in `stressKeys`).
   Reads files only; writes `data/compare/<time>/report.md|json`.
+  USDC-settled coins (#949): `Report.Unit` (`config.SettlementCurrency`) is the replay's and the stress's money, used by `report.md` for those sections; the replay's balance is read in it and its replay passes `config.FixedChainIVMinDays` as the bot;
+  - `Load` refuses the backtest with `BacktestRefusal` (a USDC-settled coin, or `CSVUnderlying` another coin's data — ETH on the BTC CSV too) into `Inputs.BacktestNote`, and `RunStress` skips the coin-settled shocks for SOL/XRP (`StressLinearNote`): a plain sentence, never a wrong number.
   `Report.ReplayDays`/`WindowDays` (`replay_days`, `window_days`, #926; pure `ReplayCoverage`) count the window's UTC days with a recorded book, `report.md` says `CoverageLine` ("Replay covered 3 of 7 days", none when no book);
   - `RunLabQueue` copies both into the done record (`ReportCoverage`), the preview refuses a token under `PREVIEW_MIN_REPLAY_DAYS` (`frontend/lib/labpreview.js`) = `LabMinReplayDays` (labstats; `tests/lab_coverage_test.go` pins both).
   The monitor reads them back, read-only: `/api/compare` (#302) and the lab's `/api/lab/runs` (#539, `frontend/lib/lab.js`: headline in percentages, analysis withheld until legal question L10)
@@ -37,7 +39,7 @@ go run ./cmd/analyze -report data/compare/<time>/report.json   # AI analysis of 
     no key, a model error or a failed check leaves the run done with `note: "analysis not written: <reason>"` (not served by the monitor), failed, expired and orphaned requests get no call;
   - `set.go`'s `WriteWith` builds `-set`'s temporary proposed file (also `RunNeighbours`' copies); nothing here writes a shipped config.
   Lab candidates (`candidate.go`, #806, `cmd/labapply`): `BuildCandidate` re-checks a manager's record (the shape of `tests/testdata/lab_applied_record.json`, written by `frontend/lib/labapply.js`) on the bot side, because the file alone is not trusted:
-  - a shipped config only (`CandidateConfigs`), the key in the catalogue (`TunableFor`) or fixed (then `config.Load` refuses it), `RangeReasons` (labvalidate.js's rules), the record's `old` still the shipped value (`StaleReason`),
+  - a shipped config only (`CandidateConfigs`, with SOL's and XRP's since #949, no twin), the key in the catalogue (`TunableFor`) or fixed (then `config.Load` refuses it), `RangeReasons` (labvalidate.js's rules), the record's `old` still the shipped value (`StaleReason`),
     a core policy only with `product_owner_approval` in the record (a person adds it; else `needs_product_owner`), the run's `report.json` readable, then the whole candidate through `config.Load` and `DiffConfigs` (only the recorded keys differ);
   - `EditConfigText` changes the values in the file's text in place (comments and alignment kept, a missing top-level key appended);
   - writes only `COMPARE_DIR/candidates/<id>/`, each file only when its bytes change (a second run rewrites nothing); a refusal removes an older `config.candidate.yaml`; it never edits the record or a shipped config and calls no bot or exchange (`tests/lab_candidate_test.go` checks the imports).

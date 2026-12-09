@@ -127,6 +127,20 @@ A failure names the scenario, the layout (desktop or phone) and the question.
 Each of the issue's scenarios is a `describe`: fresh data shows "as of" and its time under the cards with no warning; old data shows how many minutes old, the bot named and "Do not use them to decide anything.", the figures still on screen and dimmed; an unreachable bot is named while the other bot's lines stay normal; a missing `as_of` reads "time unknown" and counts as old.
 Its guard runs the first-screen plain-words checks (`test/plainWords.js`, #844) on every age line, on every demo scenario and layout.
 
+## Phone parity
+
+**Phone parity (#996, epic E12).** `__tests__/phone-parity.test.jsx` renders `Monitor` on the fixture states of `test/phoneParityStates.js` (the shared result and demo fixtures, plus halted, frozen, held back, stale, bot down and monitor server down) and reads the desktop and phone layouts apart.
+`test/phoneParity.js` is the one inventory: each fact or action of the desktop overview, whether it is a risk item, and its phone status: `on_screen`, `elsewhere` (page and taps from the phone overview) or `missing` (with one recommendation).
+Text only a screen reader gets, and text folded away, does not count as shown.
+The test fails on:
+- a desktop region, heading, button, link or alert that no entry's `covers` matches, naming it;
+- an `on_screen` item the phone overview stops showing, or an `elsewhere` item its page does not show, naming the item and the state;
+- a `missing` item the phone overview now shows, asking for the entry to be updated;
+- width-dependent code under `app/` or `components/` (`sm:hidden`, `sm:block`, `max-sm:`, `PHONE_QUERY`, `matchMedia`) that `WIDTH_BRANCHES` does not list;
+- a committed `docs/product/responsive-phone-parity.md` that differs from the inventory (`UPDATE_PARITY_SHEET=1 npm test -- phone-parity` rewrites it).
+
+An item the desktop overview shows only in a new situation needs a fixture state for it, or the completeness check cannot see it.
+
 ## Accessibility baseline
 
 **Accessibility baseline (#310).** `__tests__/a11y.test.jsx` renders every panel and dialog (and the sign-in form) with test data and runs axe-core (`jest-axe`, helper `test/a11y.js`; colour contrast is left to the browser audit — jsdom has no layout).
