@@ -87,12 +87,15 @@ export function dataUseReport(pages, generatedAt) {
   };
 }
 
-/** The ranking as the Markdown table of docs/product/responsive-a11y-baseline.md. */
+/**
+ * The ranking as the Markdown table of docs/product/responsive-a11y-baseline.md, heaviest first.
+ * A row starts with the page, never a number: rows starting "| <n> |" are the doc's accessibility findings (a11y-tokens.test.js).
+ */
 export function dataUseTable(report) {
   const kb = (bytes) => (bytes / 1024).toFixed(1);
-  const rows = report.ranked.map((r, i) => {
+  const rows = report.ranked.map((r) => {
     const p = report.pages[r.page];
-    return `| ${i + 1} | ${r.page} | ${p.visible.requests_per_min} | ${kb(p.visible.bytes_per_min)} | ${p.hidden.requests_per_min} | ${p.hidden.bot_requests} |`;
+    return `| ${r.page} | ${p.visible.requests_per_min} | ${kb(p.visible.bytes_per_min)} | ${p.hidden.requests_per_min} | ${p.hidden.bot_requests} |`;
   });
-  return ["| Rank | Page | Requests/min visible | KB/min visible | Requests/min hidden | Bot requests hidden |", "| --- | --- | --- | --- | --- | --- |", ...rows];
+  return ["| Page | Requests/min visible | KB/min visible | Requests/min hidden | Bot requests hidden |", "| --- | --- | --- | --- | --- |", ...rows];
 }

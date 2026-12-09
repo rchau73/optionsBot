@@ -194,16 +194,16 @@ No page has a control without a visible focus, and no page's Tab order departs f
 **Data use (#1029), report-only.** `npm run test:phone` opens each menu page at 360 px with a bot chosen (`?bot=btc`, as the menu's links do), counts every response for a minute while visible and for 15 s while hidden, and writes `frontend/e2e/data-use-report.json` (`frontend/docs/testing.md` "Data use per page").
 Measured on 2026-12-09, locally, on `cmd/monitor-demo` (BTC and ETH, simulated data; the monitor's default 1 s refresh), heaviest first:
 
-| Rank | Page | Requests/min visible | KB/min visible | Requests/min hidden | Bot requests hidden |
-| --- | --- | --- | --- | --- | --- |
-| 1 | overview | 949 | 15510.0 | 0 | 0 |
-| 2 | account | 967 | 14589.0 | 0 | 0 |
-| 3 | details | 955 | 14582.2 | 0 | 0 |
-| 4 | positions | 25 | 690.7 | 0 | 0 |
-| 5 | how-it-works | 25 | 74.8 | 0 | 0 |
-| 6 | worst-case | 13 | 68.1 | 0 | 0 |
-| 7 | activity | 5 | 21.8 | 0 | 0 |
-| 8 | income | 2 | 8.6 | 0 | 0 |
+| Page | Requests/min visible | KB/min visible | Requests/min hidden | Bot requests hidden |
+| --- | --- | --- | --- | --- |
+| overview | 949 | 15510.0 | 0 | 0 |
+| account | 967 | 14589.0 | 0 | 0 |
+| details | 955 | 14582.2 | 0 | 0 |
+| positions | 25 | 690.7 | 0 | 0 |
+| how-it-works | 25 | 74.8 | 0 | 0 |
+| worst-case | 13 | 68.1 | 0 | 0 |
+| activity | 5 | 21.8 | 0 | 0 |
+| income | 2 | 8.6 | 0 | 0 |
 
 A hidden page asks for nothing (the metric: 0 requests per minute while hidden).
 The three pages on the every-second poll (`useMonitor`: Overview, Account, Details) read about 15 MB a minute each while visible, about 0.9 GB an hour; every other page reads under 1 MB a minute.

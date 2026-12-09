@@ -335,11 +335,16 @@ describe("the phone run's data use report (e2e/dataUse.js)", () => {
     expect(report.hidden_bot_requests).toBe(1);
     expect(report.window_sec).toEqual({ visible: 60, hidden: 15 });
     expect(dataUseTable(report)).toEqual([
-      "| Rank | Page | Requests/min visible | KB/min visible | Requests/min hidden | Bot requests hidden |",
-      "| --- | --- | --- | --- | --- | --- |",
-      "| 1 | overview | 2 | 20.0 | 0 | 0 |",
-      "| 2 | activity | 1 | 2.0 | 4 | 1 |",
-      "| 3 | income | 1 | 2.0 | 0 | 0 |",
+      "| Page | Requests/min visible | KB/min visible | Requests/min hidden | Bot requests hidden |",
+      "| --- | --- | --- | --- | --- |",
+      "| overview | 2 | 20.0 | 0 | 0 |",
+      "| activity | 1 | 2.0 | 4 | 1 |",
+      "| income | 1 | 2.0 | 0 | 0 |",
     ]);
+  });
+
+  test("the table's rows never start with a number, so the baseline doc's findings tables do not read them", () => {
+    const report = dataUseReport({ overview: { visible: summariseDataUse([], 60_000), hidden: summariseDataUse([], 15_000) } }, "2026-12-09T00:00:00Z");
+    for (const line of dataUseTable(report)) expect(line).not.toMatch(/^\| \d+ \|/);
   });
 });
