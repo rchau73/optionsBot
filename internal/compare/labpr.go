@@ -301,7 +301,7 @@ func labPRHeadline(r *Report) []string {
 }
 
 // amountRe is a currency amount: what a public PR body never holds.
-var amountRe = regexp.MustCompile(`(?i)\$\s?\d|\b\d[\d,.]*\s?(usd|usdc|btc|eth)\b|\b(usd|usdc)\s?\d`)
+var amountRe = regexp.MustCompile(`(?i)\$\s?\d|\b\d[\d,.]*\s?(usd|usdc|btc|eth|sol|xrp)\b|\b(usd|usdc)\s?\d`)
 
 // LabPRPrivacyReasons are the reasons text may not go to the public
 // repository: the person's name as a word, or an amount.
