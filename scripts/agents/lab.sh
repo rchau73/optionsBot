@@ -7,7 +7,10 @@
 #     lock is free (the runner died) — files one bug `[E9] Lab queue stalled: …`
 #     in Triage, as metrics.sh files the agent-health bugs (#755): ids and
 #     times only (lab_queue.py issue), never while one is open;
-#   - no queued request → nothing starts (no run, no model call);
+#   - a done run a stopped runner left with its history running or its AI
+#     analysis pending (#1030) → one runner pass, which writes the analysis
+#     or the note saying why not, so no run silently goes without either;
+#   - no queued request (and none of the above) → nothing starts (no run, no model call);
 #   - the runner's lock (.runner.lock) held → logs that it skipped, starts nothing;
 #   - else one runner pass (scripts/lab_runner.sh from that clone, cmd/labrun:
 #     each queued request goes running, then done with a run id or failed),

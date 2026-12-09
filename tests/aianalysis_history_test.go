@@ -51,6 +51,9 @@ func TestAIAnalysis_DisagreementSaid(t *testing.T) {
 		{"disagreement not said", historyJSON(2, 9), goodAnalysis, aianalysis.KindCaveat},
 		{"disagreement said", historyJSON(2, 9), withSentence(disagreeSentence), ""},
 		{"said without naming the tool", historyJSON(2, 9), withSentence("The 7-day result and the history disagree."), aianalysis.KindCaveat},
+		{"negated", historyJSON(2, 9), withSentence("The replay history does not contradict the 7-day result."), aianalysis.KindCaveat},
+		{"negated, contracted", historyJSON(2, 9), withSentence("The replay history doesn’t disagree with the 7-day result."), aianalysis.KindCaveat},
+		{"unrelated sentence without the history", historyJSON(2, 9), withSentence("In the replay, calls and puts moved in opposite directions."), aianalysis.KindCaveat},
 		{"history agrees", historyJSON(9, 2), goodAnalysis, ""},
 		{"history tied", historyJSON(5, 5), goodAnalysis, ""},
 		{"history not run in any week", historyJSON(0, 0), goodAnalysis, ""},
@@ -64,6 +67,33 @@ func TestAIAnalysis_DisagreementSaid(t *testing.T) {
 			}
 		})
 	}
+	// The backtest's side: its window net_usd against its own history's weeks.
+	backtest := func(baseNet, proposedNet string, better, worse int) []byte {
+		s := string(comparisonJSON(30, `, "window_days": 7`+historyJSON(9, 2)))
+		s = strings.Replace(s, `"stops": 2}`, `"stops": 2, "net_usd": `+baseNet+`}`, 1)
+		s = strings.Replace(s, `"stops": 1}`, `"stops": 1, "net_usd": `+proposedNet+`}`, 1)
+		return []byte(strings.Replace(s, `"better": 6, "worse": 6`, `"better": `+strconv.Itoa(better)+`, "worse": `+strconv.Itoa(worse), 1))
+	}
+	const backtestSaid = "In the backtest the 7-day result and the history disagree."
+	for _, c := range []struct {
+		name     string
+		report   []byte
+		analysis string
+		want     string
+	}{
+		{"backtest better over the window, worse in the history", backtest("100", "250", 2, 9), goodAnalysis, aianalysis.KindCaveat},
+		{"backtest worse over the window, better in the history", backtest("250", "100", 9, 2), goodAnalysis, aianalysis.KindCaveat},
+		{"backtest disagreement said", backtest("100", "250", 2, 9), withSentence(backtestSaid), ""},
+		{"only the replay named", backtest("100", "250", 2, 9), withSentence(disagreeSentence), aianalysis.KindCaveat},
+		{"backtest agrees", backtest("100", "250", 9, 2), goodAnalysis, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := kinds(aianalysis.Check(c.report, c.analysis)); got != c.want {
+				t.Errorf("violations %q, want %q: %v", got, c.want, aianalysis.Check(c.report, c.analysis))
+			}
+		})
+	}
+
 	// A 7-day tie favours no side: nothing to disagree with.
 	tied := strings.Replace(string(comparisonJSON(30, historyJSON(2, 9))), `"net": 0.0151`, `"net": 0.0123`, 1)
 	if vs := aianalysis.Check([]byte(tied), goodAnalysis); len(vs) != 0 {
@@ -96,6 +126,31 @@ func TestAIAnalysis_MissingHistoryWeeksMustBeSaid(t *testing.T) {
 	ok := withSentence("Some weeks are missing from the replay history, so it covers fewer weeks than the window.")
 	if vs := aianalysis.Check(report, ok); len(vs) != 0 {
 		t.Errorf("missing weeks said: %v", vs)
+	}
+	for _, s := range []string{"No weeks are missing from the replay history.", "In the replay history, no week is missing."} {
+		if got := kinds(aianalysis.Check(report, withSentence(s))); got != aianalysis.KindCaveat {
+			t.Errorf("negated %q accepted: %q", s, got)
+		}
+	}
+}
+
+// 12, the history's length, is an allowed figure only when the history was
+// not run; any other report must hold it.
+func TestAIAnalysis_TwelveAllowedOnlyWhenHistoryNotRun(t *testing.T) {
+	notRun := comparisonJSON(30, `, "history_status": {"state": "not_run", "reason": "timed out"}`)
+	if vs := aianalysis.Check(notRun, withSentence(notRunSentence)); len(vs) != 0 {
+		t.Errorf("not run: %v", vs)
+	}
+	invented := withSentence("The replay had 12 stops.")
+	for name, report := range map[string][]byte{"no history": comparisonJSON(30, ""), "history written": comparisonJSON(30, historyJSON(5, 5))} {
+		vs := aianalysis.Check(report, invented)
+		caught := slices.ContainsFunc(vs, func(v aianalysis.Violation) bool { return v.Kind == aianalysis.KindNumber && v.Text == "12" })
+		if name == "no history" && !caught {
+			t.Errorf("%s: an invented 12 accepted: %v", name, vs)
+		}
+		if name == "history written" && caught {
+			t.Errorf("%s: 12 is history.weeks, yet rejected: %v", name, vs)
+		}
 	}
 }
 

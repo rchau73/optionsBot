@@ -29,9 +29,11 @@ Four sections, in this order, in plain words:
 - No advice or return promise: the phrases in `aianalysis.BannedPhrases` ("guarantee", "will earn", "you should", "risk-free", "expected profit", "apply this change", …), matched case-insensitively even when negated.
 - Thin data is admitted: when a tool (`backtest`, `replay`) ran with fewer than `aianalysis.MinTrades` (10) trades in either setting, one sentence names the tool and says "I can't tell from this run" or that the result is uncertain (also "too few", "thin", "not enough", "fragile"). The same for missing days: a sentence with "missing" and such a word.
 - The history is admitted too (#1030, `missing_caveat`):
-  - when a tool's 7-day net return (`net_usd` for the backtest, `net` for the replay, proposed against current) favours one side and its history's weeks `better` and `worse` favour the other, one sentence names the tool and says they disagree ("disagree", "contradict", "opposite", "point the other way"); a tie on either side favours nothing;
+  - when a tool's net return over the report's window (`window_days`, 7 from the lab; `net_usd` for the backtest, `net` for the replay, proposed against current) favours one side and its history's weeks `better` and `worse` favour the other,
+    one sentence names the tool and the "history" and says they disagree ("disagree", "contradict", "opposite", "point the other way"); a tie on either side favours nothing;
   - when a tool's history has `missing` weeks, one sentence names the tool and the weeks as "missing" or "no data";
-  - when `history_status` is `not_run`, one sentence says the history was "not run" (`12`, the history's length, is then always an allowed figure).
+  - a negated sentence does not count ("does not contradict", "no weeks are missing");
+  - when `history_status` is `not_run`, one sentence says the history was "not run" (`12`, the history's length, is then an allowed figure; in any other report a `12` must be a value of the report).
 - No forward-looking return statement; no "you should".
 
 ## Checker

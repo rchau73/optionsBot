@@ -59,7 +59,7 @@ go run ./cmd/analyze -report data/compare/<time>/report.json   # AI analysis of 
   - the run is published done with `history_note` `HistoryRunning`, report.json's `history_status` running (`MarkHistory`) and `analysis_pending`; a stopped runner's pass is marked not run by the next pass;
   - the analysis runs after the pass (#1030, `analyzeRun`, one call): it reads the history, or `history_status` not_run,
     and `aianalysis.Check` asks it to say a 7-day/history disagreement, missing weeks and a history not run;
-    a run left `analysis_pending` by a stopped runner gets the call (or `NoAnalysisStep`'s note) on the next pass;
+    a run left `analysis_pending` by a stopped runner gets the call (or `NoAnalysisStep`'s note) on the next pass, which the tick's `lab.sh` starts for it even with nothing queued (`lab_queue.py` `unsettled`);
   - `CommandRunner` (cmd/labrun) kills the whole process group at the limit, `go run`'s child too; a backtest span without a CSV day is an error, so such a week is missing, never a tie;
   - a failure or time-out leaves the run done with `history_note` and `history_status` not_run, a success sets `history_weeks`; `HistoryLine` is the one line of `cmd/labpr`'s body and the follow-up; `lib/lab.js` `historyOf` serves it in percentages (`tests/lab_history_test.go`).
   The lab's stress block (`labstress.go`, #998): `lib/lab.js` `stressOf` serves each standard shock's current and proposed return, lowest equity and highest MM in %, `book_at` and `not_modelled` with catalogue titles;
