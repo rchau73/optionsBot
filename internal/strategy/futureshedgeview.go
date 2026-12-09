@@ -65,6 +65,9 @@ type HedgeView struct {
 	Breakout          *BreakoutState `json:"breakout,omitempty"`
 	BreakoutTargetUSD float64        `json:"breakout_target_usd,omitempty"`
 	BreakoutSharePct  float64        `json:"breakout_share_pct,omitempty"`
+	// BreakoutReadAt: when the daily candles behind Breakout were last read
+	// (a failed read keeps the last ones): the monitor hides old lines (#1036).
+	BreakoutReadAt *time.Time `json:"breakout_read_at,omitempty"`
 	// Testnet: the hedge is only ever on a test account's prices.
 	Testnet bool `json:"testnet"`
 	// The real perpetual's closed result and fees (coin, from the ledger).
@@ -122,6 +125,9 @@ func (s *Strategy) hedgeView(now time.Time) HedgeView {
 	if v.Method == hedge.MethodBreakout && s.fh.bo.state.Days > 0 {
 		st := s.fh.bo.state
 		v.Breakout, v.BreakoutTargetUSD, v.BreakoutSharePct = &st, s.fh.bo.target, config.FixedBreakoutHedgeSharePct
+		if at := s.fh.bo.readAt; !at.IsZero() {
+			v.BreakoutReadAt = &at
+		}
 	}
 	// The real perpetual is only read while the mode is on; what a failed
 	// close left open still counts.

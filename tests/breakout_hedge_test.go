@@ -69,6 +69,38 @@ func TestBreakout_ConfirmedUpsideBreakoutFlips(t *testing.T) {
 	}
 }
 
+// The chart's data (#1036): every change of side in the replay, and an upside
+// breakout still waiting for its next-day confirmation.
+func TestBreakout_SignalsAndPendingConfirmation(t *testing.T) {
+	closes := append(append([]float64(nil), s1...), 74, 73, 72, 71, 85, 71, 70, 69, 68, 67, 90, 92)
+	st := strategy.BreakoutHedgeState(breakoutDays(breakoutStart, closes), orders.DailyClose{}, strategy.DefaultBreakoutParams())
+	want := []strategy.BreakoutSignal{
+		{Date: breakoutStart.AddDate(0, 0, 21), Side: -1, Event: strategy.BreakoutOpen, Price: 75},
+		{Date: breakoutStart.AddDate(0, 0, 33), Side: 1, Event: strategy.BreakoutFlip, Price: 92},
+	}
+	if len(st.Signals) != len(want) {
+		t.Fatalf("want signals %+v, got %+v", want, st.Signals)
+	}
+	for i, w := range want {
+		if g := st.Signals[i]; !g.Date.Equal(w.Date) || g.Side != w.Side || g.Event != w.Event || g.Price != w.Price {
+			t.Errorf("signal %d: want %+v, got %+v", i, w, g)
+		}
+	}
+	if st.ConfirmHigh != 0 {
+		t.Errorf("the confirmed breakout waits for nothing, got confirm_high %v", st.ConfirmHigh)
+	}
+	// One day earlier: the close of 90 broke out and waits for a close above that day's high (91).
+	st = strategy.BreakoutHedgeState(breakoutDays(breakoutStart, closes[:len(closes)-1]), orders.DailyClose{}, strategy.DefaultBreakoutParams())
+	if st.Side != -1 || st.ConfirmHigh != 91 || len(st.Signals) != 1 {
+		t.Fatalf("want still short, waiting for a close above 91, one signal; got %+v", st)
+	}
+	// No breakout: no signal, nothing waiting.
+	st = strategy.BreakoutHedgeState(breakoutDays(breakoutStart, s1[:21]), orders.DailyClose{}, strategy.DefaultBreakoutParams())
+	if len(st.Signals) != 0 || st.ConfirmHigh != 0 {
+		t.Errorf("no breakout: want no signal, got %+v", st)
+	}
+}
+
 // The emergency stop flips at the stop, or at the open when the day gaps past it.
 func TestBreakout_EmergencyStopFlips(t *testing.T) {
 	for _, tc := range []struct {
@@ -184,6 +216,16 @@ func TestBreakoutHedge_ShortSignalSellsHalfTheBalance(t *testing.T) {
 	fills := f.journal.hedgeChanges(orders.HedgeFill)
 	if len(fills) != 1 || !strings.Contains(fills[0].Detail, "breakout signal: short") {
 		t.Errorf("one hedge_fill naming the breakout signal, got %+v", fills)
+	}
+	// GET /api/hedge's view (#1036): the lines, the signal history and when the candles were read.
+	eventually(t, 2*time.Second, "hedge view with the breakout", func() bool {
+		v := f.strat.HedgeState()
+		return v.Breakout != nil && v.BreakoutReadAt != nil
+	})
+	v := f.strat.HedgeState()
+	if v.Method != hedge.MethodBreakout || v.Breakout.Side != -1 || len(v.Breakout.Signals) != 1 || v.Breakout.Signals[0].Event != strategy.BreakoutOpen ||
+		v.Breakout.Support != 0 || v.Breakout.Resistance <= 0 {
+		t.Errorf("view: want breakout short with one open signal, a resistance and no support (broken), got %+v", v.Breakout)
 	}
 }
 
