@@ -40,6 +40,16 @@ It shows "N of base", the share, the people by weeks since their last visit (1, 
 Counts only: no id or name, as the rest of the report.
 No new page, so the menu (`lib/menu.js`) and its test do not change.
 
+### Notification bell (Q3, #1005)
+
+The Q3 card ends with **Notification bell**, read from the report's `bell` block (`usage.Bell`, event plan §11) by `bellView` in `lib/analytics/usageView.js`.
+- One line per week, the report's week and the 3 before, oldest first: "opened by N of active people (share) · followed by N (share) · follows: kind n, …".
+- Under 10 active people (`min_users`) the report gives no share, so none is shown, with a `too few to judge` text badge.
+- A week with no events reads "no events", never 0.
+- Under the lines, the report's "Needs you items acted on within 7 days" sentence (`not measured` and why).
+- A report written before #1005 has no `bell`: the card says it has no notification bell figures (`BELL_ABSENT`).
+Counts and shares only, as the report wrote them; no new page, so the menu does not change.
+
 ### Activation in the first day (Q2, Q4, #620)
 
 `components/ActivationCard.jsx` reads the report's `activation` block (`usage.Activation`, event plan §8) and follows "Stopped coming back" in the cards' grid.

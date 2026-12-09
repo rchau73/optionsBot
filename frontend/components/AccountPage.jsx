@@ -1,6 +1,7 @@
 "use client";
 
 import Header from "./Header";
+import AccountAccessCard from "./AccountAccessCard";
 import AccountPanel from "./AccountPanel";
 import AnalyticsConsentSettings from "./AnalyticsConsentSettings";
 import FuturesHedge from "./FuturesHedge";
@@ -13,7 +14,7 @@ import { pickAccount, riskRows, unmanagedPositions } from "@/lib/account";
  * The Account page (#394, `/account?bot=<name>`): the shared Deribit account
  * that moved off the overview — balances, the margin policy per bot with
  * Rebalance and its badge, the IM / MM meters — and the positions no bot
- * manages. The account is shared by every bot, so every bot's policy row is
+ * manages, and the accounts the signed-in person may act on (#968). The account is shared by every bot, so every bot's policy row is
  * shown; ?bot= only keeps the menu's choice. Rebalance keeps its roles and
  * confirmation (the proxy and the bot decide).
  */
@@ -35,6 +36,7 @@ export function AccountView({ bots, error = null, polledAt }) {
           <h1 className="mb-2 text-lg font-bold">Account &amp; collateral (shared by all bots)</h1>
           <AccountPanel account={account} risk={risk} />
         </section>
+        <AccountAccessCard />
         <section aria-label="Futures hedge experiment" className="rounded-lg border border-line bg-panel p-3">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">Futures hedge (experiment, testnet)</h2>
           <div className="grid gap-3 lg:grid-cols-2">

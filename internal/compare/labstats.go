@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"optionsbot/internal/evidence"
 )
 
 // The lab's usage report (#824, epic E9, cmd/labstats): how the lab is used
@@ -31,6 +33,12 @@ const LabStatsDays = 28
 const (
 	LabTargetDonePct       = 90.0
 	LabTargetMedianMinutes = 30.0
+	// LabTargetFullStressPct (#998): done runs with every standard shock run
+	// for both configs, an assumption to confirm after four weeks.
+	LabTargetFullStressPct = 90.0
+	// LabTargetFullFragilityPct (#1017): done runs that changed a number
+	// setting with every changed number checked for fragility, an assumption.
+	LabTargetFullFragilityPct = 90.0
 )
 
 // LabMinReplayDays is the fewest days of the 7 the replay must cover for a
@@ -149,12 +157,36 @@ type LabStats struct {
 	CorePolicyRefused int              `json:"core_policy_refused"`
 	AnalysesWritten   int              `json:"analyses_written"`
 	// Replay coverage of the done runs (#926), from the done records.
-	ThinReplay    int               `json:"thin_replay"`             // under LabMinReplayDays: no confirm token
-	ThinReplayPct float64           `json:"thin_replay_pct_of_done"` // of all done runs
-	FullReplay    int               `json:"full_replay"`             // every day of the window replayed
-	FullReplayPct float64           `json:"full_replay_pct_of_done"` // the metric of #926
-	ReplayUnknown int               `json:"replay_unknown"`          // done before #926: no count
-	Targets       []LabTargetResult `json:"targets"`
+	ThinReplay    int     `json:"thin_replay"`             // under LabMinReplayDays: no confirm token
+	ThinReplayPct float64 `json:"thin_replay_pct_of_done"` // of all done runs
+	FullReplay    int     `json:"full_replay"`             // every day of the window replayed
+	FullReplayPct float64 `json:"full_replay_pct_of_done"` // the metric of #926
+	ReplayUnknown int     `json:"replay_unknown"`          // done before #926: no count
+	// The 12-week history (#982), from the done records: the median run
+	// time of the done runs before the history pass and of those with it
+	// (tried, written or not), against LabTargetMedianMinutes; the runs whose
+	// backtest history ran in every week (the metric) and those without one.
+	MedianMinutesBeforeHistory *float64 `json:"median_minutes_before_history"` // nil: no such run
+	MedianMinutesWithHistory   *float64 `json:"median_minutes_with_history"`
+	FullHistory                int      `json:"full_history"`             // backtest history LabHistoryWeeks of LabHistoryWeeks
+	FullHistoryPct             float64  `json:"full_history_pct_of_done"` // of all done runs
+	HistoryNotRun              int      `json:"history_not_run"`          // the pass was tried and failed
+	HistoryRunning             int      `json:"history_running"`          // the pass is still running: in neither median
+	// The stress shocks (#998), from the done records: the runs with every
+	// standard shock run for both configs (the metric, target
+	// LabTargetFullStressPct) and those recorded before the count.
+	FullStress    int     `json:"full_stress"`
+	FullStressPct float64 `json:"full_stress_pct_of_done"` // of all done runs
+	StressUnknown int     `json:"stress_unknown"`          // done before #998: no count
+	// The fragility check (#1017), from the done records: of the done runs
+	// that changed a number setting, those with every changed number checked
+	// (the metric, target LabTargetFullFragilityPct); runs recorded before the
+	// count are counted apart, in neither.
+	FragilityRuns    int               `json:"fragility_runs"` // done runs with a changed number and a count
+	FullFragility    int               `json:"full_fragility"`
+	FullFragilityPct float64           `json:"full_fragility_pct"` // of FragilityRuns
+	FragilityUnknown int               `json:"fragility_unknown"`  // done before #1017, or no check: no count
+	Targets          []LabTargetResult `json:"targets"`
 }
 
 // LabManagerWeek is one manager's requests in one ISO week, under a short hash.
@@ -186,7 +218,7 @@ func ComputeLabStats(f LabUsageFiles, now time.Time, days int) LabStats {
 	to := now.UTC()
 	s := LabStats{From: to.AddDate(0, 0, -days), To: to, Days: days, Unreadable: f.Unreadable,
 		AppliedUnreadable: f.AppliedUnreadable, DroppedUnreadable: f.DroppedUnreadable, PerManagerWeek: []LabManagerWeek{}}
-	var minutes []float64
+	var minutes, before, with []float64
 	perWeek := map[LabManagerWeek]int{}
 	managers := map[string]bool{}
 	for _, r := range f.Requests {
@@ -198,7 +230,23 @@ func ComputeLabStats(f LabUsageFiles, now time.Time, days int) LabStats {
 		switch r.Status {
 		case StatusDone:
 			s.Done++
-			minutes = append(minutes, r.UpdatedAt.Sub(r.RequestedAt).Minutes())
+			took := r.UpdatedAt.Sub(r.RequestedAt).Minutes()
+			minutes = append(minutes, took)
+			switch {
+			case r.HistoryNote == HistoryRunning:
+				// Its UpdatedAt is before the pass: in neither median.
+				s.HistoryRunning++
+			case r.HistoryWeeks == nil && r.HistoryNote == "":
+				before = append(before, took)
+			case r.HistoryWeeks == nil:
+				with = append(with, took)
+				s.HistoryNotRun++
+			default:
+				with = append(with, took)
+				if *r.HistoryWeeks >= LabHistoryWeeks {
+					s.FullHistory++
+				}
+			}
 			if f.Applied[r.RunID] {
 				s.Recorded++
 				if f.CorePolicyRefused[r.RunID] {
@@ -219,6 +267,22 @@ func ComputeLabStats(f LabUsageFiles, now time.Time, days int) LabStats {
 			}
 			if r.ReplayDays != nil && r.WindowDays != nil && *r.WindowDays > 0 && *r.ReplayDays >= *r.WindowDays {
 				s.FullReplay++
+			}
+			switch all := len(evidence.StandardShocks); {
+			case r.StressShocksBase == nil || r.StressShocksProposed == nil:
+				s.StressUnknown++
+			case *r.StressShocksBase >= all && *r.StressShocksProposed >= all:
+				s.FullStress++
+			}
+			switch {
+			case r.FragilityChecked == nil || r.FragilityMissed == nil:
+				s.FragilityUnknown++
+			case *r.FragilityChecked+*r.FragilityMissed == 0: // no number changed: nothing to check
+			default:
+				s.FragilityRuns++
+				if *r.FragilityMissed == 0 {
+					s.FullFragility++
+				}
 			}
 		case StatusFailed:
 			s.Failed++
@@ -252,12 +316,32 @@ func ComputeLabStats(f LabUsageFiles, now time.Time, days int) LabStats {
 	s.Decided = s.Recorded + s.Dropped
 	s.DecidedPctOfDone = pctOf(s.Decided, s.Done)
 	s.ThinReplayPct, s.FullReplayPct = pctOf(s.ThinReplay, s.Done), pctOf(s.FullReplay, s.Done)
-	if len(minutes) > 0 {
-		m := math.Round(median(minutes)*10) / 10
-		s.MedianMinutes = &m
-	}
+	s.FullHistoryPct = pctOf(s.FullHistory, s.Done)
+	s.FullStressPct = pctOf(s.FullStress, s.Done)
+	s.FullFragilityPct = pctOf(s.FullFragility, s.FragilityRuns)
+	s.MedianMinutes, s.MedianMinutesBeforeHistory, s.MedianMinutesWithHistory = medianMinutes(minutes), medianMinutes(before), medianMinutes(with)
 	s.Targets = labTargets(s)
 	return s
+}
+
+// medianMinutes is the median to one decimal; nil for none.
+func medianMinutes(xs []float64) *float64 {
+	if len(xs) == 0 {
+		return nil
+	}
+	m := math.Round(median(xs)*10) / 10
+	return &m
+}
+
+// minutesText is a median against the 30-minute target, in words.
+func minutesText(m *float64) string {
+	switch {
+	case m == nil:
+		return "no finished run"
+	case *m <= LabTargetMedianMinutes:
+		return num(*m) + " min (target met)"
+	}
+	return num(*m) + " min (target not met)"
 }
 
 func labTargets(s LabStats) []LabTargetResult {
@@ -271,7 +355,17 @@ func labTargets(s LabStats) []LabTargetResult {
 		met := *s.MedianMinutes <= LabTargetMedianMinutes
 		fast.Met = &met
 	}
-	return []LabTargetResult{done, fast}
+	stress := LabTargetResult{Name: "done runs with every stress shock run for both configs", Want: ">= " + num(LabTargetFullStressPct) + " %"}
+	if s.Done > 0 {
+		met := s.FullStressPct >= LabTargetFullStressPct
+		stress.Met = &met
+	}
+	fragility := LabTargetResult{Name: "done runs with every changed number checked for fragility", Want: ">= " + num(LabTargetFullFragilityPct) + " %"}
+	if s.FragilityRuns > 0 {
+		met := s.FullFragilityPct >= LabTargetFullFragilityPct
+		fragility.Met = &met
+	}
+	return []LabTargetResult{done, fast, stress, fragility}
 }
 
 func pctOf(n, of int) float64 {
@@ -314,6 +408,15 @@ func LabStatsMarkdown(s LabStats) string {
 	fmt.Fprintf(&b, "| Done runs replayed on under %d days (no confirm token) | %d of %d (%s %%) |\n", LabMinReplayDays, s.ThinReplay, s.Done, num(s.ThinReplayPct))
 	fmt.Fprintf(&b, "| Done runs replayed on every day of their window | %d of %d (%s %%) |\n", s.FullReplay, s.Done, num(s.FullReplayPct))
 	fmt.Fprintf(&b, "| Done runs with no replay count (before #926) | %d |\n", s.ReplayUnknown)
+	fmt.Fprintf(&b, "| Median time to a finished run, before the 12-week history (target %s min) | %s |\n", num(LabTargetMedianMinutes), minutesText(s.MedianMinutesBeforeHistory))
+	fmt.Fprintf(&b, "| Median time to a finished run, with the 12-week history (target %s min) | %s |\n", num(LabTargetMedianMinutes), minutesText(s.MedianMinutesWithHistory))
+	fmt.Fprintf(&b, "| Done runs with a backtest history of %d of %d weeks | %d of %d (%s %%) |\n", LabHistoryWeeks, LabHistoryWeeks, s.FullHistory, s.Done, num(s.FullHistoryPct))
+	fmt.Fprintf(&b, "| Done runs whose history pass failed | %d |\n", s.HistoryNotRun)
+	fmt.Fprintf(&b, "| Done runs whose history pass is still running (in neither median) | %d |\n", s.HistoryRunning)
+	fmt.Fprintf(&b, "| Done runs with all %d stress shocks run for both configs | %d of %d (%s %%) |\n", len(evidence.StandardShocks), s.FullStress, s.Done, num(s.FullStressPct))
+	fmt.Fprintf(&b, "| Done runs with no stress count (before #998) | %d |\n", s.StressUnknown)
+	fmt.Fprintf(&b, "| Done runs with every changed number checked for fragility | %d of %d (%s %%) |\n", s.FullFragility, s.FragilityRuns, num(s.FullFragilityPct))
+	fmt.Fprintf(&b, "| Done runs with no fragility count (before #1017) | %d |\n", s.FragilityUnknown)
 	b.WriteString("\n| Week | Manager | Requests |\n|---|---|---|\n")
 	for _, m := range s.PerManagerWeek {
 		fmt.Fprintf(&b, "| %s | %s | %d |\n", m.Week, m.Manager, m.Requests)

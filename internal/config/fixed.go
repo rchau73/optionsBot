@@ -62,6 +62,22 @@ const (
 	FixedFuturesHedgeUnfilledCycles = 3  // cycles in a row with a hedge due and no fill: the shed is back (hedge_unavailable)
 	FixedFuturesHedgeRecheckMinutes = 10 // a halted hedge looks again this often (hedge_halted)
 	FixedFuturesHedgeMaxIndexGapPct = 1  // live: no hedge order priced more than this % from the index (hedge_price_away)
+	// The breakout method of the futures hedge (the product owner's go, 2026-12-08), rule constants too:
+	// always one side, flipped on an opposite swing breakout of the daily candles (mainnet perpetual) or at an emergency
+	// stop; studied on TradingView and in Python on Binance 1D 2017–2026 (Calmar 1.02, worst trade −25 %).
+	FixedBreakoutSwingBars      = 5    // a swing high/low beats this many daily highs/lows on each side (also with the trend)
+	FixedBreakoutHedgeSharePct  = 50   // the perpetual's notional: this % of the margin balance, long or short
+	FixedBreakoutEmergencyPct   = 25   // a trade this % against its entry flips at once (10–20 % whipsawed)
+	FixedBreakoutHistoryDays    = 500  // daily candles read to rebuild the signal (pure, so restarts need no state)
+	FixedBreakoutRefreshMinutes = 15   // the candles are read again this often
+	FixedBreakoutConfirmUp      = true // an upside breakout needs the next day to close above the breakout day's high
+	FixedBreakoutConfirmDown    = false
+	// ETH's rule set (#1040, ETH grid of 200 configurations: CAGR÷DD 1.10 vs 0.50 for the flip): both breakouts
+	// confirmed, a stop at the opposite swing capped at this % from the entry and trailed to each new swing in favour,
+	// an exit at the close of the 2nd new swing in favour, flat between trades; no emergency flip.
+	FixedBreakoutETHConfirmDown = true
+	FixedBreakoutETHStopCapPct  = 15
+	FixedBreakoutETHExitSwings  = 2
 	// A rule constant, never a YAML key (no Config field, so BTC's and ETH's
 	// effective settings are unchanged): a coin without DVOL (SOL, XRP) reads
 	// its chain's 30-day ATM IV, and while that has fewer daily closes than

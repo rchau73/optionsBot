@@ -89,6 +89,69 @@ func TestConnTracker_CountsResetAtUTCMidnight(t *testing.T) {
 	}
 }
 
+// #966: mvp's 0 drops six minutes after a deploy were read as "clean" beside
+// stable's 26 over 13 hours. The counts say what window they cover: the later
+// of the gateway's start and the UTC midnight.
+func TestConnTracker_CountingSinceIsTheWindowTheCountsCover(t *testing.T) {
+	midnight := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	restartedToday := time.Date(2026, 12, 2, 11, 54, 0, 0, time.UTC)
+	cases := []struct {
+		name    string
+		started time.Time // zero = Start never called
+		now     time.Time
+		want    time.Time
+	}{
+		{"started today: since the start", restartedToday, restartedToday.Add(6 * time.Minute), restartedToday},
+		{"started yesterday: since midnight", midnight.Add(-13 * time.Hour), midnight.Add(12 * time.Hour), midnight},
+		{"started exactly at midnight", midnight, midnight.Add(time.Hour), midnight},
+		{"next day after a start today: the new midnight", restartedToday, midnight.Add(25 * time.Hour), midnight.Add(24 * time.Hour)},
+		{"never started: the whole UTC day", time.Time{}, restartedToday, midnight},
+		{"a non-UTC clock: still the UTC midnight", time.Time{}, restartedToday.In(time.FixedZone("UTC-3", -3*3600)), midnight},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var tr gw.ConnTracker
+			if !c.started.IsZero() {
+				tr.Start(c.started)
+			}
+			if got := tr.Stats(c.now).CountingSince; !got.Equal(c.want) {
+				t.Errorf("counting_since = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// Drop returns the day's count, which the read-error log line carries (#966).
+func TestConnTracker_DropReturnsTheDaysCount(t *testing.T) {
+	var tr gw.ConnTracker
+	day := time.Date(2026, 12, 2, 23, 59, 0, 0, time.UTC)
+	if n := tr.Drop(day, "EOF"); n != 1 {
+		t.Errorf("first drop = %d, want 1", n)
+	}
+	if n := tr.Drop(day.Add(10*time.Second), "EOF"); n != 2 {
+		t.Errorf("second drop = %d, want 2", n)
+	}
+	if n := tr.Drop(day.Add(2*time.Minute), "EOF"); n != 1 {
+		t.Errorf("first drop of the next UTC day = %d, want 1", n)
+	}
+}
+
+// A real gateway counts from its creation, so a fresh process's 0 reads as
+// "0 in minutes", not "0 all day".
+func TestGateway_CountingSinceIsItsStart(t *testing.T) {
+	before := time.Now()
+	g := gw.New(testGatewayConfig())
+	after := time.Now()
+	since := g.ConnStats().CountingSince
+	midnight := after.UTC().Truncate(24 * time.Hour)
+	if since.Before(before) && !since.Equal(midnight) {
+		t.Errorf("counting_since = %v, want the gateway's start (%v–%v)", since, before, after)
+	}
+	if since.After(after) {
+		t.Errorf("counting_since = %v is after the gateway was created (%v)", since, after)
+	}
+}
+
 func TestConnTracker_ZeroValue(t *testing.T) {
 	var tr gw.ConnTracker
 	s := tr.Stats(time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC))

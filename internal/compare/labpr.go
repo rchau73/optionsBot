@@ -240,16 +240,13 @@ func LabPRBody(st CandidateStatus, settingsTable string, r *Report, files []LabP
 	for _, line := range labPRHeadline(r) {
 		fmt.Fprintf(&b, "- %s\n", line)
 	}
+	fmt.Fprintf(&b, "- %s\n", HistoryLine(r.History))
+	for _, line := range labPRStress(r.Stress) {
+		fmt.Fprintf(&b, "%s\n", line)
+	}
 	b.WriteString("\n## Fragility\n\n")
-	switch n := r.Neighbours; {
-	case n == nil:
-		b.WriteString("- no fragility check was run for this setting\n")
-	case len(n.Cliffs) == 0:
-		b.WriteString("- no fragile spot near the proposed value (±10/20 %)\n")
-	default:
-		for _, c := range n.Cliffs {
-			fmt.Fprintf(&b, "- fragile: %s\n", c.Detail)
-		}
+	for _, line := range FragilityLines(r) {
+		fmt.Fprintf(&b, "- %s\n", line)
 	}
 	b.WriteString("\n## Risks\n\n")
 	for _, risk := range st.Risks {
@@ -258,6 +255,29 @@ func LabPRBody(st CandidateStatus, settingsTable string, r *Report, files []LabP
 	fmt.Fprintf(&b, "\n## Approval\n\n%s\n\n", LabPRMergeLine)
 	b.WriteString("_Opened by cmd/labpr (#862) from the lab candidate; the generated files (effective-config goldens, parameter docs) were rewritten by scripts/regen.sh._\n")
 	return b.String()
+}
+
+// FragilityLines are the fragility check in plain lines (#1017): per checked
+// setting, no fragile spot or each cliff; per setting not checked, the
+// reason; one line when no check was run.
+func FragilityLines(r *Report) []string {
+	if !r.FragilityAsked() {
+		return []string{"no fragility check was run for this setting"}
+	}
+	var out []string
+	for _, n := range r.FragilityChecks() {
+		if len(n.Cliffs) == 0 {
+			out = append(out, fmt.Sprintf("`%s`: no fragile spot near the proposed value (±10/20 %%)", n.Key))
+			continue
+		}
+		for _, c := range n.Cliffs {
+			out = append(out, fmt.Sprintf("`%s` fragile: %s", n.Key, c.Detail))
+		}
+	}
+	for _, nc := range r.NeighboursNotChecked {
+		out = append(out, fmt.Sprintf("`%s` not checked: %s", nc.Key, nc.Reason))
+	}
+	return out
 }
 
 // labPRHeadline is each run's return, worst week and largest drawdown,

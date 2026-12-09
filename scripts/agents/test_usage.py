@@ -489,6 +489,22 @@ class UsageScript(unittest.TestCase):
         self.assertEqual(runs[0]["agent"], "usage")
         self.assertEqual(runs[1]["outcome"], "posted")
 
+    def test_scenario_the_comment_ends_with_the_whats_new_coverage(self):
+        # Three releases in 90 days: one with a note delivered, one whose draft found
+        # nothing visible (release.sh's $state/notes), one missing; one older is left out.
+        now = dt.datetime.now(dt.timezone.utc)
+        ago = lambda d: (now - dt.timedelta(days=d)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        write(self.t("envs", "history", "promotions.tsv"),
+              f"{ago(200)}\tv0.0.9\ta\n{ago(30)}\tv0.1.0\tb\n{ago(20)}\tv0.1.1\tc\n{ago(10)}\tv0.1.2\td\n")
+        write(self.t("envs", "history", "releases", "v0.1.0.md"), "---\ndate: x\ntitle: y\n---\nz\n")
+        write(self.t("repo", "data", "agents", "release", "notes", "v0.1.1.json"), json.dumps({"visible": 0}))
+        self.events("mvp")
+        self.run_script()
+        comments = self.files("comment-")
+        self.assertEqual(len(comments), 1, self.output)
+        self.assertIn("**What's new notes** (#979): 3 release(s) in the last 90 days, 1 with a note, "
+                      "1 with nothing a person sees, 1 missing a note.", comments[0])
+
     def test_scenario_the_marker_exists_nothing_runs_nothing_posted(self):
         self.events("mvp")
         write(self.t("repo", "data", "agents", "usage", self.week + ".done"), "x\n")

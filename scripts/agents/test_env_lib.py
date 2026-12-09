@@ -95,6 +95,15 @@ class EnvCheck(unittest.TestCase):
         self._write(os.path.join(d, ".env"), "\n".join(lines) + "\n")
         return d
 
+    def test_env_bots_is_the_stack_s_bots(self):
+        # #1004: one list for the evidence, the backup and the recording check.
+        self.assertEqual(self._bash("env_bots stable").stdout.strip(), "btc eth")
+        self._linear()
+        self.assertEqual(self._bash("env_bots mvp").stdout.strip(), "btc eth sol xrp")
+        self._linear(flag="0")
+        self.assertEqual(self._bash("env_bots mvp").stdout.strip(), "btc eth")
+        self.assertEqual(self._bash("env_bots nowhere").stdout.strip(), "btc eth")  # no deploy.env: BTC and ETH
+
     def test_linear_bots_on_their_own_accounts_pass(self):
         self._linear()
         r = self._bash("env_check mvp")

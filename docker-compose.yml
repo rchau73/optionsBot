@@ -103,6 +103,8 @@ services:
       # Analytics (#193): events.jsonl beside auth.db, only with consent and a
       # salt; the deployment and version tag each event (no account, no amount).
       - ANALYTICS_SALT=${ANALYTICS_SALT:-}
+      # Anonymous weekly count of exit reasons (#947, surveys.md §3): "on" only once counsel answers C4.
+      - EXIT_REASON_COUNTS=${EXIT_REASON_COUNTS:-}
       - MONITOR_DEPLOYMENT=${OPTIONSBOT_ENV}
       - MONITOR_VERSION=${BOT_VERSION:-}
       # Help assistant (#191, frontend/README.md "Assistant"): off while empty;
@@ -123,8 +125,10 @@ services:
       # environments' shared history, read-only for the Analytics page's
       # Delivery (DORA) topic (#473): git and deploy times only, no account data.
       - ../history/delivery:/app/data/delivery:ro
-      # The What's new notes of this clone's checkout, read-only (#447): stable shows its release's notes.
-      - ./docs/product/releases:/app/data/releases:ro
+      # The What's new notes (#447), read-only: main's docs/product/releases, copied
+      # each tick by scripts/agents/release_notes.py deliver (#979) beside the shared
+      # history, so a note merged after a release reaches stable without a new tag.
+      - ../history/releases:/app/data/releases:ro
     ports:
       - "127.0.0.1:${MONITOR_PORT:?set MONITOR_PORT in deploy.env}:3000"
 

@@ -37,7 +37,7 @@ Each step names its route, the fields it shows and its role check; the role chec
    Shows each entry of `requests`: `settings`, `requested_at`, `status` (`queued`, `running`, `failed` with `reason`, `expired`), `updated_at`.
    A request whose report is listed moves to `runs`; its row there opens step 5.
    Role: manager or admin (`ROLE_GUARDED_READS`).
-5. **Read the comparison.** `GET /api/lab/runs/<id>`: the run's list row (`changed`, `backtest`, `replay`, `stress_ran`, `windows`, `cliffs`, `label`), `report` (its `disclaimer`) and `analysis`.
+5. **Read the comparison.** `GET /api/lab/runs/<id>`: the run's list row (`changed`, `backtest`, `replay`, `stress`, `stress_ran`, `windows`, `cliffs`, `fragility`, `history`, `label`), `report` (its `disclaimer`) and `analysis`.
    Shows the comparison screen (section 3); `analysis` stays hidden (section 4).
    Role: manager or admin (`ROLE_GUARDED_READS`).
 6. **Preview the change.** `GET /api/lab/runs/<id>/preview`, on the button "Preview this change".
@@ -79,17 +79,42 @@ The heart of the page: current against proposed, risk beside return, for each so
 - A config whose run failed (`base` or `proposed` null) shows "Did not run" in its row, with the other row still shown.
 - No colour says "better": the proposed row is not green when its return is higher, because a higher return with a deeper drawdown is not better.
   The difference column is left out on purpose; the reader compares the rows.
-- Stress: `stress_ran` true → "Stress test ran: see the full report"; false → "Stress test not run for this request".
+
+**Stress shocks** (`stress`, #998; on `/api/lab/runs`, `/<id>` and the preview's `backtested`), a block below the Replay block, labelled "Backtested, not a forecast" (`stress.label`) like the figures:
+- Heading "Standard shocks on the captured book", then "Book captured {book_at}" in the person's local time (shown as it is: no "too old" rule).
+- One row per shock in `shocks`' order, its `title` as the row name ("Crash: the price falls about 30 % in two weeks"), then Current and Proposed, each with three percentages:
+
+| Shock | | Return | Lowest equity | Highest maintenance margin |
+|---|---|---|---|---|
+| `title` | Current | `base.return_pct` | `base.worst_equity_pct` | `base.worst_mm_pct` |
+| | Proposed | `proposed.return_pct` | `proposed.worst_equity_pct` | `proposed.worst_mm_pct` |
+
+- A side that is null (that config's shock failed) shows "Did not run" in its row, the other row still shown; the error text is never served.
+- `ran: false` → the block is one line, `stress.note` ("the stress test did not run for this run: no captured order book was found, so it shows no figure"), never a row of zeros.
+- `not_modelled` (non-null) → under the table, "Not modelled by the stress test: {title} ({key}), …", then `not_modelled.note` in the same size as the figures: two equal rows then do not read as "no extra risk".
+- The same sign, size and colour rules as the figures table: no colour says better, a loss as large and as dark as a gain.
 
 **Windows** (`windows`, null → the block is left out): "Over {run} windows, the proposed setting did better in {proposed_wins} and the current one in {base_wins}." per source.
 
-**Fragility** (`cliffs`, null → "Fragility check not run"):
-- 0 → "No sharp change found when the setting moves 10 % or 20 % either way."
-- n > 0 → "{n} sharp changes found when the setting moves 10 % or 20 % either way: small moves change the result a lot."
-- The preview's `fragility` (`checked`, `key`, `cliffs` or `note`) gives the same in step 6.
+**12-week history** (`history`, #982; input to the prototype, beside the 7-day figures and never above them):
+- Heading "Last 12 weeks, week by week", the label "Backtested, not a forecast" beside it, and the dates `from` → `to`.
+- Per source that ran: "In {run} of {of} weeks with data, the proposed setting did better in {better}, worse in {worse} and the same in {tied}."
+- Then two short rows, Current and Proposed: the worst week (`worst_week`, its `week` and `pct`) and the largest weekly drawdown (`largest_drawdown`), as percentages.
+- Weeks with no data (`missing`) are named: "No data for {n} weeks: {weeks}." They are never drawn as a zero or a tie.
+- A thin source, such as the replay with books for 2 of 12 weeks, says "2 of 12 weeks" in its sentence; no colour marks it better or worse.
+- `history: null` → the preview's `history_note`: "The 12-week history is still being computed: look again later." while `history_status.state` is `running`, else "The 12-week history was not run for this run." with its reason when known; the 7-day figures stand alone.
+- The history never disables Confirm: a worse history is read, not enforced.
+
+**Fragility** (`cliffs`, counted across every checked setting, #1017; null → "Fragility check not run"):
+- 0 → "No sharp change found when {the settings checked} move 10 % or 20 % either way."
+- n > 0 → "{n} sharp changes found when {the settings checked} move 10 % or 20 % either way: small moves change the result a lot."
+- Each setting in `fragility.not_checked` is a line of its own, with its title and reason: "{title}: not checked — {reason}." It is never folded into the count, never drawn as 0 and never shown as "no sharp change".
+- Settings named by their catalogue `title`, the key in the tip; `fragility.checked` lists the keys checked.
+- The preview's `fragility` (`checked`, `key`, `cliffs`, `checks` per setting, `not_checked`, `note`) gives the same in step 6; it never disables Confirm.
 
 **Words with a tip** (E11): every term on this screen carries the glossary's tip; `backtest`, `worst week` and `exchange fees` exist.
-The UI story adds glossary entries, each with `short` and `risk_income`, for `max drawdown`, `replay`, `stress test`, `fragility`, `window` and `core policy`.
+The UI story adds glossary entries, each with `short` and `risk_income`, for `max drawdown`, `replay`, `stress test`, `fragility`, `window` and `core policy`,
+and for the stress block (#998): `standard shock`, `captured book`, `lowest equity`, `maintenance margin` (if the glossary does not have it yet) and `not modelled`.
 
 ## 4. Analysis slot
 
@@ -179,6 +204,8 @@ Every sentence is within the glossary's checks: at most 25 words, no promised re
 - Each card lists Return, Worst week, Max drawdown and Fees as label–value rows in that order, so the risk stays next to the return on the same card.
 - The label "Backtested, not a forecast" is at the top of the first card and repeated at the top of the Replay pair, same size as the figures.
 - Current and Proposed cards of one source sit one under the other, never side by side, never behind a tab.
+- The stress block (#998) becomes one card per shock, its `title` as the heading, then "Current" and "Proposed" sub-rows each listing Return, Lowest equity and Highest maintenance margin as label–value rows, "Did not run" for a null side.
+  The label "Backtested, not a forecast" and "Book captured {book_at}" sit above the first shock card; the not-modelled sentence follows the last card, same size as the figures; `ran: false` is one line, no card.
 - No sideways scroll at 360 px; every button and link is a 44 px target (`min-h-11`), as the menu's.
 - The confirm dialog fills the screen width with its buttons stacked, "Cancel" first.
 - The UI story adds `/lab` to the responsive audit's panels (`frontend/docs/responsive-audit.md`, kept in order) and runs `npm run test:phone`.

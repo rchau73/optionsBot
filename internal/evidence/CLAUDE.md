@@ -8,6 +8,7 @@ go run ./cmd/evidence -compare-direction -week 2026-W43   # direction trial scor
 go run ./cmd/evidence -env stable -track-record -trend   # the whole P&L history + one row per ISO week from data/evidence/<week>/<bot>.json → data/evidence/track-record/<bot>.md|json (#279); the weeks side by side, % only → data/evidence/trend/<bot>.md|json (#323) (README "Track record and trend")
 go run ./cmd/evidence -env stable -track-record -trend -pack   # refresh both, then one document joining them and the latest weekly report's scoreboard, replay vs live and hedge trial → data/evidence/pack/<bot>.md|json, internal until counsel approves (#700, README "Evidence pack")
 go run ./cmd/idlemargin -journal data/btc/orders.log -history data/btc/pnl_history.jsonl -days 7   # why approved margin went unused: per slot (occupied, skip reason, frozen, not measured) and book state (README "Idle-margin attribution")
+go run ./cmd/resends -journal data/eth/orders.log -days 7   # sells re-sent -min (5) times or more after their fill timeout, per ISO week: filled or not, minutes to fill (#1002, README "Re-sent sells"; measures only)
 go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.log -config config_btc.mvp.yaml -deploys ~/dev/go/optionsBot-env/history/deploys.tsv -days 3   # what each startup sent in its first 30 min, by trigger: neutral | expected | restart-made, counts and lots only (#219, docs/operations.md "Soak check: deploy effect")
 ```
 
@@ -59,6 +60,14 @@ go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.l
     - the live figures are `Live.Perf.MaxDrawdownPct` of each clone's weekly report (`ReadDirectionWeeks` → `DirectionWeekCard.Live`, `LiveMaxDrawdownPct`), % only, never recomputed;
     - a week without both, or with mvp's at 0, is `not checked` with its reason; `NotChecked` names those weeks and is empty when every week had both; the half carries a `Sample` (#772);
     - the span check flags a sign of bias − sma changing on half the steps or more; `evidence_week.py` posts `verdict.line` and files the early-stop ticket from `verdict.live_drawdown`, never recomputing either.
+  - the trial's end (#1026): `DirectionTrialLastWeek` (2026-W48) and `DirectionTrialDecision`, equal to `evidence_week.py`'s `TRIAL_LAST_WEEK`/`TRIAL_DECISION` (`tests/evidence_settings_test.go`);
+    a scorecard after it says it was decided; a live row's source is the `gex_direction` the journal's `config_loaded` lines say ran that week (`DirectionEnv.Ran`, `SettingValueIn`), never today's config.
+  - settings changes (`settings.go`, #1026, `Report.Settings`): pure `BuildSettingsWeek` over the journal's `config_loaded` lines (`ReadConfigRecords`, `LoadSettings`) — `changed` (day, keys with `SettingTitle` from the catalogue, version), `no change`, `not recorded`;
+    - a first record or an unchanged restart is no change; no line at or before the week's end (or a journal not read) is `not recorded`; keys only, never a value;
+    - the track record and the trend (`WithSettings`, `WithTrendSettings`) read the journal themselves, so every week has a status; `Counts.SettingsKnown`/`SettingsChangedWeeks`, the `Settings` column and `SettingsCaveat` under the table; the pack's "Settings changes" section copies them.
+  - a linear bot (SOL, XRP, #1004, `unit.go`): amounts in `AmountUnit` = `perf.Summary.Unit` (USDC), else the settlement currency — `Report.Unit`, `TrackRecord.Unit`, `Pack.Unit` (`omitempty`: empty = the bot's coin, so BTC/ETH output is unchanged);
+    the Markdown names the amounts with it and the coin only for the hold benchmark; a USDC amount's USD = the amount (`attrRate`, the replay vs live rate), never × spot;
+    `RunStress` leaves it `LinearStressNote` (not validated for the coin), equity = account.json's USDC asset; `evidence_week.py` labels its comment row with the JSON's `unit`.
   Reads files only; writes under the clone's `data/evidence/`.
   Pure `BuildTrackRecord` (`track.go`, #279:
   - `perf.Summarize`/`ReturnOnMargin`/`Utilisation` from the history's first to last point, equity = the earliest weekly report carrying one,
