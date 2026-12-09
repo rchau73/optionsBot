@@ -95,7 +95,7 @@ It answers from the published help, the bot's live page data and the user's own 
   It reads the bot's `GET /api/summary` once, kept `LIVE_CACHE_MS` (10 s) per bot, and quotes its `worst_case`, recomputing nothing.
   It holds:
   - that it is a model of a one-day move (Black–Scholes on each leg's implied volatility), not a limit and not a forecast, and that a larger move can lose more;
-  - the DVOL used and one daily standard deviation as % of spot;
+  - the DVOL used (the chain ATM IV 30d for SOL and XRP, `volSourceOf` in `lib/details.js`, #1027) and one daily standard deviation as % of spot;
   - each scenario of the Worst case page (−3, −2, 0, +2, +3 daily standard deviations): the move of spot in % and the signed result in % of equity, "unknown as a share of equity" when the equity was not read;
   - the worse of the two 3-deviation days (the page's rule: the larger USD loss);
   - with a perpetual open, that the figures include it (its side only) and the two 3-deviation moves on the options alone.

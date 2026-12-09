@@ -22,7 +22,7 @@ import { AI_NOTICE, DONT_KNOW, FALLBACK_REPLY, REFUSAL } from "./phrases";
 import { REQUEST_ANSWERED, REQUEST_DRAFT, REQUEST_NONE, checkRequest, emptyChecklist, looksLikeReport } from "./request";
 import { HelpIndex, noAnswer } from "./search";
 import { DRAFT_TEXT, NEEDS_INFO_TEXT } from "@/lib/assistantRequests";
-import { settlementUnit } from "@/lib/details";
+import { CHAIN_IV_SOURCE, DVOL_SOURCE, settlementUnit, volSourceOf } from "@/lib/details";
 import { formatAge, formatCoin, formatDateTime, formatPct, formatPrice } from "@/lib/format";
 import { L10_ANALYSIS_GATE_OPEN } from "@/lib/lab";
 import { plainFreeze } from "@/lib/overview";
@@ -93,19 +93,9 @@ export function assistantPrice(v) {
   return grouped(a >= 10 ? 2 : 4)(v);
 }
 
-// The name of a coin's volatility reading (Go marketdata.DVOLSource and
-// ChainIVSource, #834): Deribit publishes DVOL for BTC and ETH only; SOL and
-// XRP read their chain's 30-day ATM IV.
-export const DVOL_SOURCE = "DVOL";
-export const CHAIN_IV_SOURCE = "chain ATM IV 30d";
-
-/**
- * The volatility reading's name for a coin (Go marketdata.VolSource, #1027):
- * CHAIN_IV_SOURCE for the USDC-settled coins (SOL, XRP), DVOL_SOURCE else.
- */
-export function volSourceOf(coin) {
-  return settlementUnit(String(coin ?? "").toUpperCase()) === "USDC" ? CHAIN_IV_SOURCE : DVOL_SOURCE;
-}
+// The volatility reading's name lives in lib/details.js beside settlementUnit
+// (worstCaseNow.js reads it too); re-exported for the assistant's callers.
+export { CHAIN_IV_SOURCE, DVOL_SOURCE, volSourceOf };
 
 /** "XRP" for "XRP_USDC-27DEC26-2d2-C" or "BTC-27NOV26-75000-P"; "" for no name. */
 function coinOfInstrument(name) {
