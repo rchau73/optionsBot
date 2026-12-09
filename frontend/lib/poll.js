@@ -5,14 +5,16 @@
  * - Hidden (`document.visibilityState === "hidden"`): the waiting timer is
  *   cleared and nothing more is asked for; a read already on the wire ends
  *   normally, its next one waits.
- * - Visible again: `run` at once (a fresh read), then the interval resumes.
+ * - Visible again: `onResume()` first (the caller moves its staleness clock,
+ *   so figures from before the pause show their age while the read is on the
+ *   wire), then `run` at once (a fresh read), then the interval resumes.
  *   A page opened hidden reads first when it is shown.
  * - `run` handles its own errors; one that throws anyway does not stop the loop.
  *
  * Returns stop(): clears the timer and the listener (call it from the effect's
  * cleanup, after aborting the reads).
  */
-export function pollWhileVisible(run, intervalMs, doc = typeof document === "undefined" ? null : document) {
+export function pollWhileVisible(run, intervalMs, doc = typeof document === "undefined" ? null : document, { onResume } = {}) {
   let timer = null;
   let stopped = false;
   let running = false;
@@ -48,13 +50,15 @@ export function pollWhileVisible(run, intervalMs, doc = typeof document === "und
       paused = true;
       return;
     }
-    // Shown again: read at once, unless a read is already on the wire (its end schedules the next).
-    if (paused && !running) {
-      paused = false;
-      step();
-    } else if (running) {
-      paused = false;
+    if (!paused) return; // already visible: nothing to resume
+    try {
+      onResume?.();
+    } catch {
+      // the caller's clock is its own business; the read still goes out
     }
+    // Shown again: read at once, unless a read is already on the wire (its end schedules the next).
+    paused = false;
+    if (!running) step();
   };
 
   doc?.addEventListener?.("visibilitychange", onChange);

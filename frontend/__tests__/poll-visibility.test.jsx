@@ -8,7 +8,7 @@ import { useMonitor } from "@/hooks/useMonitor";
 import { useBotSummary } from "@/hooks/useBotSummary";
 import { usePayoff } from "@/hooks/usePayoff";
 import { navigation } from "@/lib/api/http";
-import { DATA_USE_STATES, DATA_USE_WINDOWS_MS, dataUsePages, dataUseReport, dataUseSample, dataUseTable, summariseDataUse } from "@/e2e/dataUse";
+import { DATA_USE_CI_WINDOWS_MS, DATA_USE_STATES, DATA_USE_WINDOWS_MS, dataUsePages, dataUseReport, dataUseSample, dataUseTable, dataUseWindowsMs, summariseDataUse } from "@/e2e/dataUse";
 import { menuItems } from "@/lib/menu";
 
 /** A document stand-in whose visibility the test sets. */
@@ -155,6 +155,23 @@ describe("pollWhileVisible", () => {
     stop();
   });
 
+  test("shown again: onResume runs before the fresh read, once per pause", async () => {
+    const doc = fakeDoc();
+    const order = [];
+    const run = jest.fn(async () => order.push("run"));
+    const stop = pollWhileVisible(run, 1000, doc, { onResume: () => order.push("resume") });
+    await flush();
+    doc.set("visible"); // already visible: nothing to resume
+    await flush();
+    expect(order).toEqual(["run"]);
+    doc.set("hidden");
+    jest.advanceTimersByTime(10_000);
+    doc.set("visible");
+    await flush();
+    expect(order).toEqual(["run", "resume", "run"]);
+    stop();
+  });
+
   test("stop clears the timer and the listener", async () => {
     const doc = fakeDoc();
     const run = jest.fn(async () => {});
@@ -171,15 +188,19 @@ describe("pollWhileVisible", () => {
 });
 
 /** A fetch answering the monitor's API like one BTC bot; records every URL. */
-function fakeApi({ events = [] } = {}) {
+function fakeApi({ events = [], gate = null } = {}) {
   const urls = [];
   const json = (body, status = 200, headers = {}) => ({ ok: status < 400, status, headers: new Headers(headers), json: async () => body });
   const fetch = jest.fn(async (url) => {
     urls.push(url);
+    if (gate?.on && url.endsWith("/status")) await gate.until; // a read held on the wire
     if (url === "/api/bots") return json({ bots: [{ name: "btc" }], pollMs: 1000 });
     if (url.includes("/events?")) {
-      const since = Number(new URL(url, "http://x").searchParams.get("since"));
-      return json({ events: events.filter((e) => e.seq > since) });
+      // As the bot answers (internal/orders/recent.go since): the newest `limit` events after `since`.
+      const params = new URL(url, "http://x").searchParams;
+      const since = Number(params.get("since"));
+      const limit = Math.min(Number(params.get("limit") ?? 50), 500);
+      return json({ events: events.filter((e) => e.seq > since).slice(-limit) });
     }
     if (url.includes("/trades?")) return json({ trades: [] });
     if (url.endsWith("/status")) return json({ underlying: "BTC", event_counts: { fill: events.length } });
@@ -238,8 +259,80 @@ describe("the monitor's pollers while hidden (#1029)", () => {
     await elapse(0);
     const fresh = api.urls.slice(before);
     expect(fresh).toContain("/api/bots/btc/status");
-    expect(fresh).toContain("/api/bots/btc/events?since=1&limit=200");
+    expect(fresh).toContain("/api/bots/btc/events?since=1&limit=500");
     expect(result.current.bots[0].stale).toBe(false);
+    unmount();
+  });
+
+  test("Scenario: return — the old figures show STALE while the fresh read is on the wire", async () => {
+    let release;
+    const gate = { on: false, until: new Promise((resolve) => (release = resolve)) };
+    const api = fakeApi({ gate });
+    global.fetch = api.fetch;
+    const { result, unmount } = renderHook(() => useMonitor());
+    await elapse(0);
+    await elapse(1000);
+    expect(result.current.bots[0].stale).toBe(false);
+    setPageVisibility("hidden");
+    await elapse(1000);
+    await elapse(4 * 60 * 60 * 1000); // four hours away
+    gate.on = true; // the return read hangs on a slow phone network
+    setPageVisibility("visible");
+    await elapse(0);
+    expect(result.current.bots[0].stale).toBe(true);
+    gate.on = false;
+    await act(async () => {
+      release();
+      await flush();
+    });
+    await elapse(0);
+    expect(result.current.bots[0].stale).toBe(false);
+    unmount();
+  });
+
+  test("Scenario: return — a pause with more than 200 journal events loses none of them", async () => {
+    const events = [{ seq: 1, type: "fill", ts: "2026-12-09T00:00:00Z" }];
+    const api = fakeApi({ events });
+    global.fetch = api.fetch;
+    const { result, unmount } = renderHook(() => useMonitor());
+    await elapse(0);
+    await elapse(1000);
+    setPageVisibility("hidden");
+    await elapse(1000);
+    for (let seq = 2; seq <= 351; seq++) events.push({ seq, event: "hedge", data: { change: "opened" }, ts: "2026-12-09T01:00:00Z" });
+    await elapse(60 * 60 * 1000);
+    setPageVisibility("visible");
+    await elapse(0);
+    const seqs = (result.current.hedgeEvents.btc ?? []).map((e) => e.seq);
+    expect(seqs[0]).toBe(2);
+    expect(seqs).toHaveLength(350);
+    unmount();
+  });
+
+  test("bot discovery retries only while visible, and stops once found", async () => {
+    let up = false;
+    const api = fakeApi();
+    global.fetch = jest.fn(async (url, init) => {
+      if (url === "/api/bots" && !up) throw new Error("offline");
+      return api.fetch(url, init);
+    });
+    const discoveries = () => global.fetch.mock.calls.filter(([u]) => u === "/api/bots").length;
+    const { result, unmount } = renderHook(() => useMonitor());
+    await elapse(0);
+    expect(result.current.error).toMatch(/monitor server/);
+    await elapse(2000);
+    await elapse(2000);
+    expect(discoveries()).toBe(3);
+    setPageVisibility("hidden");
+    await elapse(10 * 60 * 1000);
+    expect(discoveries()).toBe(3);
+    up = true;
+    setPageVisibility("visible");
+    await elapse(0);
+    expect(discoveries()).toBe(4);
+    expect(result.current.names).toEqual(["btc"]);
+    await elapse(60 * 1000);
+    expect(discoveries()).toBe(4);
     unmount();
   });
 
@@ -302,6 +395,11 @@ describe("the phone run's data use report (e2e/dataUse.js)", () => {
     expect(dataUsePages().find((p) => p.name === "activity").path).toBe("/activity?bot=btc");
     expect(DATA_USE_STATES).toEqual(["visible", "hidden"]);
     expect(DATA_USE_WINDOWS_MS.visible).toBe(60_000);
+    // CI counts the visible state for 10 s only; the hidden check keeps its window.
+    expect(dataUseWindowsMs(false)).toBe(DATA_USE_WINDOWS_MS);
+    expect(dataUseWindowsMs(true)).toEqual({ visible: 10_000, hidden: 15_000 });
+    expect(DATA_USE_CI_WINDOWS_MS.hidden).toBe(DATA_USE_WINDOWS_MS.hidden);
+    expect(dataUseReport({}, "2026-12-09T00:00:00Z", DATA_USE_CI_WINDOWS_MS).window_sec).toEqual({ visible: 10, hidden: 15 });
   });
 
   test("a response counts as bot data, another /api call or an asset, with its headers and body", () => {

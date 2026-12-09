@@ -12,10 +12,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "./fixtures.js";
 import { openPage } from "./pageTargets.js";
-import { DATA_USE_STATES, DATA_USE_VIEWPORT, DATA_USE_WINDOWS_MS, dataUsePages, dataUseReport, dataUseSample, dataUseTable, summariseDataUse } from "./dataUse.js";
+import { DATA_USE_STATES, DATA_USE_VIEWPORT, dataUsePages, dataUseReport, dataUseSample, dataUseTable, dataUseWindowsMs, summariseDataUse } from "./dataUse.js";
 
 const FRONTEND = process.env.PHONE_FRONTEND_DIR;
 const REPORT = path.join(FRONTEND, "e2e", "data-use-report.json");
+const WINDOWS_MS = dataUseWindowsMs(Boolean(process.env.CI)); // CI: a 10 s visible window
 
 // Tells the page it is hidden, as a phone does when the browser goes to the background.
 async function hidePage(page) {
@@ -57,16 +58,16 @@ test("data use: every menu page's requests and bytes at 360 px, visible and hidd
       await tabs[pages[0].name].page.waitForTimeout(2000); // reads already on the wire end; they are not counted
     }
     for (const tab of Object.values(tabs)) tab.counting = [];
-    await tabs[pages[0].name].page.waitForTimeout(DATA_USE_WINDOWS_MS[state]);
+    await tabs[pages[0].name].page.waitForTimeout(WINDOWS_MS[state]);
     for (const [name, tab] of Object.entries(tabs)) {
       const counted = tab.counting;
       tab.counting = null;
-      measured[name][state] = summariseDataUse(await Promise.all(counted), DATA_USE_WINDOWS_MS[state]);
+      measured[name][state] = summariseDataUse(await Promise.all(counted), WINDOWS_MS[state]);
     }
   }
   for (const tab of Object.values(tabs)) await tab.page.close();
 
-  const report = dataUseReport(measured, new Date().toISOString());
+  const report = dataUseReport(measured, new Date().toISOString(), WINDOWS_MS);
   fs.writeFileSync(REPORT, `${JSON.stringify(report, null, 2)}\n`);
   console.log(`Data use per menu page (visible ${report.window_sec.visible} s, hidden ${report.window_sec.hidden} s, ${report.viewport}), heaviest first:\n${dataUseTable(report).join("\n")}`);
   const leaks = Object.entries(measured).filter(([, p]) => p.hidden.bot_requests > 0).map(([name, p]) => `${name}: ${p.hidden.bot_requests} bot data request(s) while hidden`);

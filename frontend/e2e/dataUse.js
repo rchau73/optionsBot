@@ -18,6 +18,18 @@ export const DATA_USE_VIEWPORT = { width: 360, height: 800 };
 export const DATA_USE_WINDOWS_MS = { visible: 60_000, hidden: 15_000 };
 export const DATA_USE_STATES = Object.keys(DATA_USE_WINDOWS_MS);
 
+/**
+ * CI needs only the hidden check, so it counts the visible state for 10 s
+ * (about 50 s less per phone job); the ranking for the baseline doc comes from
+ * a run with the full minute.
+ */
+export const DATA_USE_CI_WINDOWS_MS = { visible: 10_000, hidden: 15_000 };
+
+/** The windows of this run: CI's short ones when `ci`, else the full ones. */
+export function dataUseWindowsMs(ci) {
+  return ci ? DATA_USE_CI_WINDOWS_MS : DATA_USE_WINDOWS_MS;
+}
+
 /** The bot chosen while measuring: the menu carries it, and Income, Activity, Worst case and How it works read only once one is chosen. */
 export const DATA_USE_BOT = "btc";
 
@@ -66,7 +78,7 @@ export function summariseDataUse(samples, windowMs) {
  * `hidden_bot_requests`, the bot data requests sent while hidden over all
  * pages (the metric: 0).
  */
-export function dataUseReport(pages, generatedAt) {
+export function dataUseReport(pages, generatedAt, windowsMs = DATA_USE_WINDOWS_MS) {
   const ranked = Object.entries(pages)
     .map(([page, p]) => ({
       page,
@@ -80,7 +92,7 @@ export function dataUseReport(pages, generatedAt) {
     generated_at: generatedAt,
     source: "cmd/monitor-demo (BTC, ETH), simulated data",
     viewport: `${DATA_USE_VIEWPORT.width} px`,
-    window_sec: Object.fromEntries(DATA_USE_STATES.map((s) => [s, DATA_USE_WINDOWS_MS[s] / 1000])),
+    window_sec: Object.fromEntries(DATA_USE_STATES.map((s) => [s, windowsMs[s] / 1000])),
     pages,
     ranked,
     hidden_bot_requests: hiddenBot,

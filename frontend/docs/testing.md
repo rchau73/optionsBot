@@ -80,6 +80,7 @@ The ranked findings of a reviewed run go in `docs/product/responsive-a11y-baseli
 
 **Data use (#1029), report-only.** Every poller of the monitor goes through `pollWhileVisible` (`lib/poll.js`): while `document.visibilityState` is hidden it asks for nothing, and on return it reads at once, then resumes its interval.
 `npm run test:phone` also runs `e2e/datause.spec.js`: each menu page at 360 px, every response counted for a minute while visible, then for 15 s while hidden (`DATA_USE_WINDOWS_MS` in `e2e/dataUse.js`).
+In CI (`CI` set) the visible window is 10 s (`DATA_USE_CI_WINDOWS_MS`): CI needs only the hidden check, and the ranking for the baseline doc comes from a run with the full minute.
 The page is told it is hidden by a `visibilitychange` event, as a phone's browser in the background does; headless Chromium keeps every tab visible.
 It writes `e2e/data-use-report.json` (git-ignored): per page and state the requests (bot data `/api/bots/…`, other `/api`, assets), bytes and per-minute figures, and `ranked`, heaviest visible page first; the log prints the same ranking as a table.
 It reads no baseline and fails only on a bot data request sent while hidden; the ranking of a reviewed run goes in `docs/product/responsive-a11y-baseline.md` "Data use per page".

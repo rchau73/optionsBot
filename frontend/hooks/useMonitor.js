@@ -35,26 +35,26 @@ export function useMonitor() {
   const [hedgeEvents, setHedgeEvents] = useState({}); // bot → its hedge journal lines, oldest first
   const hedgeRef = useRef({});
 
-  // Discover the bots once (retry until the server answers).
+  // Discover the bots once (retry every 2 s until the server answers, never while the page is hidden).
   useEffect(() => {
-    let timer;
     const controller = new AbortController();
+    let stop = null;
     const load = async () => {
       try {
         const config = await fetchMonitorConfig(controller.signal);
         setIntervalMs(config.pollMs);
         setNames(config.names);
         setError(null);
+        stop?.(); // found: no more retries
       } catch (e) {
         if (controller.signal.aborted) return;
         setError(`monitor server: ${e.message}`);
-        timer = setTimeout(load, 2000);
       }
     };
-    load();
+    stop = pollWhileVisible(load, 2000);
     return () => {
       controller.abort();
-      clearTimeout(timer);
+      stop();
     };
   }, []);
 
@@ -73,7 +73,8 @@ export function useMonitor() {
           lastSeq.current[name] = 0;
           hedgeRef.current[name] = [];
         }
-        const events = await fetchBotEvents(name, lastSeq.current[name] ?? 0, controller.signal);
+        // As many as the bot keeps (its ring and the route's maximum): after a long pause the oldest missed ones are still asked for.
+        const events = await fetchBotEvents(name, lastSeq.current[name] ?? 0, controller.signal, HEDGE_EVENTS);
         if (events.length) lastSeq.current[name] = events[events.length - 1].seq;
         hedgeRef.current[name] = mergeTrades(hedgeRef.current[name] ?? [], events.filter(isHedgeEvent)).slice(-HEDGE_EVENTS);
         // Trades: only those after the last one held; a reset journal starts over.
@@ -117,7 +118,9 @@ export function useMonitor() {
       setTradesComplete((prev) => (names.some((n) => prev[n] !== completeRef.current[n]) ? { ...completeRef.current } : prev));
       setPolledAt(Date.now());
     };
-    const stop = pollWhileVisible(tick, intervalMs);
+    // Shown again after a pause: move the staleness clock now, so figures from
+    // before the pause show their age and STALE mark until the fresh read lands.
+    const stop = pollWhileVisible(tick, intervalMs, undefined, { onResume: () => setPolledAt(Date.now()) });
     return () => {
       stopped = true;
       controller.abort();
