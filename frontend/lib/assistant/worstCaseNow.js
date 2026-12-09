@@ -7,7 +7,7 @@
 // beside it. The figures are the bot's, never recomputed here. Percentages
 // only — no coin or USD amount: a bot may run live and the review log is a file.
 // A SOL/XRP (USDC) bot gets the moves without a share of the account, as its page.
-import { settlementUnit, summaryUnit } from "@/lib/details";
+import { settlementUnit, summaryUnit, volSourceOf } from "@/lib/details";
 
 // A question about the worst case or what could be lost now: only these pay for the summary read.
 const WORST_CASE_PATTERNS = [
@@ -97,7 +97,8 @@ const isUsdcBot = (bot, summary) => summaryUnit(summary) === "USDC" || settlemen
 /**
  * The worst case now (#983) as the citable passage "live:<bot>/worst-case":
  * the bot's modelled one-day moves from GET /api/summary's worst_case, each
- * with its signed result in % of equity, the DVOL used, that it is a model
+ * with its signed result in % of equity, the volatility used (DVOL, or the
+ * chain ATM IV 30d for SOL and XRP), that it is a model
  * and not the most that can be lost, and with a perpetual open the options
  * alone beside it. Nothing held, the model unavailable (with the bot's
  * reason) or the route not answering say so and give no figure.
@@ -118,7 +119,9 @@ export function worstCasePassage(bot, { summary = null, error = "", nowMs = Date
   const usdc = isUsdcBot(bot, summary);
   const rows = [...(wc.scenarios ?? [])].sort((a, b) => a.sigmas - b.sigmas);
   const sd = isNum(wc.move_pct) && isNum(wc.sigmas) && wc.sigmas > 0 ? ` One daily standard deviation is ${num(wc.move_pct / wc.sigmas)} % of spot.` : "";
-  const dvol = isNum(wc.dvol) ? `DVOL used: ${num(wc.dvol)}.${sd}` : "DVOL used: unknown.";
+  // SOL and XRP have no DVOL: the model reads their chain ATM IV 30d (#1027).
+  const vol = volSourceOf(summary.underlying || String(bot ?? "").split(/[-_]/)[0]);
+  const dvol = isNum(wc.dvol) ? `${vol} used: ${num(wc.dvol)}.${sd}` : `${vol} used: unknown.`;
   const what = usdc ? "Modelled one-day moves" : "Modelled one-day results (+ a gain, − a loss)";
   const scen = rows.length ? `${what}: ${rows.map((s) => scenarioLine(s, usdc)).join("; ")}.` : "The five scenarios are not reported by this bot.";
   const worse = worseLine(wc.down, wc.up, usdc);
