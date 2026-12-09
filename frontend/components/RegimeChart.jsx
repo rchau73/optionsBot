@@ -3,6 +3,8 @@
 import clsx from "clsx";
 import { useMemo, useState } from "react";
 import { Bar, ComposedChart, Line, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import BreakoutNote from "./BreakoutNote";
+import { BREAKOUT_COLOR, breakoutAxisPrices, breakoutView } from "@/lib/breakout";
 import { formatUSD } from "@/lib/format";
 import { candleRows, regimeLevels, regimeText, strikeLines, yDomain } from "@/lib/regime";
 
@@ -36,7 +38,15 @@ export const LAYERS = [
   { key: "flip", label: "Flip ± shed band", color: C.flip },
   { key: "median", label: "Median flip (bias)", color: C.flip, dashed: true },
   { key: "strikes", label: "Held strikes", color: C.put },
+  { key: "breakout", label: "Breakout hedge", color: BREAKOUT_COLOR, dashed: true },
 ];
+
+/** A signal marker (#1036): a triangle up for long, down for short, a bar for flat. */
+function MarkerShape({ cx, cy, side }) {
+  if (!Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+  const d = side === "long" ? `M${cx} ${cy - 5} l5 8 h-10 z` : side === "short" ? `M${cx} ${cy + 5} l5 -8 h-10 z` : `M${cx - 4} ${cy} h8`;
+  return <path data-testid="breakout-marker" d={d} fill={BREAKOUT_COLOR} stroke={BREAKOUT_COLOR} strokeWidth={1.5} />;
+}
 
 /** One candle: the wick from low to high, the body from open to close; a falling day is hollow (not colour alone). */
 function CandleShape({ x, y, width, height, payload }) {
@@ -73,13 +83,26 @@ function tooltipRow(row) {
 
 const label = (value, fill, position = "insideTopLeft") => ({ value, fill, fontSize: 11, position });
 
-/** status: the bot's /api/status; positions: its /api/positions (the held strikes); coin: BTC, ETH. */
-export default function RegimeChart({ status, positions, coin }) {
+/**
+ * status: the bot's /api/status; positions: its /api/positions (the held strikes); coin: BTC, ETH;
+ * hedge: its /api/hedge `hedge` and stale: the bot's answer is old — the breakout hedge's lines,
+ * markers and words when that method is on (#1036).
+ */
+export default function RegimeChart({ status, positions, coin, hedge = null, stale = false }) {
   const [hidden, setHidden] = useState(() => new Set());
   const rows = useMemo(() => candleRows(status), [status]);
   const levels = regimeLevels(status);
   const strikes = strikeLines(positions);
-  const text = regimeText(status, coin);
+  const breakout = breakoutView(hedge, levels.spot, { stale });
+  const boLines = breakout?.lines ?? [];
+  const dates = new Set(rows.map((r) => r.date));
+  const markers = (breakout?.signals ?? [])
+    .filter((s) => dates.has(s.date))
+    .map((s) => {
+      const r = rows.find((row) => row.date === s.date);
+      return { ...s, y: s.side === "long" ? r.low : s.side === "short" ? r.high : r.close };
+    });
+  const text = breakout ? `${regimeText(status, coin)} ${breakout.unknown ?? breakout.text}` : regimeText(status, coin);
   const on = (key) => !hidden.has(key);
   const toggle = (key) =>
     setHidden((h) => {
@@ -97,10 +120,11 @@ export default function RegimeChart({ status, positions, coin }) {
     ...(on("flip") && levels.flip ? [levels.flip.price, levels.flip.low, levels.flip.high] : []),
     on("median") ? levels.medianFlip : null,
     ...(on("strikes") ? strikes.map((s) => s.price) : []),
+    ...(on("breakout") && rows.length ? breakoutAxisPrices(breakout, levels.spot ?? rows[rows.length - 1].close) : []),
   ];
   const domain = yDomain(rows, shown);
   const last = rows.length ? rows[rows.length - 1] : null;
-  const available = LAYERS.filter((l) => l.key !== "median" || levels.medianFlip);
+  const available = LAYERS.filter((l) => (l.key !== "median" || levels.medianFlip) && (l.key !== "breakout" || boLines.length || markers.length));
 
   return (
     <figure className="space-y-2" data-testid={`regime-chart-${coin}`}>
@@ -143,7 +167,25 @@ export default function RegimeChart({ status, positions, coin }) {
                     />
                   ))
                 : null}
+              {on("breakout")
+                ? boLines.map((l) => (
+                    <ReferenceLine
+                      key={`breakout-${l.key}`}
+                      y={l.price}
+                      stroke={BREAKOUT_COLOR}
+                      strokeWidth={l.key === "resistance" || l.key === "support" ? 1.5 : 1}
+                      strokeDasharray={l.key === "resistance" || l.key === "support" ? "10 4" : "2 3"}
+                      label={label(l.label, BREAKOUT_COLOR, l.key === "support" || l.key === "emergency" || l.key === "joinstop" ? "insideBottomLeft" : "insideTopLeft")}
+                      ifOverflow="hidden"
+                    />
+                  ))
+                : null}
               <Bar dataKey="range" shape={CandleShape} isAnimationActive={false} />
+              {on("breakout")
+                ? markers.map((m) => (
+                    <ReferenceDot key={`marker-${m.date}`} x={m.date} y={m.y} r={5} shape={(p) => <MarkerShape {...p} side={m.side} />} ifOverflow="hidden" />
+                  ))
+                : null}
               {on("sma9") ? <Line dataKey="sma9" stroke={C.sma9} dot={false} strokeWidth={1.5} isAnimationActive={false} connectNulls /> : null}
               {on("sma21") ? (
                 <Line dataKey="sma21" stroke={C.sma21} strokeDasharray="5 3" dot={false} strokeWidth={1.5} isAnimationActive={false} connectNulls />
@@ -154,6 +196,7 @@ export default function RegimeChart({ status, positions, coin }) {
         </div>
       )}
       <figcaption className="sr-only">{text}</figcaption>
+      <BreakoutNote view={breakout} />
       <div role="group" aria-label={`${coin} chart layers`} className="flex flex-wrap gap-1">
         {available.map((l) => (
           <button

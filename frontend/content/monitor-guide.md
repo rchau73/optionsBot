@@ -58,6 +58,21 @@ Each can be switched off with its button.
 On the right, one row for each strangle: its slot, expiry, days left, profit and loss in coin, and how much of the premium has been kept.
 A click opens its payoff chart.
 
+**The breakout hedge on the price chart** shows only while the futures hedge is on with the breakout method.
+Its lines are teal and dashed, so they stand apart from the grey swing walls of the trend.
+- *Breakout high* and *breakout low*: the swing lines the hedge watches, 5 days each side.
+- *Hedge entry*: the price where the hedge took its side.
+- *Emergency flip*: the price 25 % against the signal's entry that flips it at once; it is drawn only when it is near the chart's prices.
+- *Own stop*: shown when the bot took its side days after the breakout (a start or a switch mid-trade). The signal's entry is then far from the bot's, so the bot keeps its own stop 25 % against the price it joined at; reaching it closes the hedge until the signal changes, and the line under the chart says so.
+- Teal marks on the candles show where the hedge opened or changed side: a triangle up for long, down for short.
+
+Under the chart, one line says the side and what would flip it, for example "A daily close under $94,500 flips it short — 4.3 % away".
+A short hedge flips long on a daily close above the breakout high, and only if the next day also closes above that day's high.
+While that second close is awaited, the line says "An upside breakout is waiting" and names the high to beat.
+If the bot's data is old or the candles were not read in the last hour, the lines are hidden and the line says why.
+With the delta method or the hedge off, nothing is added.
+On a phone the same lines are on the market regime chart, with a *Breakout hedge* button to hide them.
+
 **The last trade** sits under each band: when it happened and what the bot sold or bought back.
 One click on *Why?* opens the reason the bot recorded in its journal when it traded.
 For a buy-back it also shows that trade's past result, net of fees, in coin and USD.

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"optionsbot/internal/config"
+	"optionsbot/internal/hedge"
 	"optionsbot/internal/orders"
 )
 
@@ -64,6 +65,25 @@ type BreakoutState struct {
 	Support     float64   `json:"support,omitempty"`    // the active swing low (0 = none)
 	Days        int       `json:"days"`                 // completed candles read
 	Live        bool      `json:"live,omitempty"`       // today's candle took it there (an emergency stop before the close)
+	// ConfirmHigh: an upside breakout closed on the last completed day and
+	// waits for the next close above this (that day's high); 0 = none waiting.
+	ConfirmHigh float64 `json:"confirm_high,omitempty"`
+	// Signals: every change of side in the replay, oldest first (the chart's
+	// markers, #1036; the same changes hedge_signal journals live).
+	Signals []BreakoutSignal `json:"signals,omitempty"`
+}
+
+// BreakoutFlat is a signal that closed the side with none to open.
+const BreakoutFlat = "flat"
+
+// BreakoutSignal is one change of the signal: the day, the side taken (0 =
+// flat), why (BreakoutOpen, BreakoutFlip, BreakoutEmergency, BreakoutFlat)
+// and the price.
+type BreakoutSignal struct {
+	Date  time.Time `json:"date"`
+	Side  int       `json:"side"`
+	Event string    `json:"event"`
+	Price float64   `json:"price"`
 }
 
 // Detail is the state in plain words, for the journal.
@@ -148,6 +168,7 @@ func BreakoutHedgeState(days []orders.DailyClose, live orders.DailyClose, p Brea
 	take := func(side int, px float64, day time.Time, event string) {
 		st.Side, st.EntryPx, st.Since, st.Event = side, px, day, event
 		st.EmergencyPx = emergency(side, px)
+		st.Signals = append(st.Signals, BreakoutSignal{Date: day, Side: side, Event: event, Price: px})
 	}
 	for i := 0; i < n; i++ {
 		phB, plB := pivotAt(h, i, p.HighLeft, p.HighRight, true), pivotAt(l, i, p.LowLeft, p.LowRight, false)
@@ -234,7 +255,7 @@ func BreakoutHedgeState(days []orders.DailyClose, live orders.DailyClose, p Brea
 				take(-1, c[i], days[i].Date, event)
 			default:
 				if st.Side != 0 { // closed by the breakout, no side to open: flat
-					st = BreakoutState{Days: n}
+					st = BreakoutState{Days: n, Signals: append(st.Signals, BreakoutSignal{Date: days[i].Date, Event: BreakoutFlat, Price: c[i]})}
 				}
 			}
 		}
@@ -244,6 +265,9 @@ func BreakoutHedgeState(days []orders.DailyClose, live orders.DailyClose, p Brea
 	}
 	if !math.IsNaN(sup) {
 		st.Support = sup
+	}
+	if pendUp {
+		st.ConfirmHigh = pendUpHigh
 	}
 	// Today's candle so far: only the emergency stop acts before the close.
 	if st.Side != 0 && st.EmergencyPx > 0 && live.Close > 0 && (n == 0 || live.Date.After(days[n-1].Date)) {
@@ -265,6 +289,40 @@ func BreakoutHedgeState(days []orders.DailyClose, live orders.DailyClose, p Brea
 		}
 	}
 	return st
+}
+
+// BreakoutJoinFor is the bot's trade for the signal st (pure): nil without a
+// side; prev when it is the same signal (side and since day); otherwise a new
+// join at spot, now. The join is late when now's UTC day is after the day
+// following the breakout's close (st.Since is that candle's day, seen at the
+// next day's first cycle): a start or a switch mid-trade. A late join gets
+// its own stop pct % against its price (the signal's emergency is measured
+// from the signal's entry, which a late joiner did not get).
+func BreakoutJoinFor(prev *hedge.BreakoutJoin, st BreakoutState, spot float64, now time.Time, pct float64) *hedge.BreakoutJoin {
+	if st.Side == 0 || spot <= 0 {
+		return nil
+	}
+	if prev != nil && prev.Side == st.Side && prev.Since.Equal(st.Since) {
+		return prev
+	}
+	today := now.UTC().Truncate(24 * time.Hour)
+	late := today.After(st.Since.UTC().Truncate(24*time.Hour).AddDate(0, 0, 1))
+	j := &hedge.BreakoutJoin{Side: st.Side, Since: st.Since, Price: spot, At: now, Late: late}
+	if late && pct > 0 {
+		j.Stop = spot * (1 - float64(st.Side)*pct/100)
+	}
+	return j
+}
+
+// BreakoutJoinHit says a late join's own stop is reached at spot (pure).
+func BreakoutJoinHit(j *hedge.BreakoutJoin, spot float64) bool {
+	if j == nil || !j.Late || j.Stopped || j.Stop <= 0 || spot <= 0 {
+		return false
+	}
+	if j.Side > 0 {
+		return spot <= j.Stop
+	}
+	return spot >= j.Stop
 }
 
 // BreakoutTargetUSD is the perpetual's target (USD, signed: negative short):

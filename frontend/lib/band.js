@@ -3,6 +3,7 @@
 // (sma.candles, sma, flip_buffer_pct, market) and /api/strangles/payoff
 // (strikes, break-evens, days left). The bot does the math; these only place
 // and word it. Missing data is "unknown", never 0.
+import { breakoutAxisPrices } from "./breakout";
 import { formatPct, isNumber } from "./format";
 import { earnedBar, price0 } from "./payoff";
 import { candleRows, regimeLevels } from "./regime";
@@ -87,13 +88,20 @@ export const BAND_BOX = { width: 800, height: 240, left: 4, right: 150, top: 10,
  * only of the layers shown, nudged apart.
  * layers: { sma, sma21, swings, flip, strikes } booleans.
  */
-export function bandChart(status, payoff, layers = ALL_BAND_LAYERS, box = BAND_BOX) {
+export function bandChart(status, payoff, layers = ALL_BAND_LAYERS, box = BAND_BOX, breakout = null) {
   const rows = candleRows(status).slice(-60);
   if (rows.length < 2) return null;
   const levels = regimeLevels(status);
   const strikes = soldStrikes(payoff);
   const walls = [levels.swingHigh, levels.swingLow].filter(Boolean);
-  const prices = [...rows.flatMap((r) => [r.low, r.high]), ...strikes.map((s) => s.price), ...walls.map((w) => w.price), ...(levels.spot ? [levels.spot] : [])];
+  const ref = levels.spot ?? rows[rows.length - 1].close;
+  const prices = [
+    ...rows.flatMap((r) => [r.low, r.high]),
+    ...strikes.map((s) => s.price),
+    ...walls.map((w) => w.price),
+    ...(levels.spot ? [levels.spot] : []),
+    ...breakoutAxisPrices(breakout, ref),
+  ];
   const lo0 = Math.min(...prices);
   const hi0 = Math.max(...prices);
   const pad = Math.max((hi0 - lo0) * 0.04, hi0 * 0.002);
@@ -136,8 +144,11 @@ export function bandChart(status, payoff, layers = ALL_BAND_LAYERS, box = BAND_B
   if (layers.sma21 && inRange(levels.sma21)) labels.push({ key: "sma21", kind: "sma21", y: y(levels.sma21), text: `SMA21 ${price0(levels.sma21)}` });
   for (const w of swings) labels.push({ key: w.label, kind: "swing", y: w.y, text: w.label });
   if (levels.spot) labels.push({ key: "spot", kind: "spot", y: y(levels.spot), text: `spot ${price0(levels.spot)}` });
+  const bo = breakoutGeometry(breakout, rows, y, xOf, inRange);
+  for (const l of bo.lines) labels.push({ key: `breakout-${l.key}`, kind: "breakout", y: l.y, text: l.short });
 
   return {
+    breakout: bo,
     box: { ...box, plotRight, plotBottom },
     domain: [lo, hi],
     candles,
@@ -154,8 +165,30 @@ export function bandChart(status, payoff, layers = ALL_BAND_LAYERS, box = BAND_B
   };
 }
 
-/** The price chart in words, for its aria-label. */
-export function bandChartText(coin, status, payoff) {
+const SHORT = { resistance: "breakout high", support: "breakout low", entry: "hedge entry", joinstop: "own stop", emergency: "emergency flip" };
+
+/**
+ * The breakout hedge's lines and markers on the band chart (#1036): each line
+ * within the price axis with its y and a short right-edge label; a marker on
+ * each candle where the signal changed side (above the high for short, under
+ * the low for long, at the close when it went flat).
+ */
+export function breakoutGeometry(view, rows, y, xOf, inRange) {
+  if (!view?.lines) return { lines: [], markers: [] };
+  const lines = view.lines.filter((l) => inRange(l.price)).map((l) => ({ ...l, y: y(l.price), short: `${SHORT[l.key]} ${price0(l.price)}` }));
+  const index = new Map(rows.map((r, i) => [r.date, i]));
+  const markers = view.signals
+    .filter((s) => index.has(s.date))
+    .map((s) => {
+      const r = rows[index.get(s.date)];
+      const at = s.side === "long" ? y(r.low) + 8 : s.side === "short" ? y(r.high) - 8 : y(r.close);
+      return { ...s, x: xOf(index.get(s.date)), y: at };
+    });
+  return { lines, markers };
+}
+
+/** The price chart in words, for its aria-label; breakout: breakoutView's answer (#1036). */
+export function bandChartText(coin, status, payoff, breakout = null) {
   const l = regimeLevels(status);
   const strikes = soldStrikes(payoff);
   const c = strikeCorridor(strikes);
@@ -168,7 +201,9 @@ export function bandChartText(coin, status, payoff) {
   parts.push(l.sma9 ? `SMA9 ${price0(l.sma9)}` : "SMA9 unknown");
   parts.push(l.sma21 ? `SMA21 ${price0(l.sma21)}` : "SMA21 unknown");
   for (const w of [l.swingHigh, l.swingLow]) if (w) parts.push(`${w.label} ${price0(w.price)}`);
-  return `${parts.join("; ")}.`;
+  const text = `${parts.join("; ")}.`;
+  if (!breakout) return text;
+  return `${text} ${breakout.unknown ?? breakout.text}`;
 }
 
 const legOf = (sp, type) => (sp?.legs ?? []).find((l) => l.option_type === type) ?? null;
