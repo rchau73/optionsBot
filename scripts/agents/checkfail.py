@@ -83,6 +83,7 @@ GO_READS = (
     # The constants the help quotes: help_numbers_test.go reads them (#981).
     "frontend/components/OverviewPnl.jsx",
     "frontend/lib/account.js", "frontend/lib/api/survey.js", "frontend/lib/assistantRequests.js", "frontend/lib/auth/idle.js",
+    "frontend/lib/dataAge.js",
     "frontend/lib/auth/limits.js", "frontend/lib/auth/service.js", "frontend/lib/auth/tokens.js",
     "frontend/lib/details.js", "frontend/lib/notifications.js", "frontend/lib/notificationsServer.js",
     "frontend/lib/sincevisit.js",
