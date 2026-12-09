@@ -283,11 +283,33 @@ type Actor struct {
 // ModeState is data/hedge_mode.json: whether the experiment is on, since
 // when and by whom, and the benchmark's ledger. A missing file is OFF.
 type ModeState struct {
-	Enabled bool      `json:"enabled"`
-	Since   time.Time `json:"since"`
-	By      Actor     `json:"by"`
-	Ledger  Ledger    `json:"ledger"`
+	Enabled bool `json:"enabled"`
+	// Method is how the perpetual is sized while Enabled: MethodDelta ("" in
+	// files written before the breakout method) holds the book's delta near zero;
+	// MethodBreakout holds a fixed share of the balance long or short by the
+	// daily swing breakout signal and leaves the GEX shed working.
+	Method string    `json:"method,omitempty"`
+	Since  time.Time `json:"since"`
+	By     Actor     `json:"by"`
+	Ledger Ledger    `json:"ledger"`
 }
+
+// The futures hedge's methods (ModeState.Method).
+const (
+	MethodDelta    = "delta"
+	MethodBreakout = "breakout"
+)
+
+// MethodOf is st's method, MethodDelta when the file names none.
+func (st ModeState) MethodOf() string {
+	if st.Method == MethodBreakout {
+		return MethodBreakout
+	}
+	return MethodDelta
+}
+
+// ValidMethod reports whether m names a method ("" keeps the current one).
+func ValidMethod(m string) bool { return m == "" || m == MethodDelta || m == MethodBreakout }
 
 // LoadMode reads the mode file; a missing file is the zero state (OFF).
 func LoadMode(path string) (ModeState, error) {

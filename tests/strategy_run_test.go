@@ -735,6 +735,7 @@ type strategyFixture struct {
 	oi      strategy.OISource          // optional
 	futures strategy.FuturesTrader     // optional: the futures hedge experiment (#657)
 	hedgeAt string                     // optional: its mode file
+	candles strategy.DailyCandles      // optional: the breakout hedge's daily candles (nil: from exch)
 	shadow  *shadow.Book               // optional: the shadow legs record (#676)
 	hedge   strategy.HedgeReporter     // optional: nopHedge{} when nil
 	// hedgeRecheck, when set, shortens a halted hedge's re-check.
@@ -809,6 +810,7 @@ func newStrategyFixture(t *testing.T) *strategyFixture {
 			Market: f.market, Exchange: f.exch, State: f.state,
 			Journal: journal, Hedge: hedgeReport, GEX: f.gex, OI: f.oi, Regimes: f.regimes, Directions: f.dirs,
 			Futures: f.futures, HedgeModePath: f.hedgeAt, HedgeRecheck: f.hedgeRecheck, ShadowLegs: f.shadow,
+			Candles: f.candles,
 		})
 		if f.beforeRun != nil {
 			f.beforeRun(f.strat)
