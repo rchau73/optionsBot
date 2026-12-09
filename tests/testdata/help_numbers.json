@@ -398,7 +398,11 @@
       ["the last 12 weeks", "code:internal/usage/activation.go#ActivationWeeks"],
       ["falls 20 points or more under the 3 weeks before", "code:internal/usage/drops.go#DropFunnelPts", "code:internal/usage/drops.go#DropBaseWeeks"],
       ["Under 10 new people", "code:internal/usage/activation.go#ActivationMinUsers"],
-      ["in those 3 weeks", "code:internal/usage/drops.go#DropBaseWeeks"]
+      ["in those 3 weeks", "code:internal/usage/drops.go#DropBaseWeeks"],
+      ["for this week and the 3 before", "code:internal/usage/bell.go#BellWeeksShown -1"],
+      ["Under 10 active people a week", "code:internal/usage/bell.go#BellMinUsers"],
+      ["reads \"no events\", never 0", "example:zero is a definition, not a rule value"],
+      ["acted on within 7 days is not measured", "match:internal/usage/bell.go#acted\\son\\swithin\\s(\\d+)\\sdays\\shas\\sno\\sbase"]
     ],
     "How it works": [
       ["**1. One", "example:the number of a step"],
@@ -433,7 +437,13 @@
       ["Away more than 30 days, it covers the last 30 days", "code:frontend/lib/sincevisit.js#MAX_WINDOW_DAYS", "code:frontend/lib/sincevisit.js#MAX_WINDOW_DAYS"],
       ["move of 3 typical daily swings", "code:internal/api/summary.go#WorstCaseSigmas"],
       ["\"GEX 40s ago\"", "example:a sample age"],
-      ["sections 3, 8 and 9", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md"]
+      ["sections 3, 8 and 9", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md"],
+      ["5 days each side", "code:internal/config/fixed.go#FixedBreakoutSwingBars"],
+      ["the price 25 % against the signal's entry", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct"],
+      ["at most 15 % from the entry", "code:internal/config/fixed.go#FixedBreakoutETHStopCapPct"],
+      ["at the 2nd new swing in its favour", "code:internal/config/fixed.go#FixedBreakoutETHExitSwings"],
+      ["its own stop 25 % (ETH: 15 %)", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct", "code:internal/config/fixed.go#FixedBreakoutETHStopCapPct"],
+      ["under $94,500 flips it short — 4.3 % away", "example:a sample flip line", "example:a sample flip line"]
     ],
     "Positions": [
       ["\"62 % of the premium earned\"", "example:sample words"],
@@ -451,7 +461,11 @@
       ["last 12 whole weeks", "code:internal/compare/history.go#LabHistoryWeeks"],
       ["This 12-week history", "code:internal/compare/history.go#LabHistoryWeeks"],
       ["only 2 of the 12 weeks, the replay says 2 of 12", "example:a run with little recorded data", "code:internal/compare/history.go#LabHistoryWeeks", "example:a run with little recorded data", "code:internal/compare/history.go#LabHistoryWeeks"],
-      ["the 12-week history was not run", "code:internal/compare/history.go#LabHistoryWeeks | match:frontend/lib/labpreview.js#HISTORY_NOT_RUN\\s=\\s\"the\\s(\\d+)-week"]
+      ["the 12-week history was not run", "code:internal/compare/history.go#LabHistoryWeeks | match:frontend/lib/labpreview.js#HISTORY_NOT_RUN\\s=\\s\"the\\s(\\d+)-week"],
+      ["a crash or a rally of about 30 % in two weeks", "match:internal/evidence/stress.go#\"crash\":\\s+\"Crash:\\sthe\\sprice\\sfalls\\sabout\\s(\\d+) | match:internal/evidence/stress.go#\"rally\":\\s+\"Rally:\\sthe\\sprice\\srises\\sabout\\s(\\d+)"],
+      ["its 20-minute time limit", "code:internal/compare/requests.go#LabNeighboursTimeout /time.Minute"],
+      ["no value 10 % or 20 % away", "match:internal/compare/neighbours.go#NeighbourSteps\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s(\\d+)", "match:internal/compare/neighbours.go#NeighbourSteps\\s=\\s\\[\\]float64\\{-\\d+,\\s-\\d+,\\s\\d+,\\s(\\d+)"],
+      ["(a proposed 0, for example)", "example:a proposed value with nothing 10 % or 20 % away"]
     ],
     "SOL and XRP bots": [
       ["5,000 USDC each", "match:docs/operations.md#testnet\\saccount\\swith\\s([\\d,]+)\\sUSDC"],
@@ -459,7 +473,10 @@
       ["about 30 and about 50 days", "match:config_sol.yaml#-\\sdte:\\s(\\d+) | match:config_xrp.yaml#-\\sdte:\\s(\\d+)", "match:config_sol.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+) | match:config_xrp.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+)"],
       ["first 90 days", "code:internal/config/fixed.go#FixedChainIVMinDays"],
       ["needs 90 days", "code:internal/config/fixed.go#FixedChainIVMinDays"],
-      ["section 3", "example:a section number of OptionStrategy.md"]
+      ["section 3", "example:a section number of OptionStrategy.md"],
+      ["an XRP strike of 2.2 and a spot of 2.1834", "example:a sample strike", "example:a sample spot"],
+      ["\"chain ATM IV 30d\"", "match:internal/marketdata/chainiv.go#ChainIVSource\\s=\\s\"chain\\sATM\\sIV\\s(\\d+)d\""],
+      ["the coin's own 30-day", "code:internal/marketdata/chainiv.go#ChainIVTargetDays"]
     ],
     "Sign-in and password": [
       ["ends after 14 days", "code:frontend/lib/auth/tokens.js#REFRESH_TTL_SEC /86400"],
