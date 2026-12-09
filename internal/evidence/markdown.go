@@ -13,11 +13,12 @@ import (
 // each saying where its figures come from.
 func WriteMarkdown(w io.Writer, r Report) error {
 	b := &strings.Builder{}
-	u := strings.ToUpper(r.Bot)
+	coin := strings.ToUpper(r.Bot) // the coin held in the benchmark
+	u := AmountUnit(r.Bot, r.Unit) // the amounts' unit: the coin, USDC for SOL/XRP (#1004)
 	p := func(format string, a ...any) { fmt.Fprintf(b, format, a...) }
 	last := r.To.Add(-time.Nanosecond)
 
-	p("# Evidence report — %s %s, %s (%s → %s UTC)\n\n", r.Env, u, r.Week, r.From.Format(time.DateOnly), last.Format(time.DateOnly))
+	p("# Evidence report — %s %s, %s (%s → %s UTC)\n\n", r.Env, coin, r.Week, r.From.Format(time.DateOnly), last.Format(time.DateOnly))
 	p("Amounts in %s unless marked USD. Live figures are net of fees. ", u)
 	if r.Equity > 0 {
 		p("Equity at the start: %.4f %s (%s).\n\n", r.Equity, u, r.EquitySrc)
@@ -38,6 +39,7 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	missing("recorded books", r.Missing.BookDays)
 	missing("minute GEX records", r.Missing.GEXDays)
 	p("\n")
+	writeSettings(p, r.Settings) // which strategy the figures come from (#1026)
 	writeCoverage(p, r.Coverage) // the hours behind those days (#362)
 	writeSamples(p, r.Samples)   // and how much data stands behind each headline figure (#772)
 
@@ -132,7 +134,7 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	if len(st.Outcomes) == 0 {
 		p("Not run: %s.\n\n", st.Note)
 	} else {
-		p("| Shock | vs holding %s | vs holding USD | Equity change %% | Realised | Stops | Delta exits | Rolls | Worst MM %% | Worst equity %% |\n", u)
+		p("| Shock | vs holding %s | vs holding USD | Equity change %% | Realised | Stops | Delta exits | Rolls | Worst MM %% | Worst equity %% |\n", coin)
 		p("|---|---|---|---|---|---|---|---|---|---|\n")
 		for _, o := range st.Outcomes {
 			if o.Error != "" {
@@ -168,7 +170,7 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	if !h.Known {
 		p("Not available: no P&L history point with a spot in the week.\n\n")
 	} else {
-		p("- %s %.0f → %.0f: holding **%+.2f %%** in USD (0 %% in coin)\n", u, h.SpotStart, h.SpotEnd, h.HoldReturnUSDPct)
+		p("- %s %.0f → %.0f: holding **%+.2f %%** in USD (0 %% in coin)\n", coin, h.SpotStart, h.SpotEnd, h.HoldReturnUSDPct)
 		if h.StrategyKnown {
 			p("- the strategy in USD: %+.2f %% · **excess over holding %+.2f pp**\n\n", h.ReturnUSDPct, h.ExcessReturnPct)
 		} else {

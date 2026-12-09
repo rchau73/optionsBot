@@ -229,11 +229,17 @@ Manager or admin; every read logged with the person; read-only
 
 #### `GET /api/lab/runs` (#539)
 
-**Does:** `{"runs": [{id, time, underlying, label, changed, replay_days, window_days, backtest, replay, stress_ran, windows, cliffs, history}]}` from the same `COMPARE_DIR/<id>/report.json` as `/api/compare`, newest first, 50 at most (`lib/lab.js`).
+**Does:** `{"runs": [{id, time, underlying, label, changed, replay_days, window_days, backtest, replay, stress, stress_ran, windows, cliffs, fragility, history}]}` from the same `COMPARE_DIR/<id>/report.json` as `/api/compare`, newest first, 50 at most (`lib/lab.js`).
 `label` is "backtested, not a forecast"; `changed` is the report's `diffs` (key, base, proposed).
 `backtest` and `replay` are `{base, proposed}`, each `{return_pct, worst_week_pct, max_drawdown_pct, fees_pct}`: percentages only, drawdown and fees as % of the run's starting equity, so the risk sits beside the return; null when the source did not run or the config's run failed.
-`windows` is the proposal's wins per window (`-windows`), `cliffs` the number of cliffs (`-neighbours`); null without them.
+`windows` is the proposal's wins per window (`-windows`), `cliffs` the number of cliffs across every checked setting (`-neighbours`, #1017); null without them, and `cliffs` null too when no setting was checked.
+`fragility` (#1017) is null without a check, else `{checked, not_checked}`: the keys checked and each setting not checked as `{key, title, reason}` (the reason, for example not a number, out of time, no neighbour to try or no figures to compare), never counted as "no cliff".
 `replay_days` and `window_days` (#926) are the days of the run's window with a recorded book and the window's days, counts only; null for a report written before #926.
+`stress` (#998) is `{label, ran, note, book_at, shocks, not_modelled}`: `label` "backtested, not a forecast", `book_at` the captured book's ISO time (null when not run).
+`shocks` has one `{shock, title, base, proposed}` per standard shock, `base` and `proposed` each `{return_pct, worst_equity_pct, worst_mm_pct}` or null when that config's shock failed (its error is not served).
+`ran: false` gives `shocks: []` and `note` "the stress test did not run for this run: no captured order book was found, so it shows no figure", never zeros; a report without a stress section reads the same.
+`not_modelled` is null, or `{settings: [{key, title}], note}` naming the changed settings the stress does not see, with "the stress test does not model these settings, so its figures cannot show their change".
+Never an amount, the command, the source path or the report's raw note; `stress_ran` (= `stress.ran`) stays for older readers.
 `history` (#982) is the run's 12-week history, week by week, labelled "backtested, not a forecast": `{label, weeks, from, to, backtest, replay}`, each source `{run, of, better, worse, tied, missing, worst_week, largest_drawdown}`.
 `worst_week` and `largest_drawdown` are `{base, proposed}`, each `{week, pct}`; percentages and week labels only, the weeks with no data named in `missing`, never counted; null for a report without a history (before #982, or its history pass failed).
 `history_status` is null when `history` is set or for an older report; otherwise `{state, started_at, note}`, `state` `running` while the history pass runs or `not_run` with its `note` when it failed.
@@ -245,7 +251,7 @@ Manager or admin (`ROLE_GUARDED_READS` in `lib/auth/routeRoles.js`, called as ev
 
 #### `GET /api/lab/runs/<id>` (#539)
 
-**Does:** that run's list row, `report` (the `report.json` content, its `disclaimer` included) and `analysis`.
+**Does:** that run's list row, `report` (the `report.json` content, its `disclaimer` included; its `stress` section reduced to `{ran, book_at, base, proposed, not_modelled}` with each outcome's `shock`, the three percentages and `failed`, #998) and `analysis`.
 `analysis` is "withheld pending legal review", and `analysis.json` is not read, while `L10_ANALYSIS_GATE_OPEN` in `lib/lab.js` is false: a constant, no setting, pinned to false by `__tests__/lab-route.test.js` until counsel's answer to legal question L10 is recorded in `docs/legal/preliminary-answers.md`.
 
 **Refusals:** 404 an id that is not a folder time (`../secrets`, a slash, …; the disk is not touched) or no run · 500 unreadable or malformed JSON (a log line with the id, never the content) · 401/403 as above
@@ -254,9 +260,9 @@ Manager or admin (`ROLE_GUARDED_READS` in `lib/auth/routeRoles.js`, called as ev
 
 **Does:** says what confirming a finished run would change (`lib/labpreview.js`); it changes no config and applies nothing, and the apply itself is not built.
 Answer: `run_id`, `time`, `person`, `account` (`underlying`, `config`) and `changes`, each with `key`, `title`, `tip`, `current` (the account's value, from `content/lab-settings.json`), `base` (the value the run started from), `proposed`, `core_policy` and `policy_note`.
-It also carries `backtested`: `label` "backtested, not a forecast", `backtest`, `replay`, `replay_days`, `window_days`, `stress_ran`, `windows`, `history`,
+It also carries `backtested`: `label` "backtested, not a forecast", `backtest`, `replay`, `replay_days`, `window_days`, `stress_ran`, `stress` (#998, as on `GET /api/lab/runs`; never a reason to refuse), `windows`, `history`,
   and `history_note` when `history` is null (#982): "the 12-week history is still being computed: look again later" while it runs (for at most 90 minutes), else "the 12-week history was not run for this run", with its reason when known.
-It carries `fragility` (`checked`, `key`, `cliffs`, or a `note` when the check was not run) and `analysis`, withheld behind `L10_ANALYSIS_GATE_OPEN` like the run's.
+It carries `fragility` (`checked`, `key`, `cliffs`, `checks`, `not_checked`, and a `note` when the check was not run or a setting was not checked, #1017; never a reason to refuse) and `analysis`, withheld behind `L10_ANALYSIS_GATE_OPEN` like the run's.
 Last come `needs_product_owner`, `stale`, `confirmable`, `reasons` (plain words, `[]` when confirmable), `may_confirm`, `may_confirm_reason`, `confirm_token`, `audit_line` and `applied`.
 `may_confirm` (#890) says whether this person may confirm this run for its account: the apply route's own check (`decisionRefusal`, `lib/labapply.js`: the role, then the manager–account link), so the field and the apply's 403 cannot disagree.
 When false, `may_confirm_reason` is the apply's refusal in plain words ("you do not manage account Account A (acct-a), which bot btc trades for: …") and `confirm_token` is null; when true it is null.
@@ -306,7 +312,7 @@ A dropped run can no longer be confirmed, and a confirmed one cannot be dropped.
 Each value is checked like `POST /api/lab/validate` (a key with a list index, `dte_delta_matrix[0].dte`, as its catalogue key; `[]` means every element); one refused value refuses the whole request, with the reason, and nothing is written.
 A valid request becomes `COMPARE_DIR/requests/<id>.json` (mode 0600; id = UTC time and a random suffix): `id`, `requester`, `requested_at`, `underlying`, `settings`, `status: "queued"`, `updated_at` — no secret, no amount.
 201 with that record and `queued: true`.
-The runner (`scripts/lab_runner.sh` → `cmd/labrun`, one at a time) runs `cmd/compare -set … -neighbours <the first number>` over the last 7 whole UTC days and writes `running`, then `done` with `run_id` or `failed` with a short `reason`; a request still queued after a day becomes `expired`.
+The runner (`scripts/lab_runner.sh` → `cmd/labrun`, one at a time) runs `cmd/compare -set … -neighbours <each changed setting> -neighbours-timeout 20m` (#1017) over the last 7 whole UTC days and writes `running`, then `done` with `run_id` or `failed` with a short `reason`; a request still queued after a day becomes `expired`.
 Manager or admin (`STATE_CHANGING_ROUTES`); the audit line `lab_request` names the person, the request id, the underlying and the keys, never the values.
 It writes no config and applies no setting.
 

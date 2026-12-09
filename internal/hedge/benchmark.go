@@ -283,11 +283,52 @@ type Actor struct {
 // ModeState is data/hedge_mode.json: whether the experiment is on, since
 // when and by whom, and the benchmark's ledger. A missing file is OFF.
 type ModeState struct {
-	Enabled bool      `json:"enabled"`
-	Since   time.Time `json:"since"`
-	By      Actor     `json:"by"`
-	Ledger  Ledger    `json:"ledger"`
+	Enabled bool `json:"enabled"`
+	// Method is how the perpetual is sized while Enabled: MethodDelta ("" in
+	// files written before the breakout method) holds the book's delta near zero;
+	// MethodBreakout holds a fixed share of the balance long or short by the
+	// daily swing breakout signal and leaves the GEX shed working.
+	Method string    `json:"method,omitempty"`
+	Since  time.Time `json:"since"`
+	By     Actor     `json:"by"`
+	Ledger Ledger    `json:"ledger"`
+	// BreakoutJoin is the breakout method's trade the bot holds now: the
+	// signal it follows and the price it joined at (nil = none yet).
+	BreakoutJoin *BreakoutJoin `json:"breakout_join,omitempty"`
 }
+
+// BreakoutJoin is the bot's side of one breakout signal (the signal's side
+// and since day are its key). Late: the bot took the side after the day the
+// signal's breakout closed (a start or a switch mid-trade), so its own stop
+// at JoinStopPct from Price applies; Stopped: that stop was hit and the
+// perpetual is closed until the signal changes.
+type BreakoutJoin struct {
+	Side      int       `json:"side"`
+	Since     time.Time `json:"since"`
+	Price     float64   `json:"price"`
+	At        time.Time `json:"at"`
+	Late      bool      `json:"late"`
+	Stop      float64   `json:"stop,omitempty"`
+	Stopped   bool      `json:"stopped,omitempty"`
+	StoppedAt time.Time `json:"stopped_at,omitempty"`
+}
+
+// The futures hedge's methods (ModeState.Method).
+const (
+	MethodDelta    = "delta"
+	MethodBreakout = "breakout"
+)
+
+// MethodOf is st's method, MethodDelta when the file names none.
+func (st ModeState) MethodOf() string {
+	if st.Method == MethodBreakout {
+		return MethodBreakout
+	}
+	return MethodDelta
+}
+
+// ValidMethod reports whether m names a method ("" keeps the current one).
+func ValidMethod(m string) bool { return m == "" || m == MethodDelta || m == MethodBreakout }
 
 // LoadMode reads the mode file; a missing file is the zero state (OFF).
 func LoadMode(path string) (ModeState, error) {

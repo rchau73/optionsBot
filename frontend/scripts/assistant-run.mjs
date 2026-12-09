@@ -20,12 +20,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const FRONTEND = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 // lib/ is written for Next.js: "@/lib/…" and extensionless "./…" imports,
-// resolved here as Next resolves them.
+// resolved here as Next resolves them; a plain "@/content/….json" import is
+// read as JSON, as Next reads it (#998: lib/lab.js imports two).
 registerHooks({
   resolve(specifier, context, nextResolve) {
     let spec = specifier.startsWith("@/") ? pathToFileURL(path.join(FRONTEND, specifier.slice(2))).href : specifier;
     if ((spec.startsWith("file:") || spec.startsWith(".")) && !path.extname(spec)) spec += ".js";
-    return nextResolve(spec, context);
+    const r = nextResolve(spec, context);
+    if (!r.url.endsWith(".json")) return r;
+    return { ...r, importAttributes: { ...context.importAttributes, type: "json" } };
   },
 });
 // lib/ has no "type": "module" (Next.js resolves it), so node warns once per

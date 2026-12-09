@@ -87,6 +87,8 @@ type goldenLab struct {
 func labSource(s string) bool { return strings.HasPrefix(s, "lab:") }
 
 type goldenBot struct {
+	// Name is the bot the fixture stands for (#1016: a SOL bot); "btc" when empty.
+	Name      string          `json:"name,omitempty"`
 	Status    json.RawMessage `json:"status"`
 	Positions json.RawMessage `json:"positions"`
 	Payoff    json.RawMessage `json:"payoff"`

@@ -120,11 +120,15 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
   - agent health (#755, pure `health`/`health_issues`): an agent with 4 runs or more whose failed % or limit % reached 25 % gets one `bug` `[E6] Agent health: <agent> <metric> <week>` in Triage
     (counts, run ids, the report's link; more than 3 crossings → one combined issue; dedup by title, open or closed); the Runs section names them, else "no agent crossed a threshold".
 - Weekly evidence (#244, docs/agents/evidence.md "Weekly evidence report"):
+  - the bots of an env are `env_lib.sh env_bots` (#1004, from `env_registry.py`): `btc eth`, plus `sol xrp` with `BOT_LINEAR=1`; `evidence.sh`, `backup_data.sh`, `recording_check.sh` and `evidence_week.py` use it, `EVIDENCE_BOTS`/`BACKUP_BOTS`/`RECORDING_BOTS` override it;
+    a SOL/XRP report's amounts are USDC (the JSON's `unit`), its stress `Not run` with the reason;
   - `evidence.sh` (from the tick, first tick of a Monday UTC, `data/agents/evidence/<week>.done`, retried once) runs `stress_inputs.sh` + `cmd/evidence` for each env × bot (mvp with stable's books)
     and posts `evidence_week.py`'s summary on the E2 epic — percentages only for an env whose `.env` is `DERIBIT_ENV=live`;
   - it also runs the direction trial's scorecard (`cmd/evidence -compare-direction`, #440: last week plus every week since 2026-W43 without one)
     and adds a "Direction trial" block (% and counts: replay net/drawdown/sheds, live sheds, live − replay, the brief's counters), naming the first week with a GEX shed on the comment's first line;
-  - `agent:needs-human` decision tickets (first shed, early stop, review due — each kind once ever, by title) go to Triage, never a config change.
+  - `agent:needs-human` decision tickets (first shed, early stop, review due — each kind once ever, by title) go to Triage, never a config change;
+  - the trial was decided 2026-11-29 (#574): after `TRIAL_LAST_WEEK` (2026-W48) no scorecard, block or ticket — one "Direction trial: decided" line (#1026, `evidence_week.py trial-open`);
+  - each report's settings changes (the journal's `config_loaded` lines, keys only) are one **Settings** line per env × bot (#1026).
 - Daily recording check (#716, docs/agents/evidence.md "Daily recording check"):
   - `recording_check.sh` (from the tick, first tick of a UTC day, `data/agents/recording/<yesterday>.done`, no Claude) runs `cmd/datacoverage -yesterday -json` for each env that records the market (`BOT_RECORD_MARKET`, stable) × bot;
   - a market recording under `evidence.ReplayFullCoveragePct` (90) of yesterday's hours or with a gap over `LongGapHours` (3) → one notify and one comment on the E2 epic (pure `recording_day.py`, hours and % only); all at the floor → silent;

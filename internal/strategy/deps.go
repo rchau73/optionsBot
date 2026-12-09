@@ -103,6 +103,9 @@ type Deps struct {
 	HedgeRecheck time.Duration
 	// ShadowLegs records every held missing leg (#676); nil records nothing.
 	ShadowLegs *shadow.Book
+	// Candles is the futures hedge's breakout signal source (the mainnet
+	// perpetual's daily candles); nil reads them from Exchange.
+	Candles DailyCandles
 }
 
 // DirectionRecorder keeps the direction sources' history (never read by trading).
