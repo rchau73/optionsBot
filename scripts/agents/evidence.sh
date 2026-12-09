@@ -19,7 +19,11 @@
 #     -compare-direction for last week and every week since 2026-W43 without
 #     one → <stable>/data/evidence/direction/<week>.md|json, a "Direction
 #     trial" block in the comment and, once each, an agent:needs-human ticket
-#     for the first GEX shed, the brief's early stop and its review date.
+#     for the first GEX shed, the brief's early stop and its review date —
+#     until the trial's last week, 2026-W48: it was decided on 2026-11-29
+#     (#574), so a later week runs no scorecard, files no ticket and posts
+#     the one "decided" line (#1026; evidence_week.py TRIAL_LAST_WEEK);
+#   each report's settings changes (the journal's config_loaded lines, #1026).
 # A failed step is listed and the rest goes on. The week is retried once (the
 # comment could not be posted); after the second attempt it is done whatever
 # happened: data/agents/evidence/<week>.done. Reads the bots' files and
@@ -85,7 +89,8 @@ done
 # The direction trial's scorecard (#440, docs/direction-trial.md): BTC, bias on
 # stable vs sma on mvp, replayed both ways on stable's books → <stable>/data/
 # evidence/direction/<week>.md|json. Last week, plus every trial week since
-# 2026-W43 still without one (the back-fill). A failure is listed like the rest.
+# 2026-W43 still without one (the back-fill); none after 2026-W48, the trial's
+# last week (#1026). A failure is listed like the rest.
 stable_root="$(env_dir stable)"
 if [[ -d "$stable_root" ]]; then
   for w in $(python3 "$EV_PY" direction-weeks "$week" "$stable_root"); do
@@ -120,8 +125,8 @@ else
 fi
 # The trial's decision tickets (first GEX shed, early stop, review due): each
 # kind filed once, ever, for a person (agent:needs-human, Triage). Never filed
-# when the issue list could not be read.
-if [[ -d "$stable_root" ]]; then
+# when the issue list could not be read, nor after the trial was decided (#1026).
+if [[ -d "$stable_root" ]] && python3 "$EV_PY" trial-open "$week"; then
   tickets="$state/$week/tickets"
   rm -rf "$tickets"
   if gh issue list -R "$slug" --state all -L 300 --search "Direction trial in:title" \

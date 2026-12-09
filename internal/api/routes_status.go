@@ -8,6 +8,7 @@ import (
 	"optionsbot/internal/config"
 	"optionsbot/internal/gateway"
 	"optionsbot/internal/history"
+	"optionsbot/internal/marketdata"
 )
 
 // routesStatus registers the bot's health, its header and KPI status, and the
@@ -38,6 +39,7 @@ func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
 		"strategy_id":      v.StrategyID,
 		"underlying":       v.Underlying,
 		"unit":             config.SettlementCurrency(v.Underlying), // the amounts' unit: the coin, USDC for SOL and XRP (#837)
+		"vol_source":       marketdata.VolSource(v.Underlying),      // DVOL, or "chain ATM IV 30d" for SOL and XRP (#834, #1027): the name of market.dvol
 		"environment":      v.Environment,
 		"deployment":       s.deployment,
 		"version":          s.version,
