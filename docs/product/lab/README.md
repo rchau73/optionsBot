@@ -34,7 +34,7 @@ A manager's parameter change is studied offline before anyone decides on it:
    The status goes `running`, then `done` with the report's id (`run_id`, and the report's `replay_days` and `window_days`, #926) or `failed` with a short reason, and the queue moves on; a request still queued a day after it was made is `expired`, one a stopped runner left `running` is `failed`.
    Each person may have 3 requests waiting or running.
    `GET /api/lab/runs` lists the requests without a report yet under `requests`, with their status; a done run is a row of `runs` as before.
-   After a run is done the runner writes its AI analysis beside the report (#792, `cmd/analyze`'s code, one call per run, `ANTHROPIC_API_KEY` from the runner's environment); without the key, on a model error or a failed check the run stays done and its file gets a `note` ("analysis not written: <reason>").
+   After a run is done (and its history pass, item 11) the runner writes its AI analysis beside the report (#792, `cmd/analyze`'s code, one call per run, `ANTHROPIC_API_KEY` from the runner's environment); without the key, on a model error or a failed check the run stays done and its file gets a `note` ("analysis not written: <reason>").
    The analysis stays withheld behind `L10_ANALYSIS_GATE_OPEN`, and `GET /api/lab/runs` does not return the note.
    The runner is scheduled (#876): the agents' tick (`scripts/agents/lab.sh`, every 6 minutes, in the background) runs it on the mvp clone's queue when a request is queued and no run holds the lock.
    It files one Triage bug (`E9`, ids and ages only) for a request queued over 2 hours or left `running` by a runner that died; the runner still runs by hand from the environment the monitor reads (its `data/compare` is the monitor's `COMPARE_DIR`).
@@ -105,7 +105,9 @@ A manager's parameter change is studied offline before anyone decides on it:
    The run is published `done` with its report marked `history_status` `running` (`compare.MarkHistory`) and its request `history_note` "history running"; the preview then says "the 12-week history is still being computed: look again later".
    A failed pass marks it `not_run` with the reason, and the preview says "the 12-week history was not run for this run: <reason>"; a written history removes the status.
    A runner that stopped mid-pass is recorded as not run by the next runner pass; the preview treats a status still `running` after 90 minutes as stopped.
-   The AI analysis runs before the history pass, so it reads the 7-day report only.
+   The AI analysis runs after the history pass (#1030), still one call per run, so it judges the change on the 12 weeks as well as the 7 days.
+   Its check (`missing_caveat`, `docs/ai-analysis.md`) requires one sentence saying the 7-day result and the history disagree when the 7-day net return favours one side and the history's weeks better and worse the other, one naming the missing weeks, and, when the pass failed or timed out, one saying the history was not run (the analysis then reads the 7-day report).
+   The run is published `done` and confirmable with `analysis_pending` in its request file; a runner that stopped before the analysis leaves the mark and the next runner pass makes the call, or notes why it could not, so no run silently goes without its analysis or its note.
    The lab follow-up (`cmd/labfollow`) and `cmd/labpr`'s body carry one history line (`compare.HistoryLine`): counts and percentages, or "not run".
    `cmd/labstats` reports the median minutes to a finished run before the history pass and with it, each against the 30-minute target, the done runs with a backtest history of 12 of 12 weeks (the metric) and those whose pass failed; a run whose pass is still running is counted apart, in neither median.
 
