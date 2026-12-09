@@ -769,7 +769,8 @@ describe("Scenario: the off-menu pages are measured", () => {
 });
 
 describe("Scenario: the dialogs are measured safely", () => {
-  const spec = read("e2e/phone.spec.js");
+  // The dialogs and the routes answered for them live in e2e/dialogs.js (#1006: shared with headers.spec.js).
+  const spec = `${read("e2e/phone.spec.js")}\n${read("e2e/dialogs.js")}`;
   const NEW = ["active_sessions", "download_my_data", "delete_account", "payoff", "hedge_switch_off", "reset_link", "account_links", "notification_bell"];
 
   test("every listed dialog is checked at both dialog viewports", () => {

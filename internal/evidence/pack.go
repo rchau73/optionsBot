@@ -176,6 +176,7 @@ func BuildPack(in PackInputs) Pack {
 	section("Replay vs live", packReplayVsLive(in, p.AmountsShown, caveat), packUnmodelled(in.Latest))
 	section("Weeks missing", packWeeksMissing(in, caveat),
 		"A week with no report counts in no weekly figure, and nothing is filled in; the week in progress has no report until it ends.")
+	section("Settings changes", packSettings(in, caveat), SettingsCaveat)
 	section("Futures hedge trial", packHedge(in, p.AmountsShown, caveat), HedgeTrialLabel)
 	return p
 }
@@ -495,6 +496,31 @@ func packWeeksMissing(in PackInputs, caveat string) packRows {
 	}
 	if len(r.figures) == 0 {
 		r.text("Weeks missing", "none")
+	}
+	return r
+}
+
+// packSettings is the weeks' settings status as the track record (or the
+// trend) wrote it (#1026): how many weeks have it known, and each week whose
+// settings changed, with its days and keys.
+func packSettings(in PackInputs, caveat string) packRows {
+	rows, c, source := packWeeks(in)
+	r := packRows{source: source, window: NotReported, caveat: caveat}
+	if rows == nil {
+		r.source = in.TrackPath
+		r.text("Settings status known", NotReported)
+		return r
+	}
+	r.window = rows[0].Week + " → " + rows[len(rows)-1].Week
+	r.add(PackFigure{Name: "Weeks with the settings status known", Value: ptr(float64(c.SettingsKnown)), Unit: packCount,
+		Display: fmt.Sprintf("%d of %d (\"%s\" before the journal's first config_loaded line)", c.SettingsKnown, len(rows), SettingsNotRecorded),
+		Sample:  ptrTo(WeeksSample(len(rows), nil, ""))})
+	r.add(PackFigure{Name: "Weeks whose settings changed", Value: ptr(float64(len(c.SettingsChangedWeeks))), Unit: packCount,
+		Display: fmt.Sprintf("%d", len(c.SettingsChangedWeeks)), Sample: ptrTo(WeeksSample(len(rows), nil, ""))})
+	for _, w := range rows {
+		if w.Settings == SettingsChanged {
+			r.add(PackFigure{Name: w.Week, Display: settingsCell(w), Window: w.Week})
+		}
 	}
 	return r
 }

@@ -292,6 +292,25 @@ type ModeState struct {
 	Since  time.Time `json:"since"`
 	By     Actor     `json:"by"`
 	Ledger Ledger    `json:"ledger"`
+	// BreakoutJoin is the breakout method's trade the bot holds now: the
+	// signal it follows and the price it joined at (nil = none yet).
+	BreakoutJoin *BreakoutJoin `json:"breakout_join,omitempty"`
+}
+
+// BreakoutJoin is the bot's side of one breakout signal (the signal's side
+// and since day are its key). Late: the bot took the side after the day the
+// signal's breakout closed (a start or a switch mid-trade), so its own stop
+// at JoinStopPct from Price applies; Stopped: that stop was hit and the
+// perpetual is closed until the signal changes.
+type BreakoutJoin struct {
+	Side      int       `json:"side"`
+	Since     time.Time `json:"since"`
+	Price     float64   `json:"price"`
+	At        time.Time `json:"at"`
+	Late      bool      `json:"late"`
+	Stop      float64   `json:"stop,omitempty"`
+	Stopped   bool      `json:"stopped,omitempty"`
+	StoppedAt time.Time `json:"stopped_at,omitempty"`
 }
 
 // The futures hedge's methods (ModeState.Method).
