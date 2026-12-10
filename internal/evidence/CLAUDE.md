@@ -61,7 +61,7 @@ go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.l
       under 7 days `needs more days` with the days missing, none when not started, not read, without a spot or live; a proposal needs `HedgeProposeMinDays` (= `SampleMinDays`); it changes nothing.
     - `HedgeTrial.Method` names the method (#1045); under `breakout` the shed keeps working: the real perpetual's result, fees, trades and days, no advantage, paper, legs or worst day, no verdict (`HedgeBreakoutNoVerdict`);
       the sample table's cell is `HedgeBreakoutNoComparison`, the pack adds the method and why-no-verdict rows;
-      `MethodsMixed` (`HedgeEvents.MethodSwitches`/`BreakoutSignals`, `orders.HedgeMethodSwitchDetail`): another method ran since the ledger began → no verdict (`HedgeMixedNoVerdict`).
+      `MethodsMixed` (`HedgeEvents.MethodSwitches`/`BreakoutSignals`, `orders.MethodSwitchDetailPrefix`): another method ran since the ledger began → no verdict (`HedgeMixedNoVerdict`).
   - the direction trial's verdict (`directionverdict.go`, #788, `DirectionReport.Verdict`): pure `BuildDirectionVerdict` applies `docs/direction-trial.md` to the weekly scorecards from 2026-W43
     (`WithDirectionVerdict` reads the earlier weeks' JSON, `ReadDirectionWeeks`; `cmd/evidence -compare-direction` sets it);
     - a week missing over 2 book days is excluded, one without both replays counts toward neither d nor noise; kill rule first (either half), then the span of 6, sma better (d, then the tail guard alone), no difference (|d| ≤ noise), bias better;

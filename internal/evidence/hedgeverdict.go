@@ -64,7 +64,7 @@ func (ev HedgeEvents) MixedWith(now string) bool {
 // methodSwitched reads a method switch's detail ("futures hedge method
 // delta → breakout by …"): true when the two methods differ.
 func methodSwitched(detail string) bool {
-	rest, ok := strings.CutPrefix(detail, orders.HedgeMethodSwitchDetail)
+	rest, ok := strings.CutPrefix(detail, orders.MethodSwitchDetailPrefix)
 	if !ok {
 		return false
 	}

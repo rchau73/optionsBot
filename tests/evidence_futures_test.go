@@ -354,10 +354,10 @@ func TestEvidenceFutures_ReadHedgeEventsMethods(t *testing.T) {
 		return fmt.Sprintf(`{"timestamp":%q,"event":"hedge","change":%q,"detail":%q}`, at.Format(time.RFC3339), change, detail)
 	}
 	lines := []string{
-		line(trialStart.Add(-time.Hour), orders.HedgeModeChanged, orders.HedgeMethodSwitchDetail+"delta → breakout by a (the mode stays ON)"), // before the ledger
+		line(trialStart.Add(-time.Hour), orders.HedgeModeChanged, orders.MethodSwitchDetailPrefix+"delta → breakout by a (the mode stays ON)"), // before the ledger
 		line(trialStart.Add(time.Hour), orders.HedgeModeChanged, "futures hedge ON by a"),
-		line(trialStart.Add(2*time.Hour), orders.HedgeModeChanged, orders.HedgeMethodSwitchDetail+"delta → delta by a (the mode stays ON)"),
-		line(trialStart.Add(3*time.Hour), orders.HedgeModeChanged, orders.HedgeMethodSwitchDetail+"breakout → delta by a (the mode stays OFF)"),
+		line(trialStart.Add(2*time.Hour), orders.HedgeModeChanged, orders.MethodSwitchDetailPrefix+"delta → delta by a (the mode stays ON)"),
+		line(trialStart.Add(3*time.Hour), orders.HedgeModeChanged, orders.MethodSwitchDetailPrefix+"breakout → delta by a (the mode stays OFF)"),
 		line(trialStart.Add(4*time.Hour), orders.HedgeSignal, "breakout: long"),
 	}
 	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {

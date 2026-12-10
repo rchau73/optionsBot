@@ -36,10 +36,12 @@ const (
 	HedgeSignal      = "hedge_signal"       // breakout method: the daily signal's side, entry and emergency stop changed (breakout method)
 )
 
-// HedgeMethodSwitchDetail starts the detail of a hedge_mode_changed line that
+// MethodSwitchDetailPrefix starts the detail of a hedge_mode_changed line that
 // switched the method (delta ↔ breakout), so the evidence can tell a method
-// switch from an on/off switch (#1045).
-const HedgeMethodSwitchDetail = "futures hedge method "
+// switch from an on/off switch (#1045). It is a detail prefix, not a hedge
+// `change` value, so its name does not start with Hedge (the explain test reads
+// every Hedge* constant as a change).
+const MethodSwitchDetailPrefix = "futures hedge method "
 
 // HedgeRecord is one futures-hedge decision with the figures behind it.
 // Deltas are in coin; amounts of the inverse perpetual are in USD.
