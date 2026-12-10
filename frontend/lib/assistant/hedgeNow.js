@@ -102,10 +102,16 @@ function lineTime(p) {
   return at == null ? "time unknown" : `${shortTime(at)} UTC`;
 }
 
-/** The newest hedge order of the journal read, in plain words with its reason. */
-function orderLine(journal, method = "delta") {
-  const newest = newestHedgeLine(journal, HEDGE_ORDER_CHANGES);
-  if (!newest) return `Newest hedge order: none in the journal of the last ${JOURNAL_WINDOW_DAYS} days.`;
+/**
+ * The newest hedge order of the journal read, in plain words with its reason;
+ * after: a journal seq, orders at or before it are left out (an order of the method before the last switch).
+ */
+function orderLine(journal, method = "delta", after = -Infinity) {
+  const newest = newestHedgeLine(
+    (journal ?? []).filter((p) => !(p.seq <= after)),
+    HEDGE_ORDER_CHANGES,
+  );
+  if (!newest) return `Newest hedge order: none in the journal of the last ${JOURNAL_WINDOW_DAYS} days${after > -Infinity ? " since the hedge was last switched" : ""}.`;
   return `Newest hedge order (${lineTime(newest)}): ${hedgeOrderSentence(newest.reason, newest.side, method)}`;
 }
 
@@ -117,6 +123,7 @@ function orderLine(journal, method = "delta") {
 
 const BREAKOUT = "breakout";
 const HEDGE_SIGNAL = "hedge_signal"; // orders.HedgeSignal
+const HEDGE_MODE_CHANGED = "hedge_mode_changed"; // orders.HedgeModeChanged: switched on, off or of method
 // The candles are read every 15 min (config.FixedBreakoutRefreshMinutes): a read older than this means the reads fail.
 const BREAKOUT_READ_STALE_MS = 60 * 60_000;
 const SIDE = { 1: "long", [-1]: "short" };
@@ -141,9 +148,13 @@ function breakoutStateLine(h, route) {
   const shed = "the GEX shed still acts on the option legs as with the hedge off";
   if (h.kill_switch) return `State: on, breakout method, but the kill switch fired: the bot trades nothing until a person restarts it.${live}`;
   if (h.halted) return `State: on, breakout method, but it cannot trade now: ${h.halt_reason || "the exchange refuses its orders"}. The bot looks again by itself; ${shed}.${live}`;
+  if (h.not_holding) return `State: on, breakout method, but it is not holding its side: ${h.not_holding}; ${shed}.${live}`;
   const share = isNum(h.breakout_share_pct) ? `${pct(h.breakout_share_pct)} %` : "a fixed share";
   return `State: on, breakout method: the perpetual holds ${share} of the margin balance long or short by the daily swing breakouts, or nothing between trades; ${shed}.${live}`;
 }
+
+/** Killed, halted or not holding: the hedge does not hold the signal's side, whatever the signal says. */
+const cannotHold = (h) => Boolean(h.kill_switch || h.halted || h.not_holding);
 
 /** The signal, its day and why, and the side the bot holds; unknown with the reason when the candles were not read. */
 function signalLine(h, nowMs) {
@@ -163,11 +174,14 @@ function signalLine(h, nowMs) {
       const at = timeMs(j.stopped_at);
       return `${signal} Side held: none: the late join's own stop at ${px(j.stop)} was hit${at == null ? "" : ` on ${day(at)}`}, so the perpetual holds nothing until the signal changes.`;
     }
+    // Killed, halted or not holding (#1051 review): the signal's side is not the side held; the Perpetual line above says what is open.
+    if (cannotHold(h)) return `${signal} Side the signal gives: ${SIDE[b.side]}, not held now.`;
     return `${signal} Side held: ${SIDE[b.side]}.`;
   }
   // Flat after a trade (BreakoutState.Detail's rule): its stop, its exit or an opposite breakout with no side to open.
   const flatWhy = { stop: SIGNAL_WHY.stop, target: `the ${b.exit_swings} new swings in favour`, flat: SIGNAL_WHY.flat }[b.event];
   const signal = flatWhy && since != null ? `flat${when} (${flatWhy})` : `no breakout yet in ${b.days} daily candles`;
+  if (cannotHold(h)) return `Breakout signal${read}: ${signal}. Side the signal gives: none until the next breakout.`;
   return `Breakout signal${read}: ${signal}. Side held: none: the hedge holds nothing until the next breakout.`;
 }
 
@@ -229,7 +243,9 @@ function breakoutRiskLine(h) {
 
 /** The breakout method's passage lines. */
 function breakoutLines(h, route, journal, nowMs) {
-  return [breakoutStateLine(h, route), perpLine(h), signalLine(h, nowMs), changeLine(h), signalJournalLine(journal), orderLine(journal, BREAKOUT), breakoutRiskLine(h)].filter(Boolean);
+  // An order before the newest switch (on, off or of method) may be the delta method's: not worded as the breakout's (#1051 review).
+  const switched = newestHedgeLine(journal, [HEDGE_MODE_CHANGED])?.seq ?? -Infinity;
+  return [breakoutStateLine(h, route), perpLine(h), signalLine(h, nowMs), changeLine(h), signalJournalLine(journal), orderLine(journal, BREAKOUT, switched), breakoutRiskLine(h)].filter(Boolean);
 }
 
 /** The trial's days since the ledger began, not started or needing more days (docs/hedge-trial.md), and its risks. */

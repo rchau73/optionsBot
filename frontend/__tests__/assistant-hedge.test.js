@@ -168,7 +168,7 @@ describe("the hedge passage: the breakout method (#1051)", () => {
       "Breakout signal (daily candles read 20 Nov 11:50 UTC): short since 18 Nov 2026 at 84,000 (an opposite breakout). Side held: short.",
       "What would change it: a daily close above the swing high at 88,500, confirmed by the next close above that day's high, flips it long; the price reaching the emergency stop at 105,000 (25 % against the entry) flips it at once. These are the levels the rule watches, not a forecast.",
       "Newest signal change (18 Nov 00:05 UTC):",
-      "Newest hedge order (18 Nov 00:10 UTC): A sale of the perpetual to hold the side the daily breakout signal gives: half of the margin balance long or short.",
+      "Newest hedge order (18 Nov 00:10 UTC): A sale of the perpetual to follow the daily breakout signal: a side or nothing.",
       "Switched on 10 Nov 2026. The weekly hedge-versus-shed comparison is for the delta method and does not judge this one.",
       "Its risks: the perpetual is a directional position of 50 % of the margin balance",
       "at most 12 hedge orders an hour.",
@@ -238,6 +238,38 @@ describe("the hedge passage: the breakout method (#1051)", () => {
     ],
   ])("%s", (_, [patch, breakout = {}], want) => {
     expect(hedgePassage("btc", { route: boRoute(patch, breakout), nowMs: NOW }).text).toContain(want);
+  });
+
+  // #1051 review: killed, halted or not holding, the signal's side is never said to be held.
+  test.each([
+    ["not holding, nothing open", { not_holding: "the exchange rejected the order", perp_usd: 0, perp_delta_coin: 0 }, "State: on, breakout method, but it is not holding its side: the exchange rejected the order; the GEX shed still acts"],
+    ["halted", { halted: true, halt_reason: "the exchange refuses orders: locked_by_admin" }, "State: on, breakout method, but it cannot trade now"],
+    ["kill switch", { kill_switch: true, perp_usd: 0, perp_delta_coin: 0 }, "State: on, breakout method, but the kill switch fired"],
+  ])("%s: the side the signal gives, not a side held", (_, patch, state) => {
+    const { text } = hedgePassage("btc", { route: boRoute(patch), nowMs: NOW });
+    expect(text).toContain(state);
+    expect(text).toContain("Side the signal gives: short, not held now.");
+    expect(text).not.toContain("Side held: short");
+    if (patch.perp_usd === 0) expect(text).toContain("Perpetual: none open.");
+  });
+
+  test("not holding while flat: no side held is claimed either", () => {
+    const { text } = hedgePassage("btc", { route: boRoute({ not_holding: "3 cycles without a fill", perp_usd: 0, perp_delta_coin: 0 }, { side: 0, event: "stop" }), nowMs: NOW });
+    expect(text).toContain("Side the signal gives: none until the next breakout.");
+    expect(text).not.toContain("Side held");
+  });
+
+  test("an order before the newest switch is not worded as the breakout's", () => {
+    const items = structuredClone(boShort.bot.journal.items);
+    const at = (iso) => ({ at: iso, first: iso, last: iso });
+    const switched = { seq: 7103, ...at("2026-11-19T00:00:00Z"), count: 1, event: "hedge", reason: "hedge_mode_changed", plain: "A person switched the futures hedge method." };
+    const { text } = hedgePassage("btc", { route: boRoute(), journal: journalPassages("btc", [...items, switched]), nowMs: NOW });
+    expect(text).toContain("Newest hedge order: none in the journal of the last 7 days since the hedge was last switched.");
+    expect(text).not.toContain("A sale of the perpetual");
+    // A fill after the switch is said again.
+    const fill = { ...items[1], seq: 7104, ...at("2026-11-19T01:00:00Z") };
+    const after = hedgePassage("btc", { route: boRoute(), journal: journalPassages("btc", [...items, switched, fill]), nowMs: NOW }).text;
+    expect(after).toContain("Newest hedge order (19 Nov 01:00 UTC): A sale of the perpetual to follow the daily breakout signal: a side or nothing.");
   });
 
   test("the passage holds no amount: neither the target nor the perpetual in USD", () => {

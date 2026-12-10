@@ -69,7 +69,8 @@ function modeWords(d) {
 
 // Why the hedge trades the perpetual, by change.
 const FILL_WHY = "to bring the book's coin delta back inside its band";
-const BREAKOUT_WHY = "to hold the side the daily breakout signal gives: half of the margin balance long or short";
+// Neutral (#1051 review): a breakout fill may open, flip or close the perpetual (a stop sets the target to nothing).
+const BREAKOUT_WHY = "to follow the daily breakout signal: a side or nothing";
 const BREAKOUT_PREFIX = "breakout signal: ";
 const CLOSE_WHY = {
   kill: "to close the hedge: the kill switch closes what the bot holds",

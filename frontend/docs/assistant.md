@@ -93,14 +93,15 @@ It answers from the published help, the bot's live page data and the user's own 
 
   **Hedge now, breakout method** (#1051): switched on with `method: "breakout"`, the passage branches; the delta method's passage and any hedge that is off are unchanged.
   It holds, in this order:
-  - the state: on with the breakout method, the perpetual holding `breakout_share_pct` % of the margin balance long or short (or nothing between trades), and that the GEX shed still acts on the option legs; halted and kill switch as above;
+  - the state: on with the breakout method, the perpetual holding `breakout_share_pct` % of the margin balance long or short (or nothing between trades), and that the GEX shed still acts on the option legs; halted, kill switch and `not_holding` (its reason) each say so;
   - the perpetual's side and size as % of the margin balance, as above;
   - the signal from `breakout`: its side, day, entry price and why (the first breakout, an opposite one, the emergency stop), or flat after its stop or exit, or no breakout yet, with when the daily candles were read (older than an hour: the last signal known);
     then the side held: the signal's, or none once a late join's own stop was hit (`breakout_join.stopped`);
+    killed, halted or not holding, it says only the side the signal gives and leaves what is open to the perpetual's line;
   - what would change it: the swing high or low whose daily close flips, opens or closes it (an upside breakout confirmed by the next close above that day's high; ETH also confirms a downside one),
     the emergency stop (BTC) or the trailed stop and the swings in favour that close it (ETH), a confirmation waiting (`confirm_high`) and a late join's own stop — "the levels the rule watches, not a forecast";
   - the newest `hedge_signal` line of the journal read, with its time;
-  - the newest hedge order, its fill worded as following the signal (`hedgeOrderSentence(change, side, "breakout")`);
+  - the newest hedge order after the newest `hedge_mode_changed` line (an older one may be the delta method's), its fill worded as following the signal, a side or nothing (`hedgeOrderSentence(change, side, "breakout")`);
   - since when it is on, that the weekly hedge-versus-shed comparison does not judge this method, and its risks (a directional position, a breakout that turns back, fees and funding, the hourly order cap).
   Market price levels, percentages and counts only: never `breakout_target_usd` nor the perpetual's amount.
   No `breakout` reading (the candles not read since the bot started) says "Breakout signal: unknown" with that reason.
