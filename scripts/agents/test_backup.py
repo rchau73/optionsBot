@@ -378,6 +378,87 @@ class BackupTest(unittest.TestCase):
         self.assertEqual([r["outcome"] for r in ends], ["backed_up"])
         self.assertEqual(self.created(), "")  # nothing filed
 
+    def damaged_copy(self, name):
+        """An earlier copy (<name>) holding mvp's monitor files with a torn assistant line and an unchained
+        audit line; returns the live audit trail that carries the same damage, sealed on after it."""
+        unchained = '{"time":"2026-11-04T13:18:07.241Z","action":"events_pruned","username":"system"}'
+        old = os.path.join(self.backups, name, "mvp", "monitor")
+        os.makedirs(old)
+        with open(os.path.join(AUDIT_FIXTURE, "audit.jsonl")) as f:
+            trail = f.read() + unchained + "\n"
+        with open(os.path.join(AUDIT_FIXTURE, AUDIT_ARCHIVE)) as f:
+            self.archive = f.read()
+        for n, text in (("assistant.jsonl", TORN_MID), ("audit.jsonl", trail), (AUDIT_ARCHIVE, self.archive)):
+            with open(os.path.join(old, n), "w") as f:
+                f.write(text)
+        body = json.dumps({"time": "2026-11-04T14:27:40.547Z", "action": "events_pruned",
+                           "prev": hashlib.sha256(unchained.encode()).hexdigest()}, separators=(",", ":"))
+        return trail + body[:-1] + ',"line_hash":"' + hashlib.sha256(body.encode()).hexdigest() + '"}\n'
+
+    def newest_copy_without_monitor(self, name):
+        """The night the monitors were down (2026-12-09): a good copy with the bots and no monitor files."""
+        os.makedirs(os.path.join(self.backups, name, "mvp", "btc"))
+        os.makedirs(os.path.join(self.backups, name, "stable", "btc"))
+
+    def test_scenario_known_damage_stays_known_after_a_night_without_monitor_files(self):
+        """#1044 Scenario: the newest earlier copy has no monitor files → each file is compared with the
+        newest earlier copy that holds it; the old damage is known and the backup passes."""
+        live = self.damaged_copy("2026-01-01.failed")
+        self.newest_copy_without_monitor("2026-01-02")
+        self.write("mvp/data/monitor/audit.jsonl", live)
+        self.write(f"mvp/data/monitor/{AUDIT_ARCHIVE}", self.archive)
+        self.write("mvp/data/monitor/assistant.jsonl", TORN_MID + '{"kind":"flag","id":"a"}\n')
+        self.assertEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp assistant.jsonl ok — lines=2 skipped=0 known=1 (compared with 2026-01-01.failed)", self.output)
+        self.assertIn("mvp audit chain intact — checked=5 legacy=0 skipped=0 known=1 (compared with 2026-01-01.failed)", self.output)
+        self.assertIn("already in the 2026-01-01.failed copy", self.output)
+        self.assertTrue(os.path.isdir(os.path.join(self.backups, today(), "mvp", "monitor")))
+        self.assertEqual(self.created(), "")
+
+    def test_scenario_the_newest_copy_holding_the_file_wins(self):
+        """#1044: an older copy with the damage and a newer one holding the file clean → compared with the newer one."""
+        self.damaged_copy("2026-01-01")
+        newer = os.path.join(self.backups, "2026-01-02", "mvp", "monitor")
+        os.makedirs(newer)
+        with open(os.path.join(newer, "assistant.jsonl"), "w") as f:
+            f.write('{"kind":"answer","id":"a"}\n')
+        self.newest_copy_without_monitor("2026-01-03")
+        self.write("mvp/data/monitor/assistant.jsonl", TORN_MID)
+        self.assertNotEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp monitor failed: assistant.jsonl check", self.output)
+
+    def test_scenario_new_damage_still_fails_after_a_night_without_monitor_files(self):
+        """#1044 Scenario: the same earlier copies, and a monitor file with damage the compared copy did not have."""
+        live = self.damaged_copy("2026-01-01.failed")
+        self.newest_copy_without_monitor("2026-01-02")
+        self.write("mvp/data/monitor/audit.jsonl", live)
+        self.write(f"mvp/data/monitor/{AUDIT_ARCHIVE}", self.archive)
+        self.write("mvp/data/monitor/assistant.jsonl", TORN_MID + "not json\n" + '{"kind":"flag","id":"a"}\n')
+        self.assertNotEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp monitor failed: assistant.jsonl check", self.output)
+        self.assertIn(f"--title [E6] Backup failed: {today()}", self.created())
+        self.assertIn("- `mvp/monitor`", self.created())
+
+    def test_scenario_new_audit_damage_still_fails_after_a_night_without_monitor_files(self):
+        """#1044: the audit chain uses the same baseline rule — a new break fails."""
+        live = self.damaged_copy("2026-01-01.failed")
+        self.newest_copy_without_monitor("2026-01-02")
+        self.write("mvp/data/monitor/audit.jsonl", live.replace('"username":"bob"', '"username":"eve"'))
+        self.write(f"mvp/data/monitor/{AUDIT_ARCHIVE}", self.archive)
+        self.assertNotEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp monitor failed: audit chain check", self.output)
+
+    def test_scenario_no_monitor_files_could_be_copied(self):
+        """#1044 Scenario: an earlier copy holds mvp's monitor files, the monitor is not running and the
+        clone has none → the log says so; the backup does not fail for it."""
+        self.damaged_copy("2026-01-01")
+        self.assertEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp no monitor files backed up", self.output)
+        self.assertIn("the 2026-01-01 copy has them", self.output)
+        with open(os.path.join(self.state, "backup", f"{today()}.log")) as f:
+            self.assertIn("mvp monitor: no monitor files backed up", f.read())
+        self.assertNotIn("stable no monitor files", self.output)  # no earlier copy had stable's: nothing to say
+
     def test_scenario_new_damage_fails_and_files_one_issue(self):
         """#942: damage the previous copy did not hold fails the night and alerts within that run —
         a notification and one bug in Triage naming the date and env/bot only."""
