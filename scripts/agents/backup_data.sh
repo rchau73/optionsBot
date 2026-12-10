@@ -16,8 +16,10 @@
 #   then go run ./cmd/backupcheck on each copy: the journal must replay
 #   (orders.ReplayFile) and hold no fewer events than the previous good copy;
 #   every monitor .jsonl must parse and the audit chain must hold — damage the
-#   newest copy before today (good or failed) already held at the same place
-#   is logged as known and passes (#942); new damage fails.
+#   newest copy before today (good or failed) that holds the same file (the
+#   audit trail: the env's trail) already held at the same place is logged as
+#   known and passes (#942, #1044); new damage fails. An env whose monitor
+#   files an earlier copy has and tonight's has none is logged (#1044).
 # The copy is built in <backups>/.<date>.partial and becomes <date> only when
 # every check passes; then the newest BACKUP_KEEP_DAYS (14) are kept. A failed
 # check keeps the copy as <date>.failed, notifies the person, files one bug
@@ -51,17 +53,46 @@ prev=""
 for d in "$backups"/$DATED; do
   if [[ -d "$d" && "${d##*/}" < "$day" ]]; then prev="$d"; fi
 done
-# The newest copy before today, good or failed: what the monitor files'
-# damage is compared with (#942). Damage it already held at the same place is
-# the live file's past (logged as known=), not a new failure: one torn line of
-# 2026-10-29 and one unchained audit line of a 2026-11-04 rollback failed
-# every night for weeks. New damage fails its night, and is known the next.
-seen=""; seen_day=""
-for d in "$backups"/$DATED "$backups"/$DATED.failed; do
+# Every copy before today, good or failed, newest first: what the monitor
+# files' damage is compared with (#942). Damage the newest copy that holds the
+# same file already held at the same place is the live file's past (logged as
+# known=), not a new failure: one torn line of 2026-10-29 and one unchained
+# audit line of a 2026-11-04 rollback failed every night for weeks. New damage
+# fails its night, and is known the next. Per file and per environment (#1044):
+# a night whose copy has no monitor files (the monitor down, the clone empty)
+# does not make the older damage new again.
+copies=()
+while IFS= read -r n; do
+  [[ -n "$n" ]] && copies+=("$backups/$n")
+done < <(for d in "$backups"/$DATED "$backups"/$DATED.failed; do
   [[ -d "$d" ]] || continue
-  n="${d##*/}"; n="${n%.failed}"
-  if [[ "$n" < "$day" && ( -z "$seen_day" || "$n" > "$seen_day" ) ]]; then seen="$d"; seen_day="$n"; fi
-done
+  n="${d##*/}"
+  if [[ "${n%.failed}" < "$day" ]]; then echo "$n"; fi
+done | LC_ALL=C sort -r)
+
+# seen_file <env> <file> — the newest earlier copy holding <env>/monitor/<file>, else nothing.
+seen_file() {
+  local c
+  for c in ${copies[@]+"${copies[@]}"}; do
+    if [[ -f "$c/$1/monitor/$2" ]]; then echo "$c"; return 0; fi
+  done
+}
+# seen_audit <env> — the newest earlier copy holding <env>'s audit trail or one of its archives.
+seen_audit() {
+  local c
+  for c in ${copies[@]+"${copies[@]}"}; do
+    if [[ -f "$c/$1/monitor/audit.jsonl" ]] || compgen -G "$c/$1/monitor/$AUDIT_ARCHIVE" > /dev/null; then
+      echo "$c"; return 0
+    fi
+  done
+}
+# seen_monitor <env> — the newest earlier copy holding any monitor file of <env>.
+seen_monitor() {
+  local c
+  for c in ${copies[@]+"${copies[@]}"}; do
+    if [[ -d "$c/$1/monitor" ]]; then echo "$c"; return 0; fi
+  done
+}
 
 # What there is to copy: "env bot" lines. Nothing at all → no backup, no run.
 sources=""
@@ -96,14 +127,14 @@ fail() { # env, bot, reason
   printf '%s %s: %s\n' "$1" "$2" "$3" >> "$state/$day.log"
   log "backup: $1 $2 failed: $3"
 }
-# known_note <env> <what> <check output> <unit> — logs the damage a passing
-# check let through because the previous copy already held it (#942).
+# known_note <env> <what> <check output> <unit> <compared copy> — logs the
+# damage a passing check let through because that copy already held it (#942).
 known_note() {
   local k
   k="$(printf '%s' "$3" | sed -n 's/.* known=\([0-9][0-9]*\).*/\1/p')"
   [[ -n "$k" && "$k" != 0 ]] || return 0
-  printf '%s monitor: %s has %s %s already in %s (known, not a new failure)\n' "$1" "$2" "$k" "$4" "${seen##*/}" >> "$state/$day.log"
-  log "backup: $1 $2 has $k $4 already in the ${seen##*/} copy — kept, not a new failure (#942)"
+  printf '%s monitor: %s has %s %s already in %s (known, not a new failure)\n' "$1" "$2" "$k" "$4" "${5##*/}" >> "$state/$day.log"
+  log "backup: $1 $2 has $k $4 already in the ${5##*/} copy — kept, not a new failure (#942)"
 }
 
 if [[ -z "$check" ]]; then
@@ -188,24 +219,34 @@ for env in $ENV_NAMES; do
     mkdir -p "$mdst"
     cp -p "$closures" "$mdst/"
   fi
-  [[ -d "$mdst" && -z "$failed" ]] || continue
-  mprev=()
-  [[ -z "$seen" ]] || mprev=(-previous "$seen/$env/monitor")
+  if [[ ! -d "$mdst" ]]; then
+    # Not a failure (the monitor may be down, #650), but said: a night without
+    # them is no baseline for the next (#1044).
+    had="$(seen_monitor "$env")"
+    if [[ -n "$had" ]]; then
+      printf '%s monitor: no monitor files backed up (none in %s; the %s copy has them)\n' "$env" "$msrc" "${had##*/}" >> "$state/$day.log"
+      log "backup: $env no monitor files backed up — none in $msrc, the ${had##*/} copy has them"
+    fi
+    continue
+  fi
+  [[ -z "$failed" ]] || continue
   for f in "$mdst"/*.jsonl; do
     [[ -f "$f" ]] || continue
-    fprev=()
-    [[ -z "$seen" ]] || fprev=(-previous "$seen/$env/monitor/${f##*/}")
+    fprev=(); fseen="$(seen_file "$env" "${f##*/}")"
+    [[ -z "$fseen" ]] || fprev=(-previous "$fseen/$env/monitor/${f##*/}")
     if out="$("$check" -lines "$f" ${fprev[@]+"${fprev[@]}"} 2>&1)"; then
-      log "backup: $env ${f##*/} ok — ${out#RESULT }"
-      known_note "$env" "${f##*/}" "$out" "damaged line(s)"
+      log "backup: $env ${f##*/} ok — ${out#RESULT }${fseen:+ (compared with ${fseen##*/})}"
+      known_note "$env" "${f##*/}" "$out" "damaged line(s)" "$fseen"
     else
       fail "$env" monitor "${f##*/} check: $(printf '%s' "$out" | grep -v '^[[:space:]]*$' | tail -1)"
     fi
   done
   if [[ -f "$mdst/audit.jsonl" ]] || compgen -G "$mdst/$AUDIT_ARCHIVE" > /dev/null; then
+    mprev=(); aseen="$(seen_audit "$env")"
+    [[ -z "$aseen" ]] || mprev=(-previous "$aseen/$env/monitor")
     if out="$("$check" -audit "$mdst" ${mprev[@]+"${mprev[@]}"} 2>&1)"; then
-      log "backup: $env audit chain intact — ${out#RESULT }"
-      known_note "$env" "audit trail" "$out" "chain break(s)"
+      log "backup: $env audit chain intact — ${out#RESULT }${aseen:+ (compared with ${aseen##*/})}"
+      known_note "$env" "audit trail" "$out" "chain break(s)" "$aseen"
     else
       fail "$env" monitor "audit chain check: $(printf '%s' "$out" | grep -v '^[[:space:]]*$' | tail -1)"
     fi
@@ -225,7 +266,7 @@ file_failure() {
     echo
     echo "Nothing of that night was kept as a good backup; the earlier ones are untouched and nothing was pruned."
     echo "The reasons are in \`data/agents/backup/$day.log\` and the copy in \`<envs>/history/backups/$day.failed\` on the runner."
-    echo "Damage already in the previous night's copy is not a failure (#942): this is new damage, or a check that could not run."
+    echo "Damage already in the newest earlier copy of the same file is not a failure (#942, #1044): this is new damage, or a check that could not run."
     echo
     echo "Filed by \`scripts/agents/backup_data.sh\`. Names only."
     echo "<!-- backup-failed: $day -->"
