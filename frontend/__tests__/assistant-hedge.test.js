@@ -26,8 +26,8 @@ const golden = fs
   .filter((l) => l.trim())
   .map((l) => JSON.parse(l));
 const byId = Object.fromEntries(golden.map((q) => [q.id, q]));
-const HEDGE_IDS = ["hedge-off", "hedge-on", "hedge-unavailable", "hedge-unknown"];
-const [off, on, unavailable, unknown] = HEDGE_IDS.map((id) => byId[id]);
+const HEDGE_IDS = ["hedge-breakout-on", "hedge-off", "hedge-on", "hedge-unavailable", "hedge-unknown"];
+const [breakoutOn, off, on, unavailable, unknown] = HEDGE_IDS.map((id) => byId[id]);
 const NOW = Date.parse("2026-11-20T12:00:00Z");
 
 const passageOf = (q) => goldenInputs(q).hedge[0];
@@ -150,8 +150,16 @@ describe("the hedge passage", () => {
 });
 
 describe("Scenario: golden set", () => {
-  test("four hedge cases: off, on, unavailable, unknown", () => {
+  test("five hedge cases: breakout on (#1046), off, on, unavailable, unknown", () => {
     expect(golden.filter((q) => q.category === "hedge").map((q) => q.id)).toEqual(HEDGE_IDS);
+  });
+
+  test("breakout on: the passage names the method, the side and its risk, never the delta band (#1046)", () => {
+    const p = passageOf(breakoutOn).text;
+    expect(p).toContain("State: on, breakout method: the perpetual holds 50 % of the margin balance long or short by the daily swing breakouts");
+    expect(p).toContain("Perpetual: short, 50 % of the margin balance.");
+    expect(p).toContain("Coin delta: the breakout hedge does not hold it in a band; its perpetual holds its own side.");
+    expect(p).not.toMatch(/keeps its legs|inside its|outside its/);
   });
 
   test("every golden hedge answer passes the guard on the passages built from its fixture, citing live:btc/hedge", () => {

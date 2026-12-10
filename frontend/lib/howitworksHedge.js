@@ -3,7 +3,7 @@
 // of GET /api/bots/<bot>/hedge, null while it is unknown. Every number comes
 // from it: the band and the order cap are fixed.go's, through the hedge view.
 import { formatCoin, isNumber } from "./format";
-import { PERP_FLAT_USD, hedgeState } from "./futuresHedge";
+import { PERP_FLAT_USD, hedgeState, isBreakout } from "./futuresHedge";
 
 /**
  * "on", "paused", "not_holding" (on, but it cannot hold the book: the shed is
@@ -31,6 +31,10 @@ const SHED = "the bot buys back the side the market moves towards";
 
 /** Picture 3's "Market turns" card, following the hedge; `h` null keeps it general. */
 export function marketTurnsWords(h) {
+  // Under breakout the shed keeps working whatever the hedge does (#1046).
+  if (isBreakout(h) && ["on", "paused", "not_holding"].includes(hedgeStory(h))) {
+    return `The GEX shed: in a negative regime ${SHED}. The breakout hedge does not replace it: its perpetual holds its own side, long or short, by the daily breakouts.`;
+  }
   switch (hedgeStory(h)) {
     case "on":
       return "In a negative regime the bot keeps both legs: the perpetual cancels the lean, so the GEX shed buys nothing back.";

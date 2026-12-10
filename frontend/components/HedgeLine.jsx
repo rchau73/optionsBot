@@ -4,7 +4,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { formatAge, formatCoin } from "@/lib/format";
 import { unitOf } from "@/lib/details";
-import { HEDGE_HEADLINE, hedgeAmount, hedgePnl, hedgeShown, hedgeStaleAge, hedgeState, pausedWords, perpLine, pricedAtIndex } from "@/lib/futuresHedge";
+import { HEDGE_HEADLINE, hedgeAmount, hedgePnl, hedgeShown, hedgeStaleAge, hedgeState, isBreakout, methodWords, pausedWords, perpLine, pricedAtIndex } from "@/lib/futuresHedge";
 import { coinOf } from "@/lib/overview";
 import { formatSignedUSD } from "@/lib/summary";
 import { track } from "@/lib/track";
@@ -24,7 +24,8 @@ export default function HedgeLine({ bot, now, net = false }) {
   const age = hedgeStaleAge(h, now);
   const paused = state === "paused" ? pausedWords(h) : null;
   const facts = [
-    net ? `net delta ${formatCoin(h.net_delta_coin, coin, 4)}` : null,
+    isBreakout(h) ? `breakout ${methodWords(h, coin).side ?? "flat"}` : null,
+    net ?`net delta ${formatCoin(h.net_delta_coin, coin, 4)}` : null,
     perpLine(h, coin),
     unit === "USDC" ? `P&L ${hedgeAmount(h, pnl.coin, coin, unit)} net of fees` : `P&L ${formatCoin(pnl.coin, coin, 4)} (${formatSignedUSD(pnl.usd)}) net of fees`,
     pricedAtIndex(h) ? "priced at the index (testnet)" : null,

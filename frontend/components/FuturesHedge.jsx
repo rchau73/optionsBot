@@ -7,6 +7,7 @@ import { fetchBotHedge } from "@/lib/api/bots";
 import { setFuturesHedge } from "@/lib/api/actions";
 import { useBlockingDialog } from "@/lib/dialogs";
 import { formatCoin, formatDateTime, formatPct, formatUSD } from "@/lib/format";
+import { BREAKOUT_RISK, isBreakout, methodWords } from "@/lib/futuresHedge";
 import { pollWhileVisible } from "@/lib/poll";
 
 /** The card polls no faster than this: the hedge moves once per 40 s cycle. */
@@ -76,6 +77,8 @@ export function FuturesHedgeView({ bot, data, error, onSwitch }) {
   const b = h.benchmark ?? {};
   const why = !h.available ? h.unavailable : h.kill_switch ? "the kill switch has fired" : !data.switchable ? data.switch_off_reason || "the switch is off on this bot" : null;
   const notHolding = h.enabled ? h.not_holding : "";
+  const words = methodWords(h, unit);
+  const breakout = isBreakout(h);
   return (
     <div className="space-y-2 rounded border border-line p-3 text-sm" data-testid={`hedge-${bot}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -83,7 +86,7 @@ export function FuturesHedgeView({ bot, data, error, onSwitch }) {
           {unit} · Futures hedge (experiment) <Badge tone={h.enabled ? "good" : "muted"}>{h.enabled ? "ON" : "OFF"}</Badge>{" "}
           {notHolding ? <Badge tone="warn">{h.halted ? "Paused" : "Not holding"}</Badge> : null}
         </h3>
-        <span title={why ?? (h.enabled ? "Preview, then close the perpetual and switch off" : "Switch on: the GEX shed keeps its legs, a future offsets their direction")}>
+        <span title={why ?? (h.enabled ? "Preview, then close the perpetual and switch off" : words.switchTip)}>
           <button
             type="button"
             disabled={Boolean(why)}
@@ -99,12 +102,20 @@ export function FuturesHedgeView({ bot, data, error, onSwitch }) {
       </div>
       <p className="text-muted">
         {notHolding
-          ? `On since ${formatDateTime(h.since)}${h.by ? ` (by ${h.by})` : ""}, but ${h.instrument} is not holding the book's direction, so the GEX shed buys the threatened side back as usual.`
+          ? `On since ${formatDateTime(h.since)}${h.by ? ` (by ${h.by})` : ""}, but ${h.instrument} ${words.notHolding}`
           : h.enabled
-            ? `On since ${formatDateTime(h.since)}${h.by ? ` (by ${h.by})` : ""}: the GEX shed keeps its legs and ${h.instrument} holds the book's direction within ±${formatCoin(h.band_coin, unit, 4)}. Stop-loss, delta exit and the margin cut still close legs.`
-            : "Off: the GEX shed buys the threatened side back, as usual. The hedge below runs on paper only, for the comparison."}
+            ? `On since ${formatDateTime(h.since)}${h.by ? ` (by ${h.by})` : ""}${breakout ? " (breakout method)" : ""}: ${words.short} Stop-loss, delta exit and the margin cut still close legs.`
+            : breakout
+              ? "Off: the GEX shed buys the threatened side back, as usual. Switched on, the breakout method runs."
+              : "Off: the GEX shed buys the threatened side back, as usual. The hedge below runs on paper only, for the comparison."}
         {h.shed_now ? ` The GEX shed is active on ${h.shed_now} now.` : ""}
       </p>
+      {breakout && h.enabled ? (
+        <p className="text-muted" data-testid={`hedge-breakout-${bot}`}>
+          {words.rules ? `${words.rules} ` : ""}
+          <span className="text-warn">{BREAKOUT_RISK}</span>
+        </p>
+      ) : null}
       {notHolding ? (
         <p className="rounded bg-warn/10 px-2 py-1 text-warn" data-testid={`hedge-halt-${bot}`}>
           {h.halted ? `Hedge paused: ${h.halt_reason}. No hedge orders until it clears; the bot looks again at ${formatDateTime(h.recheck_at)} and resumes by itself.` : `Why: ${notHolding}.`}
@@ -121,10 +132,20 @@ export function FuturesHedgeView({ bot, data, error, onSwitch }) {
             {signedCoin(h.perp_delta_coin, unit)} <span className="text-xs text-muted">({signedUSD(h.perp_usd)})</span>
           </dd>
         </div>
-        <div>
-          <dt className="text-xs text-muted">Net delta</dt>
-          <dd>{signedCoin(h.net_delta_coin, unit)}</dd>
-        </div>
+        {breakout ? (
+          <div>
+            <dt className="text-xs text-muted">Breakout side</dt>
+            <dd>
+              {words.side ?? "flat"}
+              {h.breakout_target_usd > 0 ? <span className="text-xs text-muted"> (target {formatUSD(h.breakout_target_usd)})</span> : null}
+            </dd>
+          </div>
+        ) : (
+          <div>
+            <dt className="text-xs text-muted">Net delta</dt>
+            <dd>{signedCoin(h.net_delta_coin, unit)}</dd>
+          </div>
+        )}
         <div>
           <dt className="text-xs text-muted">Hedge orders, last hour</dt>
           <dd>
@@ -132,6 +153,8 @@ export function FuturesHedgeView({ bot, data, error, onSwitch }) {
           </dd>
         </div>
       </dl>
+      {/* The hedge-versus-shed comparison is the delta method's: under breakout the shed acts too (#1046). */}
+      {breakout ? null : (
       <div className="rounded bg-slate-900/40 p-2" data-testid={`hedge-benchmark-${bot}`}>
         <p className="text-xs uppercase tracking-wide text-muted">Hedge vs GEX shed{b.since ? ` since ${formatDateTime(b.since)}` : ""}</p>
         <p className={clsx("text-lg font-bold tabular-nums", tone(b.advantage_coin))}>
@@ -158,6 +181,7 @@ export function FuturesHedgeView({ bot, data, error, onSwitch }) {
         <p className="mt-1 text-xs text-muted">{b.note}</p>
         {b.pricing_note ? <p className="text-xs text-muted">{b.pricing_note.charAt(0).toUpperCase() + b.pricing_note.slice(1)}.</p> : null}
       </div>
+      )}
       {error ? <p className="text-xs text-warn">Not updating: {error}.</p> : null}
     </div>
   );
@@ -238,17 +262,16 @@ export function FuturesHedgeDialog({ bot, enable, hedge, onClose }) {
   );
 }
 
+/** What switching on does: the method that will run and its risk, before the confirm button (#1046). */
 function SwitchOnText({ hedge }) {
-  const unit = hedge?.underlying ?? "";
+  const words = methodWords(hedge, hedge?.underlying ?? "");
   return (
-    <ul className="mb-3 list-disc space-y-1 pl-5">
-      <li>From the next cycle the GEX shed no longer buys a side back: those legs stay open. If the hedge cannot trade, the shed works as usual until it can.</li>
-      <li>
-        The bot trades {hedge?.instrument ?? "the perpetual"} whenever the book&apos;s direction (delta) is beyond ±{formatCoin(hedge?.band_coin, unit, 4)}, to bring
-        it back to zero: at most {hedge?.max_orders_per_hour ?? 12} orders an hour, each at the best price on the book.
-      </li>
-      <li>The hedge removes direction only: a big move still costs through gamma, and each re-hedge pays a fee and the spread.</li>
-      <li>Stop-loss, delta exit, the margin cut and the kill switch (which also closes the bot&apos;s own perpetual) work as before.</li>
+    <ul className="mb-3 list-disc space-y-1 pl-5" data-testid="hedge-switch-on" data-method={words.method}>
+      {words.switchOn.map((line) => (
+        <li key={line} className={line === BREAKOUT_RISK ? "text-warn" : undefined}>
+          {line}
+        </li>
+      ))}
     </ul>
   );
 }

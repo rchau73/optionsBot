@@ -31,6 +31,9 @@ Amber means the bot is waiting on purpose, not that it is broken.
   It counts only positions already closed.
 - *Open now*: the profit or loss of positions still open.
   It is not realised until they close and can change every minute.
+  While the bot holds a perpetual, a second line gives the hedge's own open result and the total, a loss with its minus sign, as large as a gain; the footer counts the total.
+  If the hedge cannot be read, or its reading is old, the hedge and the total say "unknown", never 0, and the footer names the hedge it left out.
+  On a phone the *Making or losing* card adds *Hedge, open now* and *Total open* the same way.
 - *Worst case*: the loss of one very bad day, as an estimate.
   The Worst case page explains it.
 - *Margin used*: how much of the margin limit the bot has used.
@@ -45,6 +48,13 @@ It shows the perpetual's size and delta and its profit and loss net of fees, and
 It also pauses while the book holds one side only (calls or puts): the hedge stands down so the book keeps its direction, and comes back once both sides are held.
 With the hedge off and flat, nothing is shown.
 On a phone the line sits under the headline and also gives the net delta.
+
+**Which hedge method runs.** The futures hedge has two methods, and every hedge text describes the one running.
+- *Delta*: the GEX shed keeps its options and the perpetual holds the book's delta near zero, within a band; the Account card compares the hedge with the shed.
+- *Breakout*: the perpetual holds half the margin balance long or short, set by the daily swing breakouts, and the GEX shed still buys back the threatened side as usual.
+  The texts then say which side it holds, since when, what flips or closes it (BTC: an opposite breakout, or 25 % against its entry at once; ETH: its stop or its 2nd new swing in favour), and its risk: a large one-way position that loses if the price turns.
+  No band, net-delta target or hedge-versus-shed comparison is shown, and the overview's hedge line starts with "breakout short" or "breakout long".
+The switch on Account names the method that will run and its risk before the *Switch on* button, and How it works tells that method's story.
 
 **The profit and loss chart** has two switches: Coin or USD, and 1 day, 1 week or 1 month.
 The solid line is total profit and loss, including open positions.
@@ -245,7 +255,7 @@ A strangle's share is the perpetual × its part of the options' net delta, so th
 - A table gives the result at −20, −10, −5, +5, +10 and +20 %, options only and with its hedge share, coin first, USD at the moved price.
 - Break-evens, exit lines and stop levels stay the options' own, because they are option rules; the legend lists where the hedged curve at expiry crosses zero.
 The hedge is drawn as held now.
-The bot re-hedges each time the book's delta leaves its band, so a real move lands near the solid blue curve, minus fees.
+With the delta method the bot re-hedges each time the book's delta leaves its band, so a real move lands near the solid blue curve, minus fees.
 
 When the options' net delta is inside the hedge band, the shares would blow up, so the hedge is not split.
 Each card then shows the options alone with the line "Hedge counted on the whole book" and a link to the whole-book block.

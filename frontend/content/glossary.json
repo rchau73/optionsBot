@@ -153,6 +153,13 @@
     "source": "frontend/docs/menu-and-pages.md#what-you-see",
     "labels": ["Bot", "Bots online"]
   },
+  "breakout hedge": {
+    "short": "A hedge method: the perpetual holds half the margin balance long or short, set by the daily swing breakouts.",
+    "long": "A testnet experiment, one of the futures hedge's two methods. A daily close past the last swing high turns the perpetual long; past the last swing low, short. An opposite breakout flips it. BTC also flips at once 25 % against its entry; ETH closes at its stop or after its 2nd new swing in favour. The GEX shed keeps working.",
+    "risk_income": "It does not offset the options. It is a large one-way position that loses if the price turns before the signal flips or closes it.",
+    "source": "OptionStrategy.md#9-market-regimes-and-what-the-bot-does",
+    "labels": ["Breakout side"]
+  },
   "buy back": {
     "short": "Buying an option the bot sold, to close it.",
     "long": "To end a sold option before expiry, the bot buys the same option back. The difference between the premium received and the buy-back price, after fees, is the result.",
@@ -368,11 +375,11 @@
     "labels": ["Entries frozen", "Unfrozen", "New entries"]
   },
   "futures hedge": {
-    "short": "An experiment: instead of buying a side back, the bot trades a future to cancel the book's direction.",
-    "long": "Off by default. While it is on, the GEX shed keeps its options and the bot buys or sells the coin's perpetual future so the book's delta stays near zero. A perpetual is a future with no expiry. Each trade pays a fee and the spread. Switching off closes the future at market.",
-    "risk_income": "The options keep earning, but a big move still costs, and frequent re-hedges in a choppy market add up.",
+    "short": "An experiment: the bot also trades the coin's perpetual future, by one of two methods, delta or breakout.",
+    "long": "Off by default. A perpetual is a future with no expiry. Delta method: instead of buying a side back, the bot trades a future to cancel the book's direction, so its delta stays near zero. Breakout method: the GEX shed works as usual and the perpetual holds half the balance long or short by the daily breakouts. Each trade pays a fee and the spread. Switching off closes the future at market.",
+    "risk_income": "Delta: the options keep earning, but a big move still costs and re-hedges add up. Breakout: a large one-way position that loses if the price turns.",
     "source": "OptionStrategy.md#9-market-regimes-and-what-the-bot-does",
-    "labels": ["Futures hedge", "Hedge orders, last hour", "Delta and net", "With the hedge", "With its hedge share", "Options only", "Move"]
+    "labels": ["Futures hedge", "Hedge orders, last hour", "Delta and net", "With the hedge", "With its hedge share", "Options only", "Move", "Hedge, open now", "Total open"]
   },
   "gamma": {
     "short": "How fast delta changes when the price moves.",
@@ -442,8 +449,8 @@
     "labels": ["Group by"]
   },
   "hedge band": {
-    "short": "How far the coin delta may drift from zero before the hedge trades: 5 % of the margin balance.",
-    "long": "The futures hedge, a testnet experiment, does nothing while the coin delta is inside the band. Past it, the bot trades the perpetual to bring the delta back, at most 12 orders an hour. The band is fixed, not a setting.",
+    "short": "How far the hedge may drift from its aim before it trades: 5 % of the margin balance.",
+    "long": "Delta method: the hedge does nothing while the coin delta is inside the band; past it, the bot trades the perpetual to bring the delta back, at most 12 orders an hour. Breakout method: there is no delta band; the same 5 % only spares small trades toward its target size. The band is fixed, not a setting. The futures hedge is a testnet experiment.",
     "risk_income": "A wide band means fewer trades and fees but more exposure to price moves.",
     "source": "OptionStrategy.md#9-market-regimes-and-what-the-bot-does"
   },
@@ -454,8 +461,8 @@
     "source": "OptionStrategy.md#9-market-regimes-and-what-the-bot-does"
   },
   "hedge vs shed": {
-    "short": "Two ways to meet a threatened side: the shed buys the options back; the hedge keeps them and trades the perpetual.",
-    "long": "With the futures hedge off, the GEX shed closes the threatened side. With it on, the shed keeps its options and the perpetual holds the delta near zero. Stops, delta exits and the margin cut still close legs. The hedge is a testnet experiment.",
+    "short": "Delta method only: the shed buys the options back; the hedge keeps them and trades the perpetual.",
+    "long": "With the futures hedge off, the GEX shed closes the threatened side. With the delta method on, the shed keeps its options and the perpetual holds the delta near zero; the card compares the two. The breakout method replaces nothing: the shed works as usual, so there is no comparison. Stops, delta exits and the margin cut still close legs. The hedge is a testnet experiment.",
     "risk_income": "The hedge keeps the side's income but pays fees and still loses in a big move. The shed gives up that income to cut the risk.",
     "source": "OptionStrategy.md#9-market-regimes-and-what-the-bot-does",
     "labels": ["Hedge vs shed"]

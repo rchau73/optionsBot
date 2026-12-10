@@ -55,9 +55,19 @@ function stateLine(h, route) {
   if (!h.available) return `State: unavailable: ${h.unavailable || "this bot cannot run the futures hedge"}. The GEX shed protects the book as usual.${live}`;
   if (!h.enabled) return `State: off: the GEX shed buys the threatened side back as usual, and the perpetual holds nothing for the book.${live}`;
   if (h.kill_switch) return `State: on, but the kill switch fired: the bot trades nothing until a person restarts it.${live}`;
-  if (h.halted) return `State: on, but it cannot trade now: ${h.halt_reason || "the exchange refuses its orders"}. The GEX shed protects the book meanwhile; the bot looks again by itself.${live}`;
+  const breakout = h.method === "breakout";
+  // Under breakout the shed never stopped (#1046): it is not "back on".
+  if (h.halted) {
+    const shed = breakout ? "The GEX shed acts as always; the perpetual waits" : "The GEX shed protects the book meanwhile";
+    return `State: on, but it cannot trade now: ${h.halt_reason || "the exchange refuses its orders"}. ${shed}; the bot looks again by itself.${live}`;
+  }
   if (h.stood_down) return `State: on, but standing down: ${h.stood_down}. The GEX shed protects the book meanwhile.${live}`;
+  if (h.not_holding && breakout) return `State: on, breakout method, but not holding its side: ${h.not_holding}. The GEX shed acts as always.${live}`;
   if (h.not_holding) return `State: on, but not holding the delta: ${h.not_holding}. The GEX shed is back on until the hedge can trade again.${live}`;
+  if (breakout) {
+    const share = isNum(h.breakout_share_pct) && h.breakout_share_pct > 0 ? `${pct(h.breakout_share_pct)} %` : "a fixed share";
+    return `State: on, breakout method: the perpetual holds ${share} of the margin balance long or short by the daily swing breakouts, and the GEX shed still buys back the threatened side. Its risk: a large one-way position that loses if the price turns.${live}`;
+  }
   return `State: on: the GEX shed keeps its legs and the perpetual holds the book's coin delta inside its band.${live}`;
 }
 
@@ -74,6 +84,7 @@ function perpLine(h) {
 /** The book's coin delta against the band, and the hour's orders, while the hedge is on. */
 function deltaLine(h) {
   if (!h.available || !h.enabled) return "Coin delta: the hedge holds none while it is off.";
+  if (h.method === "breakout") return "Coin delta: the breakout hedge does not hold it in a band; its perpetual holds its own side.";
   const bal = balanceCoin(h);
   if (bal == null || !isNum(h.net_delta_coin)) return "Coin delta against its band: unknown: the margin balance was not read this cycle, so the hedge trades nothing.";
   const net = (h.net_delta_coin / bal) * 100;

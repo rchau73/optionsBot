@@ -118,7 +118,8 @@ From top to bottom:
     - **Close…** (outlined red, the bot's reason in its tooltip) only where the manual-close rule allows it, otherwise the cell is empty.
   - A missing leg is its own row "not held: <hold>" linking to Missing legs.
   - The table's foot has rows per bot (`bookDelta`, from every leg, not the filtered ones): *All options* (Σ position Δ and long/short/flat in words; "hedge state unavailable" when `/api/hedge` failed);
-    while `hedgeShown`, *Futures hedge · <perpetual> short $…* (`perp_delta_coin`) and *Book* (the two added; its note the `net_delta_coin` inside or outside ±`band_coin`, the sum in its tooltip).
+    while `hedgeShown`, *Futures hedge · <perpetual> short $…* (`perp_delta_coin`) and *Book* (the two added; its note the `net_delta_coin` inside or outside ±`band_coin`, the sum in its tooltip;
+    under `method: "breakout"` the note says "breakout hedge, not held flat" and no band, #1046).
   - The filters (bot, strategy, type, moneyness, group by) are in the panel header.
 
 **Missing legs** (`components/HeldLegs.jsx`) has one row each:
@@ -141,6 +142,9 @@ From top to bottom:
 - The filters are All / Opens / Closes, bot and exit reason.
 **Futures hedge** (#666, `components/HedgeRows.jsx`, `id="hedge"`), under Open positions while one is shown: one row per bot, six figures that stack on a phone, the pause in amber, a link to the switch on Account; a read that failed says "hedge state unavailable".
 The section bar gains its link only then.
+**The hedge's words per method** (#1046): `methodWords` (`lib/futuresHedge.js`, pure, over `/api/hedge`'s `method`, `breakout`, `breakout_target_usd`) words every hedge surface: the Account card (`components/FuturesHedge.jsx`) and its switch dialog, these rows and the Positions card (`HedgeWords`), the overview's hedge line, How it works' picture 4 and the assistant's hedge passage.
+Under breakout they give the side held and why, that the GEX shed still acts, what flips or closes it (per coin from the data: BTC's emergency flip, ETH's stop and swing exit) and `BREAKOUT_RISK`;
+the Account card shows *Breakout side* instead of *Net delta* and no hedge-versus-shed block, How it works no delta picture. The delta method's sentences are unchanged.
 **Working orders** and **Not managed by the bot**: one line each when empty, else their tables, the explanation in the title's tooltip.
 `unmanagedPositions` subtracts each hedge's own size from its perpetual, so only the excess is listed, with its share of the figures; on Account too.
 States: skeleton rows while loading, a stale bot's groups dimmed with the age of its last answer, a bot down says so above the table, an empty section is one line, a loss is red and nothing is hidden.

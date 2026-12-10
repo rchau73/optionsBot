@@ -8,7 +8,7 @@ import Panel from "./Panel";
 import TermTip from "./TermTip";
 import { approxUSD } from "@/lib/details";
 import { formatAge, formatCoin, formatUSD, isNumber } from "@/lib/format";
-import { HEDGE_BADGE, bandWords, hedgeAmount, hedgeMoneyUnit, hedgeShown, hedgeStaleAge, hedgeState, pausedWords, positionWords, pricedAtIndex } from "@/lib/futuresHedge";
+import { HEDGE_BADGE, hedgeAmount, methodWords, hedgeMoneyUnit, hedgeShown, hedgeStaleAge, hedgeState, pausedWords, positionWords, pricedAtIndex } from "@/lib/futuresHedge";
 import { coinOf } from "@/lib/overview";
 import { formatSignedUSD } from "@/lib/summary";
 
@@ -68,7 +68,7 @@ export function HedgeWords({ h, unit, state }) {
     <>
       {paused ? <p className="rounded bg-warn/10 px-2 py-1 text-sm text-warn">{paused}</p> : null}
       <p className="text-sm text-muted">
-        the bot&apos;s own position · holds the book&apos;s delta at zero within ±{bandWords(h, unit)} · {h.orders_last_hour ?? 0} of {h.max_orders_per_hour ?? 12} orders, last hour
+        the bot&apos;s own position · {methodWords(h, unit).row} · {h.orders_last_hour ?? 0} of {h.max_orders_per_hour ?? 12} orders, last hour
         {pricedAtIndex(h) ? " · priced at the index (testnet)" : ""}
       </p>
     </>

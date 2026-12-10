@@ -17,6 +17,7 @@ import { formatDate, formatUSD, isNumber } from "@/lib/format";
 import { hedgeActionWhat, isHedgeAction } from "@/lib/hedgeWords";
 import { clockHM, coinOf, isFirstDay, monthSoFar, moveSince, rangeBar, stateWords, warningChips, worstCaseLine } from "@/lib/overview";
 import { formatSignedPct, formatSignedUSD } from "@/lib/summary";
+import { openLines } from "@/lib/tiles";
 
 // The overview on a phone (#320, prototype screen 5, < 640 px): one bot at a
 // time with a coin switch, the month's result as the headline and four
@@ -63,7 +64,7 @@ export default function PhoneOverview({ bots, selected, onSelect, now, children 
                   <RegimeChart status={bot.status} positions={bot.positions} coin={coinOf(bot)} hedge={bot.hedge} stale={bot.stale} />
                 </Card>
                 <HoldsCard summary={s} bot={bot} />
-                <MakingCard summary={s} bot={bot.name} />
+                <MakingCard summary={s} bot={bot.name} open={openLines([bot], at)[0]} />
                 <WorstCard summary={s} bot={bot.name} />
                 <LastActionCard summary={s} bot={bot.name} />
               </div>
@@ -229,7 +230,8 @@ export function RangeBar({ bar }) {
   );
 }
 
-function MakingCard({ summary: s, bot }) {
+/** open: this bot's Open now line (lib/tiles openLines), whose hedge and total show while a perpetual is open (#1046). */
+function MakingCard({ summary: s, bot, open }) {
   const unit = summaryUnit(s);
   const m = s.income?.this_month;
   return (
@@ -251,6 +253,18 @@ function MakingCard({ summary: s, bot }) {
             )}
           </dd>
         </div>
+        {open?.hedge ? (
+          <>
+            <div data-testid={`phone-hedge-${bot}`}>
+              <dt className="text-xs text-muted">Hedge, open now</dt>
+              <dd>{open.hedge.unknown ? <span className="text-muted">{open.hedge.text}</span> : <Signed value={open.hedge.value}>{formatMoney(open.hedge.value, unit)}</Signed>}</dd>
+            </div>
+            <div data-testid={`phone-total-${bot}`}>
+              <dt className="text-xs text-muted">Total open</dt>
+              <dd>{isNumber(open.total.value) ? <Signed value={open.total.value}>{formatMoney(open.total.value, unit)}</Signed> : <span className="text-muted">unknown</span>}</dd>
+            </div>
+          </>
+        ) : null}
       </dl>
       <MonthBars income={s.income} />
       <Link href={`/income?bot=${encodeURIComponent(bot)}`} className={LINK}>

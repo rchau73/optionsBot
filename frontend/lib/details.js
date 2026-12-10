@@ -189,6 +189,8 @@ export function bookDelta(bot, rows, shown) {
       netCoin: h.net_delta_coin,
       band: Math.abs(h.band_coin ?? 0),
       inside: isNumber(h.net_delta_coin) && Math.abs(h.net_delta_coin) <= Math.abs(h.band_coin ?? 0),
+      // Under breakout the perpetual holds a side, not the book flat (#1046): no band.
+      breakout: h.method === "breakout",
     };
   }
   return { bot: bot.name, unit, spot, options, hedge, unavailable: !h && Boolean(bot.hedgeError) };
@@ -198,6 +200,9 @@ export function bookDelta(bot, rows, shown) {
 export function bookTip(options, hedge, unit) {
   const f = (v) => formatCoin(v, "", 4);
   const own = isNumber(hedge.optionsCoin) && isNumber(options) ? hedge.optionsCoin - options : null;
+  if (hedge.breakout) {
+    return `Position Δ is the options' delta. The breakout hedge does not hold the book flat: its perpetual holds its own side, long or short, so the book is ${f(hedge.netCoin)} ${unit} in coin with it.`;
+  }
   return (
     `Position Δ is the options' delta. The hedge keeps your ${unit} count flat, so it also counts the options' own value moving with the price: ` +
     `${f(options)} ${own < 0 ? "−" : "+"} ${isNumber(own) ? Math.abs(own).toFixed(4) : MISSING} = ${f(hedge.optionsCoin)} ${unit} in coin, ${hedge.perpDelta < 0 ? "less" : "plus"} the hedge's ${Math.abs(hedge.perpDelta).toFixed(4)} = ${f(hedge.netCoin)} ${unit}. ` +
