@@ -94,8 +94,12 @@ function deltaLine(h) {
   return `Coin delta: ${signed(net)} % of the margin balance, ${inside ? "inside" : "outside"} its ±${pct(h.band_pct)} % band.${next}${orders}`;
 }
 
-/** The newest hedge order of the journal read, in plain words with its reason. */
-function orderLine(journal) {
+/**
+ * The newest hedge order of the journal read, in plain words with its reason:
+ * the method its line recorded, or for a line written before lines recorded
+ * it (#1046) the method running now.
+ */
+function orderLine(h, journal) {
   let newest = null;
   for (const p of journal ?? []) {
     if (p.event !== "hedge" || !HEDGE_ORDER_CHANGES.includes(p.reason)) continue;
@@ -103,14 +107,19 @@ function orderLine(journal) {
   }
   if (!newest) return `Newest hedge order: none in the journal of the last ${JOURNAL_WINDOW_DAYS} days.`;
   const at = timeMs(newest.lastAt);
-  return `Newest hedge order (${at == null ? "time unknown" : `${shortTime(at)} UTC`}): ${hedgeOrderSentence(newest.reason, newest.side)}`;
+  return `Newest hedge order (${at == null ? "time unknown" : `${shortTime(at)} UTC`}): ${hedgeOrderSentence(newest.reason, newest.side, newest.method || h.method)}`;
 }
 
 /** The trial's days since the ledger began, not started or needing more days (docs/hedge-trial.md), and its risks. */
 function trialLine(h, nowMs) {
   const max = isNum(h.max_orders_per_hour) ? h.max_orders_per_hour : "a fixed number of";
+  // Under breakout the shed never stops, so it does not "take over" (#1046); the one-way position is the risk.
+  const cannotTrade =
+    h.method === "breakout"
+      ? "a large one-way position that loses if the price turns, a hedge that cannot trade (the perpetual then misses its side; the GEX shed acts as always)"
+      : "a hedge that cannot trade (the GEX shed then takes over)";
   const risks =
-    ` Its risks: the perpetual's fees and funding, a hedge that cannot trade (the GEX shed then takes over), and at most ${max} hedge orders an hour;` +
+    ` Its risks: the perpetual's fees and funding, ${cannotTrade}, and at most ${max} hedge orders an hour;` +
     " the comparison is shadow-based on testnet prices, not a result.";
   const since = timeMs(h.benchmark?.since);
   if (timeMs(h.since) == null || since == null) return `Trial: not started: the hedge has never been switched on.${risks}`;
@@ -136,6 +145,6 @@ export function hedgePassage(bot, { route = null, journal = [], error = "", nowM
   const base = { id: `live:${bot}/hedge`, source: `live:${bot}`, title: `${bot} futures hedge now`, live: true };
   const h = route?.hedge;
   if (!h) return { ...base, text: `Hedge now: unknown: ${error || "the bot's hedge route did not answer"}. Whether the hedge is on, and why it traded, cannot be said now.` };
-  const lines = [`Hedge now (read ${shortTime(nowMs)} UTC):`, stateLine(h, route), perpLine(h), deltaLine(h), orderLine(journal), trialLine(h, nowMs)];
+  const lines = [`Hedge now (read ${shortTime(nowMs)} UTC):`, stateLine(h, route), perpLine(h), deltaLine(h), orderLine(h, journal), trialLine(h, nowMs)];
   return { ...base, text: lines.join(" ") };
 }

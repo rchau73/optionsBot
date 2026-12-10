@@ -207,6 +207,20 @@ describe("Scenario: breakout on", () => {
     expect(text).toMatch(/GEX shed still buys back/);
     expect(text).not.toMatch(/keeps its legs|inside its band|outside its/);
   });
+
+  test("the assistant gives a breakout fill the breakout's reason, and the shed never 'takes over'", () => {
+    const fill = { event: "hedge", reason: "hedge_fill", side: "sell", seq: 7, lastAt: "2026-12-10T11:00:00Z" };
+    for (const journal of [[{ ...fill, method: "breakout" }], [fill]]) {
+      const text = hedgePassage("btc", { route: { hedge: breakout() }, journal, nowMs: NOW }).text;
+      expect(text).toContain("A sale of the perpetual to hold the side the daily breakout signal gives");
+      expect(text).not.toMatch(/inside its band|takes over/);
+      expect(text).toMatch(/a large one-way position that loses if the price turns/);
+    }
+    // A delta line, under delta, keeps the band's reason.
+    const delta = hedgePassage("btc", { route: { hedge: hedge() }, journal: [{ ...fill, method: "delta" }], nowMs: NOW }).text;
+    expect(delta).toContain("A sale of the perpetual to bring the book's coin delta back inside its band.");
+    expect(delta).toContain("(the GEX shed then takes over)");
+  });
 });
 
 describe("Scenario: delta on", () => {
@@ -280,10 +294,16 @@ describe("Scenario: open perpetual", () => {
   });
 });
 
+// The perpetual never read since a restart (Go's zero time, size 0), or an old reading of 0 (#1046 review 2).
+const NEVER_READ = { perp_as_of: "0001-01-01T00:00:00Z", perp_usd: 0, perp_delta_coin: 0, unrealised_coin: 0 };
+const STALE_ZERO = { perp_as_of: "2026-12-10T11:50:00Z", perp_usd: 0, perp_delta_coin: 0, unrealised_coin: 0 };
+
 describe("Scenario: hedge unread", () => {
   test.each([
     ["the hedge route failed", { hedge: null, hedgeError: "timeout" }, "unknown: timeout"],
     ["its reading is old", { hedge: breakout({ perp_as_of: "2026-12-10T11:50:00Z" }) }, "unknown: last read"],
+    ["the perpetual was never read", { hedge: breakout(NEVER_READ) }, "unknown: the perpetual was not read yet"],
+    ["an old reading says 0", { hedge: breakout(STALE_ZERO) }, "unknown: last read"],
   ])("the total says unknown when %s, never 0", (_, over, why) => {
     const [l] = openLines([bot(over)], NOW);
     expect(l.hedge.text).toContain(why);
@@ -298,6 +318,8 @@ describe("Scenario: hedge unread", () => {
   test.each([
     ["the hedge route failed", { hedge: null, hedgeError: "timeout" }, "unknown: timeout"],
     ["its reading is old", { hedge: breakout({ perp_as_of: "2026-12-10T11:50:00Z" }) }, "unknown: last read"],
+    ["the perpetual was never read", { hedge: breakout(NEVER_READ) }, "unknown: the perpetual was not read yet"],
+    ["an old reading says 0", { hedge: breakout(STALE_ZERO) }, "unknown: last read"],
   ])("no options held and %s: no options open, hedge and total unknown, never 'nothing open'", (_, over, why) => {
     const [l] = openLines([noOptions(over)], NOW);
     expect(l.text).toBe("no options open");
@@ -308,6 +330,20 @@ describe("Scenario: hedge unread", () => {
     const tile = screen.getByRole("region", { name: "Open now" });
     expect(tile).not.toHaveTextContent("nothing open");
     expect(tile).toHaveTextContent("total unknown");
+  });
+
+  test("a never-read perpetual: the card's side, the row and the sentence say unknown, never flat or nothing", () => {
+    render(<FuturesHedgeView bot="btc" data={{ hedge: breakout(NEVER_READ), switchable: true }} onSwitch={jest.fn()} />);
+    const card = screen.getByTestId("hedge-btc");
+    expect(card).toHaveTextContent("What BTC-PERPETUAL holds is unknown: the perpetual was not read yet");
+    expect(card).not.toHaveTextContent(/holds nothing|flat/);
+    const w = methodWords(breakout(NEVER_READ), "BTC");
+    expect(w.side).toBe("unknown");
+    expect(w.row).toMatch(/^breakout side unknown/);
+    // With the time, an old reading of 0 is unknown too.
+    expect(methodWords(breakout(STALE_ZERO), "BTC", NOW).holds).toMatch(/^What BTC-PERPETUAL holds is unknown: last read/);
+    // The hedge off reads nothing: its 0 is flat, as before.
+    expect(hedgeOpenResult(breakout({ ...NEVER_READ, enabled: false }), null, "BTC", NOW)).toBeNull();
   });
 
   test("no options held and the hedge unread, on the phone: no options open, the total unknown", () => {

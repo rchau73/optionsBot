@@ -86,6 +86,13 @@ function sideReason(b, side) {
   return "";
 }
 
+/** Why the perpetual's position is unknown (never read; read long ago when now is given), or "" when it is known. */
+function perpUnknownWhy(h, now) {
+  if (hedgeUnread(h)) return "the perpetual was not read yet";
+  const age = now == null ? null : hedgeStaleAge(h, now);
+  return age == null ? "" : `last read ${formatAge(age)}`;
+}
+
 /** "$48,000 short": the perpetual's size and side as it is now. */
 const perpHeld = (h) => `a ${perpSide(h)} of ${formatUSD(Math.abs(h.perp_usd))}`;
 
@@ -95,9 +102,11 @@ const perpHeld = (h) => `a ${perpSide(h)} of ${formatUSD(Math.abs(h.perp_usd))}`
  * the perpetual is open on the signal's side; otherwise the signal and what
  * the perpetual really holds, each said apart.
  */
-function breakoutHolds(h, target) {
+function breakoutHolds(h, target, unknownWhy) {
   const instrument = h.instrument ?? "the perpetual";
   const b = h.breakout;
+  // A position never read (or read long ago) is unknown, never "nothing" (#1046 review 2).
+  if (unknownWhy) return `What ${instrument} holds is unknown: ${unknownWhy}`;
   if (!b) return `${instrument}'s side is unknown: no daily candles read yet`;
   const signal = signalSide(b);
   const held = perpSide(h);
@@ -160,9 +169,10 @@ export const BREAKOUT_SHED = "The GEX shed still buys back the threatened side, 
  * no surface describes the delta method while breakout runs. The delta
  * method's sentences are those the surfaces said before (unchanged).
  * Returns { method, name, holds, short, rules, risk, switchTip, switchOn: [..], notHolding, row }.
- * unit: the coin, for the band.
+ * unit: the coin, for the band. now (ms, optional): with it an old reading
+ * of the perpetual also makes its side unknown; a never-read one always does.
  */
-export function methodWords(h, unit) {
+export function methodWords(h, unit, now) {
   const band = formatCoin(h?.band_coin, unit, 4);
   if (!isBreakout(h)) {
     return {
@@ -186,9 +196,10 @@ export function methodWords(h, unit) {
   const instrument = h.instrument ?? "the perpetual";
   const b = h.breakout;
   // The side said everywhere is what the perpetual really holds (#1046 review), never the signal alone.
-  const side = perpSide(h);
+  const unknownWhy = perpUnknownWhy(h, now);
+  const side = unknownWhy ? "unknown" : perpSide(h);
   const target = targetWords(h);
-  const holds = breakoutHolds(h, target);
+  const holds = breakoutHolds(h, target, unknownWhy);
   const join = lateJoin(h);
   const ownStop = join && !join.stopped && join.stop > 0 ? ` Joined late, its own stop at ${formatUSD(join.stop)} closes it until the signal changes.` : "";
   const rules = `${breakoutRules(b)}${ownStop}`.trim();
@@ -209,7 +220,7 @@ export function methodWords(h, unit) {
       "Stop-loss, delta exit, the margin cut and the kill switch (which also closes the bot's own perpetual) work as before.",
     ],
     notHolding: `is not holding its breakout side now. ${BREAKOUT_SHED}`,
-    row: `breakout ${side ?? "flat"}${target ? ` · target ${target}` : ""} · the GEX shed still acts`,
+    row: `breakout ${side === "unknown" ? "side unknown" : (side ?? "flat")}${target ? ` · target ${target}` : ""} · the GEX shed still acts`,
   };
 }
 
@@ -242,9 +253,11 @@ export const hedgeGlossaryTerms = (h) => (isBreakout(h) ? ["perpetual", "breakou
  */
 export function hedgeOpenResult(h, hedgeError, unit, now) {
   if (!h) return hedgeError ? { unknown: `hedge unknown: ${hedgeError}` } : null;
-  if (!isNumber(h.perp_usd) || Math.abs(h.perp_usd) < PERP_FLAT_USD) return null;
+  // An unread or old reading says nothing about the position, a 0 included: check it before the flat test.
+  if (hedgeUnread(h)) return { unknown: "hedge unknown: the perpetual was not read yet" };
   const age = hedgeStaleAge(h, now);
   if (age != null) return { unknown: `hedge unknown: last read ${formatAge(age)}` };
+  if (!isNumber(h.perp_usd) || Math.abs(h.perp_usd) < PERP_FLAT_USD) return null;
   if (!isNumber(h.unrealised_coin)) return { unknown: "hedge unknown: no result read yet" };
   const usd = isNumber(h.perp_mark_price) ? h.unrealised_coin * h.perp_mark_price : null;
   if (unit === "USDC") return usd == null ? { unknown: "hedge unknown: no mark yet" } : { value: usd, usd };
@@ -287,6 +300,12 @@ export function positionWords(h) {
 
 /** The band as "0.0578 BTC", unsigned (it reads ±). */
 export const bandWords = (h, unit) => `${Math.abs(h.band_coin ?? 0).toFixed(4)} ${unit}`;
+
+/**
+ * True while the hedge is on and the perpetual has never been read (no
+ * perp_as_of, or Go's zero time): its size of 0 then means unknown, not flat.
+ */
+export const hedgeUnread = (h) => Boolean(h?.enabled) && ageSeconds(h.perp_as_of, Date.now()) == null;
 
 /** Seconds since the perpetual was read when that is over two cycles, else null. */
 export function hedgeStaleAge(h, now) {

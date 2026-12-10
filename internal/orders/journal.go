@@ -43,6 +43,7 @@ type HedgeRecord struct {
 	Event      string    `json:"event"` // always "hedge"
 	StrategyID string    `json:"strategy_id"`
 	Change     string    `json:"change"`
+	Method     string    `json:"method,omitempty"` // the hedge method that ran: delta | breakout (#1046); absent on older lines, all delta
 	Detail     string    `json:"detail"`
 	Actor      *Actor    `json:"actor,omitempty"`
 	Enabled    *bool     `json:"enabled,omitempty"` // hedge_mode_changed: the new state

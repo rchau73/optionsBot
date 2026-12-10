@@ -79,6 +79,8 @@ type PerpFill struct {
 	Change       string  `json:"change"` // HedgeFill | HedgeClosed
 	Instrument   string  `json:"instrument,omitempty"`
 	RealisedCoin float64 `json:"realised_coin,omitempty"`
+	// Method is the hedge method the line was written under (#1046; empty = delta).
+	Method string `json:"method,omitempty"`
 }
 
 // perpFillOf is r as a fill; ok is false for a line that moved nothing (a
@@ -89,7 +91,7 @@ func perpFillOf(r HedgeRecord) (PerpFill, bool) {
 	}
 	return PerpFill{At: r.Timestamp, Side: r.Side, FilledUSD: r.FilledUSD, Price: r.Price,
 		FeeCoin: r.FeeCoin, FundingCoin: r.FundingCoin, Spot: r.Market.Spot,
-		Change: r.Change, Instrument: r.Instrument, RealisedCoin: r.RealisedCoin}, true
+		Change: r.Change, Instrument: r.Instrument, RealisedCoin: r.RealisedCoin, Method: r.Method}, true
 }
 
 func tradeOf(seq uint64, rec OrderLog) (Trade, bool) {

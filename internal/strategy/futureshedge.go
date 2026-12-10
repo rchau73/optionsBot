@@ -205,6 +205,9 @@ func (s *Strategy) perpName() string { return s.suggestedHedgeInst() }
 func (s *Strategy) hedgeJournal(r orders.HedgeRecord) {
 	ectx := s.eventContext(nil, nil)
 	r.StrategyID, r.Market, r.Portfolio = s.strategyID(), ectx.Market, ectx.Portfolio
+	if r.Method == "" {
+		r.Method = s.fh.mode.MethodOf()
+	}
 	if r.Instrument == "" {
 		r.Instrument = s.perpName()
 	}
@@ -571,17 +574,22 @@ func (s *Strategy) hedgePriceAway(side string, usd, price, index, optDelta, perp
 // shed is back from the next cycle), and once when it holds it again.
 func (s *Strategy) noteHedgeHealth() {
 	why := s.fh.health.NotHolding(config.FixedFuturesHedgeUnfilledCycles)
+	// Under breakout the shed never stopped (#1046): the lines say only what the perpetual does.
+	unavail, resumed := ": the GEX shed works as with the mode off until the hedge can trade", "the hedge can trade again: the GEX shed keeps its legs"
+	if s.fh.mode.MethodOf() == hedge.MethodBreakout {
+		unavail, resumed = ": the perpetual waits for its side; the GEX shed acts as always", "the hedge can trade again: the perpetual follows the breakout signal"
+	}
 	switch {
 	case why != "" && !s.fh.unavailNoted:
 		s.fh.unavailNoted = true
-		slog.Warn("futures hedge unavailable: the GEX shed is back", "reason", why)
+		slog.Warn("futures hedge unavailable", "reason", why, "method", s.fh.mode.MethodOf())
 		s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeUnavailable, OptionsDelta: s.hedgeOptionsDelta(),
-			Detail: why + ": the GEX shed works as with the mode off until the hedge can trade"})
+			Detail: why + unavail})
 	case why == "" && s.fh.unavailNoted:
 		s.fh.unavailNoted = false
-		slog.Info("futures hedge available again")
+		slog.Info("futures hedge available again", "method", s.fh.mode.MethodOf())
 		s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeResumed, OptionsDelta: s.hedgeOptionsDelta(),
-			Detail: "the hedge can trade again: the GEX shed keeps its legs"})
+			Detail: resumed})
 	}
 }
 

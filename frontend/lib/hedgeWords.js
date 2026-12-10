@@ -33,8 +33,15 @@ function deltaAfter(d, before) {
   return before + ((d.side === "buy" ? 1 : -1) * d.filled_usd) / price;
 }
 
-/** " (it was +0.4200 BTC, about +0.0100 BTC after; the band is ±0.3000 BTC)": what the line knows of it. */
+/** True for a line written while the breakout method ran (#1046); no method = an older delta line. */
+const isBreakoutLine = (d) => d?.method === "breakout";
+
+/**
+ * " (it was +0.4200 BTC, about +0.0100 BTC after; the band is ±0.3000 BTC)":
+ * what the line knows of it. Nothing under breakout, which holds no delta in a band.
+ */
 function deltaFacts(d, coin) {
+  if (isBreakoutLine(d)) return "";
   const facts = [];
   if (isNumber(d.options_delta) && isNumber(d.perp_delta)) {
     const before = d.options_delta + d.perp_delta;
@@ -62,6 +69,10 @@ function tradeWords(d, coin, why) {
 function modeWords(d) {
   const who = d.actor?.user ?? "A person";
   if ((d.detail ?? "").startsWith("futures hedge method")) return `${who} changed how the futures hedge sizes the perpetual (${d.detail.replace(/^futures hedge method /, "").replace(/ by .*$/, "")}).`;
+  if (isBreakoutLine(d)) {
+    if (d.enabled === true) return `${who} switched the breakout hedge on from the monitor: the perpetual holds half of the margin balance long or short by the daily breakout signal, and the GEX shed still acts.`;
+    if (d.enabled === false) return `${who} switched the breakout hedge off from the monitor: the perpetual is closed; the GEX shed acts as always.`;
+  }
   if (d.enabled === true) return `${who} switched the futures hedge experiment on from the monitor: the GEX shed keeps its legs and the perpetual offsets their direction.`;
   if (d.enabled === false) return `${who} switched the futures hedge experiment off from the monitor: the GEX shed buys the threatened side back again.`;
   return `${who} switched the futures hedge experiment from the monitor.`;
@@ -71,6 +82,8 @@ function modeWords(d) {
 const FILL_WHY = "to bring the book's coin delta back inside its band";
 const BREAKOUT_WHY = "to hold the side the daily breakout signal gives: half of the margin balance long or short";
 const BREAKOUT_PREFIX = "breakout signal: ";
+/** Why a fill traded: the line's method, or a breakout detail on a line written before the method was recorded. */
+const fillWhy = (d) => (isBreakoutLine(d) || (d?.detail ?? "").startsWith(BREAKOUT_PREFIX) ? BREAKOUT_WHY : FILL_WHY);
 const CLOSE_WHY = {
   kill: "to close the hedge: the kill switch closes what the bot holds",
   off: "to close the hedge: the experiment was switched off",
@@ -81,19 +94,27 @@ const CLOSE_WHY = {
 const WORDS = {
   hedge_closed: (d, coin) => tradeWords(d, coin, (d.detail ?? "").startsWith("kill switch") ? CLOSE_WHY.kill : CLOSE_WHY.off),
   hedge_failed: (d) => `${orderWords(d)} did not go through: the next cycle reads the position from the exchange before trying again.`,
-  hedge_fill: (d, coin) => tradeWords(d, coin, (d.detail ?? "").startsWith(BREAKOUT_PREFIX) ? BREAKOUT_WHY : FILL_WHY),
-  hedge_halted: () =>
-    "The futures hedge paused: the exchange will not take its orders for a reason a retry cannot cure, such as maintenance. The GEX shed protects the book meanwhile; the bot looks again every 10 minutes and resumes by itself.",
+  hedge_fill: (d, coin) => tradeWords(d, coin, fillWhy(d)),
+  hedge_halted: (d) =>
+    `The futures hedge paused: the exchange will not take its orders for a reason a retry cannot cure, such as maintenance. ${
+      isBreakoutLine(d) ? "The perpetual waits and the GEX shed acts as always" : "The GEX shed protects the book meanwhile"
+    }; the bot looks again every 10 minutes and resumes by itself.`,
   hedge_mode_changed: modeWords,
   hedge_price_away: (d, coin) => `${orderWords(d)} waits: its price is too far from the index, so the trade would be at a poor price${deltaFacts(d, coin)}.`,
   hedge_rate_limited: (d, coin) => `${orderWords(d)} waits: the hourly limit of hedge orders was reached${deltaFacts(d, coin)}. It is tried again next cycle.`,
   hedge_back: () => "The book holds calls and puts again, so the futures hedge holds the book's coin delta again: the GEX shed keeps its legs.",
   hedge_signal: (d) =>
     `The futures hedge's daily breakout signal changed: ${(d.detail ?? "").replace(BREAKOUT_PREFIX, "") || "see the journal"}. The perpetual follows it; the option legs are not touched.`,
-  hedge_resumed: () => "The futures hedge can trade again and holds the book's coin delta: the GEX shed keeps its legs.",
+  hedge_resumed: (d) =>
+    isBreakoutLine(d)
+      ? "The futures hedge can trade again: the perpetual follows the daily breakout signal, and the GEX shed acts as always."
+      : "The futures hedge can trade again and holds the book's coin delta: the GEX shed keeps its legs.",
   hedge_stood_down: () =>
     "The book holds one side only, so the futures hedge stands down: its perpetual is closed and the book keeps its direction. The GEX shed protects it as with the hedge off, until the book holds both sides again.",
-  hedge_unavailable: () => "The futures hedge cannot trade, so the GEX shed is back on: it buys the threatened side back as usual until the hedge can trade again.",
+  hedge_unavailable: (d) =>
+    isBreakoutLine(d)
+      ? "The futures hedge cannot trade, so the perpetual may not hold the side the breakout signal gives until it can; the GEX shed acts as always."
+      : "The futures hedge cannot trade, so the GEX shed is back on: it buys the threatened side back as usual until the hedge can trade again.",
   perp_left_open: (d) =>
     `The kill switch left ${d.amount_usd > 0 ? USD(d.amount_usd) : "part"} of the perpetual open: it was beyond what the bot itself held, such as one held by hand. It stays on the account until a person closes it.`,
 };
@@ -144,10 +165,12 @@ export const HEDGE_ORDER_CHANGES = ["hedge_closed", "hedge_fill"];
  * band.": a hedge order and its reason without its size (#877: the
  * assistant's passage holds no amount) and without whether it filled (a
  * journal item does not say); null for a change that sends no order.
+ * method: the hedge method the order was sent under ("breakout" gives the
+ * breakout's reason, #1046; anything else the delta method's).
  */
-export function hedgeOrderSentence(change, side) {
+export function hedgeOrderSentence(change, side, method) {
   if (!HEDGE_ORDER_CHANGES.includes(change)) return null;
-  const why = change === "hedge_fill" ? FILL_WHY : CLOSE_WHY.either;
+  const why = change === "hedge_fill" ? (method === "breakout" ? BREAKOUT_WHY : FILL_WHY) : CLOSE_WHY.either;
   return `${ORDER[side] ?? "An order"} of the perpetual ${why}.`;
 }
 
