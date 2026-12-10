@@ -93,6 +93,10 @@ The exit question shows the exit codes only, never the promoter codes.
 
 One enumeration, `reason_code`, in the event plan's allow-list. The weekly review reads the counts per code. The top codes become roadmap items.
 
+**Repeated pains (#1031):** the weekly report counts distinct people per pain code over 4 complete weeks: NPS "what to improve first" (scores 0–8), "hardest to find" of §2, and the exit reasons while the anonymous count of §3 is on.
+A code chosen by 5 people or more is named in the report and in one local notification to a person; `other` and `none` never are, and under 5 the report says "below the floor".
+A Triage ticket per survey and code (codes, plain words, window and counts; no free text, id or amount) is filed only once a person turns on `USAGE_PAIN_ISSUES`, after counsel answers C7 below (`docs/agents/usage.md` "Repeated pains").
+
 | Code | PT-BR | EN | Asked in |
 |---|---|---|---|
 | `value_unclear` | não vejo o valor | I don't see the value | NPS (to improve), exit |
@@ -169,6 +173,8 @@ Every one is an enum: `survey_id` (`nps`, `answers`, `exit`), `score` (the strin
   Fallback if that is not anonymous enough: count by month, or show a week only from a minimum number of answers.
 - **C5.** Does postponing NPS after a loss-making week raise any consumer-law (CDC) or marketing concern, if NPS figures are ever published?
 - **C6.** What notice is needed in the terms or the privacy policy before the first survey, and in which languages?
+- **C7.** May the weekly job publish, in a public GitHub issue, that a reason code was chosen by N people (N ≥ 5) over 4 weeks (#1031)?
+  The issue holds the code, its words, the window and the count only. Until answered, it stays a local notification and a section of the private report.
 
 ## 7. How this file is kept true
 

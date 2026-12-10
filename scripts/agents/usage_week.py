@@ -10,6 +10,11 @@ this reads what it wrote and builds the E13 epic comment and the drop issue.
     usage_week.py issue <week> <envs dir> <state dir> <issues.json> <out dir> [envs]
                                             → <out dir>/drop.title and .body when a drop is
                                               new this week; a log line on stdout
+    usage_week.py pain-notice <week> <envs dir> <state dir> [envs]
+                                            → the repeated pains' local notification (#1031), "" when none
+    usage_week.py pain-issues <week> <envs dir> <state dir> <issues.json> <out dir> [envs]
+                                            → <out dir>/pain-<k>.title and .body per survey and code not
+                                              filed in 90 days; log lines on stdout
     usage_week.py assistant-answers <envs dir> <env> <week>
                                             → the answers in that env's assistant review summary (#438)
     usage_week.py assistant-comment <week> <envs dir> [envs]
@@ -358,6 +363,126 @@ def issue(week, envs_dir, state_dir, issues, now, envs=("stable", "mvp")):
     return f"engagement drop {week}: filing ({', '.join(str(m) for m in metrics)})", (title, "\n".join(lines) + "\n")
 
 
+# Repeated pains (#1031, internal/usage/pains.go): a survey pain code chosen by
+# PAIN_FLOOR people or more over the PAIN_WEEKS weeks ending with the report's.
+# Only these surveys and codes are read, and their words come from this table,
+# never from the report: no other text of it can reach a notice or an issue.
+PAIN_FLOOR = 5
+PAIN_WEEKS = 4
+PAIN_TITLE_PREFIX = "[E13] Repeated pain:"
+PAIN_DEDUP_DAYS = 90
+PAIN_SURVEYS = {
+    "nps": "NPS \"What should we improve first?\" (scores 0–8)",
+    "answers": "the four answers' \"What was hardest to find?\"",
+    "exit": "the exit question \"what is the main reason?\" (the anonymous counter)",
+}
+PAIN_WORDS = {  # surveys.md §2 and §4; `other` and `none` are never a pain
+    "value_unclear": "I don't see the value", "losses": "risk or losses", "too_complex": "too hard to understand",
+    "price": "price", "trust": "I don't trust what I see", "hard_to_find": "hard to find what I need",
+    "missing_feature": "something I need is missing", "switched": "switched to another product",
+    "holding": "what it holds", "income": "making or losing", "worst_case": "the worst case", "last_action": "why the last trade",
+}
+
+
+def pain_weeks(week):
+    """The PAIN_WEEKS ISO weeks ending with week, oldest first."""
+    y, w = week.split("-W")
+    monday = dt.date.fromisocalendar(int(y), int(w), 1)
+    out = []
+    for k in range(PAIN_WEEKS - 1, -1, -1):
+        iy, iw, _ = (monday - dt.timedelta(weeks=k)).isocalendar()
+        out.append(f"{iy}-W{iw:02d}")
+    return out
+
+
+def pains(week, envs_dir, state_dir, envs=("stable", "mvp")):
+    """[(survey, code, [(env, live, people, share)])] at or over the floor, in
+    a stable order (most people first, then survey and code)."""
+    found = {}
+    for env, live, report, _ in env_reports(week, envs_dir, state_dir, envs):
+        block = report.get("repeated_pains")
+        if not isinstance(block, dict):
+            continue
+        for p in block.get("pains") or []:
+            if not isinstance(p, dict):
+                continue
+            survey, code, people = p.get("survey"), p.get("code"), num(p.get("people"))
+            if survey not in PAIN_SURVEYS or code not in PAIN_WORDS or people is None or people < PAIN_FLOOR:
+                continue
+            found.setdefault((survey, code), []).append((env, live, int(people), num(p.get("share_pct"))))
+    rows = [(s, c, sorted(e)) for (s, c), e in found.items()]
+    rows.sort(key=lambda r: (-max(x[2] for x in r[2]), r[0], r[1]))
+    return rows
+
+
+def pain_env_text(env, live, people, share_pct):
+    """One env's figure: a count, or for a live env the share only."""
+    if live:
+        return f"{env} (live): {pct(share_pct)} of the people who answered"
+    return f"{env}: {people} people"
+
+
+def pain_notice(week, rows):
+    """The local notification (one line), or "" when no code reached the floor."""
+    if not rows:
+        return ""
+    weeks = pain_weeks(week)
+    parts = [f"{s} {c} ({', '.join(pain_env_text(*e) for e in envs)})" for s, c, envs in rows]
+    return (f"Repeated pain over {weeks[0]} … {weeks[-1]}: {'; '.join(parts)}. "
+            f"Decide within 14 days; the report's \"Repeated pains\" section: <env>/data/monitor/reports/{week}.md")
+
+
+def pain_title(survey, code):
+    return f"{PAIN_TITLE_PREFIX} {survey} {code}"
+
+
+def find_pain(title, issues, now):
+    """Number of an issue with this title open, or closed in PAIN_DEDUP_DAYS days (or at an unknown time)."""
+    since = now - dt.timedelta(days=PAIN_DEDUP_DAYS)
+    for i in issues:
+        if i.get("title", "").strip() != title:
+            continue
+        if i.get("state", "OPEN").upper() == "OPEN":
+            return i["number"]
+        closed = _parse_time(i.get("closedAt"))
+        if closed is None or closed >= since:
+            return i["number"]
+    return None
+
+
+def pain_issues(week, rows, issues, now):
+    """([log line], [(title, body)]): one issue per survey and code not filed
+    in the last PAIN_DEDUP_DAYS days. Codes, plain words, window and counts
+    only (shares only for a live env): no free text, id or amount."""
+    weeks = pain_weeks(week)
+    logs, out = [], []
+    for survey, code, envs in rows:
+        title = pain_title(survey, code)
+        n = find_pain(title, issues, now)
+        if n is not None:
+            logs.append(f"repeated pain {survey} {code}: #{n} already reports it, nothing filed")
+            continue
+        lines = [
+            f"😣 **Repeated pain** — {survey} `{code}`: \"{PAIN_WORDS[code]}\"", "",
+            f"- **Question:** {PAIN_SURVEYS[survey]}",
+            f"- **Window:** {weeks[0]} … {weeks[-1]} ({PAIN_WEEKS} complete ISO weeks, the usage report of {week})",
+            f"- **Distinct people** (each counted once per code; the floor is {PAIN_FLOOR}):",
+        ]
+        lines += [f"  - {pain_env_text(*e)}" for e in envs]
+        lines += [
+            "",
+            "surveys.md §4: the top codes become roadmap items. A person decides within 14 days: "
+            "a story in an epic, a fix, or \"not now\" with the reason, and closes this ticket.",
+            "",
+            f"Filed by `scripts/agents/usage.sh` (#1031, `USAGE_PAIN_ISSUES=1`). Codes and counts only: "
+            f"no free text, user id or amount. The week's reports: `<env>/data/monitor/reports/{week}.md`.",
+            f"<!-- repeated-pain: {survey} {code} -->",
+        ]
+        logs.append(f"repeated pain {survey} {code}: filing")
+        out.append((title, "\n".join(lines) + "\n"))
+    return logs, out
+
+
 ASSISTANT_HEADER = "🤖 **Assistant quality review**"
 ASSISTANT_KINDS = ("answered", "dont_know", "refused", "no_citation", "rejected", "model_error", "needs_info", "draft", "other")
 GUARD_REASONS = ("no_citation", "unknown_citation", "ungrounded_number", "advice", "forecast", "points_to_document", "language")
@@ -454,6 +579,22 @@ def main(argv):
     if cmd == "assistant-comment" and len(argv) in (4, 5):
         envs = tuple(argv[4].split(",")) if len(argv) == 5 else ("stable", "mvp")
         sys.stdout.write(assistant_comment(argv[2], argv[3], envs))
+        return
+    if cmd == "pain-notice" and len(argv) in (5, 6):
+        envs = tuple(argv[5].split(",")) if len(argv) == 6 else ("stable", "mvp")
+        print(pain_notice(argv[2], pains(argv[2], argv[3], argv[4], envs)))
+        return
+    if cmd == "pain-issues" and len(argv) in (7, 8):
+        week, envs_dir, state_dir, issues_path, out_dir = argv[2:7]
+        envs = tuple(argv[7].split(",")) if len(argv) == 8 else ("stable", "mvp")
+        issues = load_json(issues_path) or []
+        logs, filings = pain_issues(week, pains(week, envs_dir, state_dir, envs), issues, dt.datetime.now(dt.timezone.utc))
+        os.makedirs(out_dir, exist_ok=True)
+        for k, (title, body) in enumerate(filings):
+            for ext, text in (("title", title), ("body", body)):
+                with open(os.path.join(out_dir, f"pain-{k}.{ext}"), "w", encoding="utf-8") as f:
+                    f.write(text)
+        print("\n".join(logs) or "no repeated pain")
         return
     if cmd == "week":
         day = dt.date.fromisoformat(argv[2]) if len(argv) > 2 else dt.datetime.now(dt.timezone.utc).date()

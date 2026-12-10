@@ -5,6 +5,8 @@
 // and rebalance funnels and trust signals — counts and shares only, never a user or session id.
 // The north star (#801, PRD §7) joins those visits with the days each bot ran,
 // from the clone's data/<bot>/data/regime_history.jsonl (its days only, no amount).
+// Repeated pains (#1031): the survey pain codes chosen by 5 people or more
+// over the last 4 weeks, which usage.sh notifies and may file.
 // It reads those files only and writes data/monitor/reports/<week>.md|json.
 //
 //	go run ./cmd/usage -week 2026-W43
@@ -129,6 +131,12 @@ func run(events, week, out string, rules usage.Rules, flat usage.FlatRules, base
 	if e := r.ExitsLeft; e != nil {
 		fmt.Println("Why people left (exit reasons counted at account deletion):")
 		for _, l := range e.Lines() {
+			fmt.Println("  " + l)
+		}
+	}
+	if p := r.RepeatedPains; p != nil {
+		fmt.Printf("Repeated pains (%d people or more over %d weeks, #1031):\n", p.Floor, usage.PainWeeks)
+		for _, l := range p.Lines() {
 			fmt.Println("  " + l)
 		}
 	}
