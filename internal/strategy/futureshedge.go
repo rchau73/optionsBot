@@ -1082,7 +1082,7 @@ func (s *Strategy) switchHedgeMethod(method string, actor orders.Actor, now time
 	s.fh.health, s.fh.unavailNoted, s.fh.awayNoted, s.fh.stoodDown = hedge.Health{}, false, false, ""
 	s.fh.bo.key = "" // the signal is journaled again under the new method
 	on := s.fh.mode.Enabled
-	res := HedgeSwitchResult{Enabled: on, Detail: fmt.Sprintf("futures hedge method %s → %s by %s (the mode stays %s)", from, method, actor, onOff(on))}
+	res := HedgeSwitchResult{Enabled: on, Detail: fmt.Sprintf(orders.HedgeMethodSwitchDetail+"%s → %s by %s (the mode stays %s)", from, method, actor, onOff(on))}
 	s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeModeChanged, Actor: &actor, Enabled: &on,
 		OptionsDelta: s.state.TotalCoinDelta(), PerpDelta: s.perpDeltaOf(s.fh.perp.Size, perpMark(s.fh.perp, s.md.UnderlyingPrice())),
 		Detail: res.Detail})

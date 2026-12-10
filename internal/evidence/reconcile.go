@@ -146,6 +146,9 @@ func buildReconciliation(points []history.Point, trades []orders.Trade, track pe
 		if usd {
 			r.Causes = append(r.Causes, reconcileCauseUSD)
 		}
+		if r.HedgeCounted && r.Account != AccountLive {
+			r.Causes = append(r.Causes, futuresGapCause)
+		}
 	}
 	if r.AmountsShown {
 		r.EquityStart, r.EquityEnd, r.Change, r.Booked, r.Gap = ptr(start), ptr(end), ptr(change), ptr(booked), ptr(gap)

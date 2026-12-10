@@ -50,7 +50,7 @@ func WriteTrackMarkdown(w io.Writer, t TrackRecord) error {
 	case FuturesCounted:
 		o := *t.OptionsPerf
 		p("Options + the futures hedge's perpetual, rebuilt from the journal (%s). Options alone: net %+.4f (%s of equity), max drawdown %.4f (%s).\n\n",
-			FuturesPricingNote, o.NetPnL, pctOrUnknown(o.ReturnPct, known), o.MaxDrawdown, pctOrUnknown(o.MaxDrawdownPct, known))
+			FuturesPricing(t.Account), o.NetPnL, pctOrUnknown(o.ReturnPct, known), o.MaxDrawdown, pctOrUnknown(o.MaxDrawdownPct, known))
 	case FuturesNotRebuilt:
 		p("**Options only: the futures hedge was not rebuilt** (%s); its result is unknown, not 0.\n\n", t.FuturesNote)
 	}

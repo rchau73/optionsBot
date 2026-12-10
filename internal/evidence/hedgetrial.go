@@ -72,12 +72,15 @@ type HedgeTrial struct {
 	// Method is how the perpetual is sized (#1045): delta | breakout, the mode
 	// file's now. Under breakout the GEX shed keeps working, so the section
 	// gives the perpetual's result and no hedge-versus-shed verdict.
-	Method      string     `json:"method,omitempty"`
-	VerdictNote string     `json:"verdict_note,omitempty"` // why there is no verdict, when the method has none
-	Since       *time.Time `json:"since,omitempty"`
-	ReadAt      *time.Time `json:"read_at,omitempty"`
-	Days        *int       `json:"days,omitempty"`         // whole days measured
-	DaysMissing *int       `json:"days_missing,omitempty"` // to HedgeTrialMinDays
+	Method      string `json:"method,omitempty"`
+	VerdictNote string `json:"verdict_note,omitempty"` // why there is no verdict, when the method has none
+	// MethodsMixed: the journal shows another method ran since the ledger
+	// began (HedgeEvents.MixedWith); the figures mix both, no verdict.
+	MethodsMixed bool       `json:"methods_mixed,omitempty"`
+	Since        *time.Time `json:"since,omitempty"`
+	ReadAt       *time.Time `json:"read_at,omitempty"`
+	Days         *int       `json:"days,omitempty"`         // whole days measured
+	DaysMissing  *int       `json:"days_missing,omitempty"` // to HedgeTrialMinDays
 
 	RealTrades  *int   `json:"real_trades,omitempty"`
 	Unavailable *int   `json:"hedge_unavailable,omitempty"` // journal episodes; nil when not read
@@ -139,8 +142,15 @@ func BuildHedgeTrial(in HedgeInputs, points []history.Point, account string) Hed
 	}
 	t.Method = in.State.MethodOf()
 	breakout := t.Method == hedge.MethodBreakout
-	if breakout {
+	if ev := in.Events; ev != nil && ev.MixedWith(t.Method) {
+		t.MethodsMixed = true
+	}
+	noVerdict := breakout || t.MethodsMixed
+	switch {
+	case breakout:
 		t.VerdictNote = HedgeBreakoutNoVerdict
+	case t.MethodsMixed:
+		t.VerdictNote = HedgeMixedNoVerdict
 	}
 	since, readAt := l.Since, in.Now
 	t.Since, t.ReadAt = &since, &readAt
@@ -150,20 +160,23 @@ func BuildHedgeTrial(in HedgeInputs, points []history.Point, account string) Hed
 		missing := HedgeTrialMinDays - days
 		t.Status, t.DaysMissing = HedgeTrialTooFew, &missing
 		t.Note = fmt.Sprintf("%d day(s) still missing of the %d this comparison needs", missing, HedgeTrialMinDays)
-		if !breakout {
+		if !noVerdict {
 			t.Verdict = hedgeTooFewVerdict(missing)
 		}
 		return t
 	}
 	t.Status = HedgeTrialMeasured
-	open := 0
-	for _, c := range l.Legs {
-		if !c.Done {
-			open++
+	t.RealTrades = &l.Real.Trades
+	if !breakout { // the paper hedge and the shed's counterfactuals are the comparison breakout has not
+		open := 0
+		for _, c := range l.Legs {
+			if !c.Done {
+				open++
+			}
 		}
+		legs := len(l.Legs)
+		t.PaperTrades, t.Legs, t.LegsOpen = &l.Virtual.Trades, &legs, &open
 	}
-	legs := len(l.Legs)
-	t.RealTrades, t.PaperTrades, t.Legs, t.LegsOpen = &l.Real.Trades, &l.Virtual.Trades, &legs, &open
 	if ev := in.Events; ev != nil {
 		t.Unavailable, t.RateLimited = ptrTo(ev.Unavailable), ptrTo(ev.RateLimited)
 	} else {
@@ -183,12 +196,19 @@ func BuildHedgeTrial(in HedgeInputs, points []history.Point, account string) Hed
 	// A testnet ledger is booked at the index and leaves funding out, so
 	// neither needs a reading of the perpetual.
 	s := hedge.PricingIndex.Summarise(l, 0, spot, spot)
-	t.Advantage, t.HedgePnL, t.RealPnL, t.PaperPnL = ptr(s.AdvantageCoin), ptr(s.HedgeCoin), ptr(s.RealCoin), ptr(s.VirtualCoin)
-	t.LegsValue, t.Spot = ptr(s.LegsCoin), ptr(spot)
-	t.Fees, t.RealFees, t.PaperFees = ptr(l.Real.Fees+l.Virtual.Fees), ptr(l.Real.Fees), ptr(l.Virtual.Fees)
+	t.RealPnL, t.RealFees, t.Spot, t.PricingNote = ptr(s.RealCoin), ptr(l.Real.Fees), ptr(spot), s.PricingNote
+	if breakout {
+		// The perpetual's own result only: the advantage over the shed, the
+		// paper hedge, the counterfactual legs and their worst day measure a
+		// comparison that does not apply while the shed keeps working.
+		return t
+	}
+	t.Advantage, t.HedgePnL, t.PaperPnL = ptr(s.AdvantageCoin), ptr(s.HedgeCoin), ptr(s.VirtualCoin)
+	t.LegsValue = ptr(s.LegsCoin)
+	t.Fees, t.PaperFees = ptr(l.Real.Fees+l.Virtual.Fees), ptr(l.Virtual.Fees)
 	t.WorstDay = hedgeWorstDay(l.Legs)
-	t.Benchmark, t.PricingNote = s.Note, s.PricingNote
-	if !breakout {
+	t.Benchmark = s.Note
+	if !noVerdict {
 		t.Verdict = hedgeVerdict(t)
 	}
 	return t
@@ -196,6 +216,11 @@ func BuildHedgeTrial(in HedgeInputs, points []history.Point, account string) Hed
 
 // HedgeBreakoutNoVerdict is why the breakout method gets no verdict.
 const HedgeBreakoutNoVerdict = "the breakout method leaves the GEX shed working, so docs/hedge-trial.md's hedge-versus-shed comparison does not apply"
+
+// HedgeMixedNoVerdict is why a ledger that more than one method traded gets
+// no verdict: it is cumulative, so its figures mix the two methods' trades.
+const HedgeMixedNoVerdict = "more than one method (delta, breakout) ran since the ledger began and its figures are cumulative, " +
+	"so they mix both methods' trades and docs/hedge-trial.md's rule for the delta method cannot be applied to them"
 
 // hedgeWorstDay is the UTC day of shed decisions with the lowest total value
 // (the earliest on a tie); nil without a decision.
@@ -237,6 +262,9 @@ func writeHedgeTrial(p func(string, ...any), t HedgeTrial, unit string) {
 		return
 	}
 	p("- mode now: **%s** · method: **%s** · ledger since %s UTC, read %s UTC\n", t.Mode, methodOrDelta(t.Method), t.Since.UTC().Format("2006-01-02 15:04"), t.ReadAt.UTC().Format("2006-01-02 15:04"))
+	if t.MethodsMixed {
+		p("- **another method also ran since the ledger began** (the journal's method switches or breakout signals): the figures below mix both methods' trades\n")
+	}
 	switch t.Status {
 	case HedgeTrialTooFew:
 		p("- **%s**: %s. No figure yet.\n\n", HedgeTrialTooFew, t.Note)
@@ -316,6 +344,10 @@ func writeHedgeVerdict(p func(string, ...any), t HedgeTrial, unit string) {
 	v := t.Verdict
 	if v == nil && t.Method == hedge.MethodBreakout {
 		p("No verdict: %s.\n\n", HedgeBreakoutNoVerdict)
+		return
+	}
+	if v == nil && t.MethodsMixed {
+		p("No verdict: %s.\n\n", HedgeMixedNoVerdict)
 		return
 	}
 	if v == nil {

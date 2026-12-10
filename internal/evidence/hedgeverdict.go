@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"optionsbot/internal/config"
+	"optionsbot/internal/hedge"
 	"optionsbot/internal/orders"
 )
 
@@ -46,6 +48,32 @@ const HedgeUnavailablePerDayMax = 1.0
 type HedgeEvents struct {
 	Unavailable int `json:"unavailable"`  // hedge_unavailable episodes: the shed was back
 	RateLimited int `json:"rate_limited"` // hedge_rate_limited: a due hedge waited for the hourly cap
+	// MethodSwitches are hedge_mode_changed lines that changed the method
+	// (delta ↔ breakout); BreakoutSignals the hedge_signal lines, journaled
+	// only while the breakout method runs (#1045). Either tells the ledger,
+	// cumulative since it began, may hold trades of more than one method.
+	MethodSwitches  int `json:"method_switches,omitempty"`
+	BreakoutSignals int `json:"breakout_signals,omitempty"`
+}
+
+// MixedWith is whether a method other than now ran since the ledger began.
+func (ev HedgeEvents) MixedWith(now string) bool {
+	return ev.MethodSwitches > 0 || (now != hedge.MethodBreakout && ev.BreakoutSignals > 0)
+}
+
+// methodSwitched reads a method switch's detail ("futures hedge method
+// delta → breakout by …"): true when the two methods differ.
+func methodSwitched(detail string) bool {
+	rest, ok := strings.CutPrefix(detail, orders.HedgeMethodSwitchDetail)
+	if !ok {
+		return false
+	}
+	from, after, ok := strings.Cut(rest, " → ")
+	if !ok {
+		return false
+	}
+	to, _, _ := strings.Cut(after, " ")
+	return from != to
 }
 
 // HedgeVerdict is the rule's outcome and why, in plain words.
@@ -105,6 +133,7 @@ func ReadHedgeEvents(path string, since time.Time) (HedgeEvents, error) {
 			Timestamp time.Time `json:"timestamp"`
 			Event     string    `json:"event"`
 			Change    string    `json:"change"`
+			Detail    string    `json:"detail"`
 		}
 		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Event != orders.EventHedge || l.Timestamp.Before(since) {
 			continue
@@ -114,6 +143,12 @@ func ReadHedgeEvents(path string, since time.Time) (HedgeEvents, error) {
 			ev.Unavailable++
 		case orders.HedgeRateLimited:
 			ev.RateLimited++
+		case orders.HedgeSignal:
+			ev.BreakoutSignals++
+		case orders.HedgeModeChanged:
+			if methodSwitched(l.Detail) {
+				ev.MethodSwitches++
+			}
 		}
 	}
 	if err := sc.Err(); err != nil {

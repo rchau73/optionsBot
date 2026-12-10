@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"optionsbot/internal/idlemargin"
 	"optionsbot/internal/orders"
@@ -96,6 +97,8 @@ func LoadTrack(env, bot, root string, notes io.Writer) TrackInputs {
 		in.PerpNote = err.Error()
 	} else {
 		in.PerpFills, in.PerpRead = rp.PerpFills, true
+		in.Hedge = LoadHedge(p.HedgeMode, time.Now().UTC()) // its ledger checks the fills (PerpLedgerGap)
+		in.PerpFills, in.Hedge = recheckPerp(p.Journal, p.HedgeMode, in.PerpFills, in.Hedge)
 	}
 	in.Settings = LoadSettings(p.Journal, func(format string, a ...any) {
 		fmt.Fprintf(notes, "%s %s: "+format+"\n", append([]any{env, bot}, a...)...)

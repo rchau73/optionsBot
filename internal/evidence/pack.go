@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"optionsbot/internal/hedge"
 )
 
 // The evidence pack (#700): one document joining what the other reports
@@ -171,7 +173,7 @@ func BuildPack(in PackInputs) Pack {
 	if p.AmountsShown {
 		risks = append(risks, "Testnet prices and fills are not mainnet's: the same rules on a live account can give a different result.")
 	}
-	if note := packFuturesNote(in.Track); note != "" {
+	if note := packFuturesNote(in.Track, packAccount(in)); note != "" {
 		risks = append(risks, note)
 	}
 	section("Headline", packHeadline(in, p.AmountsShown, caveat), append(risks, InceptionNote)...)
@@ -185,14 +187,15 @@ func BuildPack(in PackInputs) Pack {
 }
 
 // packFuturesNote says what the headline counts of the futures hedge (#1045),
-// as the track record read it; "" without a hedge or a track record.
-func packFuturesNote(t *TrackRecord) string {
+// as the track record read it, priced as on account (packAccount); "" without
+// a hedge or a track record.
+func packFuturesNote(t *TrackRecord, account string) string {
 	if t == nil {
 		return ""
 	}
 	switch t.FuturesHedge {
 	case FuturesCounted:
-		return "The figures count the futures hedge's perpetual with the options (" + FuturesPricingNote + ")."
+		return "The figures count the futures hedge's perpetual with the options (" + FuturesPricing(account) + ")."
 	case FuturesNotRebuilt:
 		return "The futures hedge was not rebuilt (" + t.FuturesNote + "): the figures are the options alone, the hedge's result unknown."
 	}
@@ -563,6 +566,15 @@ func packHedge(in PackInputs, amounts bool, caveat string) packRows {
 	if h.Mode != "" {
 		r.text("Mode when read", h.Mode)
 	}
+	if h.Method != "" {
+		r.text("Method when read", h.Method)
+	}
+	if h.MethodsMixed {
+		r.text("Methods", "another method also ran since the ledger began: the figures mix both")
+	}
+	if h.VerdictNote != "" {
+		r.text("Why no verdict", h.VerdictNote)
+	}
 	count := func(name string, v *int) {
 		if v != nil {
 			r.value(name, float64(*v), packCount)
@@ -573,7 +585,10 @@ func packHedge(in PackInputs, amounts bool, caveat string) packRows {
 	count("Real trades", h.RealTrades)
 	count("Paper trades", h.PaperTrades)
 	count("Counterfactual legs", h.Legs)
-	if amounts && h.Advantage != nil {
+	if amounts && h.Method == hedge.MethodBreakout && h.RealPnL != nil {
+		r.value("The perpetual's result, net of fees", *h.RealPnL, packUnit(in))
+	}
+	if amounts && h.Method != hedge.MethodBreakout && h.Advantage != nil { // a report before this change may still carry one
 		unit := packUnit(in)
 		r.value("Advantage of the hedge over the shed", *h.Advantage, unit)
 		if h.HedgePnL != nil {

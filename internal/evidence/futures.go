@@ -24,9 +24,27 @@ import (
 // FuturesHedgeLabel names the section.
 const FuturesHedgeLabel = "futures hedge: the perpetual rebuilt from the journal's hedge_fill / hedge_closed lines, as /api/income books it"
 
-// FuturesPricingNote is the pricing behind the hedge's figures.
-const FuturesPricingNote = "testnet fills as journaled, the open perpetual marked at the P&L history's spot (the index); " +
-	"funding up to the last journal line"
+// FuturesTestnetGapPct is how far testnet's perpetual trades from the index
+// (hedge.PricingIndex: about 3.5 %, a gap mainnet does not have).
+const FuturesTestnetGapPct = 3.5
+
+// FuturesPricing is the pricing behind the hedge's figures on account
+// (testnet | live): a live account's fills are the exchange's own, never
+// called testnet's.
+func FuturesPricing(account string) string {
+	if accountOf(account) == AccountLive {
+		return "the exchange's fills as journaled, the open perpetual marked at the P&L history's spot (the index); " +
+			"funding up to the last journal line"
+	}
+	return fmt.Sprintf("testnet fills as journaled, the open perpetual marked at the P&L history's spot (the index); "+
+		"funding up to the last journal line. Testnet's perpetual trades about %.1f %% from the index, so the open part's mark "+
+		"can differ from the account's by that gap times its size; the hedge trial section books the same perpetual at the index, "+
+		"so its figure differs too", FuturesTestnetGapPct)
+}
+
+// futuresGapCause is the reconciliation's extra cause on testnet when the
+// perpetual is counted.
+var futuresGapCause = fmt.Sprintf("testnet's perpetual trades about %.1f %% from the index the open perpetual is marked at", FuturesTestnetGapPct)
 
 // The section's states.
 const (
@@ -101,10 +119,41 @@ func rebuildPerp(fills []orders.PerpFill, pnlUnit string) (perpTrack, string) {
 			return nil, fmt.Sprintf("the fill at %s UTC has no price and no spot", f.At.UTC().Format("2006-01-02 15:04"))
 		}
 	}
+	return perpTrack(sortedFlows(fills)), ""
+}
+
+func sortedFlows(fills []orders.PerpFill) []orders.PerpFlow {
 	sorted := append([]orders.PerpFill(nil), fills...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].At.Before(sorted[j].At) })
 	flows, _ := orders.PerpFlows(sorted)
-	return perpTrack(flows), ""
+	return flows
+}
+
+// PerpLedgerGap is why the journal's fills cannot be the whole perpetual, or
+// "": the size they leave open must equal the mode file's ledger
+// (Ledger.Real.SizeUSD), which also books a change the strategy never
+// journaled as a fill (adoptPerpDrift: a close whose answer was lost, a hand
+// close). Otherwise the rebuilt book would carry a phantom perpetual. No
+// fill needs no ledger. Load reads both twice when they differ, so a fill
+// journaled between the two reads does not count as a gap.
+func PerpLedgerGap(fills []orders.PerpFill, h HedgeInputs) string {
+	if len(fills) == 0 {
+		return ""
+	}
+	switch {
+	case h.Err != "":
+		return "the hedge mode file was not read (" + h.Err + "), so the journal's fills cannot be checked against its ledger"
+	case h.State.Ledger.Since.IsZero():
+		return "the journal has hedge fills but the hedge mode file has no ledger to check them against"
+	}
+	flows := sortedFlows(fills)
+	rebuilt, ledger := flows[len(flows)-1].SizeUSD, h.State.Ledger.Real.SizeUSD
+	if math.Abs(rebuilt-ledger) < orders.PerpFlatUSD {
+		return ""
+	}
+	// No size in the note: a live report shows no amount.
+	return "the perpetual the journal's fills leave open differs from the one the hedge ledger holds: " +
+		"a change was booked without a journaled fill (a close whose answer was lost, or a hand close)"
 }
 
 // PointsWithHedge is points with the perpetual counted: each point's
@@ -136,8 +185,9 @@ func PointsWithHedge(points []history.Point, flows []orders.PerpFlow) (out []his
 
 // countHedge is the hedge's status over points: counted (with the counted
 // points and the flows), none (no fill: the points as they are) or not
-// rebuilt with why (read false: the journal was not read, journalNote says why).
-func countHedge(points []history.Point, fills []orders.PerpFill, read bool, journalNote string) (status, note string, counted []history.Point, track perpTrack) {
+// rebuilt with why (read false: the journal was not read, journalNote says
+// why; or the fills disagree with the mode file's ledger, PerpLedgerGap).
+func countHedge(points []history.Point, fills []orders.PerpFill, read bool, journalNote string, h HedgeInputs) (status, note string, counted []history.Point, track perpTrack) {
 	if !read {
 		note = "the journal was not read"
 		if journalNote != "" {
@@ -158,6 +208,9 @@ func countHedge(points []history.Point, fills []orders.PerpFill, read bool, jour
 	if why != "" {
 		return FuturesNotRebuilt, why, nil, nil
 	}
+	if why := PerpLedgerGap(fills, h); why != "" {
+		return FuturesNotRebuilt, why, nil, nil
+	}
 	counted, ok := PointsWithHedge(points, track)
 	if !ok {
 		return FuturesNotRebuilt, "a perpetual is open at a P&L history point with no spot to mark it at", nil, nil
@@ -174,11 +227,11 @@ func buildFuturesHedge(in Inputs) (FuturesHedge, []history.Point, perpTrack) {
 	f.FillsTotal = len(in.PerpFills)
 	var counted []history.Point
 	var track perpTrack
-	f.Status, f.Note, counted, track = countHedge(in.Points, in.PerpFills, in.PerpRead, in.JournalNote)
+	f.Status, f.Note, counted, track = countHedge(in.Points, in.PerpFills, in.PerpRead, in.JournalNote, in.Hedge)
 	if f.Status != FuturesCounted {
 		return f, nil, nil
 	}
-	f.Pricing = FuturesPricingNote
+	f.Pricing = FuturesPricing(f.Account)
 	w := in.Window
 	var first, last *history.Point
 	for i := range counted {

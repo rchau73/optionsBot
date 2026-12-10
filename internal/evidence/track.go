@@ -150,6 +150,9 @@ type TrackInputs struct {
 	PerpFills []orders.PerpFill
 	PerpRead  bool
 	PerpNote  string
+	// Hedge is the hedge mode file (LoadHedge): its ledger's perpetual is the
+	// check on the journal's fills (PerpLedgerGap).
+	Hedge HedgeInputs
 }
 
 // BuildTrackRecord is the pure track record. The span is the first to the
@@ -181,7 +184,7 @@ func BuildTrackRecord(in TrackInputs) TrackRecord {
 	t.From, t.To = pts[0].T.UTC(), pts[len(pts)-1].T.UTC()
 	options := pts
 	var counted []history.Point
-	t.FuturesHedge, t.FuturesNote, counted, _ = countHedge(pts, in.PerpFills, in.PerpRead, in.PerpNote)
+	t.FuturesHedge, t.FuturesNote, counted, _ = countHedge(pts, in.PerpFills, in.PerpRead, in.PerpNote, in.Hedge)
 	if counted != nil {
 		pts = counted
 		o := perf.Summarize(options, t.Equity, t.From, t.To)
