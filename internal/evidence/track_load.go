@@ -10,8 +10,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"optionsbot/internal/idlemargin"
+	"optionsbot/internal/orders"
 )
 
 // The impure side of the track record and the trend: finding the weekly
@@ -89,6 +91,14 @@ func LoadTrack(env, bot, root string, notes io.Writer) TrackInputs {
 	in.Points = pts
 	if in.Weekly, in.Unreadable, err = ReadWeekly(root, bot); err != nil {
 		fmt.Fprintf(notes, "%s %s: weekly reports not read: %v\n", env, bot, err)
+	}
+	if rp, err := orders.ReplayFile(p.Journal, 0); err != nil { // the futures hedge's fills (#1045)
+		fmt.Fprintf(notes, "%s %s: journal not read for the futures hedge: %v\n", env, bot, err)
+		in.PerpNote = err.Error()
+	} else {
+		in.PerpFills, in.PerpRead = rp.PerpFills, true
+		in.Hedge = LoadHedge(p.HedgeMode, time.Now().UTC()) // its ledger checks the fills (PerpLedgerGap)
+		in.PerpFills, in.Hedge = recheckPerp(p.Journal, p.HedgeMode, in.PerpFills, in.Hedge)
 	}
 	in.Settings = LoadSettings(p.Journal, func(format string, a ...any) {
 		fmt.Fprintf(notes, "%s %s: "+format+"\n", append([]any{env, bot}, a...)...)
