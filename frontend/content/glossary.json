@@ -210,7 +210,7 @@
   },
   "coin delta": {
     "short": "How much the account's coin balance moves when the price moves, counting the options and the perpetual.",
-    "long": "Each option leg has a delta in dollars. Coin delta takes away that leg's value in the coin, which is what an account that holds its margin in the coin really gains or loses. The futures hedge, a testnet experiment, trades the perpetual to keep it small.",
+    "long": "Each option leg has a delta in dollars. Coin delta takes away that leg's value in the coin, which is what an account that holds its margin in the coin really gains or loses. The futures hedge's delta method, a testnet experiment, trades the perpetual to keep it small; the breakout method does not aim at it.",
     "risk_income": "Near zero, a small price move changes the balance little. It does not remove the loss in a big move, and each hedge trade pays a fee.",
     "source": "OptionStrategy.md#9-market-regimes-and-what-the-bot-does"
   },
@@ -743,8 +743,8 @@
   },
   "perpetual": {
     "short": "A future with no expiry: its gain or loss follows the coin's price, one for one.",
-    "long": "The bot's futures hedge holds the coin's perpetual to offset the options' direction. A short perpetual gains when the price falls. Deribit's perpetuals are settled in the coin. Funding is a small payment between longs and shorts, made while the position is open.",
-    "risk_income": "It takes out the book's direction, not the options' curve; a big move still costs, and each trade pays a fee.",
+    "long": "The bot's futures hedge holds the coin's perpetual. The delta method uses it to offset the options' direction; the breakout method holds it long or short by the daily breakouts. A short perpetual gains when the price falls. Deribit's perpetuals are settled in the coin. Funding is a small payment between longs and shorts, made while the position is open.",
+    "risk_income": "Delta method: it takes out the book's direction, not the options' curve; a big move still costs. Breakout: a one-way position that loses if the price turns. Each trade pays a fee.",
     "source": "OptionStrategy.md#9-market-regimes-and-what-the-bot-does",
     "labels": ["Perpetual", "Average / mark", "Unrealised", "Realised − fees", "Funding"]
   },

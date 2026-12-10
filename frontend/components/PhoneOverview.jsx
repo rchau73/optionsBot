@@ -245,7 +245,8 @@ function MakingCard({ summary: s, bot, open }) {
           <dt className="text-xs text-muted">Open now</dt>
           <dd>
             {s.holding?.legs === 0 ? (
-              <span className="text-muted">nothing open</span>
+              // Beside an open (or unread) perpetual the options alone are "no options open" (#1046 review).
+              <span className="text-muted">{open?.hedge ? "no options open" : "nothing open"}</span>
             ) : isNumber(s.income?.unrealised_coin) ? (
               <Signed value={s.income.unrealised_coin}>{formatMoney(s.income.unrealised_coin, unit)}</Signed>
             ) : (

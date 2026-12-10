@@ -45,7 +45,14 @@ export function marketTurnsWords(h) {
       return `The book holds one side only, so the hedge stands down and the book keeps its direction; the GEX shed protects it: ${SHED}.`;
     case "off":
     case "off_open":
-      return `The GEX shed: in a negative regime ${SHED}. ${h.available && h.testnet ? "You can turn the futures hedge on in Account instead." : "The futures hedge is a testnet experiment, so it cannot be turned on for this bot."}`;
+      // The breakout method adds to the shed, it does not replace it (#1046 review): no "instead".
+      return `The GEX shed: in a negative regime ${SHED}. ${
+        !(h.available && h.testnet)
+          ? "The futures hedge is a testnet experiment, so it cannot be turned on for this bot."
+          : isBreakout(h)
+            ? "The breakout hedge can be turned on in Account; the shed keeps working with it."
+            : "You can turn the futures hedge on in Account instead."
+      }`;
     case "idle":
       return "The kill switch has fired: the bot is idle, so neither the hedge nor the GEX shed acts.";
     default:

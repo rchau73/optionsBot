@@ -3,6 +3,9 @@ import { FuturesHedgeDialog, FuturesHedgeView } from "@/components/FuturesHedge"
 import HedgeCard from "@/components/HedgeCard";
 import HedgeRows from "@/components/HedgeRows";
 import HedgePicture from "@/components/HowItWorksHedge";
+import HowItWorks from "@/components/HowItWorks";
+import BookPayoffPanel from "@/components/BookPayoffPanel";
+import { HedgeMovesTable } from "@/components/PayoffHedge";
 import OverviewTiles from "@/components/OverviewTiles";
 import PhoneOverview from "@/components/PhoneOverview";
 import { BREAKOUT_RISK, hedgeOpenResult, methodWords, pausedWords } from "@/lib/futuresHedge";
@@ -62,6 +65,7 @@ const ethBreakout = () =>
   breakout({
     underlying: "ETH",
     instrument: "ETH-PERPETUAL",
+    perp_usd: 48000,
     breakout: { side: 1, entry_price: 3100, stop_price: 2900, stop_cap_pct: 15, exit_swings: 2, swings_in_favour: 0, since: "2026-12-07T00:00:00Z", event: "open", days: 500 },
   });
 
@@ -138,11 +142,63 @@ describe("Scenario: breakout on", () => {
   });
 
   test("flat, or before the first candles, it says so; a pause says the shed acts as always", () => {
-    expect(methodWords(breakout({ breakout: { side: 0, event: "stop", since: "2026-12-01T00:00:00Z", days: 500, exit_swings: 2 } }), "BTC").holds).toBe(
+    expect(methodWords(breakout({ perp_usd: 0, breakout: { side: 0, event: "stop", since: "2026-12-01T00:00:00Z", days: 500, exit_swings: 2 } }), "BTC").holds).toBe(
       "BTC-PERPETUAL holds nothing until the next daily breakout",
     );
     expect(methodWords(breakout({ breakout: undefined }), "BTC").holds).toBe("BTC-PERPETUAL's side is unknown: no daily candles read yet");
     expect(pausedWords(breakout({ halt_reason: "locked by admin" }))).toBe("locked by admin. The GEX shed acts as always; the perpetual waits.");
+  });
+
+  test("the whole How it works page, the payoff note and the whole-book panel carry no delta-method sentence", () => {
+    const { container, unmount } = render(<HowItWorks summary={null} hedge={{ hedge: breakout(), error: null, at: NOW }} />);
+    expect(container).toHaveTextContent("a future held long or short by the daily price breakouts, not against the options (picture 4)");
+    expect(container.textContent).not.toMatch(/offsets the options' direction|cancels the lean|Hedge band/i);
+    expect(container).toHaveTextContent(/breakout hedge/i);
+    noDeltaWords(container);
+    unmount();
+    const moves = render(<HedgeMovesTable sp={{ hedge_moves: [] }} coin="BTC" method="breakout" />);
+    expect(moves.container).toHaveTextContent("keeps its size until its signal flips or closes it");
+    expect(moves.container.textContent).not.toMatch(/re-hedges|its band/);
+    moves.unmount();
+    const book = render(<BookPayoffPanel h={breakout({ book_scenarios: [] })} coin="BTC" />);
+    expect(book.container).toHaveTextContent("The breakout hedge does not offset the options");
+    expect(book.container.textContent).not.toMatch(/takes out the slope/);
+  });
+
+  test("it says 'holds' only for what the perpetual really holds: a signal not yet traded, the hedge off", () => {
+    // The signal is short but the perpetual has not traded yet.
+    expect(methodWords(breakout({ perp_usd: 0 }), "BTC").holds).toBe(
+      "The breakout signal is short since 2026-12-05: the price closed past a daily swing low; BTC-PERPETUAL holds nothing until its next trade",
+    );
+    expect(methodWords(breakout({ perp_usd: 0 }), "BTC").row).toMatch(/^breakout flat/);
+    // Switched off: the signal and target may still be sent; the perpetual is flat.
+    const off = breakout({ enabled: false, perp_usd: 0 });
+    expect(methodWords(off, "BTC").holds).toBe("The hedge is off. The breakout signal is short since 2026-12-05: the price closed past a daily swing low; BTC-PERPETUAL holds nothing");
+    render(<HedgePicture hedge={off} at={NOW} coin="BTC" />);
+    expect(document.body.textContent).not.toMatch(/BTC-PERPETUAL holds a short/);
+    expect(marketTurnsWords({ ...off, available: true })).toBe(
+      "The GEX shed: in a negative regime the bot buys back the side the market moves towards. The breakout hedge can be turned on in Account; the shed keeps working with it.",
+    );
+  });
+
+  test("a late join whose own stop was hit holds nothing; one not yet stopped names its own stop", () => {
+    const join = { side: -1, since: "2026-12-05T00:00:00Z", price: 80000, late: true, stop: 100000 };
+    const stopped = methodWords(breakout({ perp_usd: 0, breakout_join: { ...join, stopped: true } }), "BTC");
+    expect(stopped.holds).toBe("BTC-PERPETUAL holds nothing: its own stop at $100,000 closed the late short; it waits for the signal to change (the signal is short since 2026-12-05)");
+    expect(stopped.row).toMatch(/^breakout flat/);
+    const late = methodWords(breakout({ breakout_join: join }), "BTC");
+    expect(late.holds).toMatch(/^BTC-PERPETUAL holds a short of \$48,000/);
+    expect(late.rules).toMatch(/Joined late, its own stop at \$100,000 closes it until the signal changes\.$/);
+    // A join of another signal (another day) is not this one's.
+    expect(methodWords(breakout({ breakout_join: { ...join, since: "2026-11-01T00:00:00Z", stopped: true } }), "BTC").holds).toMatch(/holds a short/);
+  });
+
+  test("after an emergency flip the reason is the emergency stop, not a daily close", () => {
+    const b = { side: 1, entry_price: 115000, emergency_price: 86250, since: "2026-12-09T00:00:00Z", event: "emergency", days: 500 };
+    expect(methodWords(breakout({ perp_usd: 48000, breakout: b }), "BTC").holds).toBe(
+      "BTC-PERPETUAL holds a long of $48,000 (50 % of the margin balance) since 2026-12-09: the price moved 25 % against the previous side's entry and the emergency stop flipped it",
+    );
+    expect(methodWords(breakout({ perp_usd: 48000, breakout: b }), "BTC").holds).not.toMatch(/closed past/);
   });
 
   test("the assistant's hedge passage names the breakout method, not the band", () => {
@@ -166,6 +222,19 @@ describe("Scenario: delta on", () => {
     expect(screen.getByTestId("hedge-btc")).toHaveTextContent("the GEX shed keeps its legs and BTC-PERPETUAL holds the book's direction within ±+0.0578 BTC.");
     expect(screen.getByTestId("hedge-benchmark-btc")).toBeInTheDocument();
     expect(screen.queryByTestId("hedge-breakout-btc")).toBeNull();
+  });
+
+  test("How it works, the payoff note and the whole-book panel read as before", () => {
+    const { container, unmount } = render(<HowItWorks summary={null} hedge={{ hedge: hedge(), error: null, at: NOW }} />);
+    expect(container).toHaveTextContent("On this account it also uses a perpetual, a future that offsets the options' direction (picture 4).");
+    expect(container).toHaveTextContent(/hedge band/i);
+    unmount();
+    const moves = render(<HedgeMovesTable sp={{ hedge_moves: [] }} coin="BTC" method="delta" />);
+    expect(moves.container).toHaveTextContent("The bot re-hedges each time the book's delta leaves its band");
+    moves.unmount();
+    render(<BookPayoffPanel h={hedge({ book_scenarios: [] })} coin="BTC" />);
+    expect(screen.getByTestId("book-payoff")).toHaveTextContent("The hedge takes out the slope (delta), not the curve (gamma)");
+    expect(marketTurnsWords(hedge({ enabled: false, perp_usd: 0 }))).toMatch(/You can turn the futures hedge on in Account instead\.$/);
   });
 
   test("the switch reads as before, naming the delta method's band", () => {
@@ -220,6 +289,32 @@ describe("Scenario: hedge unread", () => {
     expect(l.hedge.text).toContain(why);
     expect(l.total).toMatchObject({ text: "unknown", value: null });
     expect(usdFooter([l])).toContain("without BTC hedge");
+  });
+
+  // A past trade, so the phone shows its cards rather than the first-day panel.
+  const LAST = { kind: "close", at: "2026-12-09T10:00:00Z", what: "Bought back the put", why: "stop-loss" };
+  const noOptions = (over) => bot({ ...over, summary: { ...bot().summary, holding: { legs: 0 }, last_action: LAST } });
+
+  test.each([
+    ["the hedge route failed", { hedge: null, hedgeError: "timeout" }, "unknown: timeout"],
+    ["its reading is old", { hedge: breakout({ perp_as_of: "2026-12-10T11:50:00Z" }) }, "unknown: last read"],
+  ])("no options held and %s: no options open, hedge and total unknown, never 'nothing open'", (_, over, why) => {
+    const [l] = openLines([noOptions(over)], NOW);
+    expect(l.text).toBe("no options open");
+    expect(l.none).toBeUndefined();
+    expect(l.hedge.text).toContain(why);
+    expect(l.total).toMatchObject({ text: "unknown", value: null });
+    render(<OverviewTiles bots={[noOptions(over)]} now={NOW} />);
+    const tile = screen.getByRole("region", { name: "Open now" });
+    expect(tile).not.toHaveTextContent("nothing open");
+    expect(tile).toHaveTextContent("total unknown");
+  });
+
+  test("no options held and the hedge unread, on the phone: no options open, the total unknown", () => {
+    render(<PhoneOverview bots={[noOptions({ hedge: null, hedgeError: "timeout" })]} selected="btc" now={NOW} />);
+    expect(screen.getByTestId("phone-total-btc")).toHaveTextContent("unknown");
+    expect(screen.getByText("no options open")).toBeInTheDocument();
+    expect(screen.queryByText("nothing open")).toBeNull();
   });
 });
 

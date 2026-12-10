@@ -48,11 +48,71 @@ export function pausedWords(h) {
 /** The breakout method (#1046): the perpetual holds a share of the balance long or short; the GEX shed keeps working. */
 export const isBreakout = (h) => h?.method === "breakout";
 
-/** "long", "short" or null: the breakout signal's side, else the perpetual's own. */
-function breakoutSide(h) {
-  const s = h.breakout?.side;
-  if (isNumber(s)) return s > 0 ? "long" : s < 0 ? "short" : null;
+/** "long", "short" or null: the breakout signal's side. */
+function signalSide(b) {
+  const s = b?.side;
+  return isNumber(s) ? (s > 0 ? "long" : s < 0 ? "short" : null) : null;
+}
+
+/** "long", "short" or null: what the perpetual actually holds. */
+function perpSide(h) {
   return isNumber(h.perp_usd) && Math.abs(h.perp_usd) >= PERP_FLAT_USD ? (h.perp_usd < 0 ? "short" : "long") : null;
+}
+
+/**
+ * The bot's late join of the signal's side (#1036 follow-up), when it is the
+ * same side and day as the signal: it has its own stop, and once that is hit
+ * the perpetual holds nothing until the signal changes. Null otherwise.
+ */
+function lateJoin(h) {
+  const b = h.breakout;
+  const j = h.breakout_join;
+  if (!b || !j || !j.late || j.side !== b.side) return null;
+  return String(j.since ?? "").slice(0, 10) === String(b.since ?? "").slice(0, 10) ? j : null;
+}
+
+/**
+ * Why the signal took its side, from its event (#1046 review): a daily close
+ * past a swing, or the emergency stop (a move against the previous side's
+ * entry, possibly intraday). Empty when the event does not say.
+ */
+function sideReason(b, side) {
+  if (b.event === "emergency") {
+    // The new side's emergency price sits the same % from its entry as the old one's did.
+    const pct = b.emergency_price > 0 && b.entry_price > 0 ? Math.round((Math.abs(b.emergency_price - b.entry_price) / b.entry_price) * 100) : null;
+    return `the price moved ${pct ? `${pct} % ` : ""}against the previous side's entry and the emergency stop flipped it`;
+  }
+  if (b.event === "open" || b.event === "flip") return `the price closed past a daily swing ${side === "short" ? "low" : "high"}`;
+  return "";
+}
+
+/** "$48,000 short": the perpetual's size and side as it is now. */
+const perpHeld = (h) => `a ${perpSide(h)} of ${formatUSD(Math.abs(h.perp_usd))}`;
+
+/**
+ * What the breakout perpetual holds, in one sentence that never claims a side
+ * the bot does not hold (#1046 review): "holds" only while the hedge is on and
+ * the perpetual is open on the signal's side; otherwise the signal and what
+ * the perpetual really holds, each said apart.
+ */
+function breakoutHolds(h, target) {
+  const instrument = h.instrument ?? "the perpetual";
+  const b = h.breakout;
+  if (!b) return `${instrument}'s side is unknown: no daily candles read yet`;
+  const signal = signalSide(b);
+  const held = perpSide(h);
+  const actual = held ? `${instrument} holds ${perpHeld(h)}` : `${instrument} holds nothing`;
+  if (!signal) return held ? `The breakout signal has no side; ${actual}` : `${instrument} holds nothing until the next daily breakout`;
+  const reason = sideReason(b, signal);
+  const why = `${sinceDay(b.since)}${reason ? `: ${reason}` : ""}`;
+  if (!h.enabled) return `The hedge is off. The breakout signal is ${signal}${why}; ${actual}`;
+  const join = lateJoin(h);
+  if (join?.stopped) {
+    const at = join.stop > 0 ? ` at ${formatUSD(join.stop)}` : "";
+    return `${instrument} holds nothing: its own stop${at} closed the late ${signal}; it waits for the signal to change (the signal is ${signal}${sinceDay(b.since)})`;
+  }
+  if (held !== signal) return `The breakout signal is ${signal}${why}; ${actual} until its next trade`;
+  return `${instrument} holds a ${signal}${target ? ` of ${target}` : ""}${why}`;
 }
 
 /** "since 2026-12-01"; empty without a day (Go's zero time included). */
@@ -125,13 +185,13 @@ export function methodWords(h, unit) {
   }
   const instrument = h.instrument ?? "the perpetual";
   const b = h.breakout;
-  const side = breakoutSide(h);
+  // The side said everywhere is what the perpetual really holds (#1046 review), never the signal alone.
+  const side = perpSide(h);
   const target = targetWords(h);
-  let holds;
-  if (!b) holds = `${instrument}'s side is unknown: no daily candles read yet`;
-  else if (side) holds = `${instrument} holds a ${side}${target ? ` of ${target}` : ""}${sinceDay(b.since)}: the price closed past a daily swing ${side === "short" ? "low" : "high"}`;
-  else holds = `${instrument} holds nothing until the next daily breakout`;
-  const rules = breakoutRules(b);
+  const holds = breakoutHolds(h, target);
+  const join = lateJoin(h);
+  const ownStop = join && !join.stopped && join.stop > 0 ? ` Joined late, its own stop at ${formatUSD(join.stop)} closes it until the signal changes.` : "";
+  const rules = `${breakoutRules(b)}${ownStop}`.trim();
   return {
     method: "breakout",
     name: "breakout hedge",
@@ -152,6 +212,27 @@ export function methodWords(h, unit) {
     row: `breakout ${side ?? "flat"}${target ? ` · target ${target}` : ""} · the GEX shed still acts`,
   };
 }
+
+/** How it works' opening line about the perpetual (#1046 review): what it does under each method. */
+export const hedgeIntroWords = (h) =>
+  isBreakout(h)
+    ? " On this account it also holds a perpetual, a future held long or short by the daily price breakouts, not against the options (picture 4)."
+    : " On this account it also uses a perpetual, a future that offsets the options' direction (picture 4).";
+
+/** Under a strangle's hedged moves: what the drawn hedge assumes, per method (`method` from the payoff report's hedge). */
+export const payoffHedgeNote = (method) =>
+  method === "breakout"
+    ? "The hedge is drawn as held now. The breakout hedge keeps its size until its signal flips or closes it, so a real move lands near the solid blue curve, minus fees."
+    : "The hedge is drawn as held now. The bot re-hedges each time the book's delta leaves its band, so a real move lands near the solid blue curve, minus fees.";
+
+/** The whole book panel's one line on what the hedge removes, per method. */
+export const bookHedgeWords = (h) =>
+  isBreakout(h)
+    ? "The breakout hedge does not offset the options: it is a one-way position that adds to the book's gain or loss on a move in either direction."
+    : "The hedge takes out the slope (delta), not the curve (gamma): the book still loses on a big move either way.";
+
+/** How it works' glossary cards: the delta method's band, or the breakout method's own term. */
+export const hedgeGlossaryTerms = (h) => (isBreakout(h) ? ["perpetual", "breakout hedge"] : ["perpetual", "hedge band", "coin delta"]);
 
 /**
  * The open perpetual's unrealised result for the Open now tile and card

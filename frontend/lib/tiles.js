@@ -62,7 +62,8 @@ export function openLines(bots, now) {
     const unit = unitOf(b);
     const hr = hedgeOpenResult(b.hedge, b.hedgeError, unit, now);
     const nothing = holdsNothing(b);
-    if (nothing && !isNumber(hr?.value)) return nothingOpenLine(b);
+    // "nothing open" only when no perpetual is open either (#1046 review): an unread one says unknown.
+    if (nothing && !hr) return nothingOpenLine(b);
     const v = nothing ? 0 : b.summary.income?.unrealised_coin;
     if (!isNumber(v)) return unknownLine(b, "unknown: no mark yet");
     const usd = nothing ? 0 : b.summary.income.unrealised_usd;

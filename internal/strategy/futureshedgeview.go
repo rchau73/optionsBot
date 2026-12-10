@@ -274,9 +274,11 @@ func (s *Strategy) HedgePreview(ctx context.Context) (HedgePreview, error) {
 	}
 	s.pub.mu.RLock()
 	out.ShedNext = s.pub.hedge.ShedNow
+	breakout := s.pub.hedge.Method == hedge.MethodBreakout
 	s.pub.mu.RUnlock()
 	unit := s.cfg.Underlying
-	if out.ShedNext != "" {
+	// Under breakout the shed already acts with the hedge on (#1046 review): switching off changes nothing for it.
+	if out.ShedNext != "" && !breakout {
 		out.Warnings = append(out.Warnings, fmt.Sprintf("The GEX shed is active on %s: once the hedge is off, the next cycle buys those legs back at market.", out.ShedNext))
 	}
 	if math.Abs(out.DeltaAfter) > 0 {
