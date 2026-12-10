@@ -145,9 +145,11 @@ export const HEDGE_ORDER_CHANGES = ["hedge_closed", "hedge_fill"];
  * assistant's passage holds no amount) and without whether it filled (a
  * journal item does not say); null for a change that sends no order.
  */
-export function hedgeOrderSentence(change, side) {
+export function hedgeOrderSentence(change, side, method = "delta") {
   if (!HEDGE_ORDER_CHANGES.includes(change)) return null;
-  const why = change === "hedge_fill" ? FILL_WHY : CLOSE_WHY.either;
+  // #1051: under the breakout method a fill follows the signal, not the delta band.
+  const fillWhy = method === "breakout" ? BREAKOUT_WHY : FILL_WHY;
+  const why = change === "hedge_fill" ? fillWhy : CLOSE_WHY.either;
   return `${ORDER[side] ?? "An order"} of the perpetual ${why}.`;
 }
 
