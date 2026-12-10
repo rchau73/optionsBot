@@ -454,6 +454,13 @@
     "risk_income": "A wide band means fewer trades and fees but more exposure to price moves.",
     "source": "OptionStrategy.md#9-market-regimes-and-what-the-bot-does"
   },
+  "hedge only": {
+    "short": "The bot holds only the perpetual future hedge and sells no options.",
+    "long": "An admin can run the futures hedge without options. Every option the bot holds is bought back at market at once, and nothing is sold while hedge only is on. The perpetual keeps following its method. Switching the hedge off sells options again. It is a testnet experiment.",
+    "risk_income": "No option premium comes in and no option can lose; the account follows the coin and the perpetual alone.",
+    "source": "OptionStrategy.md#9-market-regimes-and-what-the-bot-does",
+    "labels": ["Hedge only"]
+  },
   "hedge unavailable": {
     "short": "The hedge cannot trade, so the GEX shed protects the book again until it can.",
     "long": "When the exchange refuses the hedge's orders, or its funds or quotes are missing, the card shows Not holding or Paused with the reason. The bot gives the shed back, so the book is never left with neither. It looks again and resumes by itself. This is a testnet experiment.",

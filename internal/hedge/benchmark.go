@@ -295,6 +295,11 @@ type ModeState struct {
 	// BreakoutJoin is the breakout method's trade the bot holds now: the
 	// signal it follows and the price it joined at (nil = none yet).
 	BreakoutJoin *BreakoutJoin `json:"breakout_join,omitempty"`
+	// OptionsOff: hedge only (#1059): while Enabled, the bot sells no options
+	// (no entries, top-ups or repairs) and holds only the perpetual. Switching
+	// the hedge off clears it.
+	OptionsOff      bool      `json:"options_off,omitempty"`
+	OptionsOffSince time.Time `json:"options_off_since,omitempty"`
 }
 
 // BreakoutJoin is the bot's side of one breakout signal (the signal's side

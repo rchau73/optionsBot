@@ -170,6 +170,7 @@ Roles: user, manager, admin.
 | "Protection" entries | term | churn pause | - |
 | "Waiting" entries | term | freeze | video.freeze |
 | "Waiting" entries | term | gex wait | - |
+| "Waiting" entries | term | hedge only | - |
 | "Waiting" entries | term | hold rule | - |
 | "Protection" entries | term | kill switch | - |
 | "Waiting" entries | term | liquidity cap | - |

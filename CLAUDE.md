@@ -9,8 +9,8 @@ One sentence per line; a long one continues as sub-bullets.
 ```bash
 make build   # go build -o bot ./cmd/bot
 make check   # gofmt + go vet + shell scripts + race tests + coverage floor (what CI runs)
-scripts/check_cover.sh --update   # coverage floor (#330): fails when ./internal/... falls > 0.2 pt under scripts/cover_baseline.txt (names the packages that fell); --update raises it — only by a person or a PR that says so
-bash scripts/check_shell.sh    # bash -n + shellcheck -x --severity=warning on scripts/**/*.sh and .githooks/* (shellcheck skipped if not installed; CI requires it); every disable needs "disable=SCxxxx # why"
+scripts/check_cover.sh --update   # coverage floor (#330): fails when ./internal/... falls > 0.2 pt under scripts/cover_baseline.txt; --update raises it — only by a person or a PR that says so
+bash scripts/check_shell.sh    # bash -n + shellcheck -x --severity=warning on scripts/**/*.sh and .githooks/* (shellcheck optional locally, required in CI); every disable needs "disable=SCxxxx # why"
 make test   # scripts/go_tests.sh all: core tests under -race, then the report/research tests (single goroutine) without it (#429)
 scripts/go_tests.sh core|reports [PROFILE]   # one group; CI runs both as parallel jobs, merges their coverage profiles and on a PR runs only the jobs its files need (`scripts/agents/checkfail.py suites`, #472); a new slow single-goroutine test goes in REPORT_TESTS
 make cover   # coverage across ./internal/... (tests live in ./tests)
@@ -19,7 +19,7 @@ make diagrams                  # re-render docs/*.mmd → 4× PNG (needs mmdc)
 scripts/envctl.sh stable|mvp up|status|logs -f bot-btc  # the two local environments (never plain docker compose)
 scripts/promote.sh v0.3.0      # stable → a release: tagged on the newest mvp deploy 3 days old, no open sme:not-fixed; rollback = an older tag (rules: docs/operations.md, #360)
 scripts/promote.sh v0.3.1 --commit <sha> --escalate "<reason>"   # admin escalation (#471): no soak, the reason audited; weekly/hotfix releases: scripts/agents/release.sh
-scripts/prune_branches.sh      # delete local branches already in main (GitHub deletes merged PR branches itself)
+scripts/prune_branches.sh      # delete local branches already in main
 make hooks                     # once per clone: pre-commit refuses .env files and any .env secret value (public repo)
 
 ./bot --config config_btc.yaml   # trade on testnet (default)
@@ -195,6 +195,7 @@ Each rule's history, numbers and mechanics continue in `internal/strategy/CLAUDE
   - `delta`: the GEX shed closes nothing (`shed_hedged`), the perpetual holds the **coin** delta (`TotalCoinDelta`) within 5 % of the balance (IOC, ≤ 12 orders/h);
     a hedge that cannot trade, or a one-sided book, gives the shed back (#664, #813).
   - `breakout` (`breakout.go`): the shed works; the perpetual holds 50 % of the balance long or short by daily swing breakouts: BTC flips (a 25 % stop), ETH exits on swings (#1040); a late join has its own stop.
+  - `options: off` (#1059): hedge only — every option leg closed, none sold.
 - **Startup** (reconcile, regrouping, slot assignment: `internal/strategy/CLAUDE.md`).
   **No new risk without fresh GEX** (`gexready.go`, pure `GEXWaitReason`): with GEX wired, entries (`gex_wait` skip), top-ups and repairs wait until the first snapshot and whenever it is older than `GEXStaleAfter` (5 min)
   — before it the regime and trend are unknown (2026-10-09: both bots sold puts seconds after a restart into a negative, bear market).

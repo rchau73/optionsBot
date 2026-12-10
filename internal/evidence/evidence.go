@@ -47,6 +47,11 @@ type Inputs struct {
 	Journal     string
 	JournalNote string // why the journal was not read, when it was not
 
+	// The futures hedge's perpetual fills (the journal's hedge_fill and
+	// hedge_closed lines, #1045); PerpRead is false when the journal was not read.
+	PerpFills []orders.PerpFill
+	PerpRead  bool
+
 	// The E1 section's journal reads (#361); nil = not read.
 	IdleEvents  []idlemargin.Event    // idlemargin.ReadJournalFile
 	DeployLines []deployeffect.Line   // deployeffect.ReadJournalFile
@@ -99,6 +104,7 @@ type Report struct {
 	From      time.Time      `json:"from"`
 	To        time.Time      `json:"to"` // exclusive
 	Live      Live           `json:"live"`
+	Futures   FuturesHedge   `json:"futures_hedge"` // the perpetual's result, counted in Live.Perf (#1045); empty label = a report before it
 	Bridge    Bridge         `json:"bridge"`
 	Recon     Reconciliation `json:"reconciliation"`
 	Attr      Attribution    `json:"attribution"`
@@ -132,8 +138,11 @@ type Live struct {
 	Fees       float64               `json:"fees"`     // Σ close fees (opening share + closing fee), already in Realised
 	ByReason   map[string]ReasonStat `json:"by_reason"`
 	Unrealised *float64              `json:"unrealised"` // the history's last point in the window; nil without one
-	Perf       perf.Summary          `json:"perf"`
+	Perf       perf.Summary          `json:"perf"`       // options + the futures hedge when counted (#1045)
 	PerfSource string                `json:"perf_source"`
+	// OptionsPerf is the options alone, set when the futures hedge is counted
+	// in Perf; nil = Perf is the options' (no hedge, or not rebuilt).
+	OptionsPerf *perf.Summary `json:"options_perf,omitempty"`
 }
 
 // ReasonStat is the closes of one reason.
@@ -246,10 +255,18 @@ func Build(in Inputs) Report {
 	if in.Equity > 0 {
 		r.Equity = in.Equity
 	}
-	r.Live = buildLive(in)
+	var counted []history.Point
+	var track perpTrack
+	r.Futures, counted, track = buildFuturesHedge(in)
+	pts := in.Points // the headline's points: options + the futures hedge when counted (#1045)
+	if counted != nil {
+		pts = counted
+	}
+	r.Live = buildLive(in, pts)
+	r.Live.OptionsPerf = optionsOnly(r.Futures, perf.Summarize(in.Points, in.Equity, w.From, w.Last()))
 	r.Unit = unitField(in.Bot, r.Live.Perf.Unit)
-	r.Bridge = BuildBridge(in.Points, w.From, w.To, in.History)
-	r.Recon = BuildReconciliation(in.Points, in.Trades, w, in.Account, in.History, in.Journal)
+	r.Bridge = BuildBridge(pts, w.From, w.To, in.History)
+	r.Recon = buildReconciliation(in.Points, in.Trades, track, w, in.Account, in.History, in.Journal)
 	r.Attr = buildAttribution(in, r.Live.Realised)
 	r.Hold = buildHold(in, r.Live.Perf)
 	r.Score = buildScoreboard(in, r.Hold)
@@ -271,7 +288,7 @@ func Build(in Inputs) Report {
 	}
 	r.Split = buildGapSplit(in, r, res)
 	r.Stress = buildStress(in)
-	r.ROM = buildROM(in, r.Replay)
+	r.ROM = buildROM(in, pts, r.Replay)
 	r.E1 = buildReliability(in, r.Util.Stats, r.Missing.HistoryDays)
 	r.RVL = buildReplayVsLive(in, r, days)
 	r.GapTrend = buildGapTrend(in, r)
@@ -281,7 +298,8 @@ func Build(in Inputs) Report {
 	return r
 }
 
-func buildLive(in Inputs) Live {
+// buildLive is the journal's closes and the history's figures over pts.
+func buildLive(in Inputs, pts []history.Point) Live {
 	w := in.Window
 	l := Live{Source: in.Journal + " (opens and closes)", ByReason: map[string]ReasonStat{}, PerfSource: in.History}
 	for _, t := range in.Trades {
@@ -301,7 +319,7 @@ func buildLive(in Inputs) Live {
 			l.ByReason[t.Reason] = s
 		}
 	}
-	l.Perf = perf.Summarize(in.Points, in.Equity, w.From, w.Last())
+	l.Perf = perf.Summarize(pts, in.Equity, w.From, w.Last())
 	for i := len(in.Points) - 1; i >= 0; i-- {
 		if p := in.Points[i]; !p.T.Before(w.From) && p.T.Before(w.To) {
 			u := p.Unrealised
@@ -375,10 +393,10 @@ func buildReplay(in Inputs) (Replay, Gap, *replay.Result) {
 
 // buildROM is the return on margin, live and replayed (#278). The replay's
 // average IM is its MODEL margin, averaged per decision.
-func buildROM(in Inputs, rp Replay) ROM {
+func buildROM(in Inputs, pts []history.Point, rp Replay) ROM {
 	m := ROM{Label: perf.MarginApprox,
 		LiveSource:   in.History + " (net P&L ÷ time-weighted mean im_pct × equity)",
-		Live:         perf.ReturnOnMargin(in.Points, in.Equity, in.Window.From, in.Window.Last()),
+		Live:         perf.ReturnOnMargin(pts, in.Equity, in.Window.From, in.Window.Last()),
 		ReplaySource: "the replay's net ÷ its average IM % (MODEL margin) × equity"}
 	if rp.Ran {
 		r := perf.ReturnOnMarginOf(rp.Net, rp.AvgIMPct, in.Equity, rp.End.Sub(rp.Start).Hours())
