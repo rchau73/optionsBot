@@ -50,6 +50,7 @@ func Load(env, bot string, p Paths, w Window, equity float64, notes io.Writer) I
 		in.JournalNote = err.Error()
 	} else {
 		in.Trades = rp.Trades
+		in.PerpFills, in.PerpRead = rp.PerpFills, true // the futures hedge's perpetual (#1045)
 		loadE1Journal(&in, p, env, note)
 	}
 	readErrs := map[string]error{} // dataset → why Load could not read it (coverage)

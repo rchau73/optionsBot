@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"optionsbot/internal/history"
+	"optionsbot/internal/orders"
 	"optionsbot/internal/perf"
 )
 
@@ -60,6 +61,10 @@ type WeekRow struct {
 	Settings        string `json:"settings"`
 	SettingsChanged int    `json:"settings_changed"` // starts in the week that changed a setting
 	SettingsLine    string `json:"settings_line"`    // SettingsWeek.Line: the days, keys and versions
+	// FuturesHedge is the week's futures hedge status (#1045): counted |
+	// none | not rebuilt, or NotMeasured for a report produced before it.
+	FuturesHedge string   `json:"futures_hedge,omitempty"`
+	HedgeNetPct  *float64 `json:"hedge_net_pct,omitempty"` // the hedge's share of NetPct, when counted
 }
 
 // Counts are facts over the reported weeks: no forecast.
@@ -77,6 +82,10 @@ type Counts struct {
 	// whose settings changed (#1026), over every row.
 	SettingsKnown        int      `json:"weeks_settings_known"`
 	SettingsChangedWeeks []string `json:"weeks_settings_changed"`
+	// Weeks whose report predates counting the futures hedge (#1045), and
+	// those whose hedge could not be rebuilt: their figures are options only.
+	HedgeBefore     []string `json:"weeks_hedge_before,omitempty"`
+	HedgeNotRebuilt []string `json:"weeks_hedge_not_rebuilt,omitempty"`
 }
 
 // TrackRecord is the whole life of one bot's P&L history.
@@ -96,10 +105,16 @@ type TrackRecord struct {
 	Equity       float64 `json:"equity"` // coin, at the start; 0 = unknown
 	EquitySource string  `json:"equity_source"`
 
-	Perf        perf.Summary             `json:"perf"`
-	ROM         perf.MarginReturn        `json:"return_on_margin"`
-	Util        history.UtilisationStats `json:"utilisation"`
-	MissingDays []string                 `json:"missing_days"`
+	Perf perf.Summary `json:"perf"` // options + the futures hedge when counted (#1045)
+	// OptionsPerf is the options alone when the hedge is counted in Perf;
+	// FuturesHedge is the hedge's status over the span and FuturesNote why
+	// it was not rebuilt.
+	OptionsPerf  *perf.Summary            `json:"options_perf,omitempty"`
+	FuturesHedge string                   `json:"futures_hedge,omitempty"`
+	FuturesNote  string                   `json:"futures_note,omitempty"`
+	ROM          perf.MarginReturn        `json:"return_on_margin"`
+	Util         history.UtilisationStats `json:"utilisation"`
+	MissingDays  []string                 `json:"missing_days"`
 
 	Weeks      []WeekRow `json:"weeks"`
 	Counts     Counts    `json:"counts"`
@@ -130,6 +145,11 @@ type TrackInputs struct {
 	WeeklySource      string
 	Unreadable        []string
 	Settings          SettingsInputs // the journal's config_loaded lines (#1026); not read = every week not recorded
+	// The journal's perpetual fills (#1045); PerpRead false = not read
+	// (PerpNote says why): the whole span is then options only, and says so.
+	PerpFills []orders.PerpFill
+	PerpRead  bool
+	PerpNote  string
 }
 
 // BuildTrackRecord is the pure track record. The span is the first to the
@@ -159,6 +179,14 @@ func BuildTrackRecord(in TrackInputs) TrackRecord {
 	}
 	t.Known = true
 	t.From, t.To = pts[0].T.UTC(), pts[len(pts)-1].T.UTC()
+	options := pts
+	var counted []history.Point
+	t.FuturesHedge, t.FuturesNote, counted, _ = countHedge(pts, in.PerpFills, in.PerpRead, in.PerpNote)
+	if counted != nil {
+		pts = counted
+		o := perf.Summarize(options, t.Equity, t.From, t.To)
+		t.OptionsPerf = &o
+	}
 	t.Perf = perf.Summarize(pts, t.Equity, t.From, t.To)
 	t.Unit = unitField(in.Bot, t.Perf.Unit)
 	t.ROM = perf.ReturnOnMargin(pts, t.Equity, t.From, t.To)
@@ -292,6 +320,12 @@ func rowFor(monday time.Time, reports map[string]Report) WeekRow {
 	if r.Missing.HistoryDays != nil {
 		row.MissingDays = r.Missing.HistoryDays
 	}
+	row.FuturesHedge = r.Futures.Status
+	if r.Futures.Label == "" {
+		row.FuturesHedge = NotMeasured // produced before #1045: options only
+	} else if r.Futures.NetPct != nil && r.Futures.Status == FuturesCounted {
+		row.HedgeNetPct = ptr(*r.Futures.NetPct)
+	}
 	return row
 }
 
@@ -310,6 +344,12 @@ func countWeeks(rows []WeekRow, byCoin bool) Counts {
 		}
 		c.Reported++
 		c.TailEvents += r.TailEvents
+		switch r.FuturesHedge {
+		case NotMeasured:
+			c.HedgeBefore = append(c.HedgeBefore, r.Week)
+		case FuturesNotRebuilt:
+			c.HedgeNotRebuilt = append(c.HedgeNotRebuilt, r.Week)
+		}
 		if r.ExcessPP != nil {
 			c.HoldKnown++
 			if *r.ExcessPP > 0 {

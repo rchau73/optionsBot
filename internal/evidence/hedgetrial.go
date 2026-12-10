@@ -62,17 +62,22 @@ type HedgeWorstDay struct {
 // HedgeTrial is the section. Amounts are coin and nil unless Status is
 // measured on a testnet account; counts are nil under HedgeTrialMinDays.
 type HedgeTrial struct {
-	Label        string     `json:"label"`
-	Source       string     `json:"source"`
-	Account      string     `json:"account"` // testnet | live
-	AmountsShown bool       `json:"amounts_shown"`
-	Status       string     `json:"status"`
-	Note         string     `json:"note,omitempty"` // why there are no figures
-	Mode         string     `json:"mode,omitempty"` // hedge | shed, now
-	Since        *time.Time `json:"since,omitempty"`
-	ReadAt       *time.Time `json:"read_at,omitempty"`
-	Days         *int       `json:"days,omitempty"`         // whole days measured
-	DaysMissing  *int       `json:"days_missing,omitempty"` // to HedgeTrialMinDays
+	Label        string `json:"label"`
+	Source       string `json:"source"`
+	Account      string `json:"account"` // testnet | live
+	AmountsShown bool   `json:"amounts_shown"`
+	Status       string `json:"status"`
+	Note         string `json:"note,omitempty"` // why there are no figures
+	Mode         string `json:"mode,omitempty"` // hedge | shed, now
+	// Method is how the perpetual is sized (#1045): delta | breakout, the mode
+	// file's now. Under breakout the GEX shed keeps working, so the section
+	// gives the perpetual's result and no hedge-versus-shed verdict.
+	Method      string     `json:"method,omitempty"`
+	VerdictNote string     `json:"verdict_note,omitempty"` // why there is no verdict, when the method has none
+	Since       *time.Time `json:"since,omitempty"`
+	ReadAt      *time.Time `json:"read_at,omitempty"`
+	Days        *int       `json:"days,omitempty"`         // whole days measured
+	DaysMissing *int       `json:"days_missing,omitempty"` // to HedgeTrialMinDays
 
 	RealTrades  *int   `json:"real_trades,omitempty"`
 	Unavailable *int   `json:"hedge_unavailable,omitempty"` // journal episodes; nil when not read
@@ -132,6 +137,11 @@ func BuildHedgeTrial(in HedgeInputs, points []history.Point, account string) Hed
 	if in.State.Enabled {
 		t.Mode = HedgeModeHedge
 	}
+	t.Method = in.State.MethodOf()
+	breakout := t.Method == hedge.MethodBreakout
+	if breakout {
+		t.VerdictNote = HedgeBreakoutNoVerdict
+	}
 	since, readAt := l.Since, in.Now
 	t.Since, t.ReadAt = &since, &readAt
 	days := max(0, int(in.Now.Sub(l.Since)/(24*time.Hour)))
@@ -140,7 +150,9 @@ func BuildHedgeTrial(in HedgeInputs, points []history.Point, account string) Hed
 		missing := HedgeTrialMinDays - days
 		t.Status, t.DaysMissing = HedgeTrialTooFew, &missing
 		t.Note = fmt.Sprintf("%d day(s) still missing of the %d this comparison needs", missing, HedgeTrialMinDays)
-		t.Verdict = hedgeTooFewVerdict(missing)
+		if !breakout {
+			t.Verdict = hedgeTooFewVerdict(missing)
+		}
 		return t
 	}
 	t.Status = HedgeTrialMeasured
@@ -176,9 +188,14 @@ func BuildHedgeTrial(in HedgeInputs, points []history.Point, account string) Hed
 	t.Fees, t.RealFees, t.PaperFees = ptr(l.Real.Fees+l.Virtual.Fees), ptr(l.Real.Fees), ptr(l.Virtual.Fees)
 	t.WorstDay = hedgeWorstDay(l.Legs)
 	t.Benchmark, t.PricingNote = s.Note, s.PricingNote
-	t.Verdict = hedgeVerdict(t)
+	if !breakout {
+		t.Verdict = hedgeVerdict(t)
+	}
 	return t
 }
+
+// HedgeBreakoutNoVerdict is why the breakout method gets no verdict.
+const HedgeBreakoutNoVerdict = "the breakout method leaves the GEX shed working, so docs/hedge-trial.md's hedge-versus-shed comparison does not apply"
 
 // hedgeWorstDay is the UTC day of shed decisions with the lowest total value
 // (the earliest on a tie); nil without a decision.
@@ -219,7 +236,7 @@ func writeHedgeTrial(p func(string, ...any), t HedgeTrial, unit string) {
 		p("**The trial has not started**: %s. No figure.\n\n", t.Note)
 		return
 	}
-	p("- mode now: **%s** · ledger since %s UTC, read %s UTC\n", t.Mode, t.Since.UTC().Format("2006-01-02 15:04"), t.ReadAt.UTC().Format("2006-01-02 15:04"))
+	p("- mode now: **%s** · method: **%s** · ledger since %s UTC, read %s UTC\n", t.Mode, methodOrDelta(t.Method), t.Since.UTC().Format("2006-01-02 15:04"), t.ReadAt.UTC().Format("2006-01-02 15:04"))
 	switch t.Status {
 	case HedgeTrialTooFew:
 		p("- **%s**: %s. No figure yet.\n\n", HedgeTrialTooFew, t.Note)
@@ -231,6 +248,10 @@ func writeHedgeTrial(p func(string, ...any), t HedgeTrial, unit string) {
 	}
 	p("- every figure runs from the ledger's start to when it was read, not over this week alone\n\n")
 	days := *t.Days
+	if t.Method == hedge.MethodBreakout {
+		writeBreakoutTrial(p, t, unit, days)
+		return
+	}
 	p("| Figure | Value | Days measured |\n|---|---|---|\n")
 	if t.AmountsShown {
 		p("| Advantage: hedge P&L + counterfactual legs (positive: the hedge did better than the shed) | **%+.4f %s** | %d |\n", *t.Advantage, unit, days)
@@ -261,10 +282,42 @@ func writeHedgeTrial(p func(string, ...any), t HedgeTrial, unit string) {
 	writeHedgeVerdict(p, t, unit)
 }
 
+// writeBreakoutTrial is the section under the breakout method: the real
+// perpetual's result and days, no comparison with the shed and no verdict.
+func writeBreakoutTrial(p func(string, ...any), t HedgeTrial, unit string, days int) {
+	p("| Figure | Value | Days measured |\n|---|---|---|\n")
+	if t.AmountsShown {
+		p("| The perpetual's result, net of fees | **%+.4f %s** | %d |\n", *t.RealPnL, unit, days)
+		p("| Its fees, already in the result | %.4f %s | %d |\n", *t.RealFees, unit, days)
+	}
+	p("| Real trades | %d | %d |\n", *t.RealTrades, days)
+	if t.Unavailable != nil {
+		p("| Hedges that waited for the hourly cap (hedge_rate_limited) | %d | %d |\n\n", *t.RateLimited, days)
+	} else {
+		p("| Hedge events of the journal (hedge_rate_limited) | not read: %s | %d |\n\n", t.EventsNote, days)
+	}
+	if t.AmountsShown {
+		p("Open part marked at the P&L history's last spot, %.0f USD; %s.\n\n", *t.Spot, t.PricingNote)
+	}
+	p("No verdict: %s.\n\n", HedgeBreakoutNoVerdict)
+}
+
+// methodOrDelta names a method; a section without one read is the delta method.
+func methodOrDelta(m string) string {
+	if m == "" {
+		return hedge.MethodDelta
+	}
+	return m
+}
+
 // writeHedgeVerdict writes the verdict's one line with the figures it used;
 // a live account (no amount to judge) gets none.
 func writeHedgeVerdict(p func(string, ...any), t HedgeTrial, unit string) {
 	v := t.Verdict
+	if v == nil && t.Method == hedge.MethodBreakout {
+		p("No verdict: %s.\n\n", HedgeBreakoutNoVerdict)
+		return
+	}
 	if v == nil {
 		p("No verdict: a live account shows no amount to judge (%s).\n\n", HedgeTrialRule)
 		return

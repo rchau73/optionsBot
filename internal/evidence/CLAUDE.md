@@ -16,6 +16,10 @@ go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.l
   - pure `Build(Inputs)` over the journal's trades (`Trade.Fees` = a close's fees), the P&L history (`perf`, `history.Utilisation`), `replay.Run` on the week's recorded books from the journal's book at the week start, the gap to `replay.ActualPnL`,
     `cmd/stress`'s standard shocks run as a subprocess on `data/stress/<bot>/` (`StressArgs` from the config; its `RESULT` line parsed by `ParseStressResult` — a change of that line's fields needs it too) and hold-the-coin;
   - every section names its source and missing days are listed, never filled;
+  - the futures hedge (`futures.go`, #1045, `Report.Futures`): the perpetual rebuilt from the journal's `PerpFills` with `orders.PerpFlows` (the walk `/api/income` uses, never a second one), marked at each history point's spot (`PointsWithHedge`, in memory);
+    - `Live.Perf` (so hold, scoreboard, ROM, bridge, track record, trend and pack) is options + hedge when `counted`, `Live.OptionsPerf` the options alone; the rows: options, futures hedge (realised, fees, funding, unrealised), together;
+    - `none` (no fill) leaves every figure as before; `not rebuilt` (journal not read, a fill without a price, a USDC bot, an open perpetual without a spot) says why and the headline is options only, never 0;
+    - the reconciliation books the perpetual (`Recon.Hedge`); `live` → % only; `WeekRow.FuturesHedge` is `not measured` for a report written before it, listed under the track/trend table (`Counts.HedgeBefore`).
   - the E1 reliability section (`reliability.go`, #361) adds `history.Utilisation` against the 60 % target, `idlemargin.Attribute`'s idle time by cause and `deployeffect.Analyze`'s startups (journal + `<envs>/history/deploys.tsv`), counts/hours/lots only;
   - the recorded-history coverage section (`coverage.go`, #362) runs `internal/coverage` over the week per dataset (`Inputs.Recorded`, read by `Load`; absent folder → `not recorded`),
     labels the replay and gap `partial` under `ReplayFullCoveragePct` (90) of market hours and lists gaps over `LongGapHours` (3) in `coverage.long_gaps`, which `evidence.sh` posts and notifies;
@@ -53,6 +57,7 @@ go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.l
     - `live` → days and counts only; the days stand next to every figure, a negative advantage as bold as a positive one;
     - the verdict (`hedgeverdict.go`, #780, `HedgeTrial.Verdict`): pure `hedgeVerdict` applies `docs/hedge-trial.md` to the section's figures plus the journal's `hedge_unavailable`/`hedge_rate_limited` lines since the ledger began (`ReadHedgeEvents`, read by `Load`);
       under 7 days `needs more days` with the days missing, none when not started, not read, without a spot or live; a proposal needs `HedgeProposeMinDays` (= `SampleMinDays`); it changes nothing.
+    - `HedgeTrial.Method` names the method (#1045); under `breakout` the shed keeps working: the real perpetual's result, fees, trades and days, no verdict (`HedgeBreakoutNoVerdict`).
   - the direction trial's verdict (`directionverdict.go`, #788, `DirectionReport.Verdict`): pure `BuildDirectionVerdict` applies `docs/direction-trial.md` to the weekly scorecards from 2026-W43
     (`WithDirectionVerdict` reads the earlier weeks' JSON, `ReadDirectionWeeks`; `cmd/evidence -compare-direction` sets it);
     - a week missing over 2 book days is excluded, one without both replays counts toward neither d nor noise; kill rule first (either half), then the span of 6, sma better (d, then the tail guard alone), no difference (|d| ≤ noise), bias better;

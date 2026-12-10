@@ -457,8 +457,14 @@ Sections, each naming its source:
   A gap over **3 h** (`evidence.LongGapHours`) in a recorded dataset is listed under `coverage.long_gaps`, which `evidence.sh` posts and notifies.
   Nothing is interpolated.
 - **Live** — the journal's opens and closes in the week: realised P&L net of fees, the fees (opening share + closing fee, as `buyToClose` books them), closes by reason; the P&L history's `internal/perf` figures (net, % of equity, max drawdown, worst 7 days) and the unrealised P&L at the week's end.
+  **The futures hedge counts** (#1045, `futures.go`, `futures_hedge` in the JSON): the perpetual is rebuilt from the journal's `hedge_fill` / `hedge_closed` lines with the walk `/api/income` uses (`orders.PerpFlows`), and the perpetual open at each P&L history point is marked at that point's spot (the history file is not changed).
+  Three rows show options, futures hedge (realised, fees, funding, unrealised) and together, with the pricing used (testnet fills, marked at the index).
+  The headline net, return, max drawdown, worst 7 days, hold comparison, return on margin, equity bridge and scoreboard use **together**; the options alone stand beside them (`live.options_perf`).
+  A bot with no hedge line reads as before; a hedge that cannot be rebuilt (journal not read, a fill without a price, a USDC bot) says so and the headline is the options alone, never the hedge filled with 0.
+  A live account shows the rows as percentages only.
 - **Equity bridge** (#277) — the account's equity at the first and last P&L history point of the week that carries it (Deribit's figure, recorded on each line with the margin balance and its unit: USD under cross collateral, else the coin), its change, the bot's net P&L between those two points in the same unit (the change of the cumulative total; in USD each step valued at its own point's spot) and the residual, labelled "not explained by the bot: transfers, positions the bot does not manage, funding, rounding" (in USD also the collateral's value as prices move), with its % of the starting equity.
 - **Account reconciliation** (#566, `reconcile.go`) — measured on the account, not a forecast: Deribit's margin balance at the first and last P&L history line of the week that carries it, its change, the P&L the journal booked between those two lines (closes, net of fees; in USD each close at its own spot) and the gap (change − booked), in coin and as a % of the starting balance.
+  The futures hedge's perpetual counts as booked (#1045): its fills' realised, fees and funding and its mark change between the two lines, shown as its own line.
   A gap over `ReconcileTolerancePct` (1 %) is flagged with its possible causes: a deposit or withdrawal, unrealised P&L of open legs not yet booked, funding or fees not journaled, a position the book missed.
   Days without a balance point are listed; under two points it says "not enough history" and shows no gap; a live account shows percentages only.
   Under two points with equity (history written before #277, or margin unknown), or a unit that changed in the week, it says why instead.
@@ -508,6 +514,7 @@ Sections, each naming its source:
   Testnet and shadow-based, cumulative since the ledger began, not a result.
   It ends with one verdict line from the rule in `docs/hedge-trial.md` (#780): `needs more days`, `keep running`, `stop` or `propose as a core-policy change`, citing the figures it used; the verdict changes no setting.
   A bot never switched on says the trial has not started; under 7 days it says `not enough days` with the days missing and shows no figure; a live account shows days and counts only.
+  It names the method that runs (`delta` or `breakout`, #1045): under `breakout` the GEX shed keeps working, so it shows the perpetual's result, fees, trades and days and no hedge-versus-shed verdict.
 
 **Weekly, by itself** (#244): the first agents' tick of each Monday (UTC) runs `scripts/agents/evidence.sh`, which captures each bot's book with `stress_inputs.sh` and runs `cmd/evidence` for the last complete week on stable and on mvp (mvp with stable's books), then posts a one-row-per-env × bot summary on the E2 epic — percentages only for a live account.
 Details: docs/agents/evidence.md "Weekly evidence report".
@@ -533,6 +540,8 @@ go run ./cmd/evidence -env stable -track-record -trend        # both bots; -bot 
   Counts (facts, no forecast): weeks reported and not reported, weeks beating holding (of those with the excess known), weeks lost (net in coin < 0), the longest losing streak (a week not reported ends a streak) and the worst week.
   Each week also has a **Settings** cell from the journal's `config_loaded` lines (#1026): "settings changed: N" with the days and setting keys (keys only, never a value), `no change`, or `not recorded` when no line is at or before the week.
   Under the table: the weeks whose settings changed, how many weeks have the status known, and that figures across a change are not one strategy's record.
+  The whole span counts the futures hedge's perpetual with the options (#1045, read from the journal as the weekly report does), the options alone beside it; under the table, the weeks whose report was produced before the hedge was counted and those whose hedge was not rebuilt (both options only).
+  The pack's headline carries the same note.
 - **Trend** → `data/evidence/trend/<bot>.md|.json`.
   It is the same weekly rows from the first weekly report to the last, with every week between listed.
   It is **percentages only** (the coin net, drawdown and gap are left out), so it can be shown for a live account; it carries the same Settings column and note.

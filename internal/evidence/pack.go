@@ -171,6 +171,9 @@ func BuildPack(in PackInputs) Pack {
 	if p.AmountsShown {
 		risks = append(risks, "Testnet prices and fills are not mainnet's: the same rules on a live account can give a different result.")
 	}
+	if note := packFuturesNote(in.Track); note != "" {
+		risks = append(risks, note)
+	}
 	section("Headline", packHeadline(in, p.AmountsShown, caveat), append(risks, InceptionNote)...)
 	section("Twelve-week scoreboard", packScoreboard(in, caveat), "A window of twelve weeks is short: one sharp move can change the status.")
 	section("Replay vs live", packReplayVsLive(in, p.AmountsShown, caveat), packUnmodelled(in.Latest))
@@ -179,6 +182,21 @@ func BuildPack(in PackInputs) Pack {
 	section("Settings changes", packSettings(in, caveat), SettingsCaveat)
 	section("Futures hedge trial", packHedge(in, p.AmountsShown, caveat), HedgeTrialLabel)
 	return p
+}
+
+// packFuturesNote says what the headline counts of the futures hedge (#1045),
+// as the track record read it; "" without a hedge or a track record.
+func packFuturesNote(t *TrackRecord) string {
+	if t == nil {
+		return ""
+	}
+	switch t.FuturesHedge {
+	case FuturesCounted:
+		return "The figures count the futures hedge's perpetual with the options (" + FuturesPricingNote + ")."
+	case FuturesNotRebuilt:
+		return "The futures hedge was not rebuilt (" + t.FuturesNote + "): the figures are the options alone, the hedge's result unknown."
+	}
+	return ""
 }
 
 // packAccount is live when the clone or any report read says so: an amount

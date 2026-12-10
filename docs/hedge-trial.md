@@ -12,6 +12,11 @@ Every threshold below is marked **assumption** until a person confirms it.
 While the hedge is on, the GEX shed closes nothing and the perpetual holds the coin delta instead (CLAUDE.md "Futures hedge experiment").
 The hypothesis under test: **keeping the threatened legs and hedging them with the perpetual is worth more than buying them back, net of fees, with no worse a tail.**
 
+**Scope: the `delta` method only** (#1045).
+Under the `breakout` method (`breakout.go`, #1040) the GEX shed keeps working and the perpetual trades breakouts, so there is no hedge-versus-shed comparison to judge.
+The weekly report's section then names the method, shows the perpetual's result, fees, trades and days, and gives no verdict; this brief's rule is unchanged for `delta`.
+The perpetual's result of either method counts in the weekly report's headline with the options (its Live section, "Options, futures hedge and together").
+
 ## Setup
 
 One testnet bot at a time, switched by an admin from the monitor's futures hedge panel.
