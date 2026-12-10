@@ -92,13 +92,21 @@ func (s *Server) cachedPreview(ctx context.Context) (strategy.HedgePreview, erro
 	return c.out, c.err
 }
 
+// hedgeOptionsSwitcher is a controller that can run the hedge without
+// options (#1059: the strategy; test fakes may not).
+type hedgeOptionsSwitcher interface {
+	SetHedgeOptions(ctx context.Context, off bool, by orders.Actor) (strategy.HedgeSwitchResult, error)
+}
+
 // hedgeMethodSwitcher is a controller that can also choose the hedge's
 // method (the strategy; test fakes may not).
 type hedgeMethodSwitcher interface {
 	SetFuturesHedgeMethod(ctx context.Context, enable bool, method string, by orders.Actor) (strategy.HedgeSwitchResult, error)
 }
 
-// hedgeSwitch: {"enabled": bool, "method": "delta"|"breakout" (optional), "actor": {...}} → the switch's result.
+// hedgeSwitch: {"enabled": bool, "method": "delta"|"breakout" (optional), "options": "off"|"on" (optional, #1059), "actor": {...}} → the switch's result.
+// "options": "off" is hedge only: after the hedge switch, every option leg is
+// bought back and no option is sold; "on" sells options again.
 // 403 on a live bot, 409 when the strategy refuses (e.g. the perpetual could
 // not be closed: the experiment stays on), 504 when the loop did not take it.
 func (s *Server) hedgeSwitch(w http.ResponseWriter, r *http.Request) {
@@ -113,11 +121,16 @@ func (s *Server) hedgeSwitch(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Enabled *bool         `json:"enabled"`
-		Method  string        `json:"method"` // optional: "delta" | "breakout"; "" keeps the current one
+		Method  string        `json:"method"`  // optional: "delta" | "breakout"; "" keeps the current one
+		Options string        `json:"options"` // optional: "off" (hedge only) | "on"; "" leaves it
 		Actor   *orders.Actor `json:"actor"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.Enabled == nil {
 		writeError(w, http.StatusBadRequest, `body must be {"enabled": true|false, "actor": {"user": …, "role": …}}`)
+		return
+	}
+	if body.Options != "" && body.Options != strategy.OptionsOff && body.Options != strategy.OptionsOn {
+		writeError(w, http.StatusBadRequest, `"options" must be "off" (hedge only) or "on"`)
 		return
 	}
 	actor, err := ActorOf(body.Actor)
@@ -125,7 +138,7 @@ func (s *Server) hedgeSwitch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	slog.Warn("futures hedge switch requested", "enabled", *body.Enabled, "by", actor, "remote", r.RemoteAddr)
+	slog.Warn("futures hedge switch requested", "enabled", *body.Enabled, "options", body.Options, "by", actor, "remote", r.RemoteAddr)
 	ctx, cancel := context.WithTimeout(r.Context(), hedgeSwitchWait)
 	defer cancel()
 	var res strategy.HedgeSwitchResult
@@ -135,6 +148,16 @@ func (s *Server) hedgeSwitch(w http.ResponseWriter, r *http.Request) {
 		err = errors.New("this bot cannot choose the hedge method")
 	} else {
 		res, err = s.hedge.SetFuturesHedge(ctx, *body.Enabled, actor)
+	}
+	if err == nil && body.Options != "" {
+		hs, ok := s.hedge.(hedgeOptionsSwitcher)
+		if !ok {
+			err = errors.New("this bot cannot run the hedge without options")
+		} else {
+			first := res.Detail
+			res, err = hs.SetHedgeOptions(ctx, body.Options == strategy.OptionsOff, actor)
+			res.Detail = first + "; " + res.Detail
+		}
 	}
 	switch {
 	case err == nil:

@@ -36,38 +36,7 @@ func (s *Strategy) killSwitch(ctx context.Context) error {
 	kctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), killSwitchTimeout)
 	defer cancel()
 
-	cancelErr := s.exch.CancelAllOrders(kctx, s.cfg.Underlying)
-	if cancelErr != nil {
-		slog.Error("kill switch: cancel all orders failed", "err", cancelErr)
-	} else {
-		clear(s.unconfirmed) // every order is cancelled: nothing unknown can still fill
-	}
-	// A take-profit or roll resting at the mid: book what it filled (cancel
-	// it one by one if the cancel-all failed).
-	s.endAllRestingCloses(kctx, cancelErr != nil, "kill switch")
-	s.checkLateCloses(kctx) // a market buy-back that filled after its reply (#999)
-	for _, ps := range s.pendingSnapshot() {
-		for _, leg := range ps.legs() {
-			s.settleLeg(kctx, ps, leg, orders.TriggerKillSwitch, "kill switch")
-		}
-		s.finalizePending(kctx, ps)
-	}
-
-	for attempt := 1; attempt <= killSwitchAttempts; attempt++ {
-		s.checkLateCloses(kctx) // book a late fill before the book is matched to the exchange
-		if err := s.syncBookToExchange(kctx); err != nil {
-			slog.Error("kill switch: could not read the exchange's positions — flattening the book as it is", "attempt", attempt, "err", err)
-		}
-		open := s.state.AllPositions()
-		if len(open) == 0 {
-			break
-		}
-		for _, pos := range open {
-			if _, err := s.buyToClose(kctx, pos, pos.Qty, orders.TriggerKillSwitch, 0, "kill switch: flattening every position at market"); err != nil {
-				slog.Error("kill switch close failed", "attempt", attempt, "instrument", pos.Instrument, "err", err)
-			}
-		}
-	}
+	s.flattenOptions(kctx, orders.TriggerKillSwitch, "kill switch", "kill switch: flattening every position at market")
 
 	// The bot's perpetual too (#657): flat options with the hedge still open
 	// would be a naked directional position. Only the bot's own (#667).
@@ -89,4 +58,44 @@ func (s *Strategy) killSwitch(ctx context.Context) error {
 	slog.Warn("kill switch complete — trading halted; restart the bot to resume")
 	<-ctx.Done()
 	return ErrKillSwitch
+}
+
+// flattenOptions cancels every working order, books what working entries and
+// resting closes filled, then buys back every option position at market,
+// the book matched to the exchange's shorts before each of killSwitchAttempts
+// passes. The kill switch and the switch to hedge only (#1059) share it.
+// name prefixes the log lines; detail is each close's journaled rule.
+func (s *Strategy) flattenOptions(ctx context.Context, trigger, name, detail string) {
+	cancelErr := s.exch.CancelAllOrders(ctx, s.cfg.Underlying)
+	if cancelErr != nil {
+		slog.Error(name+": cancel all orders failed", "err", cancelErr)
+	} else {
+		clear(s.unconfirmed) // every order is cancelled: nothing unknown can still fill
+	}
+	// A take-profit or roll resting at the mid: book what it filled (cancel
+	// it one by one if the cancel-all failed).
+	s.endAllRestingCloses(ctx, cancelErr != nil, name)
+	s.checkLateCloses(ctx) // a market buy-back that filled after its reply (#999)
+	for _, ps := range s.pendingSnapshot() {
+		for _, leg := range ps.legs() {
+			s.settleLeg(ctx, ps, leg, trigger, name)
+		}
+		s.finalizePending(ctx, ps)
+	}
+
+	for attempt := 1; attempt <= killSwitchAttempts; attempt++ {
+		s.checkLateCloses(ctx) // book a late fill before the book is matched to the exchange
+		if err := s.syncBookToExchange(ctx); err != nil {
+			slog.Error(name+": could not read the exchange's positions — flattening the book as it is", "attempt", attempt, "err", err)
+		}
+		open := s.state.AllPositions()
+		if len(open) == 0 {
+			break
+		}
+		for _, pos := range open {
+			if _, err := s.buyToClose(ctx, pos, pos.Qty, trigger, 0, detail); err != nil {
+				slog.Error(name+": close failed", "attempt", attempt, "instrument", pos.Instrument, "err", err)
+			}
+		}
+	}
 }

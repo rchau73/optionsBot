@@ -65,6 +65,8 @@ var closeWords = map[string]string{
 	orders.TriggerMarginMM: "Bought back part of the %[1]s: maintenance margin reached its safety limit (margin cut). " +
 		"Nothing new is sold until it is lower",
 	orders.TriggerRebalanceLegs: "Bought back the extra %[1]s so the call and the put are the same size (leg balance)",
+	orders.TriggerHedgeOnly: "Bought back the %[1]s: the bot switched to hedge only, so it holds the perpetual future and no options. " +
+		"Nothing is sold until options are switched on again",
 }
 
 // orderPurpose says why an order was sent, by its trigger: it ends the
@@ -91,6 +93,7 @@ var orderPurpose = map[string]string{
 	orders.TriggerRegimeSide:        "while that side is not sold: market makers amplify moves and the trend runs toward it",
 	orders.TriggerFuturesHedge:      "to hold the book's direction near zero with the perpetual future (futures hedge experiment)",
 	orders.TriggerFuturesHedgeClose: "to close the perpetual future hedge: the experiment was switched off",
+	orders.TriggerHedgeOnly:         "because the bot switched to hedge only: the perpetual future without options",
 }
 
 // cancelWhy says why the bot cancelled a working sell order, by the trigger
@@ -101,6 +104,7 @@ var cancelWhy = map[string]string{
 	orders.TriggerGammaClose: "market makers' positioning turned against that side",
 	orders.TriggerKillSwitch: "the kill switch stopped all trading",
 	orders.TriggerRegimeSide: "market makers amplify moves now and the trend turned toward that side, so it is not sold",
+	orders.TriggerHedgeOnly:  "the bot switched to hedge only: it sells no options",
 }
 
 // hedgeWords explains a futures hedge record (#657), by its change.
@@ -157,6 +161,8 @@ var skipWords = map[string]string{
 		"so the bot sells only the other side for now.",
 	strategy.SkipGEXWait: "No new risk yet: the market makers' positioning data (GEX) is missing or out of date, " +
 		"so the bot waits for a fresh reading.",
+	strategy.SkipOptionsOff: "No options are sold: the bot runs hedge only, holding the perpetual future alone, " +
+		"until an admin switches options on again.",
 	strategy.SkipShedHedged: "The GEX shed would have bought this option back; the futures hedge experiment keeps it " +
 		"and offsets the book's direction with the perpetual future instead. The stop-loss and the other exits still apply.",
 	strategy.SkipBiasWarmup: "A close of one side was held back: that signal is trusted only once a full hour of data supports it " +

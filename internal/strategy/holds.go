@@ -14,6 +14,7 @@ const (
 	HoldMMBreach      = "mm_breach"         // maintenance margin at or above max_mm_pct
 	HoldStopDeferred  = "stop_deferred"     // a stop-loss waits for the spread
 	HoldGEXWait       = "gex_wait"          // no fresh GEX snapshot
+	HoldOptionsOff    = "options_off"       // the futures hedge runs hedge only (#1059)
 	HoldRepairWorking = "repair_working"    // a repair order is on the book
 	HoldUnconfirmed   = "unconfirmed_order" // an order with an unknown outcome in the slot
 	HoldChurn         = "churn_paused"      // churn breaker
@@ -170,6 +171,8 @@ func (s *Strategy) heldLegViews(dec GammaDecision, m marginState, now time.Time)
 			hv.StoppedAt, hv.CooldownUntil = &at, &until
 		}
 		switch {
+		case m.optionsOff != "":
+			hv.Rule, hv.Reason = HoldOptionsOff, m.optionsOff
 		case m.mmBreached():
 			hv.Rule, hv.Reason = HoldMMBreach, "maintenance margin at or above the limit"
 		case s.stopsDeferred:

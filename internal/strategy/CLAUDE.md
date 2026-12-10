@@ -180,6 +180,10 @@ Read both before changing a rule.
   - **Late join** (`BreakoutJoinFor`, `BreakoutJoinHit`; `hedge.ModeState.BreakoutJoin` in the mode file, cleared by every switch): a side taken after the day following its breakout (a start, a switch mid-trade)
     keeps its own stop 25 % (ETH: 15 %, its cap; `JoinStopPct`) against the join's spot: the signal's stop is measured from an entry the bot never got.
     A hit closes the perpetual until the signal changes (`hedge_signal` lines for the join and the hit).
+- **Hedge only** (#1059, the product owner's A/B, 2026-12-10: mvp BTC/ETH hedge only against stable's strangles + hedge): `POST /api/hedge` `"options": "off"` after the hedge switch (`SetHedgeOptions`, the Run goroutine).
+  - `hedge.ModeState.OptionsOff` (+ `OptionsOffSince`) in the mode file, saved before any order, so a restart keeps it; switching the hedge off clears it; refused with the hedge off or on a live account.
+  - The switch runs `flattenOptions` (the kill switch's cancel, settle and market buy-back passes; trigger `hedge_only`) without halting and without touching the perpetual; legs it could not reach keep their exit rules and are named in the reply.
+  - While on, `marginState.optionsOff` blocks entries (`options_off` skip), top-ups (`rebalanceBlockReason`) and repairs (`HoldOptionsOff`); exits, the MM cut and the hedge run as usual; `GET /api/hedge` gives `options_off` and `options_off_since`.
     Study 2026-12-09 (late starts every 3rd day 2017–2026): flat at the own stop keeps the signal's mean and cuts ETH's worst 180-day path −98 % → −73 %;
     flipping there, or at the nearer 3/3 swing walls, was worse (BTC 90-day mean 17.7 % → 14.7 %, ETH worst −124 %).
   - For the Overview's charts (#1036) `breakout` also carries `signals` (every change of side in the replay, the chart's markers), `confirm_high` (an upside breakout waiting for its next close) and the view `breakout_read_at`;

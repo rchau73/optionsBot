@@ -150,6 +150,8 @@ func (s *Strategy) underUseCause(now time.Time) (cause, listed string) {
 // entriesBlockedWhy names what blocks entries this cycle (marginState.entriesAllowed's checks).
 func (s *Strategy) entriesBlockedWhy(m marginState) string {
 	switch {
+	case m.optionsOff != "":
+		return m.optionsOff
 	case m.status.Frozen:
 		return "new risk frozen: " + m.status.FreezeReason
 	case m.gexWait != "":
