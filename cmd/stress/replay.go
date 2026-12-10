@@ -65,7 +65,7 @@ var replayFlags = map[string]func(c *config.Config, v string) error{
 var replayOwnFlags = map[string]bool{"replay": true, "from": true, "to": true, "config": true, "equity": true,
 	"journal": true, "start": true, "dir": true, "quiet": true, "currency": true, "biasflipwindow": true, "trace": true,
 	"gex": true, "liqcaps": true, "regimehold": true, "regimeholds": true, "shed": true, "sheds": true, "costs": true, "perpfunding": true,
-	"fullstrangle": true, "hedgemodes": true, "deltaexits": true, "rebalance": true, "rebalances": true, "limits": true, "pnlhistory": true,
+	"fullstrangle": true, "daysout": true, "hedgemodes": true, "deltaexits": true, "rebalance": true, "rebalances": true, "limits": true, "pnlhistory": true,
 	"chainivdays": true, "stopvariant": true, "stopvariants": true, "stretches": true}
 
 func floatField(f func(*config.Config) *float64) func(*config.Config, string) error {
