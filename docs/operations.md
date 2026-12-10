@@ -477,6 +477,9 @@ Only these files are copied, as they are: the users (`auth.db`: accounts, sign-i
 Any other file of the volume stays there.
 Every copied `.jsonl` must parse (`go run ./cmd/backupcheck -lines <copy>`) and the audit trail's hash chain must hold on the copy (`go run ./cmd/backupcheck -audit <copy folder>`, the Audit page's "chain intact" check), so a damaged or altered copy fails the backup.
 Damage the newest copy before today (good or `.failed`) that holds the same file already held at the same place is the live file's past, not a new failure (#942): the log line counts it as `known=` and the backup passes (`docs/agents/backup.md`).
+The users database is opened, not only copied (#1047): `python3 scripts/agents/authdb_check.py <copy>/auth.db` opens the copy read-only as SQLite, runs its integrity check, needs the tables the monitor's sign-in reads and at least one admin, and the log says `users database (auth.db) intact — users=… admin=… manager=… user=…` (counts only, never a name, email or hash).
+Compared with the newest earlier copy that holds it, users falling to zero or an admin gone (deleted or no longer admin) fails the night; other changes are logged as counts (`vs_previous=users+1,…`).
+A torn, empty or wrong `auth.db` fails the backup naming it; an environment with no `auth.db` (the monitor never set up) passes and the log says so.
 No `.env` or secret is copied.
 Each copy passes a restore check, `go run ./cmd/backupcheck`: the journal must replay with `orders.ReplayFile` and hold no fewer events than the night before (each copy keeps its result in `check.json`).
 The newest 14 days are kept.
@@ -503,6 +506,7 @@ At startup the bot replays the restored journal (realised P&L, trades, stop and 
 
 ```bash
 b=~/dev/go/optionsBot-env/history/backups/2026-10-24/stable/monitor   # the newest good one
+python3 scripts/agents/authdb_check.py "$b/auth.db"                   # first: the users database opens, is intact and holds an admin (#1047)
 go run ./cmd/backupcheck -audit "$b"                                  # the copied audit chain still holds
 # a known break (#942): add -previous <the day before>/stable/monitor; known=1 is the break the backup let through
 scripts/envctl.sh stable stop monitor
@@ -513,6 +517,8 @@ scripts/envctl.sh stable run --rm --no-deps --user root --entrypoint sh monitor 
 scripts/envctl.sh stable start monitor
 ```
 
+If the first command fails, restore an older copy's `auth.db` instead: a restored file without an admin would leave nobody able to manage the users.
+The restore drill (`frontend/__tests__/auth-restore-drill.test.js`) restores a fixture backup into an empty folder, runs that check and signs in with the fixture user through the monitor's own store.
 The monitor goes on from the restored files: the audit trail's next line links to the restored last line, so the Audit page shows the chain intact.
 Sign-ins, audit lines and requests made after the backup are only in `before-restore/`; nothing there is deleted.
 
