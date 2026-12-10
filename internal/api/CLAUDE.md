@@ -20,7 +20,7 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   and with `preview` `Strategy.HedgePreview` (exchange reads, cached 10 s; an error is `preview_error`).
   `GET /api/shadow-legs` (`routes_shadow.go`, #676) is `shadow.Summarize` over `data/shadow_legs.jsonl`, read on each request (nothing polls it): legs by rule and ISO week, closes by reason, P&L, coverage, the open legs; no monitor page yet.
   The state-changing routes are `POST /api/positions/close` (manual close, below: testnet only), `POST /api/rebalance` (manual rebalance, below: live and testnet)
-  and `POST /api/hedge` (`{"enabled": bool, "actor"}`, the futures hedge switch: testnet only, 403 live, 409 when the strategy refuses — the perpetual not closed, the mode unchanged):
+  and `POST /api/hedge` (`{"enabled": bool, "method", "options": "off"|"on" (hedge only, #1059), "actor"}`, the futures hedge switch: testnet only, 403 live, 409 when the strategy refuses — the perpetual not closed, the mode unchanged):
   - bearer `BOT_ADMIN_TOKEN`, audited in the bot log and journaled; the monitor's server-side proxies add the token and refuse cross-origin requests.
   All three take an optional `"actor": {"user", "role"}` (#171: the monitor's signed-in person; `api.ActorOf` checks only its form — username 3–64 of `a-z 0-9 . _ -`, role admin|manager|user — none → `monitor`),
   - logged as `by` and journaled as `orders.Actor` (the close's `actor` via `buyToCloseBy`, `rebalance_manual`'s `actor`, `Trade.Actor` in `/api/trades`);

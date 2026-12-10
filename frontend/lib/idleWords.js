@@ -31,6 +31,7 @@ export const IDLE_WORDS = {
   no_expiry: { text: "The exchange lists no expiry date in the range this slot uses. The bot waits on purpose for one." },
   no_free_expiry: { text: "Every expiry date in this slot's range is already used by another slot. The bot waits on purpose for a free one." },
   no_strike: { text: "No option price fits the slot's target with a real buyer and seller right now. On purpose, it sells nothing and looks again each cycle." },
+  options_off: { text: "The bot runs hedge only on purpose: it holds the perpetual future and sells no options until an admin switches them on again." },
   rebalance_wait_entry: { text: "A resize waits on purpose for a sale that is still working, so the bot sizes one new position at a time." },
   regime_side: { text: "The market favours strong moves toward one side, so on purpose the bot sells only the other side for now." },
   repair_held: { text: "A missing side is not sold again yet, on purpose: a rule holds it back, such as the wait after a stop-loss." },
