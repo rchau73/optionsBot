@@ -3,8 +3,8 @@
 // chart was given. `drawn()` is the last chart's state.
 const charts = [];
 
-function series(kind) {
-  const s = { kind, data: [], lines: [], markers: [] };
+function series(kind, options = {}) {
+  const s = { kind, options, data: [], lines: [], markers: [], removed: false };
   return {
     _s: s,
     setData: (d) => {
@@ -30,14 +30,17 @@ export const LineStyle = { Solid: 0, Dotted: 1, Dashed: 2 };
 export function createChart(el, options) {
   const state = { el, options, series: [], range: null, fitted: 0, removed: false, crosshair: null };
   charts.push(state);
-  const add = (kind) => {
-    const s = series(kind);
+  const add = (kind, o) => {
+    const s = series(kind, o);
     state.series.push(s._s);
     return s;
   };
   return {
     addCandlestickSeries: () => add("candles"),
-    addLineSeries: () => add("line"),
+    addLineSeries: (o) => add("line", o),
+    removeSeries: (x) => {
+      x._s.removed = true;
+    },
     subscribeCrosshairMove: (fn) => {
       state.crosshair = fn;
     },
@@ -57,12 +60,14 @@ export function createChart(el, options) {
   };
 }
 
-/** The last chart created: its candles, SMA lines, price lines, markers and range. */
+/** The last chart created: its candles, SMA lines, price lines, markers, stop segments and range. */
 export function drawn() {
   const c = charts[charts.length - 1];
   if (!c) return null;
-  const [candles, sma9, sma21] = c.series;
-  return { candles: candles.data, sma9: sma9.data, sma21: sma21.data, lines: candles.lines, markers: candles.markers, range: c.range, fitted: c.fitted, removed: c.removed, crosshair: c.crosshair };
+  const [candles, sma9, sma21, ...rest] = c.series;
+  // The signals' stop segments: the other line series still drawn.
+  const stops = rest.filter((s) => !s.removed).map((s) => ({ options: s.options, points: s.data }));
+  return { candles: candles.data, sma9: sma9.data, sma21: sma21.data, lines: candles.lines, markers: candles.markers, stops, range: c.range, fitted: c.fitted, removed: c.removed, crosshair: c.crosshair };
 }
 
 export function reset() {

@@ -13,6 +13,7 @@ import {
   CHART_POLL_MS,
   CHART_RANGES,
   DEFAULT_RANGE,
+  LINE,
   chartModel,
   chartText,
   ohlcWords,
@@ -99,6 +100,7 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
         sma9: c.addLineSeries(line(CHART_COLORS.sma9)),
         sma21: c.addLineSeries(line(CHART_COLORS.sma21)),
         lines: [],
+        stops: [],
       };
       c.subscribeCrosshairMove((p) => setHover(p?.time && p.seriesData ? (p.seriesData.get(api.current.candles) ?? null) : null));
       setReady(true);
@@ -120,6 +122,13 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
     for (const p of a.lines) a.candles.removePriceLine(p);
     a.lines = model.lines.map((l) => a.candles.createPriceLine({ price: l.price, color: l.color, lineWidth: 1, lineStyle: l.style, axisLabelVisible: true, title: l.title }));
     a.candles.setMarkers(model.markers);
+    // Each signal's starting stop: a short light dotted line, kept out of the price scale's fit (a 25 % stop would squash the candles).
+    for (const s of a.stops) a.chart.removeSeries(s);
+    a.stops = model.stops.map((seg) => {
+      const s = a.chart.addLineSeries({ color: CHART_COLORS.stop, lineWidth: 1, lineStyle: LINE.dotted, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null });
+      s.setData(seg.points);
+      return s;
+    });
     const count = model.candles.length;
     if (count && (shown.current.coin !== coin || shown.current.count === 0 || Math.abs(count - shown.current.count) > 2)) fit(range);
     shown.current = { count, coin };

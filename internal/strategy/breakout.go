@@ -120,12 +120,15 @@ const BreakoutFlat = "flat"
 
 // BreakoutSignal is one change of the signal: the day, the side taken (0 =
 // flat), why (BreakoutOpen, BreakoutFlip, BreakoutEmergency, BreakoutFlat)
-// and the price.
+// and the price. Stop is the stop the side started with (the chart's short
+// dotted line): BTC's emergency flip, ETH's opposite swing capped; 0 when
+// flat or none.
 type BreakoutSignal struct {
 	Date  time.Time `json:"date"`
 	Side  int       `json:"side"`
 	Event string    `json:"event"`
 	Price float64   `json:"price"`
+	Stop  float64   `json:"stop,omitempty"`
 }
 
 // Detail is the state in plain words, for the journal.
@@ -252,7 +255,7 @@ func BreakoutHedgeState(days []orders.DailyClose, live orders.DailyClose, p Brea
 	take := func(side int, px float64, day time.Time, event string) {
 		st.Side, st.EntryPx, st.Since, st.Event = side, px, day, event
 		st.EmergencyPx = emergency(side, px)
-		st.Signals = append(st.Signals, BreakoutSignal{Date: day, Side: side, Event: event, Price: px})
+		st.Signals = append(st.Signals, BreakoutSignal{Date: day, Side: side, Event: event, Price: px, Stop: st.EmergencyPx})
 	}
 	for i := 0; i < n; i++ {
 		phB, plB := pivotAt(h, i, p.HighLeft, p.HighRight, true), pivotAt(l, i, p.LowLeft, p.LowRight, false)
@@ -383,6 +386,7 @@ func BreakoutHedgeState(days []orders.DailyClose, live orders.DailyClose, p Brea
 					opp = lastHigh
 				}
 				st.StopPx = capStop(opp, st.Side, c[i])
+				st.Signals[len(st.Signals)-1].Stop = st.StopPx
 				entryBar, favour, favourRef = i, 0, nan
 				st.InFavour = 0
 			}

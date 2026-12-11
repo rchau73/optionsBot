@@ -86,7 +86,7 @@ GO_READS = (
     "frontend/lib/dataAge.js",
     "frontend/lib/auth/limits.js", "frontend/lib/auth/service.js", "frontend/lib/auth/tokens.js",
     "frontend/lib/details.js", "frontend/lib/notifications.js", "frontend/lib/notificationsServer.js",
-    "frontend/lib/sincevisit.js",
+    "frontend/lib/priceChart.js", "frontend/lib/sincevisit.js",
 )  # scripts/agents/: ledger_coverage_test.go reads the folder's scripts (#722)
 # frontend/lib/labpreview.js: lab_coverage_test.go keeps its PREVIEW_MIN_REPLAY_DAYS in step (#926)
 # frontend/lib/users.js: security_access_test.go keeps its UNUSED_DAYS equal to the digest's 90 days (#919)

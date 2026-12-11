@@ -29,9 +29,11 @@ export const CHART_COLORS = {
   call: "#60a5fa",
   breakout: BREAKOUT_COLOR,
   hedge: "#fb923c",
-  long: "#86efac",
-  short: "#fca5a5",
-  flat: "#fcd34d",
+  // The signals: saturated and larger than the candles' marks (the product owner, 2026-12-11: "I can barely see them").
+  long: "#00e676",
+  short: "#ff5c5c",
+  flat: "#ffd60a",
+  stop: "rgba(226, 232, 240, 0.6)", // each signal's starting stop: a light dotted line over its first days
   trade: "#ffffff",
   text: "#94a3b8",
   grid: "rgba(148, 163, 184, 0.08)",
@@ -49,11 +51,11 @@ export const LINE = { solid: 0, dotted: 1, dashed: 2 };
 export const CHART_LAYERS = [
   { key: "sma9", label: "SMA9", color: CHART_COLORS.sma9 },
   { key: "sma21", label: "SMA21", color: CHART_COLORS.sma21 },
-  { key: "swings", label: "Swing walls", color: CHART_COLORS.wall },
+  { key: "swings", label: "Swing walls (options)", color: CHART_COLORS.wall },
   { key: "flip", label: "Flip ± shed band", color: CHART_COLORS.flip, dashed: true },
   { key: "median", label: "Median flip (bias)", color: CHART_COLORS.flip, dashed: true },
   { key: "strikes", label: "Sold strikes", color: CHART_COLORS.put, dashed: true },
-  { key: "breakout", label: "Breakout levels", color: CHART_COLORS.breakout, dashed: true },
+  { key: "breakout", label: "Breakout levels (hedge)", color: CHART_COLORS.breakout, dashed: true },
   { key: "hedge", label: "Hedge position", color: CHART_COLORS.hedge },
   { key: "signals", label: "Signals", color: CHART_COLORS.long, mark: "▲▼" },
 ];
@@ -140,13 +142,42 @@ export function tradeWords(d) {
 /** A breakout signal's marker: Long ▲ under the candle, Short ▼ over it, Stop / Exit as a dot. */
 export function signalMarker(s) {
   const time = timeOf(s.date);
+  const stop = isNumber(s.stop) && s.stop > 0 ? ` · stop ${shortUSD(s.stop)}` : "";
   if (s.event === "emergency") {
     const long = s.side === "long";
-    return { time, position: long ? "belowBar" : "aboveBar", shape: long ? "arrowUp" : "arrowDown", color: long ? CHART_COLORS.long : CHART_COLORS.short, text: `Stop · ${long ? "Long" : "Short"}` };
+    return { time, position: long ? "belowBar" : "aboveBar", shape: long ? "arrowUp" : "arrowDown", color: long ? CHART_COLORS.long : CHART_COLORS.short, text: `Stop · ${long ? "Long" : "Short"}${stop}`, size: SIGNAL_SIZE };
   }
-  if (s.side === "long") return { time, position: "belowBar", shape: "arrowUp", color: CHART_COLORS.long, text: "Long" };
-  if (s.side === "short") return { time, position: "aboveBar", shape: "arrowDown", color: CHART_COLORS.short, text: "Short" };
-  return { time, position: "aboveBar", shape: "circle", color: CHART_COLORS.flat, text: s.event === "target" ? "Exit" : "Stop", size: 0.6 };
+  if (s.side === "long") return { time, position: "belowBar", shape: "arrowUp", color: CHART_COLORS.long, text: `Long${stop}`, size: SIGNAL_SIZE };
+  if (s.side === "short") return { time, position: "aboveBar", shape: "arrowDown", color: CHART_COLORS.short, text: `Short${stop}`, size: SIGNAL_SIZE };
+  return { time, position: "aboveBar", shape: "circle", color: CHART_COLORS.flat, text: s.event === "target" ? "Exit" : "Stop", size: 1 };
+}
+
+/** The signal arrows' size (the library's default is 1). */
+export const SIGNAL_SIZE = 1.6;
+
+/** How many daily candles a signal's stop line spans (the signal's day included). */
+export const STOP_LINE_DAYS = 4;
+
+/**
+ * Each signal's starting stop as a short line: from the signal's day over
+ * STOP_LINE_DAYS candles, cut before the next signal so two never overlap.
+ * [{ key, price, points: [{ time, value }] }]; candles: the chart's (dates).
+ */
+export function stopSegments(signals, candles) {
+  const index = new Map(candles.map((c, i) => [c.date, i]));
+  const placed = (signals ?? []).filter((s) => index.has(s.date)).sort((a, b) => index.get(a.date) - index.get(b.date));
+  const out = [];
+  placed.forEach((s, k) => {
+    if (!(isNumber(s.stop) && s.stop > 0)) return;
+    const from = index.get(s.date);
+    const next = k + 1 < placed.length ? index.get(placed[k + 1].date) : Infinity;
+    const to = Math.min(from + STOP_LINE_DAYS - 1, next - 1, candles.length - 1);
+    if (to <= from) return; // a one-day line is not drawn: the marker's words say it
+    const points = [];
+    for (let i = from; i <= to; i++) points.push({ time: timeOf(candles[i].date), value: s.stop });
+    out.push({ key: `stop-${s.date}`, price: s.stop, points });
+  });
+  return out;
 }
 
 /**
@@ -180,7 +211,7 @@ export function hedgeLines(hedge, view) {
 /**
  * What the chart draws with the layers in `on`:
  * { candles, sma9, sma21, lines: [{ key, layer, price, title, color, style }],
- *   markers: [library markers, by time], available: [layer keys with something to draw] }.
+ *   markers: [library markers, by time], stops: stopSegments (the signals' starting stops), available: [layer keys with something to draw] }.
  * status: /api/status; chart: /api/chart (or null before it answers); payoff,
  * positions: the sold strikes' sources; hedge: /api/hedge's `hedge`; view:
  * breakoutView's answer for it.
@@ -192,8 +223,8 @@ export function chartModel({ status, chart = null, payoff = null, positions = nu
   const add = (layer, key, price, title, color, style = LINE.solid) => {
     if (positive(price)) lines.push({ layer, key, price, title, color, style });
   };
-  if (l.swingHigh) add("swings", "swing-high", l.swingHigh.price, l.swingHigh.label, CHART_COLORS.wall);
-  if (l.swingLow) add("swings", "swing-low", l.swingLow.price, l.swingLow.label, CHART_COLORS.wall);
+  if (l.swingHigh) add("swings", "swing-high", l.swingHigh.price, `${l.swingHigh.label} (options)`, CHART_COLORS.wall);
+  if (l.swingLow) add("swings", "swing-low", l.swingLow.price, `${l.swingLow.label} (options)`, CHART_COLORS.wall);
   if (l.flip) {
     add("flip", "flip", l.flip.price, "flip", CHART_COLORS.flip);
     add("flip", "flip-low", l.flip.low, "shed band", CHART_COLORS.flip, LINE.dotted);
@@ -203,8 +234,8 @@ export function chartModel({ status, chart = null, payoff = null, positions = nu
   for (const s of strikesOf(payoff, positions)) add("strikes", `strike-${s.side}-${s.price}`, s.price, s.label, s.side === "put" ? CHART_COLORS.put : CHART_COLORS.call, LINE.dotted);
   const breakout = view && !view.unknown ? view : null;
   for (const b of breakout?.lines ?? []) {
-    if (b.key === "resistance") add("breakout", "resistance", b.price, "breakout high", CHART_COLORS.breakout, LINE.dashed);
-    if (b.key === "support") add("breakout", "support", b.price, "breakout low", CHART_COLORS.breakout, LINE.dashed);
+    if (b.key === "resistance") add("breakout", "resistance", b.price, "breakout high (hedge)", CHART_COLORS.breakout, LINE.dashed);
+    if (b.key === "support") add("breakout", "support", b.price, "breakout low (hedge)", CHART_COLORS.breakout, LINE.dashed);
   }
   for (const h of hedgeLines(hedge, breakout)) lines.push({ layer: "hedge", ...h });
 
@@ -238,6 +269,7 @@ export function chartModel({ status, chart = null, payoff = null, positions = nu
     sma21: on.sma21 ? smaSeries(candles, 21) : [],
     lines: lines.filter((x) => on[x.layer]),
     markers: allMarkers.filter((m) => on[m.layer]).map(strip),
+    stops: on.signals ? stopSegments(breakout?.signals, candles) : [],
     available: CHART_LAYERS.map((x) => x.key).filter((k) => available.has(k)),
   };
 }
