@@ -97,15 +97,19 @@ FRONTEND_READS = (
     "OptionStrategy.md", "config_", "docs/parameters.md", "docs/product/",
     "cmd/labrun/main.go", "frontend/README.md", "frontend/content/", "frontend/docs/",
     "internal/api/", "internal/assistant/guard/", "internal/compare/requests.go", "internal/marketdata/chainiv.go",
-    "internal/strategy/", "scripts/lab_runner.sh", "tests/testdata/",
+    "internal/strategy/", "scripts/agents/authdb_check.py", "scripts/lab_runner.sh", "tests/testdata/",
 )  # internal/api/: role-matrix.test.js checks every bot POST route is in the monitor's role table (#490)
 # internal/marketdata/chainiv.go: assistant-live.test.js keeps the assistant's volatility source names equal to Go's (#1027)
 # internal/strategy/: idle-words.test.jsx and test/idleScenarios.js read every strategy.Skip* word, so a new skip
 # reason fails the monitor's tests until lib/idleWords.js words it (#781, #975)
+# scripts/agents/authdb_check.py: auth-restore-drill.test.js runs it on the fixture backup before signing in (#1047)
 # cmd/labrun, internal/compare/requests.go, scripts/lab_runner.sh: lab-requests.test.js checks none writes a config (#641)
 # What the scripts job tests (shellcheck, the Python unit tests) and what those tests read.
-SCRIPTS_READS = (".githooks/", ".github/", "cmd/", "docs/legal/", "docs/product/", "docs/usability/", "go.mod",
-                 "go.sum", "internal/", "scripts/")
+# frontend/lib/auth/store.js and the users database fixture: test_authdb_check.py
+# pins authdb_check.py's REQUIRED tables to the store's schema (#1047).
+SCRIPTS_READS = (".githooks/", ".github/", "cmd/", "docs/legal/", "docs/product/", "docs/usability/",
+                 "frontend/lib/auth/store.js", "go.mod", "go.sum", "internal/", "scripts/",
+                 "tests/testdata/backup_auth/")
 DOCKER_READS = ("Dockerfile", ".dockerignore", "cmd/", "frontend/", "go.mod", "go.sum", "internal/")
 VULN_READS = ("frontend/package-lock.json", "go.mod", "go.sum")
 # The phone viewport check (#739) measures the monitor (every non-doc file under
