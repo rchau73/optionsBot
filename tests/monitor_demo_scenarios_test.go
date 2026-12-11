@@ -202,7 +202,7 @@ func TestMonitorDemo_UnknownScenarioIsRefused(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() != 2 {
 		t.Fatalf("-scenario nothing: err %v, want exit status 2\n%s", err, out)
 	}
-	for _, name := range []string{"good", "mixed", "drawdown", "hedged", "frozen"} {
+	for _, name := range []string{"good", "mixed", "drawdown", "hedged", "frozen", "comprehension"} {
 		if !strings.Contains(string(out), name) {
 			t.Errorf("the error %q does not list %s", out, name)
 		}
@@ -358,6 +358,115 @@ func TestMonitorDemo_FrozenIsIdleOnPurpose(t *testing.T) {
 		if e.Event == orders.EventSubmitted || e.Event == orders.EventFilled {
 			t.Errorf("frozen demo journaled %s", e.Event)
 		}
+	}
+}
+
+// cmd/monitor-demo -scenario comprehension (#1048): the screen of a
+// comprehension round. Scenario: start a round — the demo monitor shows
+// everything every task of comprehension-test.md asks about, and holds still.
+func TestMonitorDemo_ComprehensionShowsEveryTask(t *testing.T) {
+	get := demoAPI(t, "-scenario", "comprehension", "-tick", "20ms")
+	assertDemoMarker(t, get, "comprehension")
+	type summary struct {
+		demoSummary
+		Holding struct {
+			Strangles int `json:"strangles"`
+			Legs      int `json:"legs"`
+		} `json:"holding"`
+		Income struct {
+			Months []struct {
+				Month  string `json:"month"`
+				Closes int    `json:"closes"`
+			} `json:"months"`
+			UnrealisedCoin float64 `json:"unrealised_coin"`
+		} `json:"income"`
+		LastAction *struct {
+			Kind   string `json:"kind"`
+			Rule   string `json:"rule"`
+			Reason string `json:"reason"`
+		} `json:"last_action"`
+		Spot float64 `json:"spot"`
+	}
+	var s summary
+	get("/api/summary", &s)
+	// T1: what it holds.
+	if s.Holding.Strangles != 3 || s.Holding.Legs != 6 {
+		t.Errorf("T1: holding %+v, want 3 strangles and 6 legs", s.Holding)
+	}
+	// T2: money made (a closed month) and money not final (open P&L).
+	closed := 0
+	thisMonth := time.Now().UTC().Format("2006-01")
+	for _, m := range s.Income.Months {
+		if m.Month < thisMonth && m.Closes > 0 {
+			closed++
+		}
+	}
+	if closed == 0 || s.Income.UnrealisedCoin == 0 {
+		t.Errorf("T2: %d closed months, open P&L %v: want both", closed, s.Income.UnrealisedCoin)
+	}
+	// T3: a worst case.
+	if !s.WorstCase.Available || max(s.WorstCase.Down.LossCoin, s.WorstCase.Up.LossCoin) <= 0 {
+		t.Errorf("T3: worst case %+v, want a loss", s.WorstCase)
+	}
+	// T4: the last trade with its reason, and a skipped entry.
+	if a := s.LastAction; a == nil || a.Kind != "close" || a.Rule != "roi_target" || a.Reason == "" {
+		t.Errorf("T4: last action %+v, want the take-profit with its reason", a)
+	}
+	var feed struct {
+		Events []struct {
+			Data struct {
+				SkipReason string `json:"skip_reason"`
+			} `json:"data"`
+		} `json:"events"`
+	}
+	get("/api/events", &feed)
+	skipped := false
+	for _, e := range feed.Events {
+		skipped = skipped || strings.HasPrefix(e.Data.SkipReason, strategy.SkipRegimeSide+":")
+	}
+	if !skipped {
+		t.Errorf("T4: no skipped entry in the journal: %+v", feed.Events)
+	}
+	// T6: a put can be closed by hand (the Close… button), a call cannot.
+	var st struct {
+		Trend string `json:"trend"`
+		Risk  struct {
+			Status struct {
+				Frozen         bool `json:"frozen"`
+				RegimeNegative bool `json:"regime_negative"`
+			} `json:"status"`
+		} `json:"risk"`
+	}
+	get("/api/status", &st)
+	// The regime is confirmed, so the Overview does not read "new trades paused".
+	if rs := st.Risk.Status; rs.Frozen || !rs.RegimeNegative {
+		t.Errorf("risk %+v: want a confirmed negative regime and no freeze", rs)
+	}
+	var positions struct {
+		Strangles []strategy.StrangleView `json:"strangles"`
+	}
+	get("/api/positions", &positions)
+	puts := 0
+	for _, sv := range positions.Strangles {
+		for _, l := range sv.Legs {
+			mc := l.ManualClose
+			if mc.Allowed != (l.OptionType == "put") || mc.Reason == "" || (mc.Allowed && mc.After == "") {
+				t.Errorf("T6: %s %s manual close %+v: want it allowed on puts only, with its reason and what follows", l.OptionType, l.Instrument, mc)
+			}
+			if mc.Allowed {
+				puts++
+			}
+		}
+	}
+	if puts != 3 || st.Trend != "bear" {
+		t.Errorf("T6: %d puts closable, trend %q: want 3 in a bear trend", puts, st.Trend)
+	}
+	// Held still: dozens of ticks later every participant sees the same figures.
+	time.Sleep(500 * time.Millisecond)
+	var later summary
+	get("/api/summary", &later)
+	if later.Spot != s.Spot || later.Income.UnrealisedCoin != s.Income.UnrealisedCoin {
+		t.Errorf("the screen moved: spot %v → %v, open P&L %v → %v", s.Spot, later.Spot, s.Income.UnrealisedCoin, later.Income.UnrealisedCoin)
 	}
 }
 

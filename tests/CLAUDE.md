@@ -16,6 +16,7 @@ Notable files:
   It checks `frontend/test/demoScenarios.json` (#743, the demo's answers per scenario for `scenario-answers.test.jsx`) against the same keys; `-args -update-scenarios` rewrites it from the demo (`-only-scenarios=hedged` just those, keeping the rest, #827).
   `monitor_demo_scenarios_test.go` covers `-scenario hedged` (#827): the hedge on at `/api/hedge`, the worst case = the options alone plus the perpetual's share, a hedge trade as the Last action, an unknown scenario refused;
   and `-scenario frozen` (#975, the kit's section 6d): idle `risk_frozen` from a journal line, a one-sided book, the stop-loss as the Last action, no order sent.
+  `-scenario comprehension` (#1048) is there too: everything a task of the E11 comprehension test asks about is on the screen, puts alone can be closed by hand, and the figures hold still.
   `usability_round_test.go` runs `scripts/usability_round.sh` on a copy of the layout with stub `go`, `npm`, `npx` and `curl`.
 - `accounts_json_test.go` (#655): `cmd/accounts -check -json`/`-out` — decoded with unknown fields refused, no key material, key id, client id or scope string in it, the status file owner-only and atomic.
 - `prd_decisions_test.go` (#464): the PRD's decision log is one file per decision in `docs/product/decisions/`; the old rows are all there and each file is complete.
