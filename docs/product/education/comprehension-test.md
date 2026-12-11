@@ -46,7 +46,7 @@ Tasks T1-T4 are the four questions E3 uses; T5 and T6 are for managers (segment 
 ### T4 · Why did it do its last trade?
 
 - **Prompt:** "On the Overview, find the bot's last trade. Why did it do that? Then find a time it chose not to sell, and say why."
-- **Expected answer:** The last trade bought a call back to take its profit; Why? shows the reason the bot recorded. A close buys a leg back and turns open P&L into realized P&L. A skipped entry is also written down, with its reason: here the bot sells no new puts while the market is falling in a negative gamma regime.
+- **Expected answer:** The last trade bought a call back to take its profit; Why? shows the reason the bot recorded. A close buys a leg back and turns open P&L into realized P&L. A skipped entry is also written down, with its reason: here the bot does not sell one side, because market makers' positioning favours strong moves and the price trend runs toward that side, so it sells only the other side for now.
 - **Glossary keys:** `reason`, `close`, `skipped`
 - **Time limit:** 2 min
 

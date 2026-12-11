@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math/rand"
 	"time"
 
 	"optionsbot/internal/orders"
@@ -12,7 +13,8 @@ import (
 // (docs/product/education/comprehension-run-sheet.md). It holds everything a
 // task asks about — three strangles, closed months, a last trade with its
 // reason, an entry the bot skipped, and puts a person may close by hand — and
-// it is held still, so every participant sees the same figures.
+// it is held still and seeded, so every participant sees the same figures,
+// also after the restart between two of them.
 //
 // The story is one a real bot can be in: the gamma regime is confirmed
 // negative in a bear trend, so the bot sells no new puts and the ones it
@@ -33,6 +35,19 @@ const comprehensionFlip = 1.02
 
 // comprehensionTradeAgo is how long before the start the last trade was.
 const comprehensionTradeAgo = 50 * time.Minute
+
+// comprehensionSeed fixes the made-up income and P&L history of a round.
+const comprehensionSeed = 1
+
+// demoRand draws the demo's past (closed trades, P&L history): the same
+// figures on every start of a comprehension round, new ones otherwise.
+func demoRand(scenario string) *rand.Rand {
+	seed := time.Now().UnixNano()
+	if scenario == scenarioComprehension {
+		seed = comprehensionSeed
+	}
+	return rand.New(rand.NewSource(seed))
+}
 
 // setUpComprehension prices the book and journals the skipped entry. Call
 // before run.

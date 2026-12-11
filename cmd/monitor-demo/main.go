@@ -80,7 +80,7 @@ func main() {
 
 	sim := newSimulation(*underlying, *scenario)
 	sim.steady, sim.tick = *steady, *tick
-	hist, err := demoHistory(*underlying, sim.spot)
+	hist, err := demoHistory(*underlying, sim.spot, *scenario)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -233,8 +233,9 @@ func (s *simulation) journalTrendChange() {
 // demoHistory opens a throwaway history file pre-filled with 30 days of a
 // synthetic P&L walk (one point every 10 minutes), so every chart range shows
 // data; in the bot's unit (USDC for SOL and XRP, amountScale).
-func demoHistory(underlying string, spot float64) (*history.Store, error) {
+func demoHistory(underlying string, spot float64, scenario string) (*history.Store, error) {
 	scale := amountScale(underlying, spot)
+	rng := demoRand(scenario)
 	path := filepath.Join(os.TempDir(), "optionsbot-monitor-demo-"+underlying+".jsonl")
 	os.Remove(path) // fresh history on every demo start
 	h, err := history.Open(path, 366*24*time.Hour, time.Now())
@@ -249,10 +250,10 @@ func demoHistory(underlying string, spot float64) (*history.Store, error) {
 		if day >= 12 && day < 19 { // a losing week, so /api/performance shows a drawdown
 			drift = -0.0001
 		}
-		realised += drift + rand.NormFloat64()*0.0002
-		unrealised = 0.6*unrealised + rand.NormFloat64()*0.002
+		realised += drift + rng.NormFloat64()*0.0002
+		unrealised = 0.6*unrealised + rng.NormFloat64()*0.002
 		pointSpot := spot * (0.94 + 0.06*day/30) // the coin rose ~6 % over the month
-		h.RecordPnL(t, realised*scale, unrealised*scale, pointSpot, demoMargin(underlying, scale))
+		h.RecordPnL(t, realised*scale, unrealised*scale, pointSpot, demoMargin(underlying, scale, rng.Float64))
 	}
 	// Reopen so later points continue from this level (it becomes the base).
 	if err := h.Close(); err != nil {
@@ -263,10 +264,10 @@ func demoHistory(underlying string, spot float64) (*history.Store, error) {
 
 // demoMargin is a synthetic margin view: IM around half of a 20 % limit,
 // entries blocked one point in ten, a margin balance of 2 coins (× scale: in
-// USDC for a USDC-settled bot).
-func demoMargin(underlying string, scale float64) *history.Margin {
-	return &history.Margin{Known: true, IMPct: 8 + rand.Float64()*6, IMLimitPct: 20, MMPct: 3,
-		EntriesAllowed: rand.Float64() > 0.1, MarginBalance: 2 * scale, Equity: 2 * scale, Unit: config.SettlementCurrency(underlying)}
+// USDC for a USDC-settled bot). random draws from [0, 1).
+func demoMargin(underlying string, scale float64, random func() float64) *history.Margin {
+	return &history.Margin{Known: true, IMPct: 8 + random()*6, IMLimitPct: 20, MMPct: 3,
+		EntriesAllowed: random() > 0.1, MarginBalance: 2 * scale, Equity: 2 * scale, Unit: config.SettlementCurrency(underlying)}
 }
 
 type simLeg struct {
@@ -332,8 +333,15 @@ func newSimulation(underlying, scenario string) *simulation {
 // earns little this month; so does frozen, whose stop-loss turns its month
 // into a loss (the loss-visibility guard reads it, #975). scale puts the
 // results in the bot's unit (amountScale: USDC for a USDC-settled bot).
+// A comprehension round's closes count back from the start of the UTC day, so
+// a restart between participants shows the same months.
 func demoTrades(spot, scale float64, scenario string, now time.Time) orders.Replay {
-	rp := orders.Replay{FirstAt: now.AddDate(0, -6, 0)}
+	rng := demoRand(scenario)
+	end := now
+	if scenario == scenarioComprehension {
+		end = now.UTC().Truncate(24 * time.Hour)
+	}
+	rp := orders.Replay{FirstAt: end.AddDate(0, -6, 0)}
 	reasons := []string{"roi_target", "roi_target", "delta_drift", "roi_target", "stop_loss", "dte_rollout"}
 	if scenario == scenarioGood {
 		reasons = []string{"roi_target", "roi_target", "delta_drift", "roi_target", "dte_rollout"}
@@ -341,19 +349,19 @@ func demoTrades(spot, scale float64, scenario string, now time.Time) orders.Repl
 	u := now.UTC()
 	losingMonth := time.Date(u.Year(), u.Month()-2, 1, 0, 0, 0, 0, time.UTC).Format("2006-01")
 	thisMonth := u.Format("2006-01")
-	for i, at := 0, rp.FirstAt; at.Before(now.Add(-time.Hour)); i, at = i+1, at.Add(40*time.Hour) {
+	for i, at := 0, rp.FirstAt; at.Before(end.Add(-time.Hour)); i, at = i+1, at.Add(40*time.Hour) {
 		reason := reasons[i%len(reasons)]
 		month := at.UTC().Format("2006-01")
 		if (scenario == scenarioMixed || scenario == scenarioDrawdown || scenario == scenarioFrozen) && month == losingMonth {
 			reason = "stop_loss"
 		}
-		pnl := 0.002 + rand.Float64()*0.002
+		pnl := 0.002 + rng.Float64()*0.002
 		if (scenario == scenarioDrawdown || scenario == scenarioFrozen) && month == thisMonth {
-			pnl = 0.0003 + rand.Float64()*0.0002 // a thin month so far: frozen's stop-loss below makes it a loss, whatever the day
+			pnl = 0.0003 + rng.Float64()*0.0002 // a thin month so far: frozen's stop-loss below makes it a loss, whatever the day
 		}
 		detail := ""
 		if reason == "stop_loss" {
-			pnl, detail = -0.006-rand.Float64()*0.004, "stop-loss: loss 2.05× the premium ≥ 2.00× (demo)"
+			pnl, detail = -0.006-rng.Float64()*0.004, "stop-loss: loss 2.05× the premium ≥ 2.00× (demo)"
 		}
 		typ := []string{"call", "put"}[i%2]
 		rp.Events++
@@ -476,7 +484,7 @@ func (s *simulation) step() {
 		for _, l := range s.legs {
 			unrealised += l.entry*l.qty - l.mark*l.qty
 		}
-		s.history.RecordPnL(time.Now(), s.realised, unrealised, s.spot, demoMargin(s.underlying, s.scale))
+		s.history.RecordPnL(time.Now(), s.realised, unrealised, s.spot, demoMargin(s.underlying, s.scale, rand.Float64))
 	}
 	if s.scenario == scenarioHedged {
 		s.rebalanceHedge(time.Now())

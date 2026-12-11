@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"os/exec"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -467,6 +468,37 @@ func TestMonitorDemo_ComprehensionShowsEveryTask(t *testing.T) {
 	get("/api/summary", &later)
 	if later.Spot != s.Spot || later.Income.UnrealisedCoin != s.Income.UnrealisedCoin {
 		t.Errorf("the screen moved: spot %v → %v, open P&L %v → %v", s.Spot, later.Spot, s.Income.UnrealisedCoin, later.Income.UnrealisedCoin)
+	}
+}
+
+// Scenario: start a round, the next participant — the script restarts the demo
+// between two people, and both see the same income and P&L chart (#1048).
+func TestMonitorDemo_ComprehensionIsTheSameAfterARestart(t *testing.T) {
+	read := func() (months any, lastPnL [2]float64) {
+		get := demoAPI(t, "-scenario", "comprehension")
+		var s demoSummary
+		get("/api/summary", &s)
+		var h struct {
+			Points []struct {
+				Realised   float64 `json:"realised"`
+				Unrealised float64 `json:"unrealised"`
+			} `json:"points"`
+		}
+		get("/api/pnl/history?range=1m", &h)
+		if len(s.Income.Months) == 0 || len(h.Points) == 0 {
+			t.Fatalf("%d months, %d P&L points: want both", len(s.Income.Months), len(h.Points))
+		}
+		// The newest point: older ones are bucketed by the clock, which moved.
+		last := h.Points[len(h.Points)-1]
+		return s.Income.Months, [2]float64{last.Realised, last.Unrealised}
+	}
+	months, pnl := read()
+	monthsAgain, pnlAgain := read()
+	if !reflect.DeepEqual(months, monthsAgain) {
+		t.Errorf("monthly income changed on restart:\n%+v\n%+v", months, monthsAgain)
+	}
+	if pnl != pnlAgain {
+		t.Errorf("P&L chart changed on restart: %v → %v", pnl, pnlAgain)
 	}
 }
 

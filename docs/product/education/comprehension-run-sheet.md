@@ -21,7 +21,7 @@ scripts/usability_round.sh comprehension
 
 1. It starts the demo monitor (made-up data, no exchange) and writes the tip sheet to `data/product/comprehension/tip-sheet.md`.
 2. **Print the tip sheet.** The participant may read it at any time.
-3. Open <http://localhost:3000> and sign in as `moderator` with the password the script printed, before the participant sits down.
+3. Open <http://localhost:3000> in a **new private window** and sign in as `moderator` with the password the script printed, before the participant sits down.
 4. A browser window of **1440 × 900**, zoom 100 %, on the Overview, scrolled to the top.
 5. Copy the score sheet:
 
@@ -33,7 +33,13 @@ cp docs/product/education/comprehension-sheet.csv data/product/comprehension/202
 The copy has rows for three cycle holders (P01 to P03) and two managers (P04, P05).
 If your five differ, change the `segment` column; a manager has rows T1 to T6, a cycle holder T1 to T4.
 
-Between participants press Enter in the script's terminal (the demo restarts), reload the page and go back to the Overview.
+Between participants:
+
+1. Press Enter in the script's terminal (the demo restarts with the same figures).
+2. Close the private window, open a new one and sign in again (steps 3 and 4).
+   The monitor remembers in the browser what was last seen and which panels were open; a new window forgets it.
+
+Run the whole round on one day if you can: the made-up history moves with the calendar.
 
 ## 3. Consent (read aloud)
 
