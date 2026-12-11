@@ -36,6 +36,9 @@ A missing input is `missing`, never assumed.
   Fewer → `not enough weeks`.
   The product owner may change the window here and in `E2_MIN_WEEKS` together.
 - **Measure:** each week's return in USD of the engine (`return_usd_pct`: equity plus net P&L at the end spot against equity at the start spot) and of holding the coin (`hold_return_usd_pct`); the risk-adjusted figure of each is its weekly Sharpe ratio — mean ÷ standard deviation of the weekly returns, no risk-free rate.
+- **Hedge-only weeks are not engine weeks** (#1061, a recommendation the product owner confirms on that PR): a weekly report whose `hedge_only.status` is `whole week` or `part` held no strangles for that time, so it says nothing about the engine.
+  It is not counted and is named with the reason (the scoreboard's `excluded_weeks`, row 3's note), never silently dropped and never `missing`; a report written before the field counts as before.
+  The hedge-only A/B is judged apart, in `docs/hedge-only-trial.md`.
 - **Reading:** meets when the engine's ratio is above hold's; fails otherwise.
   A series with no spread (standard deviation at most 1e-9) has no ratio → missing.
 - **One calculation** (#537): `internal/evidence` `ScoreWeeks` and `SharpeRatio` (`scoreboard.go`) compute it, and every weekly evidence report carries the result as its `scoreboard` block (status `meets`, `fails`, `not enough weeks` or `no spread`, and the ISO weeks missing).

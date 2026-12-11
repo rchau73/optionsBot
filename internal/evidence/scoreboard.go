@@ -39,6 +39,15 @@ type WeekReturns struct {
 	Week   string  // ISO week, e.g. 2026-W42
 	Engine float64 // return_usd_pct
 	Hold   float64 // hold_return_usd_pct
+	// Excluded is why the week is no engine week (hedge only, #1061): it is
+	// not counted and is listed with this reason. "" = counted.
+	Excluded string
+}
+
+// ExcludedWeek is a week the scoreboard does not count, and why.
+type ExcludedWeek struct {
+	Week   string `json:"week"`
+	Reason string `json:"reason"`
 }
 
 // Scoreboard is the kill test as of one report's week.
@@ -57,26 +66,43 @@ type Scoreboard struct {
 	// The ISO weeks from the first counted week to the report's week with
 	// no report or without both returns — listed, never filled.
 	MissingWeeks []string `json:"missing_weeks"`
+	// ExcludedWeeks are the weeks up to the report's week, from the first
+	// counted week on (every one when none is counted), left out with their
+	// reason (hedge only, #1061) — never silently dropped, never "missing".
+	ExcludedWeeks []ExcludedWeek `json:"excluded_weeks"`
 }
 
 // ScoreWeeks reads the kill test from weeks (both returns known, any
 // order) as of the ISO week asOf: the last `needed` weeks up to asOf.
 func ScoreWeeks(weeks []WeekReturns, asOf string, needed int) Scoreboard {
 	var usable []WeekReturns
+	var excluded []ExcludedWeek
 	for _, w := range weeks {
-		if w.Week <= asOf {
+		switch {
+		case w.Week > asOf:
+		case w.Excluded != "":
+			excluded = append(excluded, ExcludedWeek{Week: w.Week, Reason: w.Excluded})
+		default:
 			usable = append(usable, w)
 		}
 	}
 	sort.Slice(usable, func(i, j int) bool { return usable[i].Week < usable[j].Week })
+	sort.Slice(excluded, func(i, j int) bool { return excluded[i].Week < excluded[j].Week })
 	if len(usable) > needed {
 		usable = usable[len(usable)-needed:]
 	}
 	s := Scoreboard{Label: ScoreboardLabel, WeeksCounted: len(usable), WeeksNeeded: needed,
-		WeeksToGo: needed - len(usable), MissingWeeks: []string{}}
+		WeeksToGo: needed - len(usable), MissingWeeks: []string{}, ExcludedWeeks: []ExcludedWeek{}}
+	skip := map[string]bool{}
+	for _, e := range excluded {
+		if len(usable) == 0 || e.Week >= usable[0].Week {
+			s.ExcludedWeeks = append(s.ExcludedWeeks, e)
+			skip[e.Week] = true
+		}
+	}
 	if len(usable) > 0 {
 		s.FirstWeek, s.LastWeek = usable[0].Week, usable[len(usable)-1].Week
-		s.MissingWeeks = weeksWithout(usable, asOf)
+		s.MissingWeeks = weeksWithout(usable, skip, asOf)
 	}
 	if len(usable) < needed {
 		s.Status = ScoreNotEnoughWeeks
@@ -122,8 +148,8 @@ func SharpeRatio(xs []float64) *float64 {
 }
 
 // weeksWithout are the ISO weeks from usable's first to asOf missing from
-// usable (sorted).
-func weeksWithout(usable []WeekReturns, asOf string) []string {
+// usable and not excluded (sorted).
+func weeksWithout(usable []WeekReturns, excluded map[string]bool, asOf string) []string {
 	have := map[string]bool{}
 	for _, w := range usable {
 		have[w.Week] = true
@@ -138,7 +164,7 @@ func weeksWithout(usable []WeekReturns, asOf string) []string {
 		if label > asOf {
 			return out
 		}
-		if !have[label] {
+		if !have[label] && !excluded[label] {
 			out = append(out, label)
 		}
 	}
@@ -146,24 +172,33 @@ func weeksWithout(usable []WeekReturns, asOf string) []string {
 
 // buildScoreboard is the scoreboard of the report r being built: its own
 // week's returns (r.Hold) and the earlier weekly reports'.
-func buildScoreboard(in Inputs, h Hold) Scoreboard {
+func buildScoreboard(in Inputs, h Hold, ho HedgeOnlyWeek) Scoreboard {
 	w := in.Window
 	if wk, err := ParseWeek(w.Label); err != nil || wk.Label != w.Label {
 		return Scoreboard{Label: ScoreboardLabel, Source: in.WeeklySource, WeeksNeeded: ScoreboardWeeks,
-			Note: "a -from/-to report is not an ISO week", MissingWeeks: []string{}}
+			Note: "a -from/-to report is not an ISO week", MissingWeeks: []string{}, ExcludedWeeks: []ExcludedWeek{}}
 	}
 	var weeks []WeekReturns
 	for _, r := range in.Earlier {
 		if r.Week < w.Label && r.Hold.Known && r.Hold.StrategyKnown {
-			weeks = append(weeks, WeekReturns{Week: r.Week, Engine: r.Hold.ReturnUSDPct, Hold: r.Hold.HoldReturnUSDPct})
+			weeks = append(weeks, WeekReturns{Week: r.Week, Engine: r.Hold.ReturnUSDPct, Hold: r.Hold.HoldReturnUSDPct, Excluded: notEngineWeek(r.HedgeOnly)})
 		}
 	}
 	if h.Known && h.StrategyKnown {
-		weeks = append(weeks, WeekReturns{Week: w.Label, Engine: h.ReturnUSDPct, Hold: h.HoldReturnUSDPct})
+		weeks = append(weeks, WeekReturns{Week: w.Label, Engine: h.ReturnUSDPct, Hold: h.HoldReturnUSDPct, Excluded: notEngineWeek(ho)})
 	}
 	s := ScoreWeeks(weeks, w.Label, ScoreboardWeeks)
 	s.Source = in.WeeklySource + " (hold.return_usd_pct and hold.hold_return_usd_pct) and this week's; docs/product/go-no-go.md §3"
 	return s
+}
+
+// notEngineWeek is why a week is no engine week: hedge-only time (#1061).
+// A report before the field (status "") counts as it did.
+func notEngineWeek(h HedgeOnlyWeek) string {
+	if !h.Any() {
+		return ""
+	}
+	return fmt.Sprintf(HedgeOnlyNotEngine, h.Text())
 }
 
 // writeScoreboard is the scoreboard's Markdown section: ratios, counts and
@@ -195,6 +230,13 @@ func writeScoreboard(p func(string, ...any), s Scoreboard) {
 		p("- Weeks missing (no report, or a return not known): %s\n", strings.Join(s.MissingWeeks, ", "))
 	} else {
 		p("- Weeks missing: none\n")
+	}
+	if len(s.ExcludedWeeks) > 0 {
+		var ex []string
+		for _, e := range s.ExcludedWeeks {
+			ex = append(ex, e.Week+" — "+e.Reason)
+		}
+		p("- Weeks not counted: %s\n", strings.Join(ex, "; "))
 	}
 	p("\n")
 }

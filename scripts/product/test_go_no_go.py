@@ -147,13 +147,21 @@ class ScorecardTest(unittest.TestCase):
             with self.subTest(c["name"]):
                 fx = Fixture()
                 try:
-                    for week, engine, hold in c["weeks"]:
-                        fx.write(f"data/evidence/{week}/btc.json", evidence(week, engine, hold))
+                    for week, engine, hold, *hedge_only in c["weeks"]:
+                        report = evidence(week, engine, hold)
+                        if hedge_only:  # the report's hedge_only.status (#1061)
+                            report["hedge_only"] = {"status": hedge_only[0], "hours": 0.0}
+                        fx.write(f"data/evidence/{week}/btc.json", report)
                     e2 = gng.e2_row(fx.root, "btc")
                 finally:
                     fx.close()
                 status = e2["status"] if e2["status"] in (gng.MEETS, gng.FAILS) else e2["value"]
                 self.assertEqual(status, c["status"])
+                excluded = c.get("excluded_weeks", [])
+                if excluded:
+                    self.assertIn("not counted (hedge only, no strangles): " + ", ".join(excluded), e2["note"])
+                else:
+                    self.assertNotIn("hedge only", e2["note"])
                 if c["status"] in (gng.MEETS, gng.FAILS):
                     self.assertEqual(e2["value"], f"engine {c['engine_ratio']:.2f} vs hold {c['hold_ratio']:.2f}")
 

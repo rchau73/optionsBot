@@ -41,6 +41,16 @@ The comment carries one **Settings** line per env × bot (`evidence_week.py sett
 The track record, the trend and the evidence pack read the journal's lines themselves, so every week of the span has its status, reported or not: a `Settings` column ("settings changed: N (days, keys)", `no change` or `not recorded`),
 and under the table the weeks it changed, how many weeks have their status known and the caveat that figures across a change are not one strategy's record (`evidence.SettingsCaveat`); the pack's "Settings changes" section copies the same rows.
 
+**Hedge only** (#1061, [`docs/hedge-only-trial.md`](../hedge-only-trial.md)): a bot switched to hedge only (#1059) runs the futures hedge and sells no options.
+Each weekly report says, near its headline, `hedge only: whole week`, `part (N h)`, `no` or `not recorded` (`hedge_only` in the JSON), from the journal's `hedge_mode_changed` lines: their `options_off` field, else the detail of a line written before it; switching the hedge off ends hedge only too, and a stretch switched on before the week carries into it.
+A journal not read is `not recorded`, never `no`.
+A week with any hedge-only time is `not comparable` in replay vs live, with that reason, shows no gap and no gap split, and the gap over time does not count it; the twelve-week scoreboard does not count it either and lists it with the reason (`excluded_weeks`, as `go_no_go.py` row 3, pinned by `tests/testdata/scoreboard/cases.json`).
+Live results are shown in full, losses included; the track record and the trend carry a `Hedge only` column (`not measured` for a report written before it) and name the hedge-only weeks under the table.
+Each report also gives the week's fees and worst day as % of the starting equity (`live.fees_pct`, `live.worst_day`).
+After the weekly reports, `go run ./cmd/evidence -compare-hedge-only -bot btc,eth -week <week>` writes the **A/B** to `<stable>/data/evidence/hedge-only/<week>.md|json`: per coin, mvp's hedge only against stable's strangles + hedge, copied from both weekly reports (USD and coin return net of fees, hold, max drawdown, worst day, fees, hedge method, hours hedge only), percentages only;
+a week where mvp was not hedge only all week, stable was hedge only at all, the methods differ, a USD return is unknown or a report is missing is shown with the reason and left out of the running total; under 12 counted weeks it reads "too few to conclude (N weeks)". No verdict: the brief's thresholds are assumptions.
+A failure is listed like any other step; the E2 comment does not carry the A/B yet.
+
 **Direction trial — decided** (#1026): the trial was decided on 2026-11-29 (#574, `sma` on both environments).
 Its last week is **2026-W48** (`evidence_week.py TRIAL_LAST_WEEK`, `evidence.DirectionTrialLastWeek`, pinned equal by `tests/evidence_settings_test.go`).
 For a later week the job runs no scorecard, posts no block and files no ticket (`evidence_week.py trial-open`); the comment carries the one line "Direction trial: decided 2026-11-29 (#574)".

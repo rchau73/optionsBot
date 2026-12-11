@@ -53,11 +53,17 @@ type HedgeRecord struct {
 	Detail     string    `json:"detail"`
 	Actor      *Actor    `json:"actor,omitempty"`
 	Enabled    *bool     `json:"enabled,omitempty"` // hedge_mode_changed: the new state
-	Instrument string    `json:"instrument,omitempty"`
-	Side       string    `json:"side,omitempty"`
-	AmountUSD  float64   `json:"amount_usd,omitempty"`
-	FilledUSD  float64   `json:"filled_usd,omitempty"`
-	Price      float64   `json:"price,omitempty"`
+	// OptionsOff is hedge only's new state on a hedge_mode_changed line that
+	// switched it (#1059): true = no options from here, false = options again
+	// (hedge only switched off, or ended by switching the hedge off). Absent on
+	// every other line, and on lines written before #1061 (the evidence reads
+	// their detail instead).
+	OptionsOff *bool   `json:"options_off,omitempty"`
+	Instrument string  `json:"instrument,omitempty"`
+	Side       string  `json:"side,omitempty"`
+	AmountUSD  float64 `json:"amount_usd,omitempty"`
+	FilledUSD  float64 `json:"filled_usd,omitempty"`
+	Price      float64 `json:"price,omitempty"`
 	// LedgerPrice is what the benchmark booked: the index on testnet (#664).
 	LedgerPrice float64 `json:"ledger_price,omitempty"`
 	FeeCoin     float64 `json:"fee_coin,omitempty"`

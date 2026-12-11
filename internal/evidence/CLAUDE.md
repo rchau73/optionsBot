@@ -5,6 +5,7 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
 ```bash
 go run ./cmd/evidence -env stable -week 2026-W42   # weekly evidence per bot → <clone>/data/evidence/<week>/<bot>.md|.json: live, replay, gap, stress, hold (README "Evidence report")
 go run ./cmd/evidence -compare-direction -week 2026-W43   # direction trial scorecard: stable BTC (bias) vs mvp BTC (sma), live and replayed both ways on the same books, % only → <stable>/data/evidence/direction/<week>.md|.json (README "Replay of recorded books"; decision rule in docs/direction-trial.md, #324)
+go run ./cmd/evidence -compare-hedge-only -week 2026-W51   # hedge-only A/B (#1061): per coin, mvp hedge only vs stable strangles + hedge, copied from both weekly reports, % only, running total since 2026-W50 → <stable>/data/evidence/hedge-only/<week>.md|.json (docs/hedge-only-trial.md)
 go run ./cmd/evidence -env stable -track-record -trend   # the whole P&L history + one row per ISO week from data/evidence/<week>/<bot>.json → data/evidence/track-record/<bot>.md|json (#279); the weeks side by side, % only → data/evidence/trend/<bot>.md|json (#323) (README "Track record and trend")
 go run ./cmd/evidence -env stable -track-record -trend -pack   # refresh both, then one document joining them and the latest weekly report's scoreboard, replay vs live and hedge trial → data/evidence/pack/<bot>.md|json, internal until counsel approves (#700, README "Evidence pack")
 go run ./cmd/idlemargin -journal data/btc/orders.log -history data/btc/pnl_history.jsonl -days 7   # why approved margin went unused: per slot (occupied, skip reason, frozen, not measured) and book state (README "Idle-margin attribution")
@@ -51,7 +52,8 @@ go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.l
     (`Inputs.Earlier`, read by `Load` with `ReadWeekly` from `Paths.Root`; this week's own `Hold`; a report of the same or a later week is ignored);
     - `SharpeRatio` = mean ÷ sample sd, nil under 2 values or an sd ≤ 1e-9; status `meets` / `fails` / `not enough weeks` / `no spread`, ISO weeks missing from the first counted week on;
     - ratios, counts and weeks only (no amount, live or not); a -from/-to report says why it has none;
-    - `scripts/product/go_no_go.py` row 3 is the same calculation, pinned by `tests/testdata/scoreboard/cases.json` (a change of the measure changes both).
+    - `scripts/product/go_no_go.py` row 3 is the same calculation, pinned by `tests/testdata/scoreboard/cases.json` (a change of the measure changes both);
+    - a hedge-only week (#1061) is not counted, listed in `excluded_weeks` with the reason (from the first counted week on), never in `missing_weeks`; row 3 names it in its note.
   - the futures hedge trial (`hedgetrial.go`, #678, `Report.Hedge`): pure `BuildHedgeTrial` as of `HedgeInputs.Now` over `data/hedge_mode.json` (`LoadHedge`), through `hedge.PricingIndex.Summarise`, never recomputed;
     - cumulative since the ledger began, as read, not over the week; marked at the P&L history's last spot (`spotAt`), funding left out as the ledger's testnet pricing does;
     - never switched on (`ModeState.Since` zero, even with a paper ledger) → `not started`; under `HedgeTrialMinDays` (7) → `not enough days`, the days missing, no figure; no spot → no figure;
@@ -74,6 +76,13 @@ go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.l
   - settings changes (`settings.go`, #1026, `Report.Settings`): pure `BuildSettingsWeek` over the journal's `config_loaded` lines (`ReadConfigRecords`, `LoadSettings`) — `changed` (day, keys with `SettingTitle` from the catalogue, version), `no change`, `not recorded`;
     - a first record or an unchanged restart is no change; no line at or before the week's end (or a journal not read) is `not recorded`; keys only, never a value;
     - the track record and the trend (`WithSettings`, `WithTrendSettings`) read the journal themselves, so every week has a status; `Counts.SettingsKnown`/`SettingsChangedWeeks`, the `Settings` column and `SettingsCaveat` under the table; the pack's "Settings changes" section copies them.
+  - hedge only (`hedgeonly.go`, #1061, `Report.HedgeOnly`): pure `HedgeOnlyIntervals`/`BuildHedgeOnlyWeek` over the journal's `hedge_mode_changed` lines (`LoadHedgeOnly`, `HedgeOnlySwitchOf`):
+    - `options_off` (`orders.HedgeRecord.OptionsOff`, set by the strategy since #1061), else an older line's detail; the hedge switched off ends it; a stretch before the week carries in;
+    - `whole week` | `part (N h)` | `no` | `not recorded` (journal not read, never `no`); a report before it is `not measured` (`Text`);
+    - any hedge-only time (`Any`): `Gap` blanked with its `Note`, RVL `not comparable` (`HedgeOnlyNotComparable`), no split, the gap trend's week not counted, the scoreboard's week in `ExcludedWeeks` (`WeekReturns.Excluded`), live untouched;
+    - the track record and trend copy each report's status (`WeekRow.HedgeOnly`, `Counts.HedgeOnlyWeeks`); `Live.FeesPct` and `Live.WorstDay` feed the A/B.
+  - the hedge-only A/B (`hedgeonly_ab.go`): pure `BuildHedgeOnlyAB` copies both clones' weekly reports per coin, % only, no verdict;
+    a week counts only with mvp `whole week`, stable `no`, the same `Hedge.Method` and both USD returns known, else its reason; `HedgeOnlyABFirstWeek` (2026-W50), under `HedgeOnlyABMinWeeks` (12) `ThinNote`.
   - a linear bot (SOL, XRP, #1004, `unit.go`): amounts in `AmountUnit` = `perf.Summary.Unit` (USDC), else the settlement currency — `Report.Unit`, `TrackRecord.Unit`, `Pack.Unit` (`omitempty`: empty = the bot's coin, so BTC/ETH output is unchanged);
     the Markdown names the amounts with it and the coin only for the hold benchmark; a USDC amount's USD = the amount (`attrRate`, the replay vs live rate), never × spot;
     `RunStress` leaves it `LinearStressNote` (not validated for the coin), equity = account.json's USDC asset; `evidence_week.py` labels its comment row with the JSON's `unit`.

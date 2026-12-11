@@ -517,13 +517,21 @@ GO = """#!/usr/bin/env bash
 # go run ./cmd/evidence -env E -root R [-books-root B] -bot b -week W → R/data/evidence/W/b.{md,json}
 # go run ./cmd/evidence -compare-direction -bot btc -week W -stable-root S -mvp-root M → S/data/evidence/direction/W.{md,json}
 # go run ./cmd/evidence -env E -root R -bot b -track-record -trend -pack → R/data/evidence/pack/b.{md,json}
+# go run ./cmd/evidence -compare-hedge-only -bot btc,eth -week W -stable-root S -mvp-root M → S/data/evidence/hedge-only/W.{md,json}
 echo "$*" >> "$EV_TEST_DIR/go.log"
-compare=""; pack=""
+compare=""; pack=""; hedgeonly=""
 while [[ $# -gt 0 ]]; do
   case "$1" in -env) env="$2"; shift ;; -root) root="$2"; shift ;; -bot) bot="$2"; shift ;; -week) week="$2"; shift ;;
-    -compare-direction) compare=1 ;; -pack) pack=1 ;; -stable-root) root="$2"; shift ;; esac
+    -compare-direction) compare=1 ;; -compare-hedge-only) hedgeonly=1 ;; -pack) pack=1 ;; -stable-root) root="$2"; shift ;; esac
   shift
 done
+if [[ -n "$hedgeonly" ]]; then
+  [[ -f "$EV_TEST_DIR/hedgeonly_fails" ]] && { echo "hedge-only: broken"; exit 1; }
+  mkdir -p "$root/data/evidence/hedge-only"
+  echo '{}' > "$root/data/evidence/hedge-only/$week.json"
+  echo "# hedge-only $week" > "$root/data/evidence/hedge-only/$week.md"
+  exit 0
+fi
 if [[ -n "$pack" ]]; then
   [[ -f "$EV_TEST_DIR/pack_fails" ]] && { echo "pack: broken"; exit 1; }
   mkdir -p "$root/data/evidence/pack"
@@ -631,7 +639,8 @@ class EvidenceScript(unittest.TestCase):
             return ""
 
     def weekly_runs(self):
-        return [l for l in self.read("go.log").splitlines() if "-compare-direction" not in l and "-pack" not in l]
+        return [l for l in self.read("go.log").splitlines()
+                if "-compare-direction" not in l and "-compare-hedge-only" not in l and "-pack" not in l]
 
     def comments(self):
         return [self.read(n) for n in sorted(os.listdir(self.tmp)) if n.startswith("comment-")]
@@ -724,6 +733,25 @@ class EvidenceScript(unittest.TestCase):
                 report = next(i for i, l in enumerate(lines) if f"-env {env} " in l and f"-bot {bot} -week" in l)
                 pack = next(i for i, l in enumerate(lines) if l.endswith(f"-env {env} -root {root} -bot {bot} -track-record -trend -pack"))
                 self.assertLess(report, pack)
+
+    def test_the_hedge_only_ab_follows_every_weekly_report(self):
+        # #1061: one -compare-hedge-only run for the week, after every env × bot report, both clones named.
+        self.run_script()
+        lines = self.read("go.log").splitlines()
+        ab = [i for i, l in enumerate(lines) if "-compare-hedge-only" in l]
+        self.assertEqual(len(ab), 1, lines)
+        self.assertIn(f"-bot btc,eth -week {self.week} -stable-root {self.t('envs', 'stable')} -mvp-root {self.t('envs', 'mvp')}", lines[ab[0]])
+        last_report = max(i for i, l in enumerate(lines) if l in self.weekly_runs())
+        self.assertGreater(ab[0], last_report)
+        self.assertTrue(os.path.exists(self.t("envs", "stable", "data", "evidence", "hedge-only", self.week + ".md")))
+
+    def test_a_failed_hedge_only_ab_is_listed_and_the_rest_goes_on(self):
+        write(self.t("hedgeonly_fails"), "")
+        self.run_script()
+        comment = self.comments()[0]
+        self.assertIn("hedge-only A/B — `hedge-only: broken`", comment)
+        self.assertIn("| stable | btc | +0.0123 BTC", comment)
+        self.assertTrue(self.done())
 
     def test_a_failed_pack_is_listed_and_the_rest_goes_on(self):
         write(self.t("pack_fails"), "")
