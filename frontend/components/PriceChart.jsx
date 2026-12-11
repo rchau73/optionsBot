@@ -30,7 +30,7 @@ import { track } from "@/lib/track";
 // candles. Every layer toggles from a pill; Expand fills the window.
 
 const pill =
-  "inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-testnet";
+  "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border px-3 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-testnet";
 
 /**
  * bot: the bot's name (its /api/chart); status, payoff, positions, hedge: its
@@ -81,7 +81,9 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
       if (gone || !box.current) return;
       const c = lib.createChart(box.current, {
         autoSize: true,
-        layout: { background: { type: "solid", color: CHART_COLORS.panel }, textColor: CHART_COLORS.text, fontSize: 11 },
+        // The library's corner logo is a 35 × 19 px link explained only on hover: the attribution
+        // its licence asks for is the full-size link under the chart instead.
+        layout: { background: { type: "solid", color: CHART_COLORS.panel }, textColor: CHART_COLORS.text, fontSize: 11, attributionLogo: false },
         grid: { vertLines: { color: CHART_COLORS.grid }, horzLines: { color: CHART_COLORS.grid } },
         crosshair: { mode: lib.CrosshairMode.Normal },
         rightPriceScale: { borderColor: CHART_COLORS.border, scaleMargins: { top: 0.08, bottom: 0.06 } },
@@ -219,6 +221,9 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
             {l.label}
           </button>
         ))}
+        <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex min-h-11 items-center px-1 text-xs text-muted underline underline-offset-2">
+          Chart by TradingView
+        </a>
       </div>
     </figure>
   );
