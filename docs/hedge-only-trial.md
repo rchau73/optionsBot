@@ -29,7 +29,9 @@ The two arms are **not a controlled test**; the comparison names these differenc
   Percentages of each account's balance at the week's start make the sizes comparable; the fills are not.
 - **Different code**: mvp runs `main`, deployed on every merge; stable runs a release tag, moved weekly (`docs/operations.md`).
   A change that reaches mvp first can move its result in weeks before stable has it.
-- **The hedge method must match**: a week where the two clones ran different methods (`hedge_trial.method` of each weekly report) is not counted.
+- **The hedge must be on, with the same method, on both**: a week where either clone's futures hedge was off (`hedge_trial.mode` not `hedge`) or the two ran different methods (`hedge_trial.method`) is not counted.
+  The mode and method are as each weekly report read the mode file when it ran (Monday, just after the week): a switch inside the week that was undone before then is not seen.
+  On mvp a hedge switched off ends hedge only too, so such a week is never `whole week` there; on stable it is the person's to avoid, or to name in the review.
 - **Testnet pricing** of the perpetual (~3.5 % from the index) is the same on both arms, so it cancels only in part: the hedge-only arm holds nothing else.
 
 ## The evidence: the weekly A/B
@@ -44,12 +46,13 @@ Per coin (BTC, ETH), both arms side by side, **copied from each clone's weekly r
 | Hold the coin | `hold.hold_return_usd_pct` | context: the market both arms faced |
 | Max drawdown | `live.perf.MaxDrawdownPct` | decides (tail guard) |
 | Worst day | `live.worst_day` (the P&L history's total, day by day) | decides (tail guard) |
-| Fees | `live.fees_pct` (options' close fees + the hedge's when counted) | context |
-| Hedge method | `hedge_trial.method` | a week with two methods is not counted |
+| Fees at close + hedge | `live.fees_pct` (fees booked at close, each close carrying its leg's opening share, + the hedge's when counted; a strangle still open at the week's end has its opening fee in a later week) | context |
+| Hedge method and mode | `hedge_trial.method`, `hedge_trial.mode` | a week with two methods, or a hedge off, is not counted |
+| Futures hedge rebuilt | `futures_hedge.status` | `not rebuilt` (the returns are the options alone) is not counted |
 | Hours hedge only | `hedge_only.hours` | mvp must be hedge only all week, stable none of it |
 
-A week **counts** when mvp ran hedge only all week (`hedge only: whole week`), stable ran none of it (`hedge only: no`), both ran the same hedge method, and both USD returns are known.
-Any other week — a report missing, hedge only for part of the week, a hedge method that differs, a return unknown — is shown with its reason and left out of the running total.
+A week **counts** when mvp ran hedge only all week (`hedge only: whole week`), stable ran none of it (`hedge only: no`), both clones' futures hedge was on with the same method, both perpetuals were rebuilt in the weekly report, and both USD returns are known.
+Any other week — a report missing, hedge only for part of the week, a clone's hedge off or not rebuilt, a hedge method that differs, a return unknown — is shown with its reason (naming the clone) and left out of the running total.
 The running total sums each arm's weekly returns and fees over the counted weeks (pp) and keeps the worst weekly drawdown and the worst day.
 Under 12 counted weeks each coin reads "too few to conclude (N weeks)" (`evidence.SampleMinWeeks`).
 

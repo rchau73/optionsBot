@@ -94,6 +94,27 @@ class ReconCell(unittest.TestCase):
         self.assertEqual(evidence_week.recon_cell(report()), "— (not measured)")
 
 
+class GapCell(unittest.TestCase):
+    """The replay gap's cell: a week with no gap names why (#1061 review)."""
+
+    def test_hedge_only_week_is_not_comparable_not_replay_missing(self):
+        note = ("hedge only ran this week (whole week): the live bot sold no options for that time, "
+                "so the replay's strangles are not comparable")
+        r = report(replay={"ran": True, "note": ""}, gap={"known": False, "note": note})
+        self.assertEqual(evidence_week.gap_cell(r, False, "BTC"), "— (not comparable: hedge only)")
+        self.assertEqual(evidence_week.gap_cell(r, True, "BTC"), "— (not comparable: hedge only)")
+
+    def test_other_gap_note_is_shown(self):
+        r = report(gap={"known": False, "note": "some other reason"})
+        self.assertEqual(evidence_week.gap_cell(r, False, "BTC"), "— (some other reason)")
+
+    def test_no_replay_still_says_so(self):
+        r = report(replay={"ran": False, "note": "no recorded book"}, gap={"known": False})
+        self.assertEqual(evidence_week.gap_cell(r, False, "BTC"), "— (no recorded book)")
+        r = report(replay={"ran": False}, gap={"known": False})
+        self.assertEqual(evidence_week.gap_cell(r, False, "BTC"), "— (replay did not run)")
+
+
 def gap_split(**over):
     """A report's gap_split section (#802), testnet amounts."""
     def part(name, coin, pp, share, legs):

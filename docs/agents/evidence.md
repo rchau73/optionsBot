@@ -48,7 +48,7 @@ A week with any hedge-only time is `not comparable` in replay vs live, with that
 Live results are shown in full, losses included; the track record and the trend carry a `Hedge only` column (`not measured` for a report written before it) and name the hedge-only weeks under the table.
 Each report also gives the week's fees and worst day as % of the starting equity (`live.fees_pct`, `live.worst_day`).
 After the weekly reports, `go run ./cmd/evidence -compare-hedge-only -bot btc,eth -week <week>` writes the **A/B** to `<stable>/data/evidence/hedge-only/<week>.md|json`: per coin, mvp's hedge only against stable's strangles + hedge, copied from both weekly reports (USD and coin return net of fees, hold, max drawdown, worst day, fees, hedge method, hours hedge only), percentages only;
-a week where mvp was not hedge only all week, stable was hedge only at all, the methods differ, a USD return is unknown or a report is missing is shown with the reason and left out of the running total; under 12 counted weeks it reads "too few to conclude (N weeks)". No verdict: the brief's thresholds are assumptions.
+a week where mvp was not hedge only all week, stable was hedge only at all, a clone's futures hedge was off (the mode as its report read it) or not rebuilt, the methods differ, a USD return is unknown or a report is missing is shown with the reason and left out of the running total; under 12 counted weeks it reads "too few to conclude (N weeks)". No verdict: the brief's thresholds are assumptions.
 A failure is listed like any other step; the E2 comment does not carry the A/B yet.
 
 **Direction trial — decided** (#1026): the trial was decided on 2026-11-29 (#574, `sma` on both environments).

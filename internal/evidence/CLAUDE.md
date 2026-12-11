@@ -82,7 +82,8 @@ go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.l
     - any hedge-only time (`Any`): `Gap` blanked with its `Note`, RVL `not comparable` (`HedgeOnlyNotComparable`), no split, the gap trend's week not counted, the scoreboard's week in `ExcludedWeeks` (`WeekReturns.Excluded`), live untouched;
     - the track record and trend copy each report's status (`WeekRow.HedgeOnly`, `Counts.HedgeOnlyWeeks`); `Live.FeesPct` and `Live.WorstDay` feed the A/B.
   - the hedge-only A/B (`hedgeonly_ab.go`): pure `BuildHedgeOnlyAB` copies both clones' weekly reports per coin, % only, no verdict;
-    a week counts only with mvp `whole week`, stable `no`, the same `Hedge.Method` and both USD returns known, else its reason; `HedgeOnlyABFirstWeek` (2026-W50), under `HedgeOnlyABMinWeeks` (12) `ThinNote`.
+    a week counts only with mvp `whole week`, stable `no`, both `Hedge.Mode` `hedge` with the same `Hedge.Method`, neither `Futures` `not rebuilt`, and both USD returns known, else its reason naming the clone;
+    `HedgeOnlyABFirstWeek` (2026-W50), under `HedgeOnlyABMinWeeks` (12) `ThinNote`; fees are `Live.FeesPct` (booked at close + the hedge's), labelled so.
   - a linear bot (SOL, XRP, #1004, `unit.go`): amounts in `AmountUnit` = `perf.Summary.Unit` (USDC), else the settlement currency — `Report.Unit`, `TrackRecord.Unit`, `Pack.Unit` (`omitempty`: empty = the bot's coin, so BTC/ETH output is unchanged);
     the Markdown names the amounts with it and the coin only for the hold benchmark; a USDC amount's USD = the amount (`attrRate`, the replay vs live rate), never × spot;
     `RunStress` leaves it `LinearStressNote` (not validated for the coin), equity = account.json's USDC asset; `evidence_week.py` labels its comment row with the JSON's `unit`.

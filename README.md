@@ -464,7 +464,7 @@ Sections, each naming its source:
   The headline net, return, max drawdown, worst 7 days, hold comparison, return on margin, equity bridge and scoreboard use **together**; the options alone stand beside them (`live.options_perf`).
   A bot with no hedge line reads as before; a hedge that cannot be rebuilt (journal not read, a fill without a price, a USDC bot, or fills that leave a different perpetual open than the hedge mode file's ledger holds: a change booked without a journaled fill) says so and the headline is the options alone, never the hedge filled with 0.
   A live account shows the rows as percentages only.
-  The week's fees (options' close fees plus the hedge's when counted) and its worst UTC day of the history's total, both as % of the starting equity, are `live.fees_pct` and `live.worst_day` (#1061, read by the hedge-only A/B).
+  The week's fees (booked at close, each close with its leg's opening share, plus the hedge's when counted) and its worst UTC day of the history's total, both as % of the starting equity, are `live.fees_pct` and `live.worst_day` (#1061, read by the hedge-only A/B).
 - **Equity bridge** (#277) — the account's equity at the first and last P&L history point of the week that carries it (Deribit's figure, recorded on each line with the margin balance and its unit: USD under cross collateral, else the coin), its change, the bot's net P&L between those two points in the same unit (the change of the cumulative total; in USD each step valued at its own point's spot) and the residual, labelled "not explained by the bot: transfers, positions the bot does not manage, funding, rounding" (in USD also the collateral's value as prices move), with its % of the starting equity.
 - **Account reconciliation** (#566, `reconcile.go`) — measured on the account, not a forecast: Deribit's margin balance at the first and last P&L history line of the week that carries it, its change, the P&L the journal booked between those two lines (closes, net of fees; in USD each close at its own spot) and the gap (change − booked), in coin and as a % of the starting balance.
   The futures hedge's perpetual counts as booked (#1045): its fills' realised, fees and funding and its mark change between the two lines, shown as its own line.
@@ -524,7 +524,7 @@ Sections, each naming its source:
 Details: docs/agents/evidence.md "Weekly evidence report".
 
 **Hedge-only A/B** (#1061, [docs/hedge-only-trial.md](docs/hedge-only-trial.md)): `go run ./cmd/evidence -compare-hedge-only -week 2026-W51` puts mvp's hedge only next to stable's strangles + hedge, per coin, copied from both clones' weekly reports (nothing recomputed), percentages only, with the running total since 2026-W50 → `<stable>/data/evidence/hedge-only/<week>.md|json`.
-A week that is not a clean A/B week (mvp not hedge only all week, stable hedge only at all, the hedge methods differ, a USD return unknown, a report missing) is shown with its reason and left out of the total; under 12 counted weeks it reads "too few to conclude (N weeks)". `evidence.sh` runs it after the weekly reports; it gives no verdict.
+A week that is not a clean A/B week (mvp not hedge only all week, stable hedge only at all, a clone's futures hedge off or not rebuilt, the hedge methods differ, a USD return unknown, a report missing) is shown with its reason and left out of the total; under 12 counted weeks it reads "too few to conclude (N weeks)". `evidence.sh` runs it after the weekly reports; it gives no verdict.
 
 ### Track record and trend
 

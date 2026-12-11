@@ -12,8 +12,9 @@ import (
 // the same hedge, since 2026-12-10. Each week, per coin, both arms side by
 // side, copied from each clone's weekly report — nothing is recomputed — in
 // percentages only. A week that is not a clean A/B week (mvp not hedge only
-// all week, stable hedge only, the hedge methods differ, a report or a return
-// missing) is shown but left out of the running total, with the reason.
+// all week, stable hedge only, a clone's futures hedge off or not rebuilt, the
+// hedge methods differ, a report or a return missing) is shown but left out of
+// the running total, with the reason.
 // There is no verdict: the brief's thresholds are the product owner's.
 
 // HedgeOnlyABLabel names the comparison.
@@ -42,10 +43,15 @@ type ABArm struct {
 	MaxDrawdownPct *float64 `json:"max_drawdown_pct"` // live.perf
 	WorstDayPct    *float64 `json:"worst_day_pct"`    // live.worst_day
 	WorstDayDate   string   `json:"worst_day_date,omitempty"`
-	FeesPct        *float64 `json:"fees_pct"`     // live.fees_pct
+	FeesPct        *float64 `json:"fees_pct"`     // live.fees_pct: fees booked at close (each with its opening share) + the hedge's
 	Method         string   `json:"hedge_method"` // hedge_trial.method; "" = no hedge
+	HedgeMode      string   `json:"hedge_mode"`   // hedge_trial.mode as the report read it: hedge | shed | "" (never switched on)
 	HedgeOnly      string   `json:"hedge_only"`   // HedgeOnlyWeek.Text
 	HedgeOnlyHours float64  `json:"hedge_only_hours"`
+	// Futures is futures_hedge.status: "not rebuilt" = the figures above are
+	// the options alone, the perpetual left out; FuturesNote says why.
+	Futures     string `json:"futures_hedge"`
+	FuturesNote string `json:"futures_note,omitempty"`
 }
 
 // ABWeek is one week of one coin.
@@ -180,16 +186,43 @@ func abWeekOf(week string, mvp, stable map[string]Report) ABWeek {
 		w.Reason = "mvp was not hedge only all week (" + m.HedgeOnly.Line() + ")"
 	case s.HedgeOnly.Status != HedgeOnlyNo:
 		w.Reason = "stable was not on strangles all week (" + s.HedgeOnly.Line() + ")"
+	case w.Mvp.HedgeMode != HedgeModeHedge && w.Stable.HedgeMode != HedgeModeHedge:
+		w.Reason = "neither clone ran the futures hedge (" + hedgeOffText(w.Mvp) + "; " + hedgeOffText(w.Stable) + ")"
+	case w.Mvp.HedgeMode != HedgeModeHedge:
+		w.Reason = hedgeOffText(w.Mvp)
+	case w.Stable.HedgeMode != HedgeModeHedge:
+		w.Reason = hedgeOffText(w.Stable)
 	case w.Mvp.Method != w.Stable.Method:
 		w.Reason = fmt.Sprintf("the hedge methods differ (mvp %s, stable %s)", methodText(w.Mvp.Method), methodText(w.Stable.Method))
-	case w.Mvp.Method == "":
-		w.Reason = "neither clone ran the futures hedge"
+	case w.Mvp.Futures == FuturesNotRebuilt:
+		w.Reason = notRebuiltText(w.Mvp)
+	case w.Stable.Futures == FuturesNotRebuilt:
+		w.Reason = notRebuiltText(w.Stable)
 	case w.Mvp.ReturnUSDPct == nil || w.Stable.ReturnUSDPct == nil:
 		w.Reason = "a USD return is not known (equity or spot missing)"
 	default:
 		w.Counted = true
 	}
 	return w
+}
+
+// hedgeOffText names a clone whose futures hedge was not on when its report
+// ran: switched off (shed) or never switched on.
+func hedgeOffText(a *ABArm) string {
+	if a.HedgeMode == HedgeModeShed {
+		return a.Env + "'s futures hedge was switched off when its report ran"
+	}
+	return a.Env + "'s futures hedge was never switched on"
+}
+
+// notRebuiltText names a clone whose perpetual the report could not rebuild:
+// its figures are the options alone.
+func notRebuiltText(a *ABArm) string {
+	s := a.Env + "'s futures hedge was not rebuilt, so its figures leave the perpetual out"
+	if a.FuturesNote != "" {
+		s += " (" + a.FuturesNote + ")"
+	}
+	return s
 }
 
 func methodText(m string) string {
@@ -201,7 +234,8 @@ func methodText(m string) string {
 
 // armOf copies one report's figures: percentages only.
 func armOf(env string, r Report) *ABArm {
-	a := &ABArm{Env: env, Method: r.Hedge.Method, HedgeOnly: r.HedgeOnly.Text(), HedgeOnlyHours: r.HedgeOnly.Hours}
+	a := &ABArm{Env: env, Method: r.Hedge.Method, HedgeMode: r.Hedge.Mode, HedgeOnly: r.HedgeOnly.Text(), HedgeOnlyHours: r.HedgeOnly.Hours,
+		Futures: r.Futures.Status, FuturesNote: r.Futures.Note}
 	if p := r.Live.Perf; p.Points > 0 && p.EquityKnown {
 		a.ReturnPct, a.MaxDrawdownPct = ptr(p.ReturnPct), ptr(p.MaxDrawdownPct)
 	}
@@ -281,8 +315,11 @@ func WriteHedgeOnlyABMarkdown(w io.Writer, ab HedgeOnlyAB) error {
 	p := func(format string, a ...any) { fmt.Fprintf(b, format, a...) }
 	p("# %s — %s\n\n", strings.ToUpper(ab.Label[:1])+ab.Label[1:], ab.Week)
 	p("**Past figures, net of fees — a measured window, not a promise of returns.** Percentages only, of each arm's margin balance at the week's start (hold: in USD). ")
-	p("Copied from each clone's weekly report, nothing recomputed. A week counts when mvp ran hedge only all week, stable none of it, both ran the same hedge method and both USD returns are known; ")
-	p("any other week is shown with its reason and left out of the running total. The arms run on separate testnet accounts, mvp on main and stable on a release: not a controlled test. ")
+	p("Copied from each clone's weekly report, nothing recomputed. A week counts when mvp ran hedge only all week, stable none of it, both clones' futures hedge was on with the same method, ")
+	p("both perpetuals were rebuilt (else a return leaves the hedge out) and both USD returns are known; any other week is shown with its reason and left out of the running total. ")
+	p("The hedge's mode and method are as each report read them when it ran: a switch inside the week that was undone before then is not seen. ")
+	p("Fees are those booked at close (each close carries its leg's opening share) plus the hedge's: a strangle opened in the week and still open has its opening fee in a later week. ")
+	p("The arms run on separate testnet accounts, mvp on main and stable on a release: not a controlled test. ")
 	p("No verdict here: the decision rule is %s, its thresholds assumptions until the product owner confirms them. Sources: %s.\n\n", ab.Rule, strings.Join(ab.Sources, "; "))
 	for _, c := range ab.Coins {
 		p("## %s\n\n", strings.ToUpper(c.Bot))
@@ -290,7 +327,7 @@ func WriteHedgeOnlyABMarkdown(w io.Writer, ab HedgeOnlyAB) error {
 		p("### %s\n\n", c.This.Week)
 		writeABWeekTable(p, c.This)
 		p("### Running total (%d counted week(s) since %s)\n\n", c.Counted, ab.FirstWeek)
-		p("| Arm | Return %% | Return USD %% | Hold USD %% | Fees %% | Worst weekly max drawdown %% | Worst day %% |\n|---|---|---|---|---|---|---|\n")
+		p("| Arm | Return %% | Return USD %% | Hold USD %% | Fees at close + hedge %% | Worst weekly max drawdown %% | Worst day %% |\n|---|---|---|---|---|---|---|\n")
 		tot := func(name string, t ABTotal) {
 			day := pctText(t.WorstDayPct)
 			if t.WorstDayDate != "" {
@@ -320,7 +357,7 @@ func writeABWeekTable(p func(string, ...any), wk ABWeek) {
 	if !wk.Counted {
 		p("**Not counted**: %s.\n\n", wk.Reason)
 	}
-	p("| Arm | Return %% | Return USD %% | Hold USD %% | Max drawdown %% | Worst day %% | Fees %% | Hedge method | Hedge only |\n|---|---|---|---|---|---|---|---|---|\n")
+	p("| Arm | Return %% | Return USD %% | Hold USD %% | Max drawdown %% | Worst day %% | Fees at close + hedge %% | Hedge method | Hedge only |\n|---|---|---|---|---|---|---|---|---|\n")
 	arm := func(name string, a *ABArm) {
 		if a == nil {
 			p("| %s | %s | | | | | | | |\n", name, NotReported)

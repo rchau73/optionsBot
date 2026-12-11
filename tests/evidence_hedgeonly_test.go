@@ -335,13 +335,17 @@ func TestEvidenceHedgeOnly_TrackAndTrend(t *testing.T) {
 // test can tell none of them leaks into the A/B.
 func abReport(week, status, method string, ret float64) evidence.Report {
 	ptr := func(v float64) *float64 { return &v }
-	return evidence.Report{Week: week, Equity: 1.23457,
+	mode, futures := "", evidence.FuturesNone
+	if method != "" { // the hedge on, its perpetual rebuilt
+		mode, futures = evidence.HedgeModeHedge, evidence.FuturesCounted
+	}
+	return evidence.Report{Week: week, Equity: 1.23457, Futures: evidence.FuturesHedge{Status: futures},
 		HedgeOnly: evidence.HedgeOnlyWeek{Status: status, Hours: map[string]float64{evidence.HedgeOnlyWhole: 168}[status]},
 		Live: evidence.Live{Realised: -0.0456789, Fees: 0.00321987, FeesPct: ptr(0.26),
 			Perf:     perf.Summary{Points: 168, EquityKnown: true, NetPnL: 0.0198765, ReturnPct: ret, MaxDrawdownPct: -1.7, MaxDrawdown: -0.0209876},
 			WorstDay: &evidence.DayChange{Date: "2026-12-16", Pct: -0.9}},
 		Hold:  evidence.Hold{Known: true, StrategyKnown: true, SpotStart: 98765, SpotEnd: 97531, ReturnUSDPct: ret - 1, HoldReturnUSDPct: -1.25},
-		Hedge: evidence.HedgeTrial{Method: method}}
+		Hedge: evidence.HedgeTrial{Method: method, Mode: mode}}
 }
 
 // Scenario: both clones have a report for a week where only mvp ran hedge
@@ -441,6 +445,51 @@ func TestHedgeOnlyAB_ExcludedWeeksNamed(t *testing.T) {
 		Mvp: map[string][]evidence.Report{"btc": mvp}, Stable: map[string][]evidence.Report{"btc": stable}})
 	if c := full.Coins[0]; c.Counted != 12 || c.Sample.Thin || !strings.HasPrefix(c.Line, "12 of the 12 weeks") || math.Abs(*c.Mvp.ReturnPct-12) > 1e-9 {
 		t.Errorf("twelve weeks: %d %q %+v", c.Counted, c.Line, c.Mvp)
+	}
+}
+
+// Review of #1064: a clone whose futures hedge was switched off (the method
+// still set) is not the strangles + hedge arm, and a perpetual that was not
+// rebuilt leaves the hedge out of the returns — neither week counts, each
+// names the clone and why.
+func TestHedgeOnlyAB_HedgeOffOrNotRebuiltExcluded(t *testing.T) {
+	t.Parallel()
+	notRebuilt := abReport("2026-W51", evidence.HedgeOnlyWhole, "breakout", 1)
+	notRebuilt.Futures = evidence.FuturesHedge{Status: evidence.FuturesNotRebuilt, Note: "a perpetual fill without a price"}
+	stableOff := abReport("2026-W52", evidence.HedgeOnlyNo, "breakout", 1)
+	stableOff.Hedge.Mode = evidence.HedgeModeShed
+	stableNotRebuilt := abReport("2026-W53", evidence.HedgeOnlyNo, "breakout", 1)
+	stableNotRebuilt.Futures = evidence.FuturesHedge{Status: evidence.FuturesNotRebuilt}
+	mvpNever := abReport("2027-W01", evidence.HedgeOnlyWhole, "breakout", 1)
+	mvpNever.Hedge.Mode = ""
+	in := evidence.HedgeOnlyABInputs{Week: "2027-W01", Bots: []string{"btc"},
+		Mvp: map[string][]evidence.Report{"btc": {notRebuilt, abReport("2026-W52", evidence.HedgeOnlyWhole, "breakout", 1),
+			abReport("2026-W53", evidence.HedgeOnlyWhole, "breakout", 1), mvpNever}},
+		Stable: map[string][]evidence.Report{"btc": {abReport("2026-W51", evidence.HedgeOnlyNo, "breakout", 1), stableOff, stableNotRebuilt,
+			abReport("2027-W01", evidence.HedgeOnlyNo, "breakout", 1)}}}
+	c := evidence.BuildHedgeOnlyAB(in).Coins[0]
+	want := map[string]string{
+		"2026-W51": "mvp's futures hedge was not rebuilt, so its figures leave the perpetual out (a perpetual fill without a price)",
+		"2026-W52": "stable's futures hedge was switched off when its report ran",
+		"2026-W53": "stable's futures hedge was not rebuilt, so its figures leave the perpetual out",
+		"2027-W01": "mvp's futures hedge was never switched on",
+	}
+	if c.Counted != 0 || c.Mvp.ReturnPct != nil {
+		t.Errorf("counted %d total %+v", c.Counted, c.Mvp)
+	}
+	for _, w := range c.Weeks {
+		if r, ok := want[w.Week]; ok && (w.Counted || w.Reason != r) {
+			t.Errorf("%s: counted %v reason %q, want %q", w.Week, w.Counted, w.Reason, r)
+		}
+	}
+	var md bytes.Buffer
+	if err := evidence.WriteHedgeOnlyABMarkdown(&md, evidence.BuildHedgeOnlyAB(in)); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"Fees at close + hedge %", "**Not counted**: mvp's futures hedge was never switched on."} {
+		if !strings.Contains(md.String(), s) {
+			t.Errorf("markdown lacks %q:\n%s", s, md.String())
+		}
 	}
 }
 
