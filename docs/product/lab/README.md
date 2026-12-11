@@ -87,6 +87,9 @@ A manager's parameter change is studied offline before anyone decides on it:
    A realised worst week or drawdown deeper than the backtest's is flagged in words, and every follow-up ends with a line that a single week is not evidence.
    A missing record, or a live-from day in the future or before the record, exits 1 and writes nothing.
    The weekly usage report appends `-all` (every record with a `.live` day) as its "Lab follow-up" section (`docs/operations.md` "Lab usage report").
+   Since #1050 nobody has to give the day: `-detect-live` reads it from the bot's journal (its `config_loaded` lines, the first start after the record running every changed key at its proposed value) before the section, and keeps it in `.live`; a day set by hand is kept.
+   Not live yet, partly live (the keys still old) and an unreadable journal are said in words and write no day; a reverted change keeps its day and the follow-up's window ends when it went back.
+   `cmd/labstats` counts the recorded changes, those live and those followed over a whole window (target 100 % followed, an assumption).
    Target for the gap: set after the first four recorded changes; only an assumption exists today.
 
 10. `cmd/labpr` (#862) opens the draft pull request of a ready candidate, run by hand only (`docs/operations.md` "Lab candidates").
