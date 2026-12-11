@@ -1,8 +1,8 @@
 # ── Build stage ───────────────────────────────────────────────────────────────
 # Keep the Go version on a supported, patched release: the TLS stack that talks
 # to Deribit comes from the standard library compiled into the binary.
-# 1.26.10: GO-2026-6809 (crypto/x509) fixed (2026-10-22).
-FROM golang:1.26.10-alpine AS builder
+# 1.26.12: GO-2026-7049/7051/7052 (net/http) fixed (2026-12-11); 1.26.10 fixed GO-2026-6809 (crypto/x509).
+FROM golang:1.26.12-alpine AS builder
 WORKDIR /build
 # Download deps first (cached layer when source changes but go.mod/go.sum don't)
 COPY go.mod go.sum ./
