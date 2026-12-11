@@ -68,7 +68,7 @@ A click opens its payoff chart.
 - *Hedge position* (orange): the bot's own perpetual — the price it holds it at, the same as on Futures positions, and the price that closes it.
   On BTC that is the *emergency flip*, 25 % against the signal's entry; on ETH the *hedge stop*, the last swing against the trade, at most 15 % from the entry, moved with each new swing in its favour (ETH's hedge also closes at the 2nd new swing in its favour).
   When the bot took its side days after the breakout, it keeps its own stop 25 % (ETH: 15 %) against the price it joined at.
-  A small white square marks each day the bot traded the perpetual, for example "Bot sold 11.6k".
+  A small white square marks each day the bot traded the perpetual for the breakout hedge, for example "Bot sold 11.6k" (the earlier delta hedge's small re-hedges are not shown).
 - *Signals*: bright arrows where the hedge's rule changed side, Long ▲ under the candle and Short ▼ over it, and a dot for Stop or Exit. Each arrow names the stop that side started with, for example "Short · stop 94.7k", and a light dotted line draws it over the signal's first 4 days.
   A signal and the bot's trade can be days apart when the bot joined late.
 

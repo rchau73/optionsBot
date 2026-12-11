@@ -53,11 +53,15 @@ type HedgeRecord struct {
 	Detail     string    `json:"detail"`
 	Actor      *Actor    `json:"actor,omitempty"`
 	Enabled    *bool     `json:"enabled,omitempty"` // hedge_mode_changed: the new state
-	Instrument string    `json:"instrument,omitempty"`
-	Side       string    `json:"side,omitempty"`
-	AmountUSD  float64   `json:"amount_usd,omitempty"`
-	FilledUSD  float64   `json:"filled_usd,omitempty"`
-	Price      float64   `json:"price,omitempty"`
+	// Method is the hedge method in force when the line was written: delta |
+	// breakout (the Overview chart shows only the breakout's trades). Lines
+	// before it have none: PerpMethod reads their detail.
+	Method     string  `json:"method,omitempty"`
+	Instrument string  `json:"instrument,omitempty"`
+	Side       string  `json:"side,omitempty"`
+	AmountUSD  float64 `json:"amount_usd,omitempty"`
+	FilledUSD  float64 `json:"filled_usd,omitempty"`
+	Price      float64 `json:"price,omitempty"`
 	// LedgerPrice is what the benchmark booked: the index on testnet (#664).
 	LedgerPrice float64 `json:"ledger_price,omitempty"`
 	FeeCoin     float64 `json:"fee_coin,omitempty"`

@@ -229,7 +229,7 @@ func TestJournal_PerpFillsReplayAndRestore(t *testing.T) {
 	l.LogHedge(orders.HedgeRecord{Timestamp: at, Change: orders.HedgeFill, Side: "sell", AmountUSD: 100}) // an IOC with no match
 	l.LogHedge(orders.HedgeRecord{Timestamp: at, Change: orders.HedgeRateLimited, AmountUSD: 100, FilledUSD: 100})
 	l.LogHedge(orders.HedgeRecord{Timestamp: at, Change: orders.HedgeClosed, Side: "buy", FilledUSD: 100, Price: 76000})
-	want := orders.PerpFill{At: at, Side: "sell", FilledUSD: 100, Price: 76650, FeeCoin: 0.0001, FundingCoin: -0.0002, Spot: 76600, Change: orders.HedgeFill}
+	want := orders.PerpFill{At: at, Side: "sell", FilledUSD: 100, Price: 76650, FeeCoin: 0.0001, FundingCoin: -0.0002, Spot: 76600, Change: orders.HedgeFill, Method: "delta"}
 	if live := l.PerpFills(); len(live) != 2 || live[0] != want {
 		t.Fatalf("live fills %+v", live)
 	}
@@ -242,6 +242,19 @@ func TestJournal_PerpFillsReplayAndRestore(t *testing.T) {
 		t.Fatalf("replayed fills %+v", rp.PerpFills)
 	}
 	restored := orders.NewWriterLogger(io.Discard, 0)
+	// A line's hedge method: its own, else the breakout signal's detail, else delta (before the field).
+	for _, tc := range []struct {
+		r    orders.HedgeRecord
+		want string
+	}{
+		{orders.HedgeRecord{Method: "breakout", Detail: "net delta +0.03 BTC"}, "breakout"},
+		{orders.HedgeRecord{Detail: "breakout signal: short since 2026-09-15 at 75735.50"}, "breakout"},
+		{orders.HedgeRecord{Detail: "net delta +0.0632 BTC"}, "delta"},
+	} {
+		if got := orders.PerpMethod(tc.r); got != tc.want {
+			t.Errorf("PerpMethod(%+v) = %q, want %q", tc.r, got, tc.want)
+		}
+	}
 	restored.Restore(rp)
 	if len(restored.PerpFills()) != 2 {
 		t.Errorf("restored %+v", restored.PerpFills())

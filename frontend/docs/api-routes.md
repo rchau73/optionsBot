@@ -20,7 +20,7 @@ browser ──1 s polls──▶ Next.js server ──read-only proxy──▶ b
   The Activity feed and the trade history lead with it (#287, "What you see"); every other field is unchanged.
 - `GET /api/chart` (allow-listed in `lib/bots.js`) is what the Overview's price chart reads beyond the status, when it opens and every 5 minutes, never every second:
   `candles`, the perpetual's last 365 completed daily candles (the bot reads them from the exchange once per UTC day; `candles_error` when it cannot, the hedge trades still served),
-  and `hedge_trades`, the futures hedge's perpetual fills and closes from the journal (`at`, `side`, `filled_usd`, `price`, `change`).
+  and `hedge_trades`, the breakout method's perpetual fills and closes from the journal (`at`, `side`, `filled_usd`, `price`, `change`; the delta method's re-hedges left out, by each line's `method`, `orders.PerpMethod`).
 - `GET /api/status` carries, for the overview's price chart (#394):
   - `sma.candles` is `[{date (UTC day, YYYY-MM-DD), open, high, low, close}]`, oldest first.
     It holds the last 60 completed days of the perpetual and today's live candle.

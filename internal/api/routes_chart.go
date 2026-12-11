@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"optionsbot/internal/hedge"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/strategy"
 )
@@ -68,7 +69,9 @@ func (s *Server) perpFills() []orders.PerpFill {
 func ChartHedgeTrades(fills []orders.PerpFill) []ChartHedgeTrade {
 	out := make([]ChartHedgeTrade, 0, len(fills))
 	for _, f := range fills {
-		if f.FilledUSD <= 0 || f.Price <= 0 {
+		// Only the breakout method's trades: the chart draws its signals, and
+		// the delta method's small re-hedges (Nov 2026) buried them (the product owner, 2026-12-11).
+		if f.FilledUSD <= 0 || f.Price <= 0 || f.Method != hedge.MethodBreakout {
 			continue
 		}
 		out = append(out, ChartHedgeTrade{At: f.At, Side: f.Side, FilledUSD: f.FilledUSD, Price: f.Price, Change: f.Change})
