@@ -105,8 +105,11 @@ FRONTEND_READS = (
 # scripts/agents/authdb_check.py: auth-restore-drill.test.js runs it on the fixture backup before signing in (#1047)
 # cmd/labrun, internal/compare/requests.go, scripts/lab_runner.sh: lab-requests.test.js checks none writes a config (#641)
 # What the scripts job tests (shellcheck, the Python unit tests) and what those tests read.
-SCRIPTS_READS = (".githooks/", ".github/", "cmd/", "docs/legal/", "docs/product/", "docs/usability/", "go.mod",
-                 "go.sum", "internal/", "scripts/")
+# frontend/lib/auth/store.js and the users database fixture: test_authdb_check.py
+# pins authdb_check.py's REQUIRED tables to the store's schema (#1047).
+SCRIPTS_READS = (".githooks/", ".github/", "cmd/", "docs/legal/", "docs/product/", "docs/usability/",
+                 "frontend/lib/auth/store.js", "go.mod", "go.sum", "internal/", "scripts/",
+                 "tests/testdata/backup_auth/")
 DOCKER_READS = ("Dockerfile", ".dockerignore", "cmd/", "frontend/", "go.mod", "go.sum", "internal/")
 VULN_READS = ("frontend/package-lock.json", "go.mod", "go.sum")
 # The phone viewport check (#739) measures the monitor (every non-doc file under

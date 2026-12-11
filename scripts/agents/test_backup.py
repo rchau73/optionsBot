@@ -584,6 +584,52 @@ class BackupTest(unittest.TestCase):
         self.assertIn("mvp monitor failed: auth.db check: authdb_check: auth.db: 1 admin(s) of the previous copy gone", self.output)
         self.assertPrivate()
 
+    def earlier_users_db(self, name, *sql):
+        """The fixture users database as <backups>/<name>/mvp/monitor/auth.db, with sql run on it → its path."""
+        return self.users_db(os.path.relpath(os.path.join(self.backups, name, "mvp", "monitor"), self.envs), *sql)
+
+    def test_users_database_a_torn_failed_copy_is_never_the_baseline(self):
+        """#1057 review: night 1 good, night 2's auth.db torn (kept .failed), tonight an admin of night 1 gone
+        → compared with night 1, not skipped as an unreadable previous copy."""
+        self.earlier_users_db("2026-01-01", "UPDATE users SET role = 'admin' WHERE role = 'manager'")
+        torn = self.earlier_users_db("2026-01-02.failed")
+        with open(torn, "r+b") as f:
+            f.truncate(os.path.getsize(torn) // 2)
+        self.users_db("mvp/data/monitor", "UPDATE users SET role = 'admin' WHERE role = 'manager'", "DELETE FROM users WHERE id = 1")
+        self.assertNotEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp monitor failed: auth.db check: authdb_check: auth.db: 1 admin(s) of the previous copy gone", self.output)
+        self.assertNotIn("previous=unreadable", self.output)
+        # Tonight's own copy sound again: compared with night 1, never night 2.
+        shutil.rmtree(os.path.join(self.backups, f"{today()}.failed"))
+        for name in ("done", "attempts"):
+            path = os.path.join(self.state, "backup", f"{today()}.{name}")
+            if os.path.exists(path):
+                os.remove(path)
+        self.users_db("mvp/data/monitor", "UPDATE users SET role = 'admin' WHERE role = 'manager'")
+        self.assertEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp users database (auth.db) intact — users=3 admin=2 manager=0 user=1 vs_previous=none (compared with 2026-01-01)", self.output)
+        self.assertPrivate()
+
+    def test_users_database_is_checked_when_an_earlier_check_failed(self):
+        """#1057 review: a bot journal fails tonight and an admin was removed from mvp the same day
+        → the auth.db failure is in the same run, so the unchecked copy never hides it."""
+        self.earlier_users_db("2026-01-01")
+        self.write("stable/data/btc/orders.log", LINE + "not json at all\n" + LINE)
+        self.users_db("mvp/data/monitor", "UPDATE users SET role = 'admin' WHERE role = 'manager'", "DELETE FROM users WHERE id = 1")
+        self.assertNotEqual(self.run_backup(), 0, self.output)
+        with open(os.path.join(self.state, "backup", f"{today()}.log")) as f:
+            log = f.read()
+        self.assertIn("stable btc: restore check", log)
+        self.assertIn("mvp monitor: auth.db check: authdb_check: auth.db: 1 admin(s) of the previous copy gone", log)
+        self.assertPrivate()
+
+    def test_users_database_gone_from_the_running_monitors_volume_fails(self):
+        """#1057 review: the monitor is running, its volume holds no auth.db and an earlier copy has one → fails."""
+        self.earlier_users_db("2026-01-01")
+        self.audit_trail(self.deployed("mvp"))
+        self.assertNotEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp monitor failed: auth.db check: the running monitor's volume holds no auth.db (the 2026-01-01 copy has one)", self.output)
+
     def test_scenario_monitor_never_set_up(self):
         """#1047 Scenario: monitor never set up — no auth.db → the backup passes and says there is none."""
         self.assertEqual(self.run_backup(), 0, self.output)

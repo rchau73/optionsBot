@@ -478,8 +478,8 @@ Any other file of the volume stays there.
 Every copied `.jsonl` must parse (`go run ./cmd/backupcheck -lines <copy>`) and the audit trail's hash chain must hold on the copy (`go run ./cmd/backupcheck -audit <copy folder>`, the Audit page's "chain intact" check), so a damaged or altered copy fails the backup.
 Damage the newest copy before today (good or `.failed`) that holds the same file already held at the same place is the live file's past, not a new failure (#942): the log line counts it as `known=` and the backup passes (`docs/agents/backup.md`).
 The users database is opened, not only copied (#1047): `python3 scripts/agents/authdb_check.py <copy>/auth.db` opens the copy read-only as SQLite, runs its integrity check, needs the tables the monitor's sign-in reads and at least one admin, and the log says `users database (auth.db) intact — users=… admin=… manager=… user=…` (counts only, never a name, email or hash).
-Compared with the newest earlier copy that holds it, users falling to zero or an admin gone (deleted or no longer admin) fails the night; other changes are logged as counts (`vs_previous=users+1,…`).
-A torn, empty or wrong `auth.db` fails the backup naming it; an environment with no `auth.db` (the monitor never set up) passes and the log says so.
+Compared with the newest earlier copy whose `auth.db` passes the check on its own, users falling to zero or an admin gone (deleted, no longer admin, or re-created as another account) fails the night; other changes are logged as counts (`vs_previous=users+1,…`).
+A torn, empty or wrong `auth.db` fails the backup naming it, even on a night another check failed; an environment with no `auth.db` (the monitor never set up) passes and the log says so, but a running monitor whose volume lost the `auth.db` an earlier copy has fails.
 No `.env` or secret is copied.
 Each copy passes a restore check, `go run ./cmd/backupcheck`: the journal must replay with `orders.ReplayFile` and hold no fewer events than the night before (each copy keeps its result in `check.json`).
 The newest 14 days are kept.

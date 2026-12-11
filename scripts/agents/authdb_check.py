@@ -12,10 +12,14 @@ fails, naming auth.db, when the file:
   - does not open as SQLite or fails PRAGMA integrity_check (torn, truncated, not a database);
   - lacks a table or column the monitor's sign-in reads (REQUIRED, from frontend/lib/auth/store.js);
   - holds no admin (nobody could manage the users after a restore).
-With --previous (the newest earlier copy holding auth.db, good or failed):
+With --previous (backup_data.sh passes the newest earlier copy whose auth.db
+passes this check on its own: a torn or admin-less copy is never the baseline):
   - users that fell to zero, or an admin of that copy who is gone or no longer
-    an admin, fails; other changes are printed as counts. A previous copy that
-    cannot be read is said (previous=unreadable) and not compared.
+    an admin, fails; other changes are printed as counts. An admin is the same
+    account only with the same id, username and created_at (kept in memory,
+    never printed): a wiped database whose new first admin got id 1 again is
+    not the old admin. A previous copy that cannot be read is said
+    (previous=unreadable) and not compared.
 Prints counts only — never a username, email, id or hash:
     RESULT users=3 admin=1 manager=1 user=1 vs_previous=users+1,user+1
 On failure: one line on stderr, exit 1. Never writes to the file."""
@@ -31,7 +35,7 @@ ROLES = ("admin", "manager", "user")
 # store added later (surveys, notifications, account links) it creates itself
 # on open, so a copy older than them still restores.
 REQUIRED = {
-    "users": ("id", "username", "password_hash", "role"),
+    "users": ("id", "username", "password_hash", "role", "created_at"),
     "refresh_tokens": ("token_hash", "user_id", "expires_at"),
     "login_failures": ("username", "at"),
     "login_locks": ("username", "until"),
@@ -44,7 +48,9 @@ class CheckError(Exception):
 
 
 def read(path):
-    """Opens auth.db read-only and checks it → {"roles": {role: n}, "users": n, "admins": {ids}}."""
+    """Opens auth.db read-only and checks it → {"roles": {role: n}, "users": n, "admins": {(id, username, created_at)}}.
+
+    The admins' identities stay in memory to compare two copies; nothing prints them."""
     if not os.path.isfile(path):
         raise CheckError("auth.db: no such file")
     uri = "file:" + urllib.parse.quote(os.path.abspath(path)) + "?mode=ro"
@@ -67,7 +73,7 @@ def read(path):
             if missing:
                 raise CheckError(f"auth.db {table} lacks column(s) {', '.join(missing)}")
         roles = {role: n for role, n in con.execute("SELECT role, COUNT(*) FROM users GROUP BY role")}
-        admins = {r[0] for r in con.execute("SELECT id FROM users WHERE role = 'admin'")}
+        admins = set(con.execute("SELECT id, username, created_at FROM users WHERE role = 'admin'"))
     except sqlite3.Error as e:
         raise CheckError(f"auth.db cannot be read: {e}") from None
     finally:
