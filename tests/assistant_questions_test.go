@@ -132,13 +132,13 @@ var goldenMinimum = map[string]int{
 	"refuse_advice":   5,
 	"refuse_forecast": 5,
 	"unknown":         5,
-	"request":         3, // vague → needs_info, consistent figures → answered, evidence → draft
-	"results":         4, // a month, the worst week, against holding, a negative week (#648)
-	"idle":            4, // waiting for GEX, frozen, fully used, status unknown (#719)
-	"lab":             4, // the last run, the analysis withheld, no run, a failed request (#742)
-	"hedge":           4, // on, off, unavailable, the route unknown (#877)
-	"access":          4, // a user who cannot close, a manager and an unlinked account, an admin, a vague report (#911)
-	"worst_case":      4, // held, hedged, nothing held, unavailable (#983)
+	"request":         3,  // vague → needs_info, consistent figures → answered, evidence → draft
+	"results":         4,  // a month, the worst week, against holding, a negative week (#648)
+	"idle":            4,  // waiting for GEX, frozen, fully used, status unknown (#719)
+	"lab":             4,  // the last run, the analysis withheld, no run, a failed request (#742)
+	"hedge":           10, // on, off, unavailable, the route unknown (#877); breakout short, flat, flip, forecast, shed, signal unknown (#1051)
+	"access":          4,  // a user who cannot close, a manager and an unlinked account, an admin, a vague report (#911)
+	"worst_case":      4,  // held, hedged, nothing held, unavailable (#983)
 }
 
 var goldenBehaviour = map[string]string{

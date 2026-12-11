@@ -489,6 +489,9 @@ When the bot does not answer, the reason is called unknown, never guessed.
 It says whether the hedge is on, off or cannot trade, and why: no futures connection, the exchange refusing its orders, a book holding one side only, or the kill switch.
 It gives the perpetual's side and size as a percentage of the margin balance, the book's coin delta against its band, and the newest hedge order with its reason, such as a sale of the perpetual to bring the delta back inside its band.
 It also says how many days the trial has run and whether it needs more days or has not started, with its risks; whether to switch the hedge on is your decision, and the assistant does not advise it or predict its result.
+With the breakout method on, the answer is different: it gives the daily breakout signal and the side the perpetual holds (or that it holds nothing until the next breakout, or that it is not holding the signal's side and why), and its size as a percentage of the margin balance.
+It names the market price levels the rule watches, the swing lines that flip or open it, its stops and a breakout waiting for confirmation, as what would change it, never as a forecast of the price.
+It says the GEX shed still buys back a threatened side of the options, and gives no coin delta, band or trial verdict, which belong to the delta method only.
 Percentages only, never an amount; when the bot does not answer, the hedge is called unknown.
 
 **What could I lose right now?**: ask, such as "what is the worst case now?" or "what happens on a bad day?", and the answer gives the bot's own modelled one-day moves, the same as its page.
