@@ -4,7 +4,13 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	hedgepkg "optionsbot/internal/hedge"
 )
+
+// HedgeBreakoutNoComparison is the sample table's hedge cell under the
+// breakout method: the shed keeps working, so there is no advantage to show.
+const HedgeBreakoutNoComparison = "no comparison: the breakout method leaves the GEX shed working"
 
 // Sample size (#772): every figure the pack and the weekly report render says
 // how much data stands behind it — days, whole weeks and, where the figure
@@ -180,7 +186,10 @@ func buildSamples(r Report, account string) []FigureSample {
 	if hedge == "" {
 		hedge = NotReported
 	}
-	if r.Hedge.Advantage != nil && account != AccountLive && r.Hedge.Account != AccountLive {
+	switch {
+	case r.Hedge.Method == hedgepkg.MethodBreakout:
+		hedge = HedgeBreakoutNoComparison
+	case r.Hedge.Advantage != nil && account != AccountLive && r.Hedge.Account != AccountLive:
 		hedge = packDisplay(*r.Hedge.Advantage, AmountUnit(r.Bot, r.Unit))
 	}
 	score := "no ratio"

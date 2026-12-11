@@ -60,10 +60,14 @@ func WriteMarkdown(w io.Writer, r Report) error {
 		p("\n")
 	}
 	s := l.Perf
+	what := "P&L history"
+	if l.OptionsPerf != nil {
+		what = "P&L history, options + futures hedge"
+	}
 	if s.Points == 0 {
 		p("- P&L history: no point in the week\n")
 	} else {
-		p("- P&L history (%d points, %d of %d days): net **%+.4f** ($%+.0f at the last spot)", s.Points, s.DaysCovered, s.Days, s.NetPnL, s.NetPnLUSD)
+		p("- %s (%d points, %d of %d days): net **%+.4f** ($%+.0f at the last spot)", what, s.Points, s.DaysCovered, s.Days, s.NetPnL, s.NetPnLUSD)
 		if s.EquityKnown {
 			p(" = %+.2f %% of equity", s.ReturnPct)
 		}
@@ -78,6 +82,7 @@ func WriteMarkdown(w io.Writer, r Report) error {
 		}
 		p("\n")
 	}
+	writeFutures(p, r.Futures, l, u)
 	p("\n")
 
 	writeBridge(p, r.Bridge)

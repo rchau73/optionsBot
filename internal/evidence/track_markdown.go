@@ -46,6 +46,14 @@ func WriteTrackMarkdown(w io.Writer, t TrackRecord) error {
 	s := t.Perf
 	known := s.EquityKnown
 	p("## Whole span\n\nSource: `perf.Summarize` over %s, first point to last (%d points, %d of %d days).\n\n", t.History, s.Points, s.DaysCovered, s.Days)
+	switch t.FuturesHedge {
+	case FuturesCounted:
+		o := *t.OptionsPerf
+		p("Options + the futures hedge's perpetual, rebuilt from the journal (%s). Options alone: net %+.4f (%s of equity), max drawdown %.4f (%s).\n\n",
+			FuturesPricing(t.Account), o.NetPnL, pctOrUnknown(o.ReturnPct, known), o.MaxDrawdown, pctOrUnknown(o.MaxDrawdownPct, known))
+	case FuturesNotRebuilt:
+		p("**Options only: the futures hedge was not rebuilt** (%s); its result is unknown, not 0.\n\n", t.FuturesNote)
+	}
 	p("- net **%+.4f** ($%+.0f at the last spot) · %s of equity\n", s.NetPnL, s.NetPnLUSD, pctOrUnknown(s.ReturnPct, known))
 	if s.HoldKnown {
 		p("- holding the coin: %s %.0f → %.0f, **%+.2f %%** in USD · the strategy in USD %s · excess over holding %s\n",
@@ -84,6 +92,7 @@ func WriteTrackMarkdown(w io.Writer, t TrackRecord) error {
 	}
 	p("\n")
 	writeSettingsNote(p, t.Settings, t.Counts, len(t.Weeks))
+	writeHedgeWeeksNote(p, t.Counts)
 	writeCounts(p, t.Counts, "net in "+amountWord(t.Bot, t.Unit))
 	writeUnreadable(p, t.Unreadable)
 
@@ -126,6 +135,7 @@ func WriteTrendMarkdown(w io.Writer, tr Trend) error {
 	}
 	p("\n")
 	writeSettingsNote(p, tr.Settings, tr.Counts, len(tr.Weeks))
+	writeHedgeWeeksNote(p, tr.Counts)
 	writeCounts(p, tr.Counts, "net %")
 	writeUnreadable(p, tr.Unreadable)
 	_, err := io.WriteString(w, b.String())
@@ -153,6 +163,20 @@ func writeSettingsNote(p func(string, ...any), source string, c Counts, weeks in
 	}
 	p("Settings: from %s — a first record or a restart with the same settings is no change; \"%s\": no config_loaded line at or before the week. "+
 		"Status known for %d of %d weeks; changed in: %s. **%s**\n\n", source, SettingsNotRecorded, c.SettingsKnown, weeks, changed, SettingsCaveat)
+}
+
+// writeHedgeWeeksNote stands under a weeks table (#1045): the weekly figures
+// count the futures hedge's perpetual, except in the weeks it names.
+func writeHedgeWeeksNote(p func(string, ...any), c Counts) {
+	list := func(ws []string) string {
+		if len(ws) == 0 {
+			return "none"
+		}
+		return strings.Join(ws, ", ")
+	}
+	p("Futures hedge: each week's figures are options + the hedge's perpetual when its report counted it. "+
+		"Reports produced before the hedge was counted (options only): %s. Hedge not rebuilt (options only, the hedge unknown): %s.\n\n",
+		list(c.HedgeBefore), list(c.HedgeNotRebuilt))
 }
 
 func writeCounts(p func(string, ...any), c Counts, lostBy string) {

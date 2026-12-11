@@ -68,6 +68,10 @@ type HedgeView struct {
 	// BreakoutReadAt: when the daily candles behind Breakout were last read
 	// (a failed read keeps the last ones): the monitor hides old lines (#1036).
 	BreakoutReadAt *time.Time `json:"breakout_read_at,omitempty"`
+	// OptionsOff: hedge only (#1059) — the bot sells no options, the
+	// perpetual runs alone; OptionsOffSince is when that began.
+	OptionsOff      bool       `json:"options_off"`
+	OptionsOffSince *time.Time `json:"options_off_since,omitempty"`
 	// BreakoutJoin: the bot's trade on the signal — where it joined and,
 	// when it joined late, its own stop and whether that was hit.
 	BreakoutJoin *hedge.BreakoutJoin `json:"breakout_join,omitempty"`
@@ -124,6 +128,10 @@ func (s *Strategy) hedgeView(now time.Time) HedgeView {
 		Benchmark: s.hedgePricing().Summarise(s.fh.mode.Ledger, p.RealizedFunding, mark, spot),
 		Halted:    s.fh.health.Halted(), HaltReason: s.fh.health.HaltReason, HaltedAt: s.fh.health.HaltedAt, RecheckAt: s.fh.health.RecheckAt,
 		NotHolding: s.fh.health.NotHolding(config.FixedFuturesHedgeUnfilledCycles),
+	}
+	if s.fh.mode.Enabled && s.fh.mode.OptionsOff {
+		since := s.fh.mode.OptionsOffSince
+		v.OptionsOff, v.OptionsOffSince = true, &since
 	}
 	if v.Method == hedge.MethodBreakout && s.fh.bo.state.Days > 0 {
 		st := s.fh.bo.state
