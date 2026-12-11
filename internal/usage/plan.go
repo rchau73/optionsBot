@@ -57,7 +57,7 @@ var Properties = map[string]Rule{
 	"kind":     enumOf("survey", "request_needs_info", "bot_event", "request_status", "whats_new"),
 	"last_leg": boolRule,
 	// The overview's switches (#404): layer and unit.
-	"layer":       enumOf("sma", "sma21", "swings", "flip", "strikes"),
+	"layer":       enumOf("sma", "sma9", "sma21", "swings", "flip", "median", "strikes", "breakout", "hedge", "signals"),
 	"level":       enumOf("strategy", "slot", "structure", "leg", "orders"),
 	"open_ms":     duration(hourMs),
 	"outcome":     enumOf("ok", "refused", "error", "timeout"),

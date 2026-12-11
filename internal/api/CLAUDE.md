@@ -9,7 +9,8 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   - `flip_buffer_pct` is the live shed buffer, `GammaMonitor.FlipBuffer`, so the monitor's flip ±1σ band is the one the shed uses;
   - `sma` is the SMA trend's levels, `GammaMonitor.SMALevels` — SMA9, SMA21, swings with their days, the trend and the `SMATrendOf` reason —
     plus `candles` (#394, `candles.go`: the last 60 daily OHLC candles and today's live one, built from the startup history fetch and the pushed prices, no new Deribit call; only `Close` drives the trend),
-    with `median_flip` and `gex_as_of` beside it for the monitor's regime chart;
+    with `median_flip` and `gex_as_of` beside it for the monitor's price chart;
+  - `GET /api/chart` (`routes_chart.go`, `WithChart`): a year of daily candles (`Strategy.ChartCandles`, one exchange read per UTC day) and the hedge's perpetual trades (`PerpFills`), read by the chart every few minutes, never in the status every second;
   - a change of the SMA trend is journaled once as `trend_changed` (`trend.go`, #118); loop-published snapshots, never calls Deribit) and the journal's in-memory recent events;
   - `loop_age_sec` (wall-clock age of `loop_at`) and `loop_stale` (over 2 eval intervals, not halted; `strategy.LoopLate`, #593) in `/api/status`; the SME collection names a stale loop in its MANIFEST.
   - `connections.<gateway>` in `/api/status` is each gateway's `ConnStats` (drops, reconnects, timeouts today; last drop time and error — `api.WithConnection`, #87; `counting_since`, the window the counts cover, #966).

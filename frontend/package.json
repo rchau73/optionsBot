@@ -17,6 +17,7 @@
     "dayjs": "^1.11.13",
     "hash-wasm": "^4.12.0",
     "jose": "^5.9.6",
+    "lightweight-charts": "4.2.3",
     "next": "^16.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
