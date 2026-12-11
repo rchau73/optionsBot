@@ -156,7 +156,14 @@ function breakoutStateLine(h, route) {
 /** Killed, halted or not holding: the hedge does not hold the signal's side, whatever the signal says. */
 const cannotHold = (h) => Boolean(h.kill_switch || h.halted || h.not_holding);
 
-/** The signal, its day and why, and the side the bot holds; unknown with the reason when the candles were not read. */
+/** The side the perpetual is open on: 1 long, -1 short, 0 none (under PERP_FLAT_USD, or not read). */
+const perpSide = (h) => (!isNum(h.perp_usd) || Math.abs(h.perp_usd) < PERP_FLAT_USD ? 0 : Math.sign(h.perp_usd));
+
+/**
+ * The signal, its day and why, and the side the bot holds; unknown with the reason when the candles were not read.
+ * "Side held" is said only when the perpetual is open on that side (or flat for none) and the hedge can hold it (#1051 review):
+ * otherwise it is the side the signal gives, and the Perpetual line says what is open.
+ */
 function signalLine(h, nowMs) {
   const b = h.breakout;
   if (!b) return "Breakout signal: unknown: the daily candles of the perpetual have not been read since the bot started, so the signal and the side it holds cannot be said now.";
@@ -166,23 +173,29 @@ function signalLine(h, nowMs) {
   const since = timeMs(b.since);
   const when = since == null ? "" : ` since ${day(since)}${b.live ? " (today, before the daily close)" : ""}`;
   const j = h.breakout_join;
+  const open = perpSide(h);
+  const canHold = !cannotHold(h);
+  const notClosed = open !== 0 ? "; the perpetual is not closed yet" : "";
   if (SIDE[b.side]) {
     const entry = isLevel(b.entry_price) ? ` at ${px(b.entry_price)}` : "";
     const why = b.event === "open" && isLevel(b.stop_price) ? "a breakout" : SIGNAL_WHY[b.event] || "a breakout";
     const signal = `Breakout signal${read}: ${SIDE[b.side]}${when}${entry} (${why}).`;
     if (j?.stopped && j.side === b.side) {
       const at = timeMs(j.stopped_at);
-      return `${signal} Side held: none: the late join's own stop at ${px(j.stop)} was hit${at == null ? "" : ` on ${day(at)}`}, so the perpetual holds nothing until the signal changes.`;
+      const hit = `the late join's own stop at ${px(j.stop)} was hit${at == null ? "" : ` on ${day(at)}`}`;
+      if (canHold && open === 0) return `${signal} Side held: none: ${hit}, so the perpetual holds nothing until the signal changes.`;
+      // The close failed, is still working or cannot be sent (#1051 review round 2): never said to be flat.
+      return `${signal} Side the signal gives: none for now: ${hit}, so the hedge holds no side until the signal changes${notClosed}.`;
     }
-    // Killed, halted or not holding (#1051 review): the signal's side is not the side held; the Perpetual line above says what is open.
-    if (cannotHold(h)) return `${signal} Side the signal gives: ${SIDE[b.side]}, not held now.`;
-    return `${signal} Side held: ${SIDE[b.side]}.`;
+    if (canHold && open === b.side) return `${signal} Side held: ${SIDE[b.side]}.`;
+    // Killed, halted, not holding, or not filled yet: the signal's side is not the side held; the Perpetual line above says what is open.
+    return `${signal} Side the signal gives: ${SIDE[b.side]}, not held now.`;
   }
   // Flat after a trade (BreakoutState.Detail's rule): its stop, its exit or an opposite breakout with no side to open.
   const flatWhy = { stop: SIGNAL_WHY.stop, target: `the ${b.exit_swings} new swings in favour`, flat: SIGNAL_WHY.flat }[b.event];
   const signal = flatWhy && since != null ? `flat${when} (${flatWhy})` : `no breakout yet in ${b.days} daily candles`;
-  if (cannotHold(h)) return `Breakout signal${read}: ${signal}. Side the signal gives: none until the next breakout.`;
-  return `Breakout signal${read}: ${signal}. Side held: none: the hedge holds nothing until the next breakout.`;
+  if (canHold && open === 0) return `Breakout signal${read}: ${signal}. Side held: none: the hedge holds nothing until the next breakout.`;
+  return `Breakout signal${read}: ${signal}. Side the signal gives: none until the next breakout${notClosed}.`;
 }
 
 /** What would flip, close or open it: the levels the signal watches, a waiting confirmation and a late join's own stop. */
@@ -211,7 +224,8 @@ function changeLine(h) {
   if (SIDE[b.side] && b.exit_swings > 0) {
     parts.push(`the close of the ${ordinal(b.exit_swings)} new swing in favour closes it (${b.swings_in_favour ?? 0} so far)`);
   }
-  if (isLevel(b.confirm_high)) parts.push(`an upside breakout waits for its confirmation: a daily close above ${px(b.confirm_high)} confirms it, otherwise it is dropped`);
+  // Already long, confirming a new upside breakout changes neither the side nor the position (#1051 review).
+  if (b.side !== 1 && isLevel(b.confirm_high)) parts.push(`an upside breakout waits for its confirmation: a daily close above ${px(b.confirm_high)} confirms it, otherwise it is dropped`);
   const j = h.breakout_join;
   if (j?.late && !j.stopped && j.side === b.side && isLevel(j.stop) && isLevel(j.price)) {
     const at = timeMs(j.at);
@@ -224,8 +238,9 @@ function changeLine(h) {
 /** The newest hedge_signal line of the journal read. */
 function signalJournalLine(journal) {
   const newest = newestHedgeLine(journal, [HEDGE_SIGNAL]);
-  if (!newest) return `Newest signal change: none in the journal of the last ${JOURNAL_WINDOW_DAYS} days.`;
-  return `Newest signal change (${lineTime(newest)}): the breakout signal, or the bot's side of it, changed then; the signal and side above are as they are now.`;
+  if (!newest) return `Newest signal line: none in the journal of the last ${JOURNAL_WINDOW_DAYS} days.`;
+  // Written when the signal or the bot's side changes, and again at a restart or a switch of method (noteBreakoutSignal): not always a change.
+  return `Newest signal line in the journal (${lineTime(newest)}): written when the signal or the bot's side changes, and again after a restart or a switch; the signal and side above are as they are now.`;
 }
 
 /** Since when it runs, and the method's risks; the hedge-versus-shed verdict does not apply to it. */

@@ -167,7 +167,7 @@ describe("the hedge passage: the breakout method (#1051)", () => {
       "Perpetual: short, 50 % of the margin balance.",
       "Breakout signal (daily candles read 20 Nov 11:50 UTC): short since 18 Nov 2026 at 84,000 (an opposite breakout). Side held: short.",
       "What would change it: a daily close above the swing high at 88,500, confirmed by the next close above that day's high, flips it long; the price reaching the emergency stop at 105,000 (25 % against the entry) flips it at once. These are the levels the rule watches, not a forecast.",
-      "Newest signal change (18 Nov 00:05 UTC):",
+      "Newest signal line in the journal (18 Nov 00:05 UTC): written when the signal or the bot's side changes, and again after a restart or a switch;",
       "Newest hedge order (18 Nov 00:10 UTC): A sale of the perpetual to follow the daily breakout signal: a side or nothing.",
       "Switched on 10 Nov 2026. The weekly hedge-versus-shed comparison is for the delta method and does not judge this one.",
       "Its risks: the perpetual is a directional position of 50 % of the margin balance",
@@ -184,7 +184,7 @@ describe("the hedge passage: the breakout method (#1051)", () => {
     expect(text).toContain("Perpetual: none open.");
     expect(text).toContain("no breakout yet in 12 daily candles. Side held: none: the hedge holds nothing until the next breakout.");
     expect(text).toContain("a daily close above the swing high at 88,500, confirmed by the next close above that day's high, opens it long; a daily close below the swing low at 78,000 opens it short.");
-    expect(text).toContain("Newest signal change: none in the journal of the last 7 days.");
+    expect(text).toContain("Newest signal line: none in the journal of the last 7 days.");
   });
 
   test("Scenario: reading missing — the signal is unknown, and why", () => {
@@ -215,7 +215,7 @@ describe("the hedge passage: the breakout method (#1051)", () => {
     ["kill switch", [{ kill_switch: true }], "State: on, breakout method, but the kill switch fired: the bot trades nothing until a person restarts it."],
     ["live account", [{ testnet: false }], "This is a live account: the experiment is testnet-only."],
     ["a stale read", [{ breakout_read_at: "2026-11-20T09:00:00Z" }], "(daily candles read 20 Nov 09:00 UTC; older than an hour, so the latest reads failed and this is the last signal known)"],
-    ["long", [{}, { side: 1, entry_price: 82000, emergency_price: 61500 }], "Side held: long. What would change it: a daily close below the swing low at 78,000 flips it short; the price reaching the emergency stop at 61,500 (25 % against the entry) flips it at once."],
+    ["long", [{ perp_usd: 40000, perp_delta_coin: 0.5 }, { side: 1, entry_price: 82000, emergency_price: 61500 }], "Side held: long. What would change it: a daily close below the swing low at 78,000 flips it short; the price reaching the emergency stop at 61,500 (25 % against the entry) flips it at once."],
     ["taken today", [{}, { live: true, event: "emergency" }], "short since 18 Nov 2026 (today, before the daily close) at 84,000 (the emergency stop)"],
     ["a confirmation waiting", [{}, { confirm_high: 89100 }], "an upside breakout waits for its confirmation: a daily close above 89,100 confirms it, otherwise it is dropped."],
     ["no swing high", [{}, { resistance: 0 }], "no swing high is set yet, so no upside breakout can come until one forms"],
@@ -251,6 +251,47 @@ describe("the hedge passage: the breakout method (#1051)", () => {
     expect(text).toContain("Side the signal gives: short, not held now.");
     expect(text).not.toContain("Side held: short");
     if (patch.perp_usd === 0) expect(text).toContain("Perpetual: none open.");
+  });
+
+  // #1051 review round 2: "Side held" only beside a perpetual open on that side (or flat for none).
+  const STOPPED_JOIN = { side: -1, since: "2026-11-18T00:00:00Z", price: 80000, at: "2026-11-19T10:00:00Z", late: true, stop: 100000, stopped: true, stopped_at: "2026-11-20T08:00:00Z" };
+  test.each([
+    ["the close rejected", { not_holding: "the exchange rejected the order" }],
+    ["halted before the close", { halted: true, halt_reason: "the exchange refuses orders: maintenance" }],
+    ["the close still working", {}],
+  ])("a late join stopped, %s: the perpetual is not said to hold nothing while it is open", (_, patch) => {
+    const { text } = hedgePassage("btc", { route: boRoute({ ...patch, breakout_join: STOPPED_JOIN }), nowMs: NOW });
+    expect(text).toContain("Perpetual: short, 50 % of the margin balance.");
+    expect(text).toContain(
+      "Side the signal gives: none for now: the late join's own stop at 100,000 was hit on 20 Nov 2026, so the hedge holds no side until the signal changes; the perpetual is not closed yet.",
+    );
+    expect(text).not.toContain("holds nothing");
+    expect(text).not.toContain("Side held");
+  });
+
+  test("a late join stopped and flat, but halted: nothing held is not claimed as the side held", () => {
+    const { text } = hedgePassage("btc", { route: boRoute({ halted: true, perp_usd: 0, perp_delta_coin: 0, breakout_join: STOPPED_JOIN }), nowMs: NOW });
+    expect(text).toContain("Perpetual: none open.");
+    expect(text).toContain("so the hedge holds no side until the signal changes.");
+    expect(text).not.toContain("Side held");
+  });
+
+  test.each([
+    ["not filled yet: nothing open", { perp_usd: 0, perp_delta_coin: 0 }, {}, "Side the signal gives: short, not held now."],
+    ["the old side still open after a flip", { perp_usd: 40000, perp_delta_coin: 0.5 }, {}, "Side the signal gives: short, not held now."],
+    ["flat signal, the perpetual still open", {}, { side: 0, event: "stop" }, "Side the signal gives: none until the next breakout; the perpetual is not closed yet."],
+  ])("%s: the side held is the perpetual's, not the signal's", (_, patch, breakout, want) => {
+    const { text } = hedgePassage("btc", { route: boRoute(patch, breakout), nowMs: NOW });
+    expect(text).toContain(want);
+    expect(text).not.toContain("Side held");
+  });
+
+  test("a confirmation waiting while long is not something that would change it; while short or flat it is", () => {
+    const long = hedgePassage("btc", { route: boRoute({ perp_usd: 40000, perp_delta_coin: 0.5 }, { side: 1, confirm_high: 89100 }), nowMs: NOW }).text;
+    expect(long).toContain("Side held: long.");
+    expect(long).not.toContain("89,100");
+    const flat = hedgePassage("btc", { route: boRoute({ perp_usd: 0, perp_delta_coin: 0 }, { side: 0, confirm_high: 89100 }), nowMs: NOW }).text;
+    expect(flat).toContain("an upside breakout waits for its confirmation: a daily close above 89,100 confirms it");
   });
 
   test("not holding while flat: no side held is claimed either", () => {
