@@ -99,6 +99,9 @@ const traded = Object.keys(STATES).filter((s) => s !== "first day");
  *   covers: the landmarks it accounts for, states: only these fixture states, phone }.
  * ctx: { state, bot (the one the phone shows), bots }.
  */
+/** The candles the bot band's price chart holds (its data-candles), 0 without a chart. */
+const chartCandles = (d) => Number(d.one("[data-testid^='price-chart-']")?.getAttribute("data-candles") ?? 0);
+
 export const ITEMS = [
   // --- the header ---
   { id: "title", name: "The monitor's name", where: "Header, top left", covers: [["heading", /^optionsBot · Live monitor$/]], states: ["profit"], desktop: (d) => d.has("optionsBot · Live monitor"), phone: onScreen((d) => d.has("optionsBot")) },
@@ -186,8 +189,9 @@ export const ITEMS = [
   { id: "trend", name: "The trend (bull, bear, neutral) and why", where: "Bot band badge and its i button", covers: [["button", /^Why the \w+ trend is \w+$/]], desktop: (d) => d.has(/trend (bull|bear|neutral|unknown)/), phone: missing((d) => d.has(/trend (bull|bear|neutral|unknown)/), "show", "With the regime it decides which side the bot sells; it fits on the market regime card.") },
   { id: "shed", name: "A side shed past the gamma flip", where: "Bot band badge (puts shed)", risk: true, states: ["put side shed"], desktop: (d) => d.has("puts shed"), phone: elsewhere("Details (pro)", 1, (d) => d.has(/GEX (anchor|shedding)/)) },
   { id: "gex-age", name: "How old the market's gamma reading (GEX) is", where: "Bot band badge", risk: true, desktop: (d) => d.has(/GEX (\d|unknown)/), phone: missing((d) => d.has(/GEX (\d|unknown)|GEX .* ago/), "show", "Without a fresh GEX the bot opens nothing; no phone page says how old the reading is.") },
-  { id: "chart", name: "Price chart: 60 daily candles", where: "Bot band chart", states: traded, desktop: (d) => d.one("[data-testid='candle']") != null, phone: onScreen((d) => d.one("[data-testid^='regime-chart-']") != null && !d.has("Candles unknown")) },
-  { id: "chart-levels", name: "Show or hide the chart's levels (SMA9, SMA21, swing walls, flip band, sold strikes)", where: "Pills under the chart", covers: [["button", /^(SMA9|SMA21|Swing walls|Flip band|Sold strikes)$/]], states: traded, desktop: (d) => d.button(/^Swing walls$/), phone: onScreen((d) => [/^SMA9$/, /^SMA21$/, /^Swing walls$/, /^Flip ± shed band$/, /^Held strikes$/].every((re) => d.button(re))) },
+  { id: "chart", name: "Price chart: daily candles, a year to scroll back through", where: "Bot band chart", states: traded, desktop: (d) => chartCandles(d) >= 2, phone: onScreen((d) => chartCandles(d) >= 2 && !d.has("Candles unknown")) },
+  { id: "chart-levels", name: "Show or hide the chart's layers (SMA9, SMA21, swing walls, flip band, sold strikes, breakout levels, hedge position, signals)", where: "Pills under the chart", covers: [["button", /^(SMA9|SMA21|Swing walls|Flip ± shed band|Median flip \(bias\)|Sold strikes|Breakout levels|Hedge position|Signals)$/]], states: traded, desktop: (d) => d.button(/^Swing walls$/), phone: onScreen((d) => [/^SMA9$/, /^SMA21$/, /^Swing walls$/, /^Flip ± shed band$/].every((re) => d.button(re))) },
+  { id: "chart-view", name: "Pick the chart's range (1M to All), reset the view or expand it to the whole window", where: "Buttons above the chart", covers: [["button", /^(1M|3M|6M|1Y|All|Reset view|Expand)$/]], states: traded, desktop: (d) => d.button(/^Expand$/) && d.button(/^3M$/), phone: onScreen((d) => d.button(/^Expand$/) && d.button(/^3M$/)) },
   { id: "bot-down", name: "The bot is down: nothing is shown until it answers", where: "Bot band alert and the tiles", risk: true, covers: [["alert", /bot is down/]], states: ["bot down"], desktop: (d) => d.alert(/bot is down/), phone: onScreen((d) => d.alert(/^Summary unavailable: connect ECONNREFUSED/)) },
 
   // --- the strangles ---
@@ -229,7 +233,7 @@ export const ITEMS = [
     desktop: (d) => d.region(/· first day$/),
     phone: onScreen((d) => d.region(/· first day$/) && d.link(/^How it works/)),
   },
-  { id: "first-day-chart", name: "On a new bot's first day: the price, its chart and the chart's levels", where: "Bot band, beside the first-day steps", states: ["first day"], desktop: (d) => d.one("[data-testid='candle']") != null, phone: missing((d) => d.one("[data-testid^='regime-chart-']") != null, "show", "A new person sees the steps but not the market the bot is reading; the chart card fits under them.") },
+  { id: "first-day-chart", name: "On a new bot's first day: the price, its chart and the chart's levels", where: "Bot band, beside the first-day steps", states: ["first day"], desktop: (d) => chartCandles(d) >= 2, phone: missing((d) => d.one("[data-testid^='price-chart-']") != null, "show", "A new person sees the steps but not the market the bot is reading; the chart card fits under them.") },
   { id: "details-link", name: "Go to Details (pro)", where: "Link at the foot, and the menu bar", covers: [["link", /^Details \(pro\)/]], desktop: (d) => d.link(/^Details \(pro\)/), phone: elsewhere("Details (pro)", 1, (d) => d.heading(/^Details \(pro\)$/)) },
   { id: "footer", name: "How often the page refreshes, the time zone, and where history comes from", where: "Foot of the page", desktop: (d) => d.has("refreshes every"), phone: elsewhere("Details (pro)", 1, (d) => d.has("refreshes every") && d.has("times in"), "The phone overview's times carry no time zone; Details states it.") },
 ];
