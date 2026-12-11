@@ -132,3 +132,19 @@ func TestStrategyChartCandles_OneReadPerDay(t *testing.T) {
 		t.Errorf("exchange read %d times, want once", len(f.exch.dailyClosesFor))
 	}
 }
+
+// With a mainnet candle reader wired (testnet), the chart draws its candles,
+// the breakout signal's market, not the trading exchange's.
+func TestStrategyChartCandles_FromTheSignalsSource(t *testing.T) {
+	f := newStrategyFixture(t)
+	yesterday := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
+	f.candles = fakeCandles{days: []orders.DailyClose{{Date: yesterday, Open: 60000, High: 60697, Low: 59000, Close: 60641.5}}}
+	f.startRun()
+	f.exch.mu.Lock()
+	f.exch.dailyCloses = []orders.DailyClose{{Date: yesterday, Open: 60000, High: 62183.5, Low: 59000, Close: 60642.5}}
+	f.exch.mu.Unlock()
+	got, err := f.strat.ChartCandles(context.Background())
+	if err != nil || len(got) != 1 || got[0].High != 60697 {
+		t.Fatalf("want the mainnet candle (high 60,697), got %+v (%v)", got, err)
+	}
+}

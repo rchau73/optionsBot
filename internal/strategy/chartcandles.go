@@ -22,7 +22,9 @@ type chartCache struct {
 }
 
 // ChartCandles is the perpetual's last ChartDays completed daily candles,
-// oldest first, read from the exchange once per UTC day (today's live candle
+// oldest first, from the breakout signal's source (candleSource: the mainnet
+// perpetual on testnet, the market the hedge's lines and signals are drawn
+// from; the product owner, 2026-12-11), read once per UTC day (today's live candle
 // is the view's). A failed read serves the last day's candles when there are
 // any, else the error.
 func (s *Strategy) ChartCandles(ctx context.Context) ([]Candle, error) {
@@ -33,7 +35,7 @@ func (s *Strategy) ChartCandles(ctx context.Context) ([]Candle, error) {
 	if s.chart.candles != nil && s.chart.day.Equal(today) {
 		return s.chart.candles, nil
 	}
-	rows, err := s.exch.GetDailyCloses(ctx, s.suggestedHedgeInst(), ChartDays+1)
+	rows, err := s.candleSource().GetDailyCloses(ctx, s.suggestedHedgeInst(), ChartDays+1)
 	if err != nil {
 		if s.chart.candles != nil {
 			return s.chart.candles, nil

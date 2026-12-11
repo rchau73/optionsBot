@@ -263,7 +263,7 @@ describe("Scenario: Account is a page in the menu", () => {
 });
 
 describe("lib/regime", () => {
-  test("mergeCandles and smaSeries: the year under the 60 days, SMAs of the completed closes before each day; bad candles dropped", () => {
+  test("mergeCandles and smaSeries: the year (the signal's market) over the 60 days, SMAs of the completed closes before each day; bad candles dropped", () => {
     const s = status();
     const rows = mergeCandles(null, s.sma.candles);
     expect(rows).toHaveLength(30);
@@ -275,11 +275,12 @@ describe("lib/regime", () => {
       { date: "2026-10-02", open: 5, high: 5, low: 5, close: 5, time: Date.UTC(2026, 9, 2) / 1000 },
     ]);
     expect(mergeCandles(undefined, undefined)).toEqual([]);
-    // The status wins a day both have (it is the newer); the older days come first.
+    // The chart's candles (the signal's market) win a day both have; the status adds the days the chart lacks.
     const merged = mergeCandles([{ date: "2026-09-30", open: 1, high: 2, low: 1, close: 2 }, { ...s.sma.candles[0], close: 1 }], s.sma.candles);
     expect(merged).toHaveLength(31);
     expect(merged[0].date).toBe("2026-09-30");
-    expect(merged[1].close).toBe(s.sma.candles[0].close);
+    expect(merged[1].close).toBe(1);
+    expect(merged[2].close).toBe(s.sma.candles[1].close);
   });
 
   test("strikeLines: floor/ceiling with their slots, one line per strike", () => {

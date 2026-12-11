@@ -214,7 +214,7 @@ One band per bot** (`components/BotDashboard.jsx`, `aria-label` "<coin> dashboar
 - The **price chart** (`components/PriceChart.jsx`, TradingView's Lightweight Charts on a canvas, helpers in `lib/priceChart.js`) takes the band's whole width, above the strangle rows (the product owner, 2026-12-11: bigger, less crowded).
   The phone overview shows the same component.
   - It draws daily candles: up green, down neutral grey (`#64748b`), so red always means a loss.
-    A year of completed days comes from `GET /api/chart` (read when the chart opens and every 5 minutes), under `/api/status`'s 60 days and live candle (the status wins a day both have).
+    A year of completed days comes from `GET /api/chart` (read when the chart opens and every 5 minutes), the mainnet perpetual's (the breakout signal's market), which wins a day both have; `/api/status` adds today's live candle and any day the chart has not read yet.
   - It opens on the last 3 months; 1M · 3M · 6M · 1Y · All pick a range, *Reset view* goes back to it, *Expand* fills the window (Esc or *Close* ends it).
   - The wheel or a pinch zooms, a drag pans the days, a drag on the price axis stretches it up or down, a double-click on an axis fits it again, as on TradingView.
   - Days run along the bottom, prices on the right, with a faint grid and a crosshair; the corner reads the candle under it (open, high, low, close) or, at rest, the last day and the spot.
