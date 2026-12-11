@@ -220,7 +220,7 @@ One band per bot** (`components/BotDashboard.jsx`, `aria-label` "<coin> dashboar
   - Days run along the bottom, prices on the right, with a faint grid and a crosshair; the corner reads the candle under it (open, high, low, close) or, at rest, the last day and the spot.
   - SMA9 is solid green (`#4ade80`, lighter than the up candles), SMA21 solid yellow (`#facc15`).
   - The swing walls, the flip and its shed band, the median flip (bias only) and the sold strikes ("put 74,000 · 25 d") are price lines named on the price axis, never over the candles.
-  - The pills are SMA9 · SMA21 · Swing walls · Flip ± shed band · Median flip (bias) · Sold strikes · Breakout levels · Hedge position · Signals (`aria-pressed`, all on); a pill shows only when its layer has something to draw.
+  - The pills are SMA9 · SMA21 · Swing walls (options) · Flip ± shed band · Median flip (bias) · Sold strikes · Breakout levels (hedge) · Hedge position · Signals (`aria-pressed`, all on); a pill shows only when its layer has something to draw.
 
 Under the chart is one **strangle row** per strangle (`components/StrangleRow.jsx`, a button).
 - It shows the slot, expiry, days left, and P&L in coin with ≈ USD below.
@@ -275,9 +275,9 @@ The warning chips stay in the page header.
 **The price chart** on this dashboard was the Recharts regime chart (#394); since 2026-12-11 it is `components/PriceChart.jsx`, described under the bot band above. Besides the lines there:
 
 - The **breakout hedge** (#1036, `lib/breakout.js` `breakoutView` over `/api/hedge`), only while the hedge is on with `method: "breakout"`, in three layers:
-  - *Breakout levels*: the active swing high and low of the breakout rules (`breakout.resistance` / `support`), teal dashed, named "breakout high/low" (never the walls' slate).
+  - *Breakout levels*: the active swing high and low of the breakout rules (`breakout.resistance` / `support`), teal dashed, named "breakout high/low (hedge)" (never the walls' slate); the walls' lines end "(options)": closes, newest pivot broken or not, against the hedge's highs/lows, newest unbroken.
   - *Hedge position*: the bot's own perpetual — its entry at the perpetual's average price (`perp_avg_price`, the same as Futures positions), its own stop, the swing stop (ETH) or the emergency flip (BTC), orange — and a small white square on each day the bot traded the perpetual ("Bot sold 11.6k", from `/api/chart`'s `hedge_trades`, the journal's fills netted per day).
-  - *Signals*: the breakout signals as small arrows, Long ▲ under the candle, Short ▼ over it, Stop and Exit as dots, one word each.
+  - *Signals*: the breakout signals as bright arrows (size 1.6), Long ▲ under the candle, Short ▼ over it, Stop and Exit as dots; an arrow names its starting stop (`signals[].stop`: BTC's emergency flip, ETH's capped swing stop, "Short · stop 94.7k") and draws it as a light dotted line over its first 4 candles, cut before the next signal and kept out of the price scale's fit (`stopSegments`).
   A signal and the bot's trade can be days apart: a late join trades when the bot starts or switches, and keeps its own stop.
   `components/BreakoutNote.jsx` under the chart gives the side and the close that would flip it, with its distance from spot.
   The bot stale, `breakout_read_at` older than an hour, or no candles → the note says why and no line or marker is drawn; the delta method or the hedge off → nothing.

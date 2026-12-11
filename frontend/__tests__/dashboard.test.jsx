@@ -134,7 +134,7 @@ describe("Scenario: everything about the regime is on the chart", () => {
     render(<PriceChart status={status()} positions={positions} coin="BTC" />);
     await waitFor(() => expect(drawn()?.candles).toHaveLength(30)); // one candle per day
     const d = drawn();
-    expect(d.lines.map((l) => l.title)).toEqual(expect.arrayContaining(["flip", "shed band", "swing high 10-20", "swing low 10-08", "floor 50d", "ceiling 25d/50d"]));
+    expect(d.lines.map((l) => l.title)).toEqual(expect.arrayContaining(["flip", "shed band", "swing high 10-20 (options)", "swing low 10-08 (options)", "floor 50d", "ceiling 25d/50d"]));
     expect(d.sma9.length).toBeGreaterThan(0);
     expect(d.sma21.length).toBeGreaterThan(0);
     expect(screen.getByText(/now \$98,700/)).toBeInTheDocument();

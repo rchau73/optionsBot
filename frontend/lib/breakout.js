@@ -32,7 +32,7 @@ function away(spot, price) {
  * Otherwise: { side: "long" | "short" | null, entry, emergency, resistance,
  * support, confirmHigh, stop, lines: [{ key, price, label }] (key: resistance, support,
  * entry, joinstop, emergency, stop), stopped, signals: [{ date,
- * side, event, price, label }], sentences: [..], text }.
+ * side, event, price, stop (the stop the side started with, or null), label }], sentences: [..], text }.
  * hedge: /api/hedge's `hedge`; spot: the coin's price; stale: the bot's own
  * answer is old (bot.stale).
  */
@@ -140,7 +140,7 @@ export function breakoutView(hedge, spot, { now = Date.now(), stale = false } = 
     .filter((s) => day(s?.date))
     .map((s) => {
       const word = sideWord(s.side);
-      return { date: day(s.date), side: word, event: s.event, price: s.price, label: `${word ? `${word} ` : ""}${EVENT[s.event] ?? s.event} ${formatUSD(s.price)}` };
+      return { date: day(s.date), side: word, event: s.event, price: s.price, stop: isNumber(s.stop) && s.stop > 0 ? s.stop : null, label: `${word ? `${word} ` : ""}${EVENT[s.event] ?? s.event} ${formatUSD(s.price)}` };
     });
 
   return { side, entry, emergency, resistance, support, confirmHigh, stop, stopped, lines, signals, sentences, text: sentences.join(" ") };

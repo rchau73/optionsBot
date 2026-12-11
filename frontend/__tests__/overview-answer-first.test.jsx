@@ -264,7 +264,7 @@ describe("the band's price chart", () => {
     expect(within(pills).getAllByRole("button").map((b) => [b.textContent.replace(/[▲▼]/g, ""), b.getAttribute("aria-pressed")])).toEqual([
       ["SMA9", "true"],
       ["SMA21", "true"],
-      ["Swing walls", "true"],
+      ["Swing walls (options)", "true"],
       ["Flip ± shed band", "true"],
       ["Sold strikes", "true"],
     ]);
@@ -279,7 +279,7 @@ describe("the band's price chart", () => {
     expect(drawn().sma21.length).toBeGreaterThan(0);
     fireEvent.click(within(pills).getByRole("button", { name: "SMA21" }));
     await waitFor(() => expect(drawn().sma21).toEqual([]));
-    fireEvent.click(within(pills).getByRole("button", { name: "Swing walls" }));
+    fireEvent.click(within(pills).getByRole("button", { name: "Swing walls (options)" }));
     await waitFor(() => expect(titles().filter((t) => t.startsWith("swing"))).toEqual([]));
     const sent = global.fetch.mock.calls.map(([, init]) => JSON.parse(init.body).props.layer);
     expect(sent).toEqual(["strikes", "sma9", "flip", "sma21", "swings"]);

@@ -450,6 +450,8 @@
       ["at the 2nd new swing in its favour", "code:internal/config/fixed.go#FixedBreakoutETHExitSwings"],
       ["its own stop 25 % (ETH: 15 %)", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct", "code:internal/config/fixed.go#FixedBreakoutETHStopCapPct"],
       ["\"Bot sold 11.6k\"", "example:a sample trade marker"],
+      ["\"Short · stop 94.7k\"", "example:a sample signal marker"],
+      ["over the signal's first 4 days", "code:frontend/lib/priceChart.js#STOP_LINE_DAYS"],
       ["under $94,500 flips it short — 4.3 % away", "example:a sample flip line", "example:a sample flip line"],
       ["more than 10 minutes old, an amber", "code:frontend/lib/dataAge.js#STALE_AFTER_SEC /60"]
     ],
