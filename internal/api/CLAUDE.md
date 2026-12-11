@@ -10,7 +10,7 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   - `sma` is the SMA trend's levels, `GammaMonitor.SMALevels` — SMA9, SMA21, swings with their days, the trend and the `SMATrendOf` reason —
     plus `candles` (#394, `candles.go`: the last 60 daily OHLC candles and today's live one, built from the startup history fetch and the pushed prices, no new Deribit call; only `Close` drives the trend),
     with `median_flip` and `gex_as_of` beside it for the monitor's price chart;
-  - `GET /api/chart` (`routes_chart.go`, `WithChart`): a year of daily candles (`Strategy.ChartCandles`, one exchange read per UTC day) and the breakout method's perpetual trades (`PerpFills` with `Method` breakout), read by the chart every few minutes, never in the status every second;
+  - `GET /api/chart` (`routes_chart.go`, `WithChart`): a year of daily candles (`Strategy.ChartCandles`, mainnet, once a day) and the breakout method's perpetual trades (`PerpFills` with `Method` breakout), read by the chart every few minutes, never in the status every second;
     each hedge line records the method in force; older lines are read by `orders.PerpMethod` (the delta method's re-hedges stay off the chart);
   - a change of the SMA trend is journaled once as `trend_changed` (`trend.go`, #118); loop-published snapshots, never calls Deribit) and the journal's in-memory recent events;
   - `loop_age_sec` (wall-clock age of `loop_at`) and `loop_stale` (over 2 eval intervals, not halted; `strategy.LoopLate`, #593) in `/api/status`; the SME collection names a stale loop in its MANIFEST.

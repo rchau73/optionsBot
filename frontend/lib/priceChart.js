@@ -81,13 +81,14 @@ export const timeOf = (date) => Math.floor(Date.parse(`${date}T00:00:00Z`) / 100
 
 /**
  * The candles, oldest first, one per UTC day: /api/chart's year of completed
- * days under /api/status's 60 days and live candle (the status wins a day both
- * have: it is the newer). A day without a positive close is left out; a
+ * days (the mainnet perpetual on testnet, the breakout signal's market) win a
+ * day both have; /api/status adds the days the chart has not read yet, today's
+ * live candle first. A day without a positive close is left out; a
  * missing open, high or low is drawn flat at the close.
  */
 export function mergeCandles(older, recent) {
   const byDay = new Map();
-  for (const c of [...(Array.isArray(older) ? older : []), ...(Array.isArray(recent) ? recent : [])]) {
+  for (const c of [...(Array.isArray(recent) ? recent : []), ...(Array.isArray(older) ? older : [])]) {
     const date = dayOf(c?.date);
     if (!date || !positive(c.close)) continue;
     const open = positive(c.open) ? c.open : c.close;
