@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Comprehension-round scorer (#718, epic E11): a results table → pass/fail per tip and the rewrite list.
 
-Follows docs/product/education/comprehension-test.md. Reads a CSV or JSON table, one row
-per participant and tip key:
+Follows docs/product/education/comprehension-test.md. Reads a CSV or JSON table in one of two
+shapes. The score sheet of a round (comprehension-sheet.csv, one row per participant and task,
+columns in comprehension_sheet.py) gives the protocol's pass bar and the result per tip.
+The other shape is one row per participant and tip key:
 
     participant  P01, P02… (a code, never a name)
     key          a tip key of docs/product/education/tips.json or a glossary term
@@ -10,6 +12,7 @@ per participant and tip key:
     seconds      optional, whole seconds to the answer
     round        round id, e.g. 2026-R1
 
+    python3 scripts/product/comprehension_score.py data/product/comprehension/2026-R1/sheet.csv
     python3 scripts/product/comprehension_score.py data/product/comprehension/results.csv
     python3 scripts/product/comprehension_score.py results.json --round 2026-R2 -json
 
@@ -23,8 +26,10 @@ import argparse
 import csv
 import json
 import os
-import re
 import sys
+
+import comprehension_sheet as sheet
+from comprehension_sheet import CODE, ScoreError
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PRIVATE_DIR = os.path.join(REPO, "data", "product", "comprehension")
@@ -40,12 +45,7 @@ PASS, FAIL, TOO_FEW = "pass", "fail", "not enough people"
 ANSWERS = ("correct", "partly", "wrong")
 COLUMNS = ("participant", "key", "answer", "seconds", "round")
 REQUIRED = ("participant", "key", "answer", "round")
-CODE = re.compile(r"^P\d{2,}$")  # same participant-code rule as the survey tally (P01…)
 FLAT_PCT = 0.05  # a change smaller than this is flat
-
-
-class ScoreError(ValueError):
-    """The table cannot be scored as given."""
 
 
 # --- input --------------------------------------------------------------------
@@ -73,24 +73,35 @@ def read_table(path):
         reader = csv.DictReader(f)
         if reader.fieldnames is None:
             raise ScoreError(f"{path}: the table is empty")
-        unknown_cols = [c for c in reader.fieldnames if c is None or c.strip() not in COLUMNS]
-        if unknown_cols:
-            raise ScoreError(_unknown_columns(unknown_cols))
-        return [{c.strip(): (v or "").strip() for c, v in r.items() if c is not None} for r in reader]
+        names = [c.strip() for c in reader.fieldnames]
+        allowed = sheet.SHEET_COLUMNS if is_sheet(names) else COLUMNS
+        _check_columns(names, allowed)
+        rows = list(reader)
+    if any(None in r for r in rows):  # a row with more cells than the header
+        raise ScoreError(_unknown_columns([], allowed))
+    return [{c.strip(): (v or "").strip() for c, v in r.items()} for r in rows]
 
 
-def _unknown_columns(cols):
-    named = ", ".join(repr(c) for c in cols if c is not None) or "an unnamed extra column"
-    return (f"unknown column {named}: only {', '.join(COLUMNS)} are read "
+def is_sheet(columns):
+    """A score sheet (one row per task) rather than one row per tip key."""
+    return "task" in columns
+
+
+def _check_columns(names, allowed):
+    unknown = [c for c in names if c not in allowed]
+    if unknown:
+        raise ScoreError(_unknown_columns(unknown, allowed))
+
+
+def _unknown_columns(cols, allowed):
+    named = ", ".join(repr(c) for c in cols) or "an unnamed extra column"
+    return (f"unknown column {named}: only {', '.join(allowed)} are read "
             "(no names, e-mails or free text) — nothing was written")
 
 
 def validate(rows, keys):
     """Checks every row; returns clean rows {participant, key, answer, seconds, round}."""
-    seen_cols = {c for r in rows for c in r}
-    unknown_cols = sorted(seen_cols - set(COLUMNS))
-    if unknown_cols:
-        raise ScoreError(_unknown_columns(unknown_cols))
+    _check_columns(sorted({c for r in rows for c in r}), COLUMNS)
     if not rows:
         raise ScoreError("the table has no rows")
     clean, seen = [], set()
@@ -185,6 +196,18 @@ def build_report(rows, keys, round_id=None, bar_pct=PASS_BAR_PCT):
     }
 
 
+def sheet_report(rows, keys, tasks, round_id=None):
+    """A score sheet's report: the result per tip, plus the protocol's pass bar under "pass_bar"."""
+    _check_columns(sorted({c for r in rows for c in r}), sheet.SHEET_COLUMNS)
+    clean = sheet.validate_sheet(rows, tasks)
+    unknown = sorted({k for t in tasks.values() for k in t["keys"]} - set(keys))
+    if unknown:
+        raise ScoreError(f"the protocol names unknown keys {', '.join(unknown)}: not in tips.json or the glossary")
+    rep = build_report(sheet.tip_rows(clean, tasks), keys, round_id)
+    rep["pass_bar"] = sheet.pass_bar([r for r in clean if r["round"] == rep["round"]], rep["pass_bar_pct"])
+    return rep
+
+
 # --- output -------------------------------------------------------------------
 
 def _p(v):
@@ -201,6 +224,8 @@ def render_markdown(rep):
     out = [f"# Comprehension round {rep['round']}", "",
            f"Pass bar: {rep['pass_bar_pct']} % correct (an assumption to confirm after the first round); "
            f"under {rep['min_participants']} people a tip is \"{TOO_FEW}\" and counts as neither pass nor fail.", ""]
+    if "pass_bar" in rep:
+        out += [sheet.render_pass_bar(rep["pass_bar"], rep["pass_bar_pct"]), "## Per tip", ""]
     out += [f"Passed {rep['passed']} · failed {rep['failed']} · {TOO_FEW} {rep['not_enough_people']}", ""]
     head = "| Tip | People | Correct | Result |"
     rule = "|---|---|---|---|"
@@ -233,14 +258,18 @@ def check_out_dir(path, private_dir=PRIVATE_DIR):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Score a comprehension round (pass/fail per tip, the rewrite list).")
-    ap.add_argument("table", help="CSV or JSON results table")
+    ap.add_argument("table", help="CSV or JSON: a round's score sheet, or a results table per tip key")
     ap.add_argument("--round", help="round id to score (default: the latest in the table)")
     ap.add_argument("--out-dir", help="where score.md and score.json go (default data/product/comprehension/<round>)")
     ap.add_argument("-json", action="store_true", help="print JSON instead of markdown")
     args = ap.parse_args(argv)
     try:
         keys = known_keys()
-        rep = build_report(validate(read_table(args.table), keys), keys, args.round)
+        rows = read_table(args.table)
+        if any(is_sheet(r) for r in rows):
+            rep = sheet_report(rows, keys, sheet.read_tasks(), args.round)
+        else:
+            rep = build_report(validate(rows, keys), keys, args.round)
         out_dir = check_out_dir(args.out_dir or os.path.join(PRIVATE_DIR, rep["round"]))
     except (ScoreError, OSError, json.JSONDecodeError, csv.Error) as e:
         print(f"comprehension_score: {e}", file=sys.stderr)

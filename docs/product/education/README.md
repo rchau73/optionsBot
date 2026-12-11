@@ -5,7 +5,9 @@ Index of the education material.
   - `tests/education_screens_test.go` fails, naming it, on a menu page, video, risk note, event or empty-state panel the spec does not place.
 - `video-storyboards.md`: the how-to videos, one `video.<id>` section each.
 - `comprehension-test.md`: the protocol that measures whether the tips and videos work.
-  - `comprehension-example.csv` is a synthetic results table; `scripts/product/comprehension_score.py` scores a round from one (how: `comprehension-test.md` section 6a, #718).
+  - `comprehension-run-sheet.md` (#1048): how to run a round, starting with `scripts/usability_round.sh comprehension`; its prompts are the protocol's word for word.
+  - `comprehension-sheet.csv` is the score sheet to copy, `comprehension-sheet-example.csv` a synthetic filled one; `scripts/product/comprehension_score.py` scores it (how: `comprehension-test.md` section 6a).
+  - `comprehension-example.csv` is a synthetic table per tip key, the script's other input (#718).
 - `empty-states.md`: the copy of every monitor panel with no data.
 - `tips.json`: a plain-words tip for every tunable setting (#492): meaning, unit, what raising it does to risk and to income, a video id where one fits.
   - Core-policy settings say a change needs the product owner.

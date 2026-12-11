@@ -208,7 +208,7 @@ func TestUsabilityRound_HedgedScenario(t *testing.T) {
 	printed := waitForText(t, out, "Sign in:")
 	waitForText(t, f.log, "demo -addr 127.0.0.1:")
 	waitForText(t, f.log, "-scenario hedged")
-	for _, want := range []string{"Scenario:  hedged", "Demo API:  http://127.0.0.1:", "Monitor:   http://localhost:", "(user moderator, password ", "default, mixed, drawdown, hedged or frozen"} {
+	for _, want := range []string{"Scenario:  hedged", "Demo API:  http://127.0.0.1:", "Monitor:   http://localhost:", "(user moderator, password ", "default, mixed, drawdown, hedged, frozen or comprehension"} {
 		if !strings.Contains(printed, want) {
 			t.Errorf("output does not contain %q:\n%s", want, printed)
 		}
@@ -227,6 +227,45 @@ func TestUsabilityRound_HedgedScenario(t *testing.T) {
 	}
 	if strings.Contains(after, "unknown scenario") {
 		t.Errorf("a scenario was refused:\n%s", after)
+	}
+	stdin.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("the round did not end cleanly: %v", err)
+	}
+}
+
+// Scenario: start a round (#1048) — one command starts the comprehension
+// demo, writes the printable tip sheet and names the run sheet.
+func TestUsabilityRound_ComprehensionScenarioWritesTheTipSheet(t *testing.T) {
+	f := newRoundFixture(t)
+	writeExecutable(t, filepath.Join(f.root, "bin", "python3"), `echo "python3 $*" >> "$ROUND_LOG"
+`)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "bash", filepath.Join(f.root, "scripts/usability_round.sh"), "comprehension")
+	cmd.Env = f.env
+	out := filepath.Join(f.root, "out.txt")
+	sink, err := os.Create(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sink.Close()
+	cmd.Stdout, cmd.Stderr = sink, sink
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	printed := waitForText(t, out, "Run sheet:")
+	waitForText(t, f.log, "-scenario comprehension")
+	waitForText(t, f.log, "python3 scripts/product/comprehension_tipsheet.py --out data/product/comprehension/tip-sheet.md")
+	for _, want := range []string{"Scenario:  comprehension", "Tip sheet: data/product/comprehension/tip-sheet.md",
+		"Run sheet: docs/product/education/comprehension-run-sheet.md"} {
+		if !strings.Contains(printed, want) {
+			t.Errorf("output does not contain %q:\n%s", want, printed)
+		}
 	}
 	stdin.Close()
 	if err := cmd.Wait(); err != nil {
