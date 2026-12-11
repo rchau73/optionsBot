@@ -62,7 +62,8 @@ The UI story for `last-trade-detail` first checks that Activity shows those numb
 
 ## 5. Screens at 360 px
 
-Every screen below keeps one column, no sideways scroll, text of 12 px or more and controls of 44 px.
+Every screen below keeps one column, no sideways scroll and controls of 44 px.
+New text is 12 px or more; existing chart labels keep their size and stay a baseline finding.
 A stale bot keeps today's rule: the warning with the figures' age comes first and the cards are dimmed, never hidden.
 
 ### Screen A: monitor server unreachable (first slice)
@@ -150,10 +151,32 @@ Solid and dashed lines are explained in words under the chart.
 | Loading or no candles yet | the chart's own "Candles unknown" message |
 | No gamma reading yet | screen B's line |
 | Stale | the card dims and shows the figures' age |
-| Error (bot not answering) | today's first-day panel only |
+| Error (bot not answering) | today's alert ("Summary unavailable: … The {coin} bot is not answering"); no first-day panel and no chart |
 | Monitor unreachable | screen A |
 
 **Keyboard and screen reader:** the steps stay first in reading and Tab order; the level buttons follow, 44 px, with `aria-pressed`.
+
+### Screen F: another bot in trouble (only if question 2 is yes)
+
+**What changes:** a warning that names each bot, other than the one shown, whose header would show a warning chip.
+**Where:** one box under the header, above everything else, also over the first-day panel and the shown bot's own alert.
+The shown bot keeps today's chips in the header, and the coin switch is how to open the other bot.
+
+| State of the other bot | What the box says |
+|---|---|
+| Halted | "ETH is halted: the kill switch fired." |
+| Offline | "ETH is offline: it is not answering." |
+| Stale | "ETH is stale: no update in the last seconds." |
+| Loop stalled | "ETH: its trading loop has stalled." |
+| IM over limit | "ETH: its initial margin (IM) is over the limit." |
+| One bot with two troubles | only the first that applies, in the order above |
+| More than one bot in trouble | one sentence per bot in the same box, halted bots first |
+| Loading, no trouble, or only one bot set up | no box; it never says that all is well |
+| Monitor unreachable | screen A |
+
+**Keyboard and screen reader:** the box is a `role="alert"`, announced when it appears or its words change, not on every refresh.
+The words name the coin and the trouble, so nothing depends on colour.
+There is nothing new to press, so focus does not move.
 
 ## 6. Touch sizes
 
@@ -194,6 +217,7 @@ Ready to post on the E12 epic with the label `prototype:review`; only a person a
 - **Screens to prototype**, each at 360 px, on testnet sample data:
   1. Monitor server unreachable (A).
   2. Overview with the regime line (B) and the break-even lines (C), in profit and with one strangle past a break-even.
+     If question 2 is yes, also with the other bot's warning (F): one bot halted, then two bots in trouble, one offline and one stale.
   3. Overview with the P&L chart (D).
   4. A new bot's first day with its chart (E).
   5. Header, menu bar and Activity filters at the new touch sizes.
@@ -210,7 +234,7 @@ Ready to post on the E12 epic with the label `prototype:review`; only a person a
 1. **The three accepted omissions** (the month's close count, the dollar totals, the net delta tip): leave them out on a phone?
    Recommendation: yes.
 2. **Another bot in trouble:** a kill switch fired, or a bot offline, on the coin not shown is invisible on the phone overview.
-   Add one warning line under the header, naming the coin?
+   Add one warning box under the header, naming the coin (screen F)?
    Recommendation: yes, as story 3; it is a risk, although the inventory counts it as "elsewhere".
 3. **P&L chart:** open on the overview, or folded behind a button to save data and height?
    Recommendation: open.
@@ -225,7 +249,7 @@ Each goes to Ready only after the prototype is approved (`prototype:approved` on
 
 1. **Unreachable and loading states** on the phone overview (screen A).
 2. **GEX age and break-even distance** (screens B's age and C); the first slice ends here, with 0 risk items missing.
-3. **Warnings from the other bot** on the phone overview, if question 2 is yes.
+3. **Warnings from the other bot** on the phone overview (screen F), if question 2 is yes.
 4. **Touch sizes** and 16 px fields (#944).
 5. **Focus colour and dialog focus** (#977).
 6. **Contrast tokens**, removing each fixed pair from `KNOWN_FINDINGS`.

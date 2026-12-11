@@ -30,7 +30,12 @@ func missingOnPhone(t *testing.T) [][]string {
 		t.Fatalf("%s has no \"Missing on a phone\" section", phoneParitySheet)
 	}
 	section, _, _ := strings.Cut(after, "\n## ")
-	return missingItemRow.FindAllStringSubmatch(section, -1)
+	rows := missingItemRow.FindAllStringSubmatch(section, -1)
+	// No row means the sheet's format changed: the checks would pass on nothing.
+	if len(rows) == 0 {
+		t.Fatalf("%s: no item row read under \"Missing on a phone\"", phoneParitySheet)
+	}
+	return rows
 }
 
 // Scenario: every missing item is decided.
