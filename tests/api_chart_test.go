@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"optionsbot/internal/api"
+	"optionsbot/internal/hedge"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/strategy"
 )
@@ -43,7 +44,11 @@ func TestAPIChart_CandlesAndHedgeTrades(t *testing.T) {
 	l := orders.NewWriterLogger(&b, 0)
 	at := time.Date(2026, 12, 9, 3, 23, 0, 0, time.UTC)
 	l.LogHedge(orders.HedgeRecord{Timestamp: at, Change: orders.HedgeFill, Side: "sell", AmountUSD: 11670}) // an IOC with no match
-	l.LogHedge(orders.HedgeRecord{Timestamp: at, Change: orders.HedgeFill, Side: "sell", AmountUSD: 11640, FilledUSD: 11640, Price: 46939.5})
+	l.LogHedge(orders.HedgeRecord{Timestamp: at, Change: orders.HedgeFill, Side: "sell", AmountUSD: 11640, FilledUSD: 11640, Price: 46939.5, Method: hedge.MethodBreakout})
+	// The delta method's re-hedges are left out: the chart draws the breakout's
+	// trades only — one tagged, one from before the tag (read from its detail).
+	l.LogHedge(orders.HedgeRecord{Timestamp: at.Add(-time.Hour), Change: orders.HedgeFill, Side: "buy", FilledUSD: 2000, Price: 47000, Method: hedge.MethodDelta})
+	l.LogHedge(orders.HedgeRecord{Timestamp: at.Add(-2 * time.Hour), Change: orders.HedgeClosed, Side: "sell", FilledUSD: 2250, Price: 59373, Detail: "futures hedge stands down: the book holds calls only"})
 	candles := []strategy.Candle{{Date: "2026-12-08", Open: 1, High: 2, Low: 1, Close: 2}}
 	out := getChart(t, api.New(staticView{summaryView(at)}, l, api.WithChart(chartStub{candles: candles})).Handler())
 

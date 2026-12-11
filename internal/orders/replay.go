@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"math"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -77,8 +78,22 @@ type PerpFill struct {
 	// Change, Instrument and RealisedCoin are the line's own, for the
 	// summary's last action (#794): RealisedCoin is a close's P&L net of the fee.
 	Change       string  `json:"change"` // HedgeFill | HedgeClosed
+	Method       string  `json:"method"` // the hedge method that traded it: delta | breakout (PerpMethod)
 	Instrument   string  `json:"instrument,omitempty"`
 	RealisedCoin float64 `json:"realised_coin,omitempty"`
+}
+
+// PerpMethod is the hedge method behind r: its own Method, else (a line
+// written before the field) "breakout" when its detail is the breakout
+// signal's, otherwise "delta", the only method before it.
+func PerpMethod(r HedgeRecord) string {
+	if r.Method != "" {
+		return r.Method
+	}
+	if strings.HasPrefix(r.Detail, "breakout signal") {
+		return "breakout"
+	}
+	return "delta"
 }
 
 // perpFillOf is r as a fill; ok is false for a line that moved nothing (a
@@ -89,7 +104,7 @@ func perpFillOf(r HedgeRecord) (PerpFill, bool) {
 	}
 	return PerpFill{At: r.Timestamp, Side: r.Side, FilledUSD: r.FilledUSD, Price: r.Price,
 		FeeCoin: r.FeeCoin, FundingCoin: r.FundingCoin, Spot: r.Market.Spot,
-		Change: r.Change, Instrument: r.Instrument, RealisedCoin: r.RealisedCoin}, true
+		Change: r.Change, Method: PerpMethod(r), Instrument: r.Instrument, RealisedCoin: r.RealisedCoin}, true
 }
 
 func tradeOf(seq uint64, rec OrderLog) (Trade, bool) {
