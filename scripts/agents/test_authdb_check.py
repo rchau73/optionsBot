@@ -110,12 +110,14 @@ class AuthDbCheckTest(unittest.TestCase):
         """Review of #1057: the volume lost, the monitor starts on an empty file and its first admin gets id 1
         again — another account (another name, or the same name created anew), so the old admin is gone."""
         prev = self.copy("prev/auth.db")
+        pcon = sqlite3.connect(prev)
+        old = pcon.execute("SELECT username FROM users WHERE id = 1").fetchone()[0]
+        pcon.close()
         for name, username, created in (("another name", "drill-other", 1796083200), ("same name, new account", None, 1796169600)):
             with self.subTest(name):
                 db = self.copy(f"{name}/auth.db")
                 self.edit(db, "DELETE FROM users", "DELETE FROM sqlite_sequence")
                 con = sqlite3.connect(db)
-                old = sqlite3.connect(prev).execute("SELECT username FROM users WHERE id = 1").fetchone()[0]
                 con.execute("INSERT INTO users (id, username, password_hash, role, created_at, updated_at) VALUES (1, ?, 'h', 'admin', ?, ?)",
                             (username or old, created, created))
                 con.commit()
