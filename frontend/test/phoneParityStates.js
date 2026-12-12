@@ -111,6 +111,32 @@ const HEDGE = {
   benchmark: { real_pnl_coin: -0.0012 },
 };
 
+/**
+ * The breakout hedge (#1072): long since its last signal, its candles read a
+ * minute ago, signals on the shared demo candles (2026-09-11 to 2026-11-10) so
+ * the price chart draws its arrows and labels (and offers the Signals pill).
+ */
+const BREAKOUT_HEDGE = {
+  ...HEDGE,
+  method: "breakout",
+  perp_usd: 5000,
+  perp_avg_price: 98500,
+  breakout_read_at: ago(60),
+  breakout: {
+    days: 60,
+    side: 1,
+    since: "2026-10-30T00:00:00Z",
+    entry_price: 98500,
+    emergency_price: 92000,
+    resistance: 104500,
+    support: 96200,
+    signals: [
+      { date: "2026-10-05T00:00:00Z", side: -1, event: "open", price: 99100, stop: 104000 },
+      { date: "2026-10-30T00:00:00Z", side: 1, event: "flip", price: 98500, stop: 96000 },
+    ],
+  },
+};
+
 /** One bot of the demo's data (cmd/monitor-demo; "default" is the usability kit's baseline), with a payoff and times of now. */
 function demoBot(scenario) {
   const served = DEMO[scenario];
@@ -139,6 +165,7 @@ export const STATES = {
   "demo mixed": () => state([demoBot("mixed")]),
   "demo drawdown": () => state([demoBot("drawdown")]),
   "demo hedged": () => state([demoBot("hedged")]),
+  "breakout hedge": () => state([{ ...fullBot(), hedge: BREAKOUT_HEDGE }]),
   halted: () => state([halted()]),
   frozen: () => state([frozen()]),
   "held back": () => state([oneLegged(fullBot())]),

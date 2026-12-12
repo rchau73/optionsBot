@@ -52,6 +52,7 @@ Folder notes for `CLAUDE.md`; UI/UX documentation lives in `frontend/README.md` 
 - **Content states and the WebKit pass** (#1018, epic E12), report-only: the same run measures `CONTENT_STATES` (`e2e/phoneStates.js`, alphabetical; setup in `e2e/contentStates.js` `STATE_SETUP`) at 360 and 390 px into `content_states` of `docs/responsive-measured.json`, never compared.
   The assistant's replies are `e2e/assistantFixture.js`, the USDC bot is a third demo (`cmd/monitor-demo -underlying SOL`) answered in the browser only (`BOT_APIS` stays BTC and ETH); a state that does not show is listed in `not_rendered` with its reason.
   A new state gets its `CONTENT_STATES` row and `STATE_SETUP` entry (`__tests__/phone-states.test.js` fails otherwise).
+  `overview-price-chart` (#1072) answers a breakout hedge in the browser (`e2e/chartFixture.js`) and adds `chart`: drawn text size from `lib/chartSizes.js`, fit, controls, signal label overlaps, the readout by touch.
   `npm run test:phone:webkit` (`PHONE_WEBKIT=1`, local only) runs every page and state in WebKit into `e2e/webkit-report.json`; only an unanswered `/api` write fails it.
   Both passes open a page with `openPage` (`e2e/pageTargets.js`); every action of a state is bounded by `ACTION_TIMEOUT`, so a missing control lands in `not_rendered`.
 - **Polling pauses while hidden** (#1029, epic E12): every poller goes through `pollWhileVisible` (`lib/poll.js`): nothing is read while the page is hidden, a read at once on return; a new poller uses it, never its own `setTimeout` loop.

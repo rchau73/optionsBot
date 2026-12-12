@@ -333,6 +333,59 @@ export function measureDialog(self = false) {
 }
 
 /**
+ * The Overview's price chart (#1072), the <figure> at `selector`: its box
+ * against the viewport, its frame's own overflow, the canvas pane (the widest
+ * canvas the chart library drew: the candles' area, without the price axis),
+ * the device scale, every visible button and link of the figure with its box
+ * and group, the corner readout's text (the frame's aria-hidden child), and
+ * how wide each of `labels` is drawn at `fontPx` in the library's default font
+ * (a canvas text cannot be read back from the page). null when no such figure.
+ */
+export function measureChart({ selector, labels = [], fontPx = 11 }) {
+  const fig = document.querySelector(selector);
+  if (!fig) return null;
+  const text = (el) => (el?.innerText ?? el?.textContent ?? "").replace(/\s+/g, " ").trim();
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height };
+  };
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return false;
+    const s = getComputedStyle(el);
+    return s.visibility !== "hidden" && s.display !== "none";
+  };
+  const frame = fig.querySelector('[data-testid="price-chart-frame"]');
+  const canvases = frame ? [...frame.querySelectorAll("canvas")].filter(visible).map(box) : [];
+  const pane = canvases.reduce((best, c) => (!best || c.width > best.width ? c : best), null);
+  const readout = frame ? [...frame.children].find((c) => c.getAttribute("aria-hidden") === "true") : null;
+  let ctx = null;
+  try {
+    ctx = document.createElement("canvas").getContext("2d");
+  } catch {
+    ctx = null; // a page without canvas text (jsdom): widths unknown, 0
+  }
+  if (ctx) ctx.font = `${fontPx}px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif`;
+  return {
+    viewport: document.documentElement.clientWidth,
+    candles: Number(fig.getAttribute("data-candles")) || 0,
+    figure: box(fig),
+    frame: frame ? { ...box(frame), overflow_px: frame.scrollWidth - frame.clientWidth } : null,
+    pane,
+    dpr: window.devicePixelRatio || 1,
+    controls: [...fig.querySelectorAll("button, a[href]")].filter(visible).map((el) => ({
+      group: el.closest("[role=group]")?.getAttribute("aria-label") ?? "",
+      label: el.getAttribute("aria-label") || text(el),
+      pressed: el.getAttribute("aria-pressed") === "true",
+      width: el.getBoundingClientRect().width,
+      height: el.getBoundingClientRect().height,
+    })),
+    readout: readout ? text(readout) : "",
+    label_widths: labels.map((l) => (ctx ? ctx.measureText(l).width : 0)),
+  };
+}
+
+/**
  * The form fields a person types or picks in (#1018): every visible text
  * input, select and textarea with its computed font size — iOS Safari zooms
  * the page when one under 16 px gets focus. Checkboxes, radios, buttons and

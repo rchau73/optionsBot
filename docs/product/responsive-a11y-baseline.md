@@ -94,7 +94,7 @@ Not measured, with the reason:
 ### Content states and the WebKit pass (#1018)
 
 The pages above are measured as the demo leaves them, so some screens a person sees were measured only empty.
-Since #1018 the same run measures ten content states at 360 × 800 and 390 × 844, report-only, under `content_states` of `frontend/docs/responsive-measured.json` (`frontend/docs/testing.md` "Content states"):
+Since #1018 the same run measures ten content states (eleven since #1072, the price chart below) at 360 × 800 and 390 × 844, report-only, under `content_states` of `frontend/docs/responsive-measured.json` (`frontend/docs/testing.md` "Content states"):
 the assistant panel with an answer and its source chips, a report's request check, a draft request card, My requests and the NPS card (replies answered in the browser, no model call);
 How it works with the BTC bot chosen; and a USDC-settled bot (`cmd/monitor-demo -underlying SOL`) on the phone overview, Positions, Income and Worst case.
 Each is checked for page overflow, controls under 44 px, form fields under 16 px (iOS zooms on focus) and clipped text; screen-reader-only text, clipped on purpose, is not counted.
@@ -106,6 +106,21 @@ First reviewed run: 2026-12-07, demo data, Chromium; all ten rendered (none in `
 
 No state overflows the page, has a control under 44 px or clips text, at either width; How it works' pictures and the four USDC screens have no finding.
 Small text (`small_text`, chart labels at their drawn size) is not one of the four findings, so How it works' in-picture labels (9–10 px in the source) are still not measured at their drawn size: a follow-up.
+
+### The Overview's price chart on a phone (#1072)
+
+The phone overview's price chart is a canvas (TradingView's Lightweight Charts), so the SVG text measure above never saw it.
+Since #1072 it is the content state `overview-price-chart`, measured at 360 × 800 and 390 × 844 with a breakout hedge answered in the browser (five signals on the demo's candles, `frontend/e2e/chartFixture.js`), under `content_states.states.overview-price-chart.chart` (`frontend/docs/testing.md` "Content states").
+First reviewed run: 2026-12-12, demo data, Chromium; the state rendered, the baseline's pages and dialogs unchanged.
+
+| # | Finding | Measured | Screens affected | What the fix needs (the designer's decision) | Owner |
+|---|---|---|---|---|---|
+| 1 | The candle readout (top-left corner: a day's open, high, low and close) cannot be reached by a tap or a drag: a tap leaves it on the last candle, a drag pans the chart; only a long press shows another day, and nothing on screen says so | `readout` at 360 px: tap no, drag no, long press yes; `ohlc_by_touch` no | 1: Overview (phone), each coin's chart | how a thumb reads a day: a tap-to-read readout (a tap picks the candle, a second tap or Reset clears it), or a visible "press and hold to read a day" hint, or both | designer, then developer |
+| 2 | Signal labels overlap: the 3M view gives about 3.6 px a day at 360 px, and a label with its stop ("Long · stop 96.0k") is far wider than that, so labels on the same side of signals up to about a month apart run into each other | `signal_labels` (estimated from the bar spacing): 2 overlapping pairs of 5 at 360 px (76 px and 1 px), 1 at 390 px (72 px) | 1: Overview (phone), with the breakout hedge on | what a signal says on a phone: the arrow alone with its words in the readout, only the latest signal labelled, or a shorter default range on a phone | designer |
+| 3 | The chart's canvas text at 11 px: axis prices and dates, line names and signal labels | `drawn_text`: 11 CSS px (`CHART_FONT_PX`), device scale 1 in the run, under the 12 px bar | 1: Overview (phone), each coin's chart | as #4 above: a smallest type size of 12 px for chart labels, here one constant for the whole canvas | designer |
+
+What passes: the chart fits both widths with no horizontal overflow (310 px wide at 360, 340 at 390; candles' pane 238 and 268 px), and all 16 of its controls (range buttons, Reset view, Expand, the layer pills, the TradingView link) are 44 px tall and at least 44 px wide.
+The phone parity sheet lists the readout and the signal labels as on the phone overview, with these notes (`chart-readout`, `chart-signals`).
 
 **The WebKit pass** (`npm run test:phone:webkit`, a local run, not in CI) measures every page and these states in WebKit, iPhone Safari's engine, into `frontend/e2e/webkit-report.json`, apart from Chromium's figures.
 It has not had a reviewed run yet: the WebKit browser is not installed where this story was built, so its time and findings are to be added here by the first person who runs it.

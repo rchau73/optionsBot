@@ -78,7 +78,8 @@ export function unmapped(root, items = ITEMS) {
 
 // --- the inventory ---------------------------------------------------------------
 
-const onScreen = (shows) => ({ status: "on_screen", shows });
+/** note: how it is on the phone when that differs from the desktop (a gesture, a size), else null. */
+const onScreen = (shows, note = null) => ({ status: "on_screen", shows, note });
 /** page: a key of the test's PAGES; taps: from the phone overview, the in-page ones included. */
 const elsewhere = (page, taps, shows, note = null) => ({ status: "elsewhere", page, taps, shows, note });
 /** shows: finds the item if the phone overview ever gains it. */
@@ -101,6 +102,8 @@ const traded = Object.keys(STATES).filter((s) => s !== "first day");
  */
 /** The candles the bot band's price chart holds (its data-candles), 0 without a chart. */
 const chartCandles = (d) => Number(d.one("[data-testid^='price-chart-']")?.getAttribute("data-candles") ?? 0);
+/** The price chart's corner readout shows a candle's day, open, high, low and close (#1072). */
+const chartReadout = (d) => /\d{4}-\d{2}-\d{2}.*O \$[\d,]+ H \$[\d,]+ L \$[\d,]+ C \$[\d,]+/.test(d.one("[data-testid='price-chart-frame']")?.textContent ?? "");
 
 export const ITEMS = [
   // --- the header ---
@@ -190,8 +193,31 @@ export const ITEMS = [
   { id: "shed", name: "A side shed past the gamma flip", where: "Bot band badge (puts shed)", risk: true, states: ["put side shed"], desktop: (d) => d.has("puts shed"), phone: elsewhere("Details (pro)", 1, (d) => d.has(/GEX (anchor|shedding)/)) },
   { id: "gex-age", name: "How old the market's gamma reading (GEX) is", where: "Bot band badge", risk: true, desktop: (d) => d.has(/GEX (\d|unknown)/), phone: missing((d) => d.has(/GEX (\d|unknown)|GEX .* ago/), "show", "Without a fresh GEX the bot opens nothing; no phone page says how old the reading is.") },
   { id: "chart", name: "Price chart: daily candles, a year to scroll back through", where: "Bot band chart", states: traded, desktop: (d) => chartCandles(d) >= 2, phone: onScreen((d) => chartCandles(d) >= 2 && !d.has("Candles unknown")) },
-  { id: "chart-levels", name: "Show or hide the chart's layers (SMA9, SMA21, swing walls, flip band, sold strikes, breakout levels, hedge position, signals)", where: "Pills under the chart", covers: [["button", /^(SMA9|SMA21|Swing walls \(options\)|Flip ± shed band|Median flip \(bias\)|Sold strikes|Breakout levels \(hedge\)|Hedge position|Signals)$/]], states: traded, desktop: (d) => d.button(/^Swing walls \(options\)$/), phone: onScreen((d) => [/^SMA9$/, /^SMA21$/, /^Swing walls \(options\)$/, /^Flip ± shed band$/].every((re) => d.button(re))) },
+  { id: "chart-levels", name: "Show or hide the chart's layers (SMA9, SMA21, swing walls, flip band, sold strikes, breakout levels, hedge position, signals)", where: "Pills under the chart", covers: [["button", /^(SMA9|SMA21|Swing walls \(options\)|Flip ± shed band|Median flip \(bias\)|Sold strikes|Breakout levels \(hedge\)|Hedge position|(▲▼)?Signals)$/]], states: traded, desktop: (d) => d.button(/^Swing walls \(options\)$/), phone: onScreen((d) => [/^SMA9$/, /^SMA21$/, /^Swing walls \(options\)$/, /^Flip ± shed band$/].every((re) => d.button(re))) },
   { id: "chart-view", name: "Pick the chart's range (1M to All), reset the view or expand it to the whole window", where: "Buttons above the chart", covers: [["button", /^(1M|3M|6M|1Y|All|Reset view|Expand)$/], ["link", /^Chart by TradingView$/]], states: traded, desktop: (d) => d.button(/^Expand$/) && d.button(/^3M$/), phone: onScreen((d) => d.button(/^Expand$/) && d.button(/^3M$/)) },
+  {
+    id: "chart-readout",
+    name: "The figures of the candle under the pointer: its day, open, high, low and close",
+    where: "Top-left corner of the price chart, following the mouse",
+    states: traded,
+    desktop: chartReadout,
+    phone: onScreen(
+      chartReadout,
+      "The last candle's figures always show. Another candle's appear only after a long press, which nothing on screen tells; a tap does not, and a drag pans the chart (phone run at 360 px, content state overview-price-chart).",
+    ),
+  },
+  {
+    id: "chart-signals",
+    name: "The breakout hedge's signals on the price chart: Long ▲ and Short ▼ arrows, Stop and Exit dots, each with its label",
+    where: "Price chart, on the signal's candle (the Signals layer)",
+    states: ["breakout hedge"],
+    // The pill is offered only when a signal is drawn on a candle; its ▲▼ mark is hidden from a screen reader, not from textContent.
+    desktop: (d) => d.button(/^(▲▼)?Signals$/),
+    phone: onScreen(
+      (d) => d.button(/^(▲▼)?Signals$/),
+      "Drawn on the canvas at 11 px, under the 12 px bar. At 360 px the 3M view gives about 3.6 px a day, so labels on the same side of signals up to about a month apart overlap (2 pairs of the run's 5 signals at 360 px, 1 at 390 px; estimated from the bar spacing).",
+    ),
+  },
   { id: "bot-down", name: "The bot is down: nothing is shown until it answers", where: "Bot band alert and the tiles", risk: true, covers: [["alert", /bot is down/]], states: ["bot down"], desktop: (d) => d.alert(/bot is down/), phone: onScreen((d) => d.alert(/^Summary unavailable: connect ECONNREFUSED/)) },
 
   // --- the strangles ---
@@ -334,7 +360,7 @@ export function buildSheet(items = ITEMS, branches = WIDTH_BRANCHES) {
     "",
     "## On the phone overview",
     "",
-    ...table(["Item", "Risk", "On desktop"], of("on_screen").map((i) => [`${i.name} (\`${i.id}\`)`, risk(i), i.where])),
+    ...table(["Item", "Risk", "On desktop", "Note"], of("on_screen").map((i) => [`${i.name} (\`${i.id}\`)`, risk(i), i.where, i.phone.note ?? ""])),
     "",
     "## Other screens that differ by width",
     "",

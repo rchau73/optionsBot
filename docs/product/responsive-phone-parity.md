@@ -7,7 +7,7 @@ This sheet decides nothing: it is for the designer, and each fix waits for the a
 
 ## The metric
 
-- Desktop items: 60 (26 on the phone overview, 24 elsewhere, 10 missing).
+- Desktop items: 62 (28 on the phone overview, 24 elsewhere, 10 missing).
 - **Missing on a phone: 10**, of which **risk items: 2** (target after the prototype's stories: 0).
 - A risk item is one about a halt, something held back, margin, the worst case, direction, or stale or unread data.
 - Source: the inventory; owner: PM.
@@ -62,34 +62,36 @@ On another page; taps are counted from the phone overview, through its links or 
 
 ## On the phone overview
 
-| Item | Risk | On desktop |
-| --- | --- | --- |
-| Testnet or live money (`environment`) | yes | Header, each bot's chip |
-| The bot shown is stale or offline (`stale-offline`) | yes | Header chip |
-| The bot stopped checking exits and stop-losses (LOOP STALLED) (`loop-stalled`) | yes | Header chip |
-| Initial margin over its limit (`im-over`) | yes | Header chip |
-| Kill switch fired on the bot shown (`halted`) | yes | Red banner and HALTED chip |
-| Whether the bot trades normally (`bot-state`) | yes | Status line |
-| New trades are paused (`frozen`) | yes | Amber line under the status line |
-| Why it is not trading, with its Why? button (`idle`) | yes | Under the strangle rows |
-| Worst case: one very bad day, in coin, dollars and % of the account (`worst`) | yes | Tile: Worst case |
-| Net delta with the futures hedge (`net-delta-hedged`) | yes | Tile: Net delta |
-| The futures hedge's state, size and P&L, linking to its row (`hedge-line`) | yes | Line under the tiles |
-| The bot is down: nothing is shown until it answers (`bot-down`) | yes | Bot band alert and the tiles |
-| The monitor's name (`title`) | no | Header, top left |
-| The coin's price now (`spot`) | no | Header chip and each bot band |
-| Coins earned this month, net of fees (`month-coin`) | no | Tile: Coins earned this month |
-| This month's result in dollars (`month-usd`) | no | Footer of Coins earned this month |
-| Open positions' result now (not realised) (`open-coin`) | no | Tile: Open now |
-| Which coin each block is about (`band`) | no | Bot band heading |
-| Price chart: daily candles, a year to scroll back through (`chart`) | no | Bot band chart |
-| Show or hide the chart's layers (SMA9, SMA21, swing walls, flip band, sold strikes, breakout levels, hedge position, signals) (`chart-levels`) | no | Pills under the chart |
-| Pick the chart's range (1M to All), reset the view or expand it to the whole window (`chart-view`) | no | Buttons above the chart |
-| The last trade: when and why (`last-trade`) | no | Last trade line and its Why? |
-| The last trade's result, net of fees (`last-trade-result`) | no | Inside Why? |
-| Go to every action, explained (`all-actions`) | no | Link under the band |
-| Since you last looked: closes, result, worst case then and now, hide it (`since`) | no | Card under the bot bands |
-| A new bot's first day: what is done, what comes next, how it earns (`first-day`) | no | Bot band |
+| Item | Risk | On desktop | Note |
+| --- | --- | --- | --- |
+| Testnet or live money (`environment`) | yes | Header, each bot's chip |  |
+| The bot shown is stale or offline (`stale-offline`) | yes | Header chip |  |
+| The bot stopped checking exits and stop-losses (LOOP STALLED) (`loop-stalled`) | yes | Header chip |  |
+| Initial margin over its limit (`im-over`) | yes | Header chip |  |
+| Kill switch fired on the bot shown (`halted`) | yes | Red banner and HALTED chip |  |
+| Whether the bot trades normally (`bot-state`) | yes | Status line |  |
+| New trades are paused (`frozen`) | yes | Amber line under the status line |  |
+| Why it is not trading, with its Why? button (`idle`) | yes | Under the strangle rows |  |
+| Worst case: one very bad day, in coin, dollars and % of the account (`worst`) | yes | Tile: Worst case |  |
+| Net delta with the futures hedge (`net-delta-hedged`) | yes | Tile: Net delta |  |
+| The futures hedge's state, size and P&L, linking to its row (`hedge-line`) | yes | Line under the tiles |  |
+| The bot is down: nothing is shown until it answers (`bot-down`) | yes | Bot band alert and the tiles |  |
+| The monitor's name (`title`) | no | Header, top left |  |
+| The coin's price now (`spot`) | no | Header chip and each bot band |  |
+| Coins earned this month, net of fees (`month-coin`) | no | Tile: Coins earned this month |  |
+| This month's result in dollars (`month-usd`) | no | Footer of Coins earned this month |  |
+| Open positions' result now (not realised) (`open-coin`) | no | Tile: Open now |  |
+| Which coin each block is about (`band`) | no | Bot band heading |  |
+| Price chart: daily candles, a year to scroll back through (`chart`) | no | Bot band chart |  |
+| Show or hide the chart's layers (SMA9, SMA21, swing walls, flip band, sold strikes, breakout levels, hedge position, signals) (`chart-levels`) | no | Pills under the chart |  |
+| Pick the chart's range (1M to All), reset the view or expand it to the whole window (`chart-view`) | no | Buttons above the chart |  |
+| The figures of the candle under the pointer: its day, open, high, low and close (`chart-readout`) | no | Top-left corner of the price chart, following the mouse | The last candle's figures always show. Another candle's appear only after a long press, which nothing on screen tells; a tap does not, and a drag pans the chart (phone run at 360 px, content state overview-price-chart). |
+| The breakout hedge's signals on the price chart: Long ▲ and Short ▼ arrows, Stop and Exit dots, each with its label (`chart-signals`) | no | Price chart, on the signal's candle (the Signals layer) | Drawn on the canvas at 11 px, under the 12 px bar. At 360 px the 3M view gives about 3.6 px a day, so labels on the same side of signals up to about a month apart overlap (2 pairs of the run's 5 signals at 360 px, 1 at 390 px; estimated from the bar spacing). |
+| The last trade: when and why (`last-trade`) | no | Last trade line and its Why? |  |
+| The last trade's result, net of fees (`last-trade-result`) | no | Inside Why? |  |
+| Go to every action, explained (`all-actions`) | no | Link under the band |  |
+| Since you last looked: closes, result, worst case then and now, hide it (`since`) | no | Card under the bot bands |  |
+| A new bot's first day: what is done, what comes next, how it earns (`first-day`) | no | Bot band |  |
 
 ## Other screens that differ by width
 

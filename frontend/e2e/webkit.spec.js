@@ -45,7 +45,7 @@ test("WebKit pass: every page and content state at 360 and 390 px, report-only",
   guard.on = true; // nothing here sends a write the spec does not answer
   const screens = {};
   for (const target of viewportPages().filter((t) => !t.signedOut)) screens[target.name] = await measurePageTarget(page, target);
-  Object.assign(screens, await measureContentStates(page, { shots: SHOTS, prefix: "webkit-state-" }));
+  Object.assign(screens, await measureContentStates(page, { shots: SHOTS, prefix: "webkit-state-", guard }));
   // Sign in and Set a new password: what a signed-out person sees, in a fresh context.
   const { baseURL, colorScheme } = test.info().project.use;
   const signedOut = await browser.newContext({ baseURL, colorScheme });

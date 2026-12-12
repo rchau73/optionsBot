@@ -57,6 +57,15 @@ The list is `CONTENT_STATES` in `e2e/phoneStates.js`, in alphabetical order; how
 - How it works with the BTC bot chosen (`how-it-works-bot`, `/how-it-works?bot=btc`): its pictures and cards, which the menu page (a bot picker on demo data) does not show.
 - A USDC-settled bot (`usdc-overview`, `usdc-positions`, `usdc-income`, `usdc-worst-case`): a third demo bot, `cmd/monitor-demo -underlying SOL` on 127.0.0.1:18193, with every amount in USDC.
   The monitor stays wired to BTC and ETH only (`BOT_APIS`), so every other page is measured as before; while a USDC state is measured the browser is told the one bot is `sol` and its reads go to that demo (`PHONE_SOL_API`), GET only.
+- The phone overview's price chart with a breakout hedge (`overview-price-chart`, `/?bot=btc`, #1072): no demo scenario runs the breakout method, so the BTC bot's `GET /api/bots/btc/hedge` is answered in the browser with `e2e/chartFixture.js` (five signals on the demo's own last 60 days, counted back from the run's day; made-up levels near the demo's price), its switch refused.
+  The state shows once the chart's Signals pill is on screen (offered only when a signal is drawn on a candle).
+  Besides the four findings it writes `states.overview-price-chart.chart`:
+  - `widths.<360|390>` (`summariseChart`): the chart's width against the viewport, `fits` and `overflow_px` (past the viewport's edge or inside its frame), `drawn_text`, every button and link of the chart with its box and `under_44`, and `signal_labels`;
+  - `drawn_text`: a canvas is not an SVG and its text cannot be read back, so the size is the chart's own constant, `CHART_FONT_PX` in `lib/chartSizes.js` (the axis, line names and signal labels), against the 12 px bar and × the device scale;
+  - `signal_labels`: which labels on the same side of the candles share horizontal space, estimated from the bar spacing (the pane's width over the candles of the range shown plus the empty bars on the right) and each label's width as drawn at that size, keyed by its words and days back, no price;
+  - `readout` (`readoutByTouch`, at 360 px): a second browser context with touch on (the run's session, its own write guard feeding the run's) taps, drags and long-presses the candles, each on a fresh load, and reads the corner readout; `shows_by` says per gesture whether another candle's open, high, low and close appeared, `ohlc_by_touch` answers yes or no for a tap or a drag.
+    Drag and long press use Chromium's touch events (`Input.dispatchTouchEvent`); in WebKit only the tap is measured, the rest named in `not_measured`.
+    The readout's text, its prices, is not kept.
 Each state is measured for page overflow and its cause, controls under 44 px, form fields under 16 px (iOS zooms on focus; `measureFields` in `e2e/measure.js`) and clipped text (`measureResize`).
 The results go under `content_states` in `docs/responsive-measured.json`: `states.<name>.widths.<360|390>`, `screens_with` per finding kind, `ranked` (each finding by the number of screens it is on) and `not_rendered`.
 A state whose content never shows (its element, e.g. the draft card, not on screen within 20 s) is listed in `not_rendered` with the reason and has no figures: it is never counted as measured or clean.
@@ -64,7 +73,7 @@ Every click, fill, press and wait of a state is bounded by `ACTION_TIMEOUT` (20 
 Screenshots: `test-results/phone/state-<name>-<width>.png`.
 None of it is compared with `e2e/phone-baseline.json`: the baseline's pass and fail rules are unchanged, and a content state fails no run.
 The write guard covers the states too: any write to `/api` no route answers is refused and fails the run, as for the dialogs.
-`__tests__/phone-states.test.js` covers the summariser, the report, the field measure and the fixture in Jest.
+`__tests__/phone-states.test.js` covers the summariser, the report, the field measure, the chart measure and its summaries, and the fixtures in Jest.
 
 ### WebKit pass
 
