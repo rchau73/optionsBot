@@ -115,6 +115,13 @@ func TestStrategyChartCandles_OneReadPerDay(t *testing.T) {
 	if _, err := f.strat.ChartCandles(context.Background()); err == nil {
 		t.Fatal("no history: want the exchange's error")
 	}
+	// Run seeds the gamma history with its own read at startup: wait for it,
+	// so it is not counted as the chart's (a race that failed CI on #1064).
+	eventually(t, 2*time.Second, "Run's startup read", func() bool {
+		f.exch.mu.Lock()
+		defer f.exch.mu.Unlock()
+		return len(f.exch.dailyClosesFor) >= 2
+	})
 	yesterday := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
 	f.exch.mu.Lock()
 	f.exch.dailyCloses = []orders.DailyClose{{Date: yesterday, Open: 1, High: 2, Low: 1, Close: 2}}

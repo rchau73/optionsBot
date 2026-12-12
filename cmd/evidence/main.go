@@ -20,6 +20,14 @@
 //
 //	go run ./cmd/evidence -compare-direction -week 2026-W43
 //
+// -compare-hedge-only writes the hedge-only A/B side by side instead (#1061):
+// per coin, mvp's hedge only against stable's strangles + hedge, copied from
+// both clones' weekly reports (nothing recomputed), percentages only, with the
+// running total since 2026-W50 and each week left out named with its reason →
+// <stable>/data/evidence/hedge-only/<week>.md|json (docs/hedge-only-trial.md).
+//
+//	go run ./cmd/evidence -compare-hedge-only -week 2026-W51
+//
 // -track-record (#279) and -trend (#323) join the weekly reports already
 // written: the whole P&L history with one row per ISO week, and the weeks'
 // percentages side by side → <root>/data/evidence/track-record/ and trend/.
@@ -58,8 +66,9 @@ func main() {
 	equity := flag.Float64("equity", 0, "starting margin balance in the coin (one -bot only; default account.json of data/stress/<bot>)")
 	stressCmd := flag.String("stress-cmd", "go run ./cmd/stress", "command that runs cmd/stress, from the repository (none = skip the stress section)")
 	compare := flag.Bool("compare-direction", false, "the direction trial scorecard (#245): stable's bot (bias) vs mvp's (sma), live and replayed both ways on stable's books → <stable>/data/evidence/direction/<week>.md|.json")
-	stableRoot := flag.String("stable-root", "", "with -compare-direction: the stable clone (default ~/dev/go/optionsBot-env/stable)")
-	mvpRoot := flag.String("mvp-root", "", "with -compare-direction: the mvp clone (default ~/dev/go/optionsBot-env/mvp)")
+	compareHedgeOnly := flag.Bool("compare-hedge-only", false, "the hedge-only A/B (#1061): mvp hedge only vs stable strangles + hedge, per coin, from both clones' weekly reports, % only → <stable>/data/evidence/hedge-only/<week>.md|.json")
+	stableRoot := flag.String("stable-root", "", "with -compare-direction or -compare-hedge-only: the stable clone (default ~/dev/go/optionsBot-env/stable)")
+	mvpRoot := flag.String("mvp-root", "", "with -compare-direction or -compare-hedge-only: the mvp clone (default ~/dev/go/optionsBot-env/mvp)")
 	track := flag.Bool("track-record", false, "the track record (#279): the whole P&L history and one row per ISO week from the weekly reports → <root>/data/evidence/track-record/<bot>.md|.json")
 	trend := flag.Bool("trend", false, "the evidence trend (#323): the weekly reports week by week, percentages only → <root>/data/evidence/trend/<bot>.md|.json")
 	pack := flag.Bool("pack", false, "the evidence pack (#700): the track record, the trend and the latest weekly report's scoreboard, replay vs live and hedge trial as read → <root>/data/evidence/pack/<bot>.md|.json")
@@ -78,6 +87,13 @@ func main() {
 		}
 	}
 	if *track || *trend || *pack {
+		return
+	}
+	if *compareHedgeOnly {
+		if err := runCompareHedgeOnly(*stableRoot, *mvpRoot, *bots, *week); err != nil {
+			fmt.Fprintln(os.Stderr, "evidence:", err)
+			os.Exit(1)
+		}
 		return
 	}
 	if *compare {
@@ -213,6 +229,36 @@ func runCompare(stableRoot, mvpRoot, bots, week, from, to string) error {
 		return err
 	}
 	fmt.Printf("direction %s %s: %s, %s\n", bot, w.Label, md, js)
+	return nil
+}
+
+// runCompareHedgeOnly writes the hedge-only A/B of one ISO week.
+func runCompareHedgeOnly(stableRoot, mvpRoot, bots, week string) error {
+	if week == "" {
+		week = evidence.LastWeek(time.Now()).Label
+	}
+	w, err := evidence.ParseWeek(week)
+	if err != nil || w.Label != week {
+		return fmt.Errorf("-compare-hedge-only needs -week <YYYY-Www> (%q)", week)
+	}
+	if stableRoot, err = envRoot(stableRoot, "stable"); err != nil {
+		return err
+	}
+	if mvpRoot, err = envRoot(mvpRoot, "mvp"); err != nil {
+		return err
+	}
+	var names []string
+	for _, b := range strings.Split(bots, ",") {
+		if b = strings.ToLower(strings.TrimSpace(b)); b != "" {
+			names = append(names, b)
+		}
+	}
+	in := evidence.LoadHedgeOnlyAB(w.Label, names, mvpRoot, stableRoot, os.Stderr)
+	md, js := evidence.HedgeOnlyABOutPaths(stableRoot, w.Label)
+	if err := evidence.WriteHedgeOnlyAB(evidence.BuildHedgeOnlyAB(in), md, js); err != nil {
+		return err
+	}
+	fmt.Printf("hedge-only A/B %s: %s, %s\n", w.Label, md, js)
 	return nil
 }
 

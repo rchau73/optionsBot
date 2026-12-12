@@ -78,21 +78,22 @@ func WriteTrackMarkdown(w io.Writer, t TrackRecord) error {
 
 	p("## Weeks\n\nOne row per ISO week of the span, read from its weekly report; %% of the margin balance at that week's start. ")
 	p("\"%s\": no weekly report for the week (not recomputed). \"%s\": the report predates the field. \"unknown\": the report has no value (e.g. equity unknown).\n\n", NotReported, NotMeasured)
-	p("| Week | Net %s | Net %% | Net USD %% | Hold %% | Excess pp | Max DD %% | RoM live %% | RoM replay %% | Gap %s | Gap %% | Utilisation %% | Stops %% of buy-backs | Stops, delta exits, sheds | Days missing | Settings |\n", u, u)
-	p("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	p("| Week | Net %s | Net %% | Net USD %% | Hold %% | Excess pp | Max DD %% | RoM live %% | RoM replay %% | Gap %s | Gap %% | Utilisation %% | Stops %% of buy-backs | Stops, delta exits, sheds | Days missing | Settings | Hedge only |\n", u, u)
+	p("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, r := range t.Weeks {
 		if !r.Reported {
-			p("| %s | %s | | | | | | | | | | | | | | %s |\n", r.Week, NotReported, settingsCell(r))
+			p("| %s | %s | | | | | | | | | | | | | | %s | |\n", r.Week, NotReported, settingsCell(r))
 			continue
 		}
-		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %d | %s | %s |\n", r.Week,
+		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %d | %s | %s | %s |\n", r.Week,
 			coinCell(r.Net), cell(r, r.NetPct, ""), cell(r, r.NetUSDPct, "hold"), cell(r, r.HoldPct, "hold"), cell(r, r.ExcessPP, "hold"),
 			cell(r, r.MaxDDPct, ""), cell(r, r.ROMLivePct, "rom_live"), cell(r, r.ROMReplPct, "rom_replay"),
-			coinCellOr(r, r.Gap, "gap"), cell(r, r.GapPct, "gap"), unsignedCell(r, r.UtilPct, "utilisation"), unsignedCell(r, r.StopShare, "stop_share"), r.TailEvents, daysCell(r.MissingDays), settingsCell(r))
+			coinCellOr(r, r.Gap, "gap"), cell(r, r.GapPct, "gap"), unsignedCell(r, r.UtilPct, "utilisation"), unsignedCell(r, r.StopShare, "stop_share"), r.TailEvents, daysCell(r.MissingDays), settingsCell(r), hedgeOnlyCell(r))
 	}
 	p("\n")
 	writeSettingsNote(p, t.Settings, t.Counts, len(t.Weeks))
 	writeHedgeWeeksNote(p, t.Counts)
+	writeHedgeOnlyNote(p, t.Counts)
 	writeCounts(p, t.Counts, "net in "+amountWord(t.Bot, t.Unit))
 	writeUnreadable(p, t.Unreadable)
 
@@ -121,21 +122,22 @@ func WriteTrendMarkdown(w io.Writer, tr Trend) error {
 		p("**Weeks with no report:** %s (listed, never filled in).\n\n", strings.Join(missing, ", "))
 	}
 	p("\"%s\": the report predates the field. \"unknown\": the report has no value (e.g. equity unknown).\n\n", NotMeasured)
-	p("| Week | Net %% | Net USD %% | RoM live %% | RoM replay %% | Gap (replay − live) %% | Hold %% | Excess pp | Max DD %% | Utilisation %% | Stops %% of buy-backs | Stops, delta exits, sheds | Days missing | Settings |\n")
-	p("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	p("| Week | Net %% | Net USD %% | RoM live %% | RoM replay %% | Gap (replay − live) %% | Hold %% | Excess pp | Max DD %% | Utilisation %% | Stops %% of buy-backs | Stops, delta exits, sheds | Days missing | Settings | Hedge only |\n")
+	p("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, r := range tr.Weeks {
 		if !r.Reported {
-			p("| %s | %s | | | | | | | | | | | | %s |\n", r.Week, NotReported, settingsCell(r))
+			p("| %s | %s | | | | | | | | | | | | %s | |\n", r.Week, NotReported, settingsCell(r))
 			continue
 		}
-		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %d | %s | %s |\n", r.Week,
+		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %d | %s | %s | %s |\n", r.Week,
 			cell(r, r.NetPct, ""), cell(r, r.NetUSDPct, "hold"), cell(r, r.ROMLivePct, "rom_live"), cell(r, r.ROMReplPct, "rom_replay"),
 			cell(r, r.GapPct, "gap"), cell(r, r.HoldPct, "hold"), cell(r, r.ExcessPP, "hold"), cell(r, r.MaxDDPct, ""),
-			unsignedCell(r, r.UtilPct, "utilisation"), unsignedCell(r, r.StopShare, "stop_share"), r.TailEvents, daysCell(r.MissingDays), settingsCell(r))
+			unsignedCell(r, r.UtilPct, "utilisation"), unsignedCell(r, r.StopShare, "stop_share"), r.TailEvents, daysCell(r.MissingDays), settingsCell(r), hedgeOnlyCell(r))
 	}
 	p("\n")
 	writeSettingsNote(p, tr.Settings, tr.Counts, len(tr.Weeks))
 	writeHedgeWeeksNote(p, tr.Counts)
+	writeHedgeOnlyNote(p, tr.Counts)
 	writeCounts(p, tr.Counts, "net %")
 	writeUnreadable(p, tr.Unreadable)
 	_, err := io.WriteString(w, b.String())
@@ -177,6 +179,18 @@ func writeHedgeWeeksNote(p func(string, ...any), c Counts) {
 	p("Futures hedge: each week's figures are options + the hedge's perpetual when its report counted it. "+
 		"Reports produced before the hedge was counted (options only): %s. Hedge not rebuilt (options only, the hedge unknown): %s.\n\n",
 		list(c.HedgeBefore), list(c.HedgeNotRebuilt))
+}
+
+// writeHedgeOnlyNote stands under a weeks table (#1061): the weeks a bot
+// ran hedge only are no strangle-engine weeks.
+func writeHedgeOnlyNote(p func(string, ...any), c Counts) {
+	weeks := "none"
+	if len(c.HedgeOnlyWeeks) > 0 {
+		weeks = strings.Join(c.HedgeOnlyWeeks, ", ")
+	}
+	p("Hedge only: each week's status as its report wrote it (the journal's hedge_mode_changed lines; \"%s\": the report predates it). "+
+		"Weeks with hedge-only time sold no options for that time: their figures are the futures hedge's, not the strangle engine's, and the scoreboard does not count them: %s.\n\n",
+		NotMeasured, weeks)
 }
 
 func writeCounts(p func(string, ...any), c Counts, lostBy string) {

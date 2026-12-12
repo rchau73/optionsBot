@@ -53,6 +53,12 @@ type HedgeRecord struct {
 	Detail     string    `json:"detail"`
 	Actor      *Actor    `json:"actor,omitempty"`
 	Enabled    *bool     `json:"enabled,omitempty"` // hedge_mode_changed: the new state
+	// OptionsOff is hedge only's new state on a hedge_mode_changed line that
+	// switched it (#1059): true = no options from here, false = options again
+	// (hedge only switched off, or ended by switching the hedge off). Absent on
+	// every other line, and on lines written before #1061 (the evidence reads
+	// their detail instead).
+	OptionsOff *bool `json:"options_off,omitempty"`
 	// Method is the hedge method in force when the line was written: delta |
 	// breakout (the Overview chart shows only the breakout's trades). Lines
 	// before it have none: PerpMethod reads their detail.

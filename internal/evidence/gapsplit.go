@@ -133,6 +133,10 @@ func buildGapSplit(in Inputs, r Report, res *replay.Result) GapSplit {
 		ExplainedPct: GapExplainedPct,
 		Source:       in.Journal + " (fills and fees) and the replay's fills on " + in.Market + ", marked at the recorded mids"}
 	s.AmountsShown = s.Account != AccountLive
+	if !r.Gap.Known && r.Gap.Note != "" {
+		s.Note = r.Gap.Note // hedge only: the replay ran, the week has no gap (#1061)
+		return s
+	}
 	if !r.Gap.Known || res == nil {
 		note := r.Replay.Note
 		if note == "" {

@@ -2,10 +2,12 @@ package tests
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"optionsbot/internal/evidence"
 	"optionsbot/internal/hedge"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/strategy"
@@ -63,6 +65,18 @@ func TestHedgeOnly_BuysEveryLegBackAndKeepsThePerpetual(t *testing.T) {
 	}
 	if st, _ := hedge.LoadMode(f.hedgeAt); st.Enabled || st.OptionsOff {
 		t.Errorf("switched off, hedge only ends too, got %+v", st)
+	}
+
+	// The journal says both switches in a field the weekly evidence reads (#1061).
+	var got []string
+	for _, r := range f.journal.hedgeChanges(orders.HedgeModeChanged) {
+		r.Event = orders.EventHedge // orders.Logger.LogHedge sets it on the line
+		if on, ok := evidence.HedgeOnlySwitchOf(r); ok && r.OptionsOff != nil {
+			got = append(got, fmt.Sprintf("%v", on))
+		}
+	}
+	if strings.Join(got, ",") != "true,false" {
+		t.Errorf("hedge-only switches with options_off: want on then off, got %v", got)
 	}
 }
 

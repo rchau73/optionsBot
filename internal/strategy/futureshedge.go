@@ -1078,10 +1078,12 @@ func (s *Strategy) switchHedge(ctx context.Context, enable bool, method string, 
 	if !enable && res.ClosedUSD > 0 {
 		res.Detail += fmt.Sprintf("; %s of %s closed at market, realised %+.6f %s", s.perpAmount(res.ClosedUSD), s.perpName(), res.RealisedCoin, s.cfg.PremiumUnit())
 	}
+	var optionsOff *bool // the evidence's hedge-only intervals read it (#1061)
 	if optionsBack {
 		res.Detail += "; hedge only ends: the bot sells options again"
+		optionsOff = new(bool)
 	}
-	s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeModeChanged, Actor: &actor, Enabled: &on,
+	s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeModeChanged, Actor: &actor, Enabled: &on, OptionsOff: optionsOff,
 		OptionsDelta: s.hedgeOptionsDelta(), PerpDelta: s.perpDeltaOf(s.fh.perp.Size, perpMark(s.fh.perp, s.md.UnderlyingPrice())),
 		RealisedCoin: res.RealisedCoin, Detail: res.Detail})
 	slog.Warn("futures hedge switched", "enabled", enable, "by", actor)
@@ -1207,7 +1209,8 @@ func (s *Strategy) switchOptions(ctx context.Context, off bool, by orders.Actor,
 		res.Detail = fmt.Sprintf("hedge only OFF by %s: the bot sells options again beside the hedge", by)
 	}
 	on := s.fh.mode.Enabled
-	s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeModeChanged, Actor: &by, Enabled: &on,
+	optionsOff := off // the evidence's hedge-only intervals read it (#1061)
+	s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeModeChanged, Actor: &by, Enabled: &on, OptionsOff: &optionsOff,
 		OptionsDelta: s.hedgeOptionsDelta(), PerpDelta: s.perpDeltaOf(s.fh.perp.Size, perpMark(s.fh.perp, s.md.UnderlyingPrice())),
 		Detail: res.Detail})
 	slog.Warn("futures hedge: options switched", "options_off", off, "by", by)

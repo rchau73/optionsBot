@@ -23,7 +23,9 @@
 #     until the trial's last week, 2026-W48: it was decided on 2026-11-29
 #     (#574), so a later week runs no scorecard, files no ticket and posts
 #     the one "decided" line (#1026; evidence_week.py TRIAL_LAST_WEEK);
-#   each report's settings changes (the journal's config_loaded lines, #1026).
+#   each report's settings changes (the journal's config_loaded lines, #1026);
+#   the hedge-only A/B (#1061): go run ./cmd/evidence -compare-hedge-only for
+#     last week → <stable>/data/evidence/hedge-only/<week>.md|json.
 # A failed step is listed and the rest goes on. The week is retried once (the
 # comment could not be posted); after the second attempt it is done whatever
 # happened: data/agents/evidence/<week>.done. Reads the bots' files and
@@ -98,6 +100,16 @@ if [[ -d "$stable_root" ]]; then
       > "$state/$week/direction-$w.log" 2>&1 ||
       fail stable btc "direction scorecard $w" "$state/$week/direction-$w.log"
   done
+fi
+
+# The hedge-only A/B (#1061, docs/hedge-only-trial.md): mvp's BTC and ETH hedge
+# only vs stable's strangles + hedge, side by side, copied from the weekly
+# reports above (% only, nothing recomputed) → <stable>/data/evidence/
+# hedge-only/<week>.md|json. A failure is listed like the rest.
+if [[ -d "$stable_root" ]]; then
+  go run ./cmd/evidence -compare-hedge-only -bot btc,eth -week "$week" -stable-root "$stable_root" -mvp-root "$(env_dir mvp)" \
+    > "$state/$week/hedge-only.log" 2>&1 ||
+    fail stable btc,eth "hedge-only A/B" "$state/$week/hedge-only.log"
 fi
 
 comment="$state/$week/comment.md"
