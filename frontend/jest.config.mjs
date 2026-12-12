@@ -5,7 +5,8 @@ const createJestConfig = nextJest({ dir: "./" });
 export default createJestConfig({
   testEnvironment: "jsdom",
   setupFilesAfterEnv: ["<rootDir>/jest.setup.js"],
-  moduleNameMapper: { "^@/(.*)$": "<rootDir>/$1" },
+  // Lightweight Charts needs a canvas: the tests draw into a recording stand-in.
+  moduleNameMapper: { "^@/(.*)$": "<rootDir>/$1", "^lightweight-charts$": "<rootDir>/test/lightweightChartsMock.js" },
   testPathIgnorePatterns: ["/node_modules/", "/.next/"],
   testMatch: ["<rootDir>/__tests__/**/*.test.{js,jsx}"],
   // No watchman (#452): one-off runs in a fresh worktree per agent each added a

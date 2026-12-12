@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import unittest
@@ -20,6 +21,9 @@ LINE = '{"timestamp":"2026-10-23T00:00:00Z","event":"skip","detail":"x"}\n'
 # tests/backup_check_test.go and frontend __tests__/audit-chain.test.js.
 AUDIT_FIXTURE = os.path.join(REPO, "tests", "testdata", "audit_chain")
 AUDIT_ARCHIVE = "audit.20261104T031433123Z.jsonl"
+# A users database written by the monitor's own store (#1047), shared with
+# test_authdb_check.py and frontend __tests__/auth-restore-drill.test.js.
+AUTH_DB_FIXTURE = os.path.join(REPO, "tests", "testdata", "backup_auth", "auth.db")
 # The monitor files the backup may copy (#650): a change to it is a change to this list.
 MONITOR_ALLOW_LIST = ["assistant.jsonl", "audit.jsonl", AUDIT_ARCHIVE, "auth.db", "events.jsonl",
                       "requests.jsonl", "requests_status.jsonl"]
@@ -112,6 +116,31 @@ class BackupTest(unittest.TestCase):
         for name in (AUDIT_ARCHIVE, "audit.jsonl"):
             with open(os.path.join(AUDIT_FIXTURE, name)) as f:
                 self.write(f"{rel}/{name}", f.read())
+
+    def users_db(self, rel, *sql):
+        """The fixture users database (one admin, manager and user, made by the monitor's store) into
+        envs/<rel>/auth.db, with sql run on that copy → its path."""
+        path = os.path.join(self.envs, rel, "auth.db")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        shutil.copyfile(AUTH_DB_FIXTURE, path)
+        if sql:
+            con = sqlite3.connect(path)
+            for s in sql:
+                con.execute(s)
+            con.commit()
+            con.close()
+        return path
+
+    def assertPrivate(self):
+        """#1047 Scenario: privacy — no output, log or filed issue holds a username, email or hash of the users database."""
+        texts = [self.output, self.created()]
+        log = os.path.join(self.state, "backup", f"{today()}.log")
+        if os.path.exists(log):
+            with open(log) as f:
+                texts.append(f.read())
+        for text in texts:
+            for private in ("drill-", "example.com", "$argon2"):
+                self.assertNotIn(private, text)
 
     def assertSameAsFixture(self, dst):
         for name in (AUDIT_ARCHIVE, "audit.jsonl"):
@@ -218,7 +247,7 @@ class BackupTest(unittest.TestCase):
         """The assistant's private request queue (#409) and the account store (#650) are in the backup; nothing off the allow-list."""
         self.write("mvp/data/monitor/requests.jsonl", '{"id":"R-0001"}\n')
         self.write("mvp/data/monitor/requests_status.jsonl", '{"id":"R-0001","status":"filed"}\n')
-        self.write("mvp/data/monitor/auth.db", "users")
+        self.users_db("mvp/data/monitor")
         self.write("mvp/data/monitor/notes.txt", "not on the list")
         self.assertEqual(self.run_backup(), 0, self.output)
         dst = os.path.join(self.backups, today(), "mvp", "monitor")
@@ -299,7 +328,8 @@ class BackupTest(unittest.TestCase):
         """#650: a file of the volume that is not on the allow-list is not in the backup."""
         vol = self.deployed("mvp")
         self.audit_trail(vol)
-        for name in ("auth.db", "assistant.jsonl", "events.jsonl", "requests.jsonl", "requests_status.jsonl"):
+        self.users_db(vol)
+        for name in ("assistant.jsonl", "events.jsonl", "requests.jsonl", "requests_status.jsonl"):
             self.write(f"{vol}/{name}", '{"ok":1}\n')
         for name in (".env", "session.key", "tokens.json", "auth.db-journal", "audit.old.jsonl", "secrets/x.jsonl"):
             self.write(f"{vol}/{name}", f"AUTH_SECRET={SECRET}\n")
@@ -500,6 +530,122 @@ class BackupTest(unittest.TestCase):
         self.assertFalse(any(" cp " in f" {c} " for c in self.docker_calls()))
         ends = [r for r in self.ledger_lines() if r["event"] == "end"]
         self.assertEqual([r["outcome"] for r in ends], ["backed_up"])
+
+    def test_scenario_users_database_good_copy(self):
+        """#1047 Scenario: good copy — the log says the users database is intact, with counts per role;
+        read from the running monitor's volume, which is left unchanged."""
+        vol = self.deployed("mvp")
+        live = self.users_db(vol)
+        with open(live, "rb") as f:
+            before = f.read()
+        self.assertEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp users database (auth.db) intact — users=3 admin=1 manager=1 user=1", self.output)
+        with open(live, "rb") as f:
+            self.assertEqual(f.read(), before)
+        self.assertTrue(os.path.isfile(os.path.join(self.backups, today(), "mvp", "monitor", "auth.db")))
+        self.assertPrivate()
+
+    def test_scenario_users_database_truncated_copy(self):
+        """#1047 Scenario: truncated copy — the backup fails and names auth.db; one issue, a .failed copy."""
+        path = self.users_db("mvp/data/monitor")
+        with open(path, "r+b") as f:
+            f.truncate(os.path.getsize(path) // 2)
+        self.assertNotEqual(self.run_backup(notify=True), 0, self.output)
+        self.assertIn("mvp monitor failed: auth.db check: authdb_check: auth.db", self.output)
+        self.assertTrue(os.path.isfile(os.path.join(self.backups, f"{today()}.failed", "mvp", "monitor", "auth.db")))
+        self.assertFalse(os.path.exists(os.path.join(self.backups, today())))
+        self.assertIn(f"--title [E6] Backup failed: {today()}", self.created())
+        with open(self.notify_log) as f:
+            self.assertIn("optionsBot backup failed", f.read())
+        self.assertPrivate()
+
+    def test_scenario_users_database_no_admin(self):
+        """#1047 Scenario: no admin — the backup fails."""
+        self.users_db("stable/data/monitor", "UPDATE users SET role = 'user' WHERE role = 'admin'")
+        self.assertNotEqual(self.run_backup(), 0, self.output)
+        self.assertIn("stable monitor failed: auth.db check: authdb_check: auth.db holds no admin (users=3 admin=0 manager=1 user=2)", self.output)
+        self.assertPrivate()
+
+    def test_users_database_admin_gone_since_the_earlier_copy(self):
+        """#1047: an admin of the newest earlier copy holding auth.db (one without monitor files in between) is gone → fails;
+        other changes are logged as counts."""
+        old =os.path.join(self.backups, "2026-01-01", "mvp", "monitor")
+        os.makedirs(old)
+        shutil.copyfile(AUTH_DB_FIXTURE, os.path.join(old, "auth.db"))
+        self.newest_copy_without_monitor("2026-01-02")
+        self.users_db("mvp/data/monitor", "INSERT INTO users (username, password_hash, role, created_at, updated_at) VALUES ('drill-new', 'h', 'user', 1, 1)")
+        self.assertEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp users database (auth.db) intact — users=4 admin=1 manager=1 user=2 vs_previous=users+1,user+1 (compared with 2026-01-01)", self.output)
+        shutil.rmtree(os.path.join(self.backups, today()))
+        os.remove(os.path.join(self.state, "backup", f"{today()}.done"))
+        os.remove(os.path.join(self.state, "backup", f"{today()}.attempts"))
+        self.users_db("mvp/data/monitor", "UPDATE users SET role = 'admin' WHERE role = 'manager'", "DELETE FROM users WHERE id = 1")
+        self.assertNotEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp monitor failed: auth.db check: authdb_check: auth.db: 1 admin(s) of the previous copy gone", self.output)
+        self.assertPrivate()
+
+    def earlier_users_db(self, name, *sql):
+        """The fixture users database as <backups>/<name>/mvp/monitor/auth.db, with sql run on it → its path."""
+        return self.users_db(os.path.relpath(os.path.join(self.backups, name, "mvp", "monitor"), self.envs), *sql)
+
+    def test_users_database_a_torn_failed_copy_is_never_the_baseline(self):
+        """#1057 review: night 1 good, night 2's auth.db torn (kept .failed), tonight an admin of night 1 gone
+        → compared with night 1, not skipped as an unreadable previous copy."""
+        self.earlier_users_db("2026-01-01", "UPDATE users SET role = 'admin' WHERE role = 'manager'")
+        torn = self.earlier_users_db("2026-01-02.failed")
+        with open(torn, "r+b") as f:
+            f.truncate(os.path.getsize(torn) // 2)
+        self.users_db("mvp/data/monitor", "UPDATE users SET role = 'admin' WHERE role = 'manager'", "DELETE FROM users WHERE id = 1")
+        self.assertNotEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp monitor failed: auth.db check: authdb_check: auth.db: 1 admin(s) of the previous copy gone", self.output)
+        self.assertNotIn("previous=unreadable", self.output)
+        # Tonight's own copy sound again: compared with night 1, never night 2.
+        shutil.rmtree(os.path.join(self.backups, f"{today()}.failed"))
+        for name in ("done", "attempts"):
+            path = os.path.join(self.state, "backup", f"{today()}.{name}")
+            if os.path.exists(path):
+                os.remove(path)
+        self.users_db("mvp/data/monitor", "UPDATE users SET role = 'admin' WHERE role = 'manager'")
+        self.assertEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp users database (auth.db) intact — users=3 admin=2 manager=0 user=1 vs_previous=none (compared with 2026-01-01)", self.output)
+        self.assertPrivate()
+
+    def test_users_database_is_checked_when_an_earlier_check_failed(self):
+        """#1057 review: a bot journal fails tonight and an admin was removed from mvp the same day
+        → the auth.db failure is in the same run, so the unchecked copy never hides it."""
+        self.earlier_users_db("2026-01-01")
+        self.write("stable/data/btc/orders.log", LINE + "not json at all\n" + LINE)
+        self.users_db("mvp/data/monitor", "UPDATE users SET role = 'admin' WHERE role = 'manager'", "DELETE FROM users WHERE id = 1")
+        self.assertNotEqual(self.run_backup(), 0, self.output)
+        with open(os.path.join(self.state, "backup", f"{today()}.log")) as f:
+            log = f.read()
+        self.assertIn("stable btc: restore check", log)
+        self.assertIn("mvp monitor: auth.db check: authdb_check: auth.db: 1 admin(s) of the previous copy gone", log)
+        self.assertPrivate()
+
+    def test_users_database_gone_from_the_running_monitors_volume_fails(self):
+        """#1057 review: the monitor is running, its volume holds no auth.db and an earlier copy has one → fails."""
+        self.earlier_users_db("2026-01-01")
+        self.audit_trail(self.deployed("mvp"))
+        self.assertNotEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp monitor failed: auth.db check: the running monitor's volume holds no auth.db (the 2026-01-01 copy has one)", self.output)
+
+    def test_scenario_monitor_never_set_up(self):
+        """#1047 Scenario: monitor never set up — no auth.db → the backup passes and says there is none."""
+        self.assertEqual(self.run_backup(), 0, self.output)
+        for env in ("stable", "mvp"):
+            self.assertIn(f"{env} no users database (auth.db) — the monitor was never set up", self.output)
+        ends = [r for r in self.ledger_lines() if r["event"] == "end"]
+        self.assertEqual([r["outcome"] for r in ends], ["backed_up"])
+
+    def test_users_database_not_copied_tonight_is_said(self):
+        """#1047: an earlier copy has mvp's auth.db and tonight none could be copied → logged, not failed (#1044)."""
+        old = os.path.join(self.backups, "2026-01-01", "mvp", "monitor")
+        os.makedirs(old)
+        shutil.copyfile(AUTH_DB_FIXTURE, os.path.join(old, "auth.db"))
+        self.assertEqual(self.run_backup(), 0, self.output)
+        self.assertIn("mvp no users database (auth.db) backed up", self.output)
+        self.assertIn("the 2026-01-01 copy has one", self.output)
 
     def test_corrupt_journal_is_caught(self):
         """Scenario: A corrupt journal is caught."""

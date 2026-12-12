@@ -90,6 +90,7 @@ type Server struct {
 	hedgeLive    bool             // a live bot: the hedge switch is refused
 	hedgePreview previewCache
 	shadowLegs   string                      // the shadow legs record; "" → no route (#676)
+	chart        ChartSource                 // nil → no GET /api/chart
 	connections  map[string]ConnectionSource // by gateway name; empty → {}
 	token        string
 	started      time.Time
@@ -169,6 +170,7 @@ func New(src StrategySource, events EventSource, opts ...Option) *Server {
 	s.routesActions(s.mux)
 	s.routesHedge(s.mux)
 	s.routesShadow(s.mux)
+	s.routesChart(s.mux)
 	return s
 }
 

@@ -58,7 +58,11 @@ type HedgeRecord struct {
 	// (hedge only switched off, or ended by switching the hedge off). Absent on
 	// every other line, and on lines written before #1061 (the evidence reads
 	// their detail instead).
-	OptionsOff *bool   `json:"options_off,omitempty"`
+	OptionsOff *bool `json:"options_off,omitempty"`
+	// Method is the hedge method in force when the line was written: delta |
+	// breakout (the Overview chart shows only the breakout's trades). Lines
+	// before it have none: PerpMethod reads their detail.
+	Method     string  `json:"method,omitempty"`
 	Instrument string  `json:"instrument,omitempty"`
 	Side       string  `json:"side,omitempty"`
 	AmountUSD  float64 `json:"amount_usd,omitempty"`

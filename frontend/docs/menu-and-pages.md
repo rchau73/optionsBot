@@ -211,19 +211,18 @@ Each chart's header reads "now … · realised …".
 One band per bot** (`components/BotDashboard.jsx`, `aria-label` "<coin> dashboard").
 - The header has the coin, spot, regime chip, trend chip with its ⓘ, "GEX n s ago" and DVOL.
   The margin bar "x % of limit" is on the right.
-- The **price chart** (`components/BandChart.jsx`, an SVG, helpers in `lib/band.js`) is on the left, about 60 % wide and stacked above the list on a phone.
-  - It draws 60 daily candles: up green, down neutral grey (`#64748b`), so red always means a loss.
-  - The y-range covers the candles and every sold strike.
-  - The corridor between the lowest and the highest sold strike is shaded (green 6 %).
-  - It draws the flip with its shed band, SMA9 and SMA21 (dashed, action colour).
-  - It draws the swing high/low walls (`sma.swing_high`/`swing_low`, labelled with their dates, in the y-range).
-  - It draws the dashed sold strikes from `/api/strangles/payoff`.
-    Each is labelled on the right edge ("put 74,000 · 25 d", days left), with the labels nudged apart so they never overlap.
-  - It has a spot label.
-  - The pills are SMA9 · SMA21 · Swing walls · Flip band · Sold strikes (`aria-pressed`, all on).
-    SMA21 and the swing walls came back at the product owner's request (#415).
+- The **price chart** (`components/PriceChart.jsx`, TradingView's Lightweight Charts on a canvas, helpers in `lib/priceChart.js`) takes the band's whole width, above the strangle rows (the product owner, 2026-12-11: bigger, less crowded).
+  The phone overview shows the same component.
+  - It draws daily candles: up green, down neutral grey (`#64748b`), so red always means a loss.
+    A year of completed days comes from `GET /api/chart` (read when the chart opens and every 5 minutes), the mainnet perpetual's (the breakout signal's market), which wins a day both have; `/api/status` adds today's live candle and any day the chart has not read yet.
+  - It opens on the last 3 months; 1M · 3M · 6M · 1Y · All pick a range, *Reset view* goes back to it, *Expand* fills the window (Esc or *Close* ends it).
+  - The wheel or a pinch zooms, a drag pans the days, a drag on the price axis stretches it up or down, a double-click on an axis fits it again, as on TradingView.
+  - Days run along the bottom, prices on the right, with a faint grid and a crosshair; the corner reads the candle under it (open, high, low, close) or, at rest, the last day and the spot.
+  - SMA9 is solid green (`#4ade80`, lighter than the up candles), SMA21 solid yellow (`#facc15`).
+  - The swing walls, the flip and its shed band, the median flip (bias only) and the sold strikes ("put 74,000 · 25 d") are price lines named on the price axis, never over the candles.
+  - The pills are SMA9 · SMA21 · Swing walls (options) · Flip ± shed band · Median flip (bias) · Sold strikes · Breakout levels (hedge) · Hedge position · Signals (`aria-pressed`, all on); a pill shows only when its layer has something to draw.
 
-On the right is one **strangle row** per strangle (`components/StrangleRow.jsx`, a button).
+Under the chart is one **strangle row** per strangle (`components/StrangleRow.jsx`, a button).
 - It shows the slot, expiry, days left, and P&L in coin with ≈ USD below.
 - It has a range bar: the break-even corridor, a purple put tick, a blue call tick, the spot dot, and a hatched amber stub on a side with no leg.
 - It says "spot x % from a break-even" ("past" outside it, red).
@@ -273,25 +272,17 @@ Per bot, top to bottom, **the header line** has:
 
 The warning chips stay in the page header.
 
-**The regime chart** (`components/RegimeChart.jsx`, Recharts) draws:
-- Daily candles from `sma.candles`: the last 60 UTC days and today's live one.
-  A falling day is hollow, not colour alone.
-- **SMA9** and **SMA21** as lines.
-  Each is the day's mean of the 9/21 completed closes before it, so today's equal the bot's.
-- The last confirmed **swing high and swing low** as horizontal walls labelled with their day.
-- The **GEX flip** as a line, with its **shed band** flip × (1 ± `flip_buffer_pct`) shaded.
-- The **median flip** of the bias window (dashed, `median_flip`, only under `gex_direction: bias`).
-- The held strikes as faint lines labelled "floor"/"ceiling" with their DTE slot (`/api/positions`).
-- A marker at the last price.
+**The price chart** on this dashboard was the Recharts regime chart (#394); since 2026-12-11 it is `components/PriceChart.jsx`, described under the bot band above. Besides the lines there:
 
-- The **breakout hedge** (#1036, `lib/breakout.js` `breakoutView` over `/api/hedge`), only while the hedge is on with `method: "breakout"`:
-  the active swing high and low of the breakout rules (`breakout.resistance` / `support`), the entry and the emergency flip as teal dashed lines (labels "breakout resistance/support", never the walls' slate),
-  a teal triangle on each candle where `breakout.signals` changed side, and `components/BreakoutNote.jsx` under the chart: the side and the close that would flip it, with its distance from spot.
-  A line further than 15 % from spot is not used to stretch the price axis (the emergency flip, 25 % away, usually is not drawn).
-  The bot stale, `breakout_read_at` older than an hour, or no candles → the note says why and no line is drawn; the delta method or the hedge off → nothing.
-  The desktop band chart (`components/BandChart.jsx`, `lib/band.js` `breakoutGeometry`) draws the same, without a pill.
+- The **breakout hedge** (#1036, `lib/breakout.js` `breakoutView` over `/api/hedge`), only while the hedge is on with `method: "breakout"`, in three layers:
+  - *Breakout levels*: the active swing high and low of the breakout rules (`breakout.resistance` / `support`), teal dashed, named "breakout high/low (hedge)" (never the walls' slate); the walls' lines end "(options)": closes, newest pivot broken or not, against the hedge's highs/lows, newest unbroken.
+  - *Hedge position*: the bot's own perpetual — its entry at the perpetual's average price (`perp_avg_price`, the same as Futures positions), its own stop, the swing stop (ETH) or the emergency flip (BTC), orange — and a small white square on each day the bot traded the perpetual ("Bot sold 11.6k", from `/api/chart`'s `hedge_trades`, the journal's fills netted per day).
+  - *Signals*: the breakout signals as bright arrows (size 1.6), Long ▲ under the candle, Short ▼ over it, Stop and Exit as dots; an arrow names its starting stop (`signals[].stop`: BTC's emergency flip, ETH's capped swing stop, "Short · stop 94.7k") and draws it as a light dotted line over its first 4 candles, cut before the next signal and kept out of the price scale's fit (`stopSegments`).
+  A signal and the bot's trade can be days apart: a late join trades when the bot starts or switches, and keeps its own stop.
+  `components/BreakoutNote.jsx` under the chart gives the side and the close that would flip it, with its distance from spot.
+  The bot stale, `breakout_read_at` older than an hour, or no candles → the note says why and no line or marker is drawn; the delta method or the hedge off → nothing.
 
-Every line kind toggles from the legend (`aria-pressed`, 44 px, wraps on a phone).
+Every layer toggles from its pill (`aria-pressed`, 44 px, wraps on a phone).
 The chart's `aria-label` (and a `figcaption`) is its text alternative.
 It gives regime, trend and reason, spot vs the flip and its band, spot vs SMA9 / SMA21, and the swings.
 No candles → "Candles unknown: …", never a flat chart.
@@ -330,7 +321,7 @@ Everything below is the detail on demand
 
 ### Phone overview (under 640 px only; #320)
 
-`components/PhoneOverview.jsx`, helpers in `lib/overview.js`: **one bot at a time** (`?bot=<name>`, the first bot without it) instead of the header, dashboards and panels; under the headline, that bot's **regime chart** (#394, the same `components/RegimeChart.jsx`, scaled to the screen, its legend wrapping).
+`components/PhoneOverview.jsx`, helpers in `lib/overview.js`: **one bot at a time** (`?bot=<name>`, the first bot without it) instead of the header, dashboards and panels; under the headline, that bot's **price chart** (the same `components/PriceChart.jsx`, at the screen's width, its pills wrapping).
 Compact header: "optionsBot", the TESTNET / LIVE chip, a **BTC | ETH** switch (`aria-pressed`, 44 px; it rewrites `?bot=`), a menu (Income, month by month · Worst case right now · **Details (pro)**, a link to `/details?bot=<name>`, #405) and the header's warnings as text badges (HALTED, OFFLINE / STALE, LOOP STALLED, IM over limit).
 **Headline (h1)**: "This month: <±coin> after fees" (or "not yet: no close this month"), under it "About <±USD> · 1–19 Oct · running normally" (or the warning in words).
 There are four stacked cards:
