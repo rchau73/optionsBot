@@ -327,6 +327,21 @@ class RepeatedPains(unittest.TestCase):
         issues = [{"number": 7, "title": title, "state": "OPEN"}]
         self.assertEqual(usage_week.pain_issues(WEEK, self.rows(), issues, NOW)[1], [])
 
+    def test_filed_body_is_an_agent_text_the_pm_does_not_answer(self):
+        # #1031 review: without an agent marker pm_answer.sh read the body as a person's message.
+        import pm_board
+        self.put("mvp", pains_block(("nps", "too_complex", 5)))
+        body = usage_week.pain_issues(WEEK, self.rows(), [], NOW)[1][0][1]
+        self.assertTrue(pm_board.is_agent_comment(body))
+        self.assertFalse(pm_board.PM_COMMENT.search(body))  # a person's later comment is still picked up
+
+    def test_env_without_events_in_the_week_still_counts(self):
+        # #1031 review: the fifth exit reason can arrive in a week with no other event.
+        write(os.path.join(self.envs, "mvp", ".env"), "DERIBIT_ENV=testnet\n")
+        path = os.path.join(self.envs, "mvp", "data", "monitor", "reports", f"{WEEK}.json")
+        write(path, json.dumps(report(events_in_week=0, repeated_pains=pains_block(("exit", "too_complex", 5)))))
+        self.assertEqual([(s, c) for s, c, _ in self.rows()], [("exit", "too_complex")])
+
     def test_closed_within_90_days_is_a_duplicate_after_is_not(self):
         self.put("mvp", pains_block(("answers", "worst_case", 5)))
         title = "[E13] Repeated pain: answers worst_case"

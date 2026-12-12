@@ -66,6 +66,7 @@ mkdir -p "$dir"
 run_begin usage "" "" "$dir" # the run ledger (lib.sh): every exit below ends it
 
 envs_csv="" # the environments with events in the week (a string: bash 3.2 and set -u)
+pain_envs_csv="" # every environment whose report was written: the 4-week pain check reads it even without events in the week (#1031)
 for env in $ENV_NAMES; do
   root="$(env_dir "$env")"
   events="$root/data/monitor/events.jsonl"
@@ -78,6 +79,7 @@ for env in $ENV_NAMES; do
   fi
   { grep '^DROPS ' "$dir/$env.log" || true; } | tail -1 | sed 's/^DROPS //' > "$dir/$env.drops.json"
   [[ -s "$dir/$env.drops.json" ]] || { rm -f "$dir/$env.drops.json"; log "usage: $env: no drop check in $dir/$env.log"; }
+  pain_envs_csv="${pain_envs_csv:+$pain_envs_csv,}$env"
   n="$(python3 "$US_PY" events "$root/data/monitor/reports/$week.json")"
   if [[ "$n" == "0" ]]; then
     log "usage: $env: no event in $week ($events), skipped"; continue
@@ -129,7 +131,7 @@ fi
 # review) also files one agent:pm ticket per survey and code in Triage, none
 # while one is open or was closed in 90 days.
 pains_filed=0
-notice="$(python3 "$US_PY" pain-notice "$week" "$ENVS_DIR" "$dir" "$envs_csv")"
+notice="$(python3 "$US_PY" pain-notice "$week" "$ENVS_DIR" "$dir" "$pain_envs_csv")"
 if [[ -z "$notice" ]]; then
   log "usage: repeated pains: below the floor, nothing notified"
 else
@@ -142,7 +144,7 @@ else
     rm -rf "$dir/pains"
     if gh issue list -R "$slug" --state all -L 300 --search "Repeated pain in:title" \
       --json number,title,state,closedAt > "$dir/pains.json"; then
-      python3 "$US_PY" pain-issues "$week" "$ENVS_DIR" "$dir" "$dir/pains.json" "$dir/pains" "$envs_csv" > "$dir/pains.log"
+      python3 "$US_PY" pain-issues "$week" "$ENVS_DIR" "$dir" "$dir/pains.json" "$dir/pains" "$pain_envs_csv" > "$dir/pains.log"
       while IFS= read -r line; do log "usage: $line"; done < "$dir/pains.log"
       for title_file in "$dir"/pains/pain-*.title; do
         [[ -f "$title_file" ]] || continue

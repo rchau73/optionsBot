@@ -397,9 +397,16 @@ def pain_weeks(week):
 
 def pains(week, envs_dir, state_dir, envs=("stable", "mvp")):
     """[(survey, code, [(env, live, people, share)])] at or over the floor, in
-    a stable order (most people first, then survey and code)."""
+    a stable order (most people first, then survey and code). Every env's
+    report is read, even one with no event in the week: the window is 4 weeks,
+    and the pain that reaches the floor may come from the exit counter alone."""
     found = {}
-    for env, live, report, _ in env_reports(week, envs_dir, state_dir, envs):
+    for env in envs:
+        root = os.path.join(envs_dir, env)
+        report = load_json(os.path.join(root, "data", "monitor", "reports", f"{week}.json"))
+        if not isinstance(report, dict):
+            continue
+        live = is_live(root)
         block = report.get("repeated_pains")
         if not isinstance(block, dict):
             continue
@@ -477,6 +484,9 @@ def pain_issues(week, rows, issues, now):
             f"Filed by `scripts/agents/usage.sh` (#1031, `USAGE_PAIN_ISSUES=1`). Codes and counts only: "
             f"no free text, user id or amount. The week's reports: `<env>/data/monitor/reports/{week}.md`.",
             f"<!-- repeated-pain: {survey} {code} -->",
+            # An agent's text, not a person's: pm_answer.sh (pm_board.AGENT_COMMENT)
+            # must not run the PM agent on a freshly filed ticket (#1031 review).
+            "<!-- agent:pm-filed -->",
         ]
         logs.append(f"repeated pain {survey} {code}: filing")
         out.append((title, "\n".join(lines) + "\n"))

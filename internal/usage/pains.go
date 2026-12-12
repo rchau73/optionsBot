@@ -76,7 +76,7 @@ var painQuestion = map[string]string{"nps": "to_improve", "answers": "hardest_to
 
 // BuildRepeatedPains counts the window [to − PainWeeks weeks, to): events
 // before `to` (each person once per code) and the exit counter's weeks
-// (exitCounts nil = the counter is off; each count is one person who left).
+// (exitCounts nil = the counter is off or its file unreadable; each count is one person who left).
 func BuildRepeatedPains(events []Event, exitCounts map[string]map[string]int, to time.Time) *RepeatedPains {
 	to = to.UTC()
 	from := to.AddDate(0, 0, -7*PainWeeks)
@@ -187,7 +187,7 @@ func (p *RepeatedPains) Lines() []string {
 		out = append(out, fmt.Sprintf("%s %s (%s, %q): %d people in %s", pn.Survey, pn.Code, pn.Question, pn.Words, pn.People, window))
 	}
 	if p.ExitsOff {
-		out = append(out, "exit reasons not counted: the anonymous exit counter is off")
+		out = append(out, "exit reasons not counted: the anonymous exit counter is off or its file unreadable (see \"Why people left\")")
 	}
 	return out
 }

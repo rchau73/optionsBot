@@ -69,6 +69,10 @@ func TestUsagePains_BelowTheFloor(t *testing.T) {
 	if !p.ExitsOff {
 		t.Error("no counter file: exits must read as off")
 	}
+	// The line covers a corrupt file too, so nobody reads it as a switch turned off (#1031 review).
+	if !strings.Contains(written, "the anonymous exit counter is off or its file unreadable") {
+		t.Errorf("report misses the exits-not-counted line:\n%s", written)
+	}
 }
 
 // Scenario: repeated pain — 5 people picked too_complex over 4 weeks (spread
