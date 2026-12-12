@@ -5,7 +5,7 @@ import AskButton from "./AskButton";
 import AssistantPanel from "./AssistantPanel";
 import { askAssistant, fetchAssistantState, flagAssistantAnswer, sendAssistantFeedback, sendAssistantRequest } from "@/lib/api/assistant";
 import { fetchAnswersDue, fetchNpsDue, sendAnswersShown, sendNpsAction, sendSurveyAnswer } from "@/lib/api/survey";
-import { limitText, whyQuestion } from "@/lib/assistantPanel";
+import { limitText, previousOf, whyQuestion } from "@/lib/assistantPanel";
 import { answerOf } from "@/lib/analytics/screens";
 import { blockingDialogOpen } from "@/lib/dialogs";
 import { currentSessionId, track } from "@/lib/track";
@@ -165,12 +165,19 @@ export default function AssistantProvider({ children }) {
 
   const replace = (id, message) => setMessages((list) => list.map((m) => (m.id === id ? { ...message, id } : m)));
 
+  // The person's last question in this tab (#1073): sent with the next one so a
+  // short follow-up's search can use its words. Never an answer, never older turns.
+  const lastQuestion = useRef(null);
+
   const ask = useCallback(
-    async (question, { bot: about = null, seq = null, entry = "menu" } = {}) => {
+    async (question, { bot: about = null, seq = null, entry = "menu", previousQuestion } = {}) => {
       const text = String(question ?? "").trim();
       if (!text) return;
       const pending = newId();
-      const request = { question: text, bot: about, seq, entry };
+      // A Retry sends the previous question its first try had.
+      const previous = previousQuestion !== undefined ? previousQuestion : previousOf(lastQuestion.current);
+      lastQuestion.current = text;
+      const request = { question: text, bot: about, seq, entry, previousQuestion: previous };
       setMessages((list) => [...list, { id: newId(), role: "user", text }, { id: pending, role: "thinking" }]);
       track("assistant_ask", { entry });
       const { status, body, retryAfter } = await askAssistant(request);

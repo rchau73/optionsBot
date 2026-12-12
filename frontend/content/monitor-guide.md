@@ -467,6 +467,11 @@ Check the source: answers can be wrong.
 The line under the answer says whether it came from the help, from your journal, or was refused.
 Ask what a setting does, such as "what does the repair cooldown do?", and the answer uses the words of that setting's tip, with a chip named "Tip: repair cooldown".
 
+**Short follow-ups**: after an answer you can ask a short follow-up in your own words, such as "and why 72 hours?" after "what does the repair cooldown do?", or "and for the whole month?" after "how did I do this week?".
+The assistant uses the words of your previous question in this tab to find the sources, never its earlier answer, and the follow-up counts as a question in your hourly limit.
+A follow-up with no question before it, such as "and for ETH?" as the first question, gets "I don't know": ask the whole question instead.
+Advice is still refused, so "so should I turn it on?" after an answer gets the refusal.
+
 **What it will not do**: it gives no advice and no forecasts.
 It says "I don't know" when the sources do not cover the question.
 A question about money or timing, such as "should I close this?" or "where will the price go?", is refused.
