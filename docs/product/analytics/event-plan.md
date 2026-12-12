@@ -101,7 +101,7 @@ The only properties an event may carry. Every one is an enumeration, a flag, a c
 | `helped` | bool | `true`, `false` |
 | `kind` | enum | `survey`, `request_needs_info`, `bot_event`, `request_status`, `whats_new` (the kind of the bell's item followed, `frontend/lib/notifications.js`) |
 | `last_leg` | bool | whether the leg was its strangle's last (the slot is re-entered) |
-| `layer` | enum | `sma`, `sma21`, `swings`, `flip`, `strikes` (the layer toggled) |
+| `layer` | enum | `sma` (before the TradingView chart), `sma9`, `sma21`, `swings`, `flip`, `median`, `strikes`, `breakout`, `hedge`, `signals` (the layer toggled) |
 | `level` | enum | `strategy`, `slot`, `structure`, `leg`, `orders` |
 | `open_ms` | duration | milliseconds, capped at 1 h |
 | `outcome` | enum | `ok`, `refused`, `error`, `timeout` |

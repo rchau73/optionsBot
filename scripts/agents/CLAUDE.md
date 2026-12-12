@@ -185,7 +185,11 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
     and checks each copy with `cmd/backupcheck` (`internal/backup.Check`: `orders.ReplayFile` decodes it, no fewer events than the previous good copy's `check.json`);
   - each env's monitor files → `<date>/<env>/monitor/` (#650): an allow-list (`MONITOR_FILES`: users `auth.db`, events, assistant log, request queue, audit trail and archives) read from the running monitor's volume (`envctl.sh … cp`, read-only),
     else from the clone's `data/monitor/` (logged), plus the clone's `assistant_reviews/closures.jsonl` (#704); every `.jsonl` must parse (`-lines`) and the audit chain hold (`-audit`, `CheckAuditChain` = the Audit page's `verifyChain`);
-  - damage the newest copy before today (good or failed) already held at the same place is logged `known=` and passes (#942: two old defects failed every night for weeks); new damage fails;
+  - damage the newest copy before today (good or failed) holding that file of that env (the audit trail: the env's trail) already held at the same place is logged `known=` and passes
+    (#942: two old defects failed every night for weeks; #1044: per file, so a night without monitor files does not make old damage new); new damage fails;
+    an env whose monitor files an earlier copy has and tonight's has none is logged, not failed;
+  - `auth.db` is opened read-only and checked every night (#1047, `authdb_check.py`, stdlib `sqlite3`): integrity, the monitor's tables, an admin; vs the newest earlier copy whose `auth.db` is sound, zero users or an admin gone (id, username, created_at) fails;
+    counts per role logged, never a name; no `auth.db` passes, said (fails when the running monitor's volume lost it); restore drill `frontend/__tests__/auth-restore-drill.test.js` on `tests/testdata/backup_auth/auth.db`;
   - a failure notifies, files one `bug` `[E6] Backup failed: <date>` in Triage (none while one is open, names only), keeps `<date>.failed` and prunes nothing; ledger agent `backup`.
 - Assistant requests (#410, docs/agents/requests.md "Assistant requests"):
   - `requests.sh` (each tick; exits at once unless a request in some env's `data/monitor/requests.jsonl` has no status line, or a filed one is open

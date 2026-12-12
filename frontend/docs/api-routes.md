@@ -18,7 +18,10 @@ browser ──1 s polls──▶ Next.js server ──read-only proxy──▶ b
 - Every item of `/api/events` and `/api/trades` carries `plain` (#201): one sentence in everyday words — what happened, why, what follows — from the bot's catalogue (`internal/api/explain.go`; the same words as `last_action.reason`).
   A journal value the catalogue does not know yet gets a generic sentence beginning "The bot recorded a step that has no plain-words explanation yet".
   The Activity feed and the trade history lead with it (#287, "What you see"); every other field is unchanged.
-- `GET /api/status` carries, for the overview's regime chart (#394):
+- `GET /api/chart` (allow-listed in `lib/bots.js`) is what the Overview's price chart reads beyond the status, when it opens and every 5 minutes, never every second:
+  `candles`, the perpetual's last 365 completed daily candles from the breakout signal's source (on testnet the **mainnet** perpetual: the market the hedge's levels and signals come from; read once per UTC day; `candles_error` when it cannot, the hedge trades still served),
+  and `hedge_trades`, the breakout method's perpetual fills and closes from the journal (`at`, `side`, `filled_usd`, `price`, `change`; the delta method's re-hedges left out, by each line's `method`, `orders.PerpMethod`).
+- `GET /api/status` carries, for the overview's price chart (#394):
   - `sma.candles` is `[{date (UTC day, YYYY-MM-DD), open, high, low, close}]`, oldest first.
     It holds the last 60 completed days of the perpetual and today's live candle.
     The live candle's high and low follow the prices the bot pushes, and the day roll commits it.

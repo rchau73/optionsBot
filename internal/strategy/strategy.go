@@ -31,6 +31,7 @@ var ErrKillSwitch = errors.New("kill switch activated")
 // reads. Everything that places orders runs on the Run goroutine, so trading
 // decisions never race each other.
 type Strategy struct {
+	chart   chartCache // GET /api/chart's daily candles (chartcandles.go)
 	cfg     *config.Config
 	md      MarketData
 	exch    Exchange  // wrapped in orderWatch: every order action drops sims
@@ -368,7 +369,7 @@ func (s *Strategy) evaluate(ctx context.Context) {
 	// a maintenance-margin breach does.
 	// A stop-loss waiting for the spread means a flash move: no new risk.
 	// Without a fresh GEX snapshot the side to avoid is unknown: wait.
-	if !m.mmBreached() && !s.stopsDeferred && m.gexWait == "" {
+	if !m.mmBreached() && !s.stopsDeferred && m.gexWait == "" && m.optionsOff == "" {
 		s.repairIncompleteStrangles(ctx, gammaDec, m)
 	}
 	held := s.recordHeldLegs(gammaDec, m) // what holds each missing leg, for the monitor

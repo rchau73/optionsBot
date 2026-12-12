@@ -35,6 +35,8 @@ Notable files:
 - `personal_data_inventory_test.go` (#647): `frontend/docs/personal-data.md` names every column of `auth.db` (from `store.js`) with a purpose and a retention, no column that is gone, every audit action of `lib/audit.js`;
   a new column or audit action needs its row in the same PR.
 - `evidence_hedgetrial_test.go` (#678): the weekly report's futures hedge trial — one test per ticket scenario, the 7-day boundary and the live account's counts-only section; the verdict's table of outcomes (#780).
+- `evidence_futures_test.go` (#1045): the futures hedge counted in the weekly evidence — one test per ticket scenario (hedge fills against `/api/income`, an open perpetual, no hedge, breakout, live % only);
+  not rebuilt, the reconciliation and the track record.
 - `evidence_pack_test.go` (#700): the evidence pack equals its source files; a loss's headline matches a gain's with the numbers masked; a live account has no amount; no output holds a promised return.
 - `evidence_gaptrend_test.go` (#820): the gap over 12 weekly reports — a table of verdicts (stable, drifting by sign and by range, thin, partial / not-comparable / no-gap weeks), the summary's figures, the Markdown, the pack's rows and the live account's percentages only.
 - `evidence_sample_test.go` (#772): every pack figure with a number and every weekly headline figure carries its sample; a thin one reads "too few to conclude" with its days, its number still shown; the floors at their boundary.

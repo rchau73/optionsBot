@@ -51,30 +51,13 @@ export function gexFreshness(status, now = Date.now()) {
 }
 
 /** Rolling mean of the n closes before each candle (the bot's SMA reads completed days only). */
-function smaBefore(candles, i, n) {
+export function smaBefore(candles, i, n) {
   if (i < n) return null;
   let sum = 0;
   for (let j = i - n; j < i; j++) sum += candles[j].close;
   return sum / n;
 }
 
-/**
- * The chart's data: one row per daily candle, oldest first —
- * { date, open, high, low, close, range: [low, high], up, sma9, sma21 } —
- * where sma9/sma21 are the means of the 9/21 completed closes before that day
- * (so today's equal the bot's SMA9/SMA21), null before enough days. Candles
- * without a positive close are left out.
- */
-export function candleRows(status) {
-  const raw = Array.isArray(status?.sma?.candles) ? status.sma.candles : [];
-  const candles = raw.filter((c) => positive(c?.close) && typeof c.date === "string");
-  return candles.map((c, i) => {
-    const open = positive(c.open) ? c.open : c.close;
-    const high = Math.max(positive(c.high) ? c.high : c.close, open, c.close);
-    const low = Math.min(positive(c.low) ? c.low : c.close, open, c.close);
-    return { date: c.date, open, high, low, close: c.close, range: [low, high], up: c.close >= open, sma9: smaBefore(candles, i, 9), sma21: smaBefore(candles, i, 21) };
-  });
-}
 
 /**
  * The held strikes as faint lines: one per strike, "floor" (put) or "ceiling"
@@ -119,18 +102,6 @@ export function regimeLevels(status) {
   };
 }
 
-/**
- * The y-axis domain [min, max] over the candles and every shown level, with
- * 2 % padding; null without anything to draw.
- */
-export function yDomain(rows, prices) {
-  const values = [...rows.flatMap((r) => [r.low, r.high]), ...prices.filter(positive)];
-  if (!values.length) return null;
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
-  const pad = Math.max((hi - lo) * 0.02, hi * 0.002);
-  return [lo - pad, hi + pad];
-}
 
 /** "above" / "below" / "at" for a price against a level. */
 const side = (price, level) => (price > level ? "above" : price < level ? "below" : "at");

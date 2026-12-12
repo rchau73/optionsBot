@@ -36,6 +36,13 @@ const (
 	HedgeSignal      = "hedge_signal"       // breakout method: the daily signal's side, entry and emergency stop changed (breakout method)
 )
 
+// MethodSwitchDetailPrefix starts the detail of a hedge_mode_changed line that
+// switched the method (delta ↔ breakout), so the evidence can tell a method
+// switch from an on/off switch (#1045). It is a detail prefix, not a hedge
+// `change` value, so its name does not start with Hedge (the explain test reads
+// every Hedge* constant as a change).
+const MethodSwitchDetailPrefix = "futures hedge method "
+
 // HedgeRecord is one futures-hedge decision with the figures behind it.
 // Deltas are in coin; amounts of the inverse perpetual are in USD.
 type HedgeRecord struct {
@@ -46,11 +53,15 @@ type HedgeRecord struct {
 	Detail     string    `json:"detail"`
 	Actor      *Actor    `json:"actor,omitempty"`
 	Enabled    *bool     `json:"enabled,omitempty"` // hedge_mode_changed: the new state
-	Instrument string    `json:"instrument,omitempty"`
-	Side       string    `json:"side,omitempty"`
-	AmountUSD  float64   `json:"amount_usd,omitempty"`
-	FilledUSD  float64   `json:"filled_usd,omitempty"`
-	Price      float64   `json:"price,omitempty"`
+	// Method is the hedge method in force when the line was written: delta |
+	// breakout (the Overview chart shows only the breakout's trades). Lines
+	// before it have none: PerpMethod reads their detail.
+	Method     string  `json:"method,omitempty"`
+	Instrument string  `json:"instrument,omitempty"`
+	Side       string  `json:"side,omitempty"`
+	AmountUSD  float64 `json:"amount_usd,omitempty"`
+	FilledUSD  float64 `json:"filled_usd,omitempty"`
+	Price      float64 `json:"price,omitempty"`
 	// LedgerPrice is what the benchmark booked: the index on testnet (#664).
 	LedgerPrice float64 `json:"ledger_price,omitempty"`
 	FeeCoin     float64 `json:"fee_coin,omitempty"`

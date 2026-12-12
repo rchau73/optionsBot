@@ -68,6 +68,12 @@ class Suites(unittest.TestCase):
     def test_a_scripts_only_change_skips_go_vet_and_docker(self):
         self.check(["scripts/agents/tick.sh"], ["go", "scripts"])
 
+    def test_the_users_store_and_its_fixture_run_the_script_tests(self):
+        # test_authdb_check.py pins authdb_check.REQUIRED to store.js and reads the fixture (#1047).
+        for f in ("frontend/lib/auth/store.js", "tests/testdata/backup_auth/auth.db"):
+            self.assertIn("scripts", checkfail.suites_for(f), f)
+        self.assertNotIn("scripts", checkfail.suites_for("frontend/lib/auth/service.js"))
+
     def test_vulnerability_scan_only_on_dependency_files(self):
         self.assertIn("vuln", checkfail.suites(["go.sum"]))
         self.assertIn("vuln", checkfail.suites(["frontend/package-lock.json"]))

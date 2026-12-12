@@ -13,6 +13,7 @@ export const HOLD_RULES = {
   mm_breach: { label: "MM limit", tone: "bad" },
   stop_deferred: { label: "stop waiting", tone: "bad" },
   gex_wait: { label: "waiting GEX", tone: "muted" },
+  options_off: { label: "hedge only", tone: "muted" },
   repair_working: { label: "order working", tone: "good" },
   unconfirmed_order: { label: "unknown order", tone: "muted" },
   churn_paused: { label: "churn pause", tone: "muted" },

@@ -39,6 +39,9 @@ func (s *Strategy) maybeOpenStrangles(ctx context.Context, gammaDec GammaDecisio
 	}
 
 	switch {
+	case m.optionsOff != "":
+		skipAll(SkipOptionsOff, m.optionsOff)
+		return nil
 	case m.err != nil:
 		skipAll(SkipMarginUnknown, m.err.Error())
 		return m.err
@@ -150,6 +153,7 @@ const (
 	SkipStopDeferred  = "stop_deferred"  // a stop-loss waits for the spread (stopguard.go): no new risk meanwhile
 	SkipRegimeSide    = "regime_side"    // confirmed negative regime: the side the trend runs toward is not sold (regimeside.go)
 	SkipGEXWait       = "gex_wait"       // no fresh GEX snapshot: regime and trend unknown, no new risk (gexready.go)
+	SkipOptionsOff    = "options_off"    // the futures hedge runs hedge only: no options sold (#1059)
 	SkipBiasWarmup    = "bias_warmup"    // a bias shed held: the flip window does not cover its span yet (biaswarmup.go)
 	// SkipManualCloseRefused: a manual close its rule does not allow (manualclose.go).
 	SkipManualCloseRefused = "manual_close_refused"
