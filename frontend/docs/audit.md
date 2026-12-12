@@ -42,6 +42,8 @@ Lines without `prev` before the first chained line are legacy: counted, not chec
 When `audit.jsonl` has reached `AUDIT_MAX_BYTES` (`.env`, a platform setting; default 20 MB), the next audited action renames it to `audit.<UTC time>.jsonl` beside it (`audit.20261104T031433123Z.jsonl`, owner-only, never over an existing archive) and writes its line to a new `audit.jsonl` whose `prev` is the old file's last line's hash.
 Logged `audit trail rotated` with both paths; a bad `AUDIT_MAX_BYTES` is logged and the default used.
 The app never deletes an archive.
+The weekly security digest carries one counts-only line (#1071): the number of archives, their size in MB, the age in days of the oldest line and the current file's share of `AUDIT_MAX_BYTES` (the agents' host reads it from its own environment, else the 20 MB default); "the trail is off" when there is no audit file; never a name, action or path.
+How long to keep lines is not decided: [the retention brief](../../docs/product/audit-retention.md) lists the options for counsel.
 
 ### Routes
 

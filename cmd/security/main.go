@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"optionsbot/internal/backup"
@@ -60,6 +61,9 @@ func runDigest(dir, week, out string) error {
 		return err
 	}
 	d := security.Build(t, security.ChainOf(backup.CheckAuditChain(dir)), w)
+	if d.Retention, err = security.BuildRetention(dir, t, auditMaxBytes(os.Getenv("AUDIT_MAX_BYTES")), time.Now().UTC()); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(out, 0o700); err != nil {
 		return fmt.Errorf("create %s: %w", out, err)
 	}
@@ -74,6 +78,16 @@ func runDigest(dir, week, out string) error {
 	}
 	fmt.Println("HEADLINE", d.Headline())
 	return nil
+}
+
+// auditMaxBytes is the monitor's AUDIT_MAX_BYTES as the agents' host sees it
+// (a positive whole number), else the monitor's 20 MB default.
+func auditMaxBytes(raw string) int64 {
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n <= 0 {
+		return security.DefaultAuditMaxBytes
+	}
+	return n
 }
 
 func runAlerts(dir, sentPath string, now time.Time) error {
