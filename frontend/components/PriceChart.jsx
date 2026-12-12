@@ -9,11 +9,13 @@ import { pollWhileVisible } from "@/lib/poll";
 import {
   ALL_CHART_LAYERS,
   CHART_COLORS,
+  CHART_FONT_PX,
   CHART_LAYERS,
   CHART_POLL_MS,
   CHART_RANGES,
   DEFAULT_RANGE,
   LINE,
+  RIGHT_OFFSET_BARS,
   chartModel,
   chartText,
   ohlcWords,
@@ -84,11 +86,11 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
         autoSize: true,
         // The library's corner logo is a 35 × 19 px link explained only on hover: the attribution
         // its licence asks for is the full-size link under the chart instead.
-        layout: { background: { type: "solid", color: CHART_COLORS.panel }, textColor: CHART_COLORS.text, fontSize: 11, attributionLogo: false },
+        layout: { background: { type: "solid", color: CHART_COLORS.panel }, textColor: CHART_COLORS.text, fontSize: CHART_FONT_PX, attributionLogo: false },
         grid: { vertLines: { color: CHART_COLORS.grid }, horzLines: { color: CHART_COLORS.grid } },
         crosshair: { mode: lib.CrosshairMode.Normal },
         rightPriceScale: { borderColor: CHART_COLORS.border, scaleMargins: { top: 0.08, bottom: 0.06 } },
-        timeScale: { borderColor: CHART_COLORS.border, rightOffset: 5, barSpacing: 8 },
+        timeScale: { borderColor: CHART_COLORS.border, rightOffset: RIGHT_OFFSET_BARS, barSpacing: 8 },
         localization: { priceFormatter: (p) => formatUSD(p) },
         handleScale: { axisPressedMouseMove: { time: true, price: true }, mouseWheel: true, pinch: true },
         handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },

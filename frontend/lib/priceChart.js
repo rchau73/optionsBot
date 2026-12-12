@@ -9,6 +9,7 @@
 // (the breakout hedge's lines and signals, breakoutView).
 import { soldStrikes, strikeCorridor } from "./band";
 import { BREAKOUT_COLOR } from "./breakout";
+import { CHART_FONT_PX, CHART_RANGES, DEFAULT_RANGE, RIGHT_OFFSET_BARS, SIGNAL_SIZE } from "./chartSizes";
 import { formatUSD, isNumber } from "./format";
 import { regimeLevels, regimeText, smaBefore, strikeLines } from "./regime";
 
@@ -63,17 +64,7 @@ export const CHART_LAYERS = [
 /** Every layer on: the chart's start. */
 export const ALL_CHART_LAYERS = Object.fromEntries(CHART_LAYERS.map((l) => [l.key, true]));
 
-/** The range buttons: days shown (0 = every candle). */
-export const CHART_RANGES = [
-  { key: "1M", days: 30 },
-  { key: "3M", days: 90 },
-  { key: "6M", days: 180 },
-  { key: "1Y", days: 365 },
-  { key: "All", days: 0 },
-];
-
-/** The range the chart opens on. */
-export const DEFAULT_RANGE = "3M";
+export { CHART_RANGES, DEFAULT_RANGE, RIGHT_OFFSET_BARS };
 
 const dayOf = (iso) => (typeof iso === "string" && iso.length >= 10 && !iso.startsWith("0001-") ? iso.slice(0, 10) : null);
 /** A UTC day (YYYY-MM-DD) as the library's time: seconds at 00:00 UTC. */
@@ -153,8 +144,7 @@ export function signalMarker(s) {
   return { time, position: "aboveBar", shape: "circle", color: CHART_COLORS.flat, text: s.event === "target" ? "Exit" : "Stop", size: 1 };
 }
 
-/** The signal arrows' size (the library's default is 1). */
-export const SIGNAL_SIZE = 1.6;
+export { CHART_FONT_PX, SIGNAL_SIZE };
 
 /** How many daily candles a signal's stop line spans (the signal's day included). */
 export const STOP_LINE_DAYS = 4;
@@ -278,7 +268,7 @@ export function chartModel({ status, chart = null, payoff = null, positions = nu
 /** The logical range showing the last `days` candles and a little room on the right; null = every candle. */
 export function visibleRange(count, days) {
   if (!days || count <= days) return null;
-  return { from: count - 1 - days, to: count - 1 + 5 };
+  return { from: count - 1 - days, to: count - 1 + RIGHT_OFFSET_BARS };
 }
 
 /** The legend's numbers for one candle: "O 45,000 H … ". */
