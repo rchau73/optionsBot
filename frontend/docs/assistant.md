@@ -269,7 +269,9 @@ With `seq` (a journal sequence number, the panel's Why?), the bot's `GET /api/ex
 
 With `previous_question` (#1073: the person's preceding question in this tab, a string of at most 500 characters; null or blank = none), a short follow-up's retrieval and triggers use its words too (Flow, "A short follow-up"); the model never sees it, and the review log keeps it on the answer line
 
-**Refusals:** 401 no session · 403 cross-origin · 415 not JSON · 400 no question, over 500 characters, `previous_question` not a string or over 500 characters, `bot` not a string, `seq` not a positive integer or without `bot` · 404 unknown bot · 413 body over 2 KB · 429 over `QUESTIONS_PER_HOUR` (30) per person, with `Retry-After` and `{"retry_after", "remaining": 0}` (in memory) · 502 the model failed (logged) · 503 no `ANTHROPIC_API_KEY`
+**Refusals:** 401 no session · 403 cross-origin · 415 not JSON
+· 400 no question, over 500 characters, `previous_question` not a string or over 500 characters, `bot` not a string, `seq` not a positive integer or without `bot`
+· 404 unknown bot · 413 body over 2 KB · 429 over `QUESTIONS_PER_HOUR` (30) per person, with `Retry-After` and `{"retry_after", "remaining": 0}` (in memory) · 502 the model failed (logged) · 503 no `ANTHROPIC_API_KEY`
 
 #### `POST /api/assistant/feedback` `{"id", "helped": true|false}`
 
