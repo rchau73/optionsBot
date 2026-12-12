@@ -8,7 +8,7 @@ import Panel from "./Panel";
 import TermTip from "./TermTip";
 import { approxUSD } from "@/lib/details";
 import { formatAge, formatCoin, formatUSD, isNumber } from "@/lib/format";
-import { HEDGE_BADGE, hedgeAmount, methodWords, hedgeMoneyUnit, hedgeShown, hedgeStaleAge, hedgeState, pausedWords, positionWords, pricedAtIndex } from "@/lib/futuresHedge";
+import { HEDGE_BADGE, PERP_UNREAD, hedgeAmount, methodWords, hedgeMoneyUnit, hedgeShown, hedgeStaleAge, hedgeState, hedgeUnread, pausedWords, positionWords, pricedAtIndex } from "@/lib/futuresHedge";
 import { coinOf } from "@/lib/overview";
 import { formatSignedUSD } from "@/lib/summary";
 
@@ -21,18 +21,32 @@ export function HedgeFigures({ h, unit }) {
   const money = hedgeMoneyUnit(h, unit);
   const amount = (v) => (money === "USDC" ? hedgeAmount(h, v, unit, money) : formatCoin(v, unit, 4));
   const usd = (coin) => (money === "USDC" ? null : approxUSD(isNumber(coin) && isNumber(h.perp_mark_price) ? coin * h.perp_mark_price : null));
+  // A perpetual not read yet (#1046 review 3): unknown, never "$0 long · 0 contracts".
+  const unread = hedgeUnread(h);
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm tabular-nums sm:grid-cols-3 lg:grid-cols-6">
       <div>
         <dt className="text-xs text-muted">Position</dt>
         <dd>
-          {formatSignedUSD(h.perp_usd)} <span className="text-xs text-muted">{positionWords(h)}</span>
+          {unread ? (
+            PERP_UNREAD
+          ) : (
+            <>
+              {formatSignedUSD(h.perp_usd)} <span className="text-xs text-muted">{positionWords(h)}</span>
+            </>
+          )}
         </dd>
       </div>
       <div>
         <dt className="text-xs text-muted">Delta and net</dt>
         <dd>
-          {formatCoin(h.perp_delta_coin, unit, 4)} <span className="text-xs text-muted">net {formatCoin(h.net_delta_coin, unit, 4)}</span>
+          {unread ? (
+            PERP_UNREAD
+          ) : (
+            <>
+              {formatCoin(h.perp_delta_coin, unit, 4)} <span className="text-xs text-muted">net {formatCoin(h.net_delta_coin, unit, 4)}</span>
+            </>
+          )}
         </dd>
       </div>
       <div>
@@ -44,7 +58,13 @@ export function HedgeFigures({ h, unit }) {
       <div>
         <dt className="text-xs text-muted">Unrealised</dt>
         <dd className={tone(h.unrealised_coin)}>
-          {amount(h.unrealised_coin)} <span className="text-xs">{usd(h.unrealised_coin)}</span>
+          {unread ? (
+            PERP_UNREAD
+          ) : (
+            <>
+              {amount(h.unrealised_coin)} <span className="text-xs">{usd(h.unrealised_coin)}</span>
+            </>
+          )}
         </dd>
       </div>
       <div>

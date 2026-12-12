@@ -45,8 +45,10 @@ Amber means the bot is waiting on purpose, not that it is broken.
 
 **The futures hedge line** appears under the tiles, one per bot, while a hedge is on or a position is left open.
 It shows the perpetual's size and delta and its profit and loss net of fees, and links to Details (pro).
-"Futures hedge paused" is amber and gives the reason; the GEX shed protects the book meanwhile.
-It also pauses while the book holds one side only (calls or puts): the hedge stands down so the book keeps its direction, and comes back once both sides are held.
+With the breakout method it also names the side, such as "breakout short"; a perpetual not read yet shows as unknown, never as an empty position.
+"Futures hedge paused" is amber and gives the reason.
+With the delta method the GEX shed protects the book meanwhile, and the hedge also pauses while the book holds one side only (calls or puts): it stands down so the book keeps its direction, and comes back once both sides are held.
+With the breakout method the GEX shed acts as always and the perpetual waits for its side; it never stands down for a one-sided book.
 With the hedge off and flat, nothing is shown.
 On a phone the line sits under the headline and also gives the net delta.
 
@@ -63,29 +65,32 @@ The dashed grey line is realised only.
 A loss is shown in red and with a minus sign.
 
 **One band per bot** shows a header with the coin, the price, the gamma regime (positive or negative), the trend (bull, bear or neutral), how old the last GEX reading is, and the margin bar.
-Below it, a price chart with 60 daily candles: green for up days, grey for down days.
+Below it, the price chart, as wide as the band: daily candles, green for up days, grey for down days.
 Red is kept for losses only.
-The shaded corridor lies between the lowest and the highest strike the bot has sold.
-The dashed lines are the sold strikes, SMA9 and SMA21, the swing high and low, and the gamma flip with its shed band.
-Each can be switched off with its button.
-On the right, one row for each strangle: its slot, expiry, days left, profit and loss in coin, and how much of the premium has been kept.
+It works like a TradingView chart: scroll or pinch to zoom, drag to move through the days (a year back), drag the price scale to stretch it, double-click it to fit.
+The buttons above it pick 1 month to all days, *Reset view* goes back, and *Expand* fills the window (Esc closes it).
+The top-left corner reads the candle under the pointer: open, high, low and close.
+SMA9 is the green line and SMA21 the yellow one.
+The other lines are the sold strikes, the swing high and low, and the gamma flip with its shed band; each is named on the price scale on the right.
+Each layer can be switched off with its button under the chart.
+Under the chart, one row for each strangle: its slot, expiry, days left, profit and loss in coin, and how much of the premium has been kept.
 A click opens its payoff chart.
 
-**The breakout hedge on the price chart** shows only while the futures hedge is on with the breakout method.
-Its lines are teal and dashed, so they stand apart from the grey swing walls of the trend.
-- *Breakout high* and *breakout low*: the swing lines the hedge watches, 5 days each side.
-- *Hedge entry*: the price where the hedge took its side.
-- *Emergency flip* (BTC): the price 25 % against the signal's entry that flips it at once; it is drawn only when it is near the chart's prices.
-- *Hedge stop* (ETH): the last swing against the trade, at most 15 % from the entry and moved with each new swing in its favour. Reaching it closes the hedge until the next breakout. ETH's hedge also closes at the 2nd new swing in its favour, and the line under the chart counts them.
-- *Own stop*: shown when the bot took its side days after the breakout (a start or a switch mid-trade). The signal's entry is then far from the bot's, so the bot keeps its own stop 25 % (ETH: 15 %) against the price it joined at; reaching it closes the hedge until the signal changes, and the line under the chart says so.
-- Teal marks on the candles show where the hedge opened or changed side: a triangle up for long, down for short.
+**The breakout hedge on the price chart** shows only while the futures hedge is on with the breakout method, in three layers with their own buttons.
+- *Breakout levels (hedge)* (teal, dashed): the breakout high and low the hedge watches — the newest swing high and low of the daily highs and lows (wicks) not yet broken, 5 days each side. They differ from the grey *Swing walls (options)*: the newest turning points of the daily closes, which the options' trend rule reads, broken or not.
+- *Hedge position* (orange): the bot's own perpetual — the price it holds it at, the same as on Futures positions, and the price that closes it.
+  On BTC that is the *emergency flip*, 25 % against the signal's entry; on ETH the *hedge stop*, the last swing against the trade, at most 15 % from the entry, moved with each new swing in its favour (ETH's hedge also closes at the 2nd new swing in its favour).
+  When the bot took its side days after the breakout, it keeps its own stop 25 % (ETH: 15 %) against the price it joined at.
+  A small white square marks each day the bot traded the perpetual for the breakout hedge, for example "Bot sold 11.6k" (the earlier delta hedge's small re-hedges are not shown).
+- *Signals*: bright arrows where the hedge's rule changed side, Long ▲ under the candle and Short ▼ over it, and a dot for Stop or Exit. Each arrow names the stop that side started with, for example "Short · stop 94.7k", and a light dotted line draws it over the signal's first 4 days.
+  A signal and the bot's trade can be days apart when the bot joined late.
 
 Under the chart, one line says the side and what would flip it, for example "A daily close under $94,500 flips it short — 4.3 % away".
 A short hedge flips long on a daily close above the breakout high, and only if the next day also closes above that day's high.
 While that second close is awaited, the line says "An upside breakout is waiting" and names the high to beat.
 If the bot's data is old or the candles were not read in the last hour, the lines are hidden and the line says why.
 With the delta method or the hedge off, nothing is added.
-On a phone the same lines are on the market regime chart, with a *Breakout hedge* button to hide them.
+On a phone the same chart is on the market regime card.
 
 **The last trade** sits under each band: when it happened and what the bot sold or bought back.
 One click on *Why?* opens the reason the bot recorded in its journal when it traded.
@@ -336,7 +341,7 @@ Opens show *Paid to you*; closes show *Result*, both in coin, signed.
 **The futures hedge's lines** say what the hedge did and why, with their numbers, in the words of the method that ran when the line was written.
 With the delta method a trade names its side and size in USD of the perpetual, and the book's coin delta before and after against its band: "Sold 30,000 USD of the perpetual to bring the book's coin delta back inside its band (it was +0.4200 BTC, about +0.0200 BTC after; the band is ±0.3000 BTC)."
 The delta after is an estimate from the fill's size and price.
-With the breakout method a trade names its side and size and the signal's reason, with no band or delta: "Sold 30,000 USD of the perpetual to hold the side the daily breakout signal gives: half of the margin balance long or short."
+With the breakout method a trade names its side and size and the signal's reason, with no band or delta: "Sold 30,000 USD of the perpetual to follow the daily breakout signal: a side or nothing."
 An order that filled in part or not at all says so.
 Closing the hedge shows its *Result* net of its fee, a loss with its minus sign.
 When the hedge cannot trade, the line says so; with the delta method it adds that the GEX shed is back on, with the breakout method that the perpetual may miss its side while the GEX shed acts as always.
@@ -516,8 +521,11 @@ When the bot does not answer, the reason is called unknown, never guessed.
 It says whether the hedge is on, off or cannot trade, and why: no futures connection, the exchange refusing its orders, a book holding one side only, or the kill switch.
 It gives the perpetual's side and size as a percentage of the margin balance and the newest hedge order with its reason, in the words of the method that sent it.
 With the delta method it adds the book's coin delta against its band, and an order's reason is such as a sale of the perpetual to bring the delta back inside its band.
-With the breakout method there is no band: it names the method, the share of the balance held long or short, that the GEX shed still buys back the threatened side, and the risk of a large one-way position; an order's reason is to hold the side the daily breakout signal gives.
+With the breakout method there is no band, and an order's reason is to follow the daily breakout signal (a side or nothing); the rest of that answer is below.
 It also says how many days the trial has run and whether it needs more days or has not started, with its risks; whether to switch the hedge on is your decision, and the assistant does not advise it or predict its result.
+With the breakout method on, the answer is different: it gives the daily breakout signal and the side the perpetual holds (or that it holds nothing until the next breakout, or that it is not holding the signal's side and why), and its size as a percentage of the margin balance.
+It names the market price levels the rule watches, the swing lines that flip or open it, its stops and a breakout waiting for confirmation, as what would change it, never as a forecast of the price.
+It says the GEX shed still buys back a threatened side of the options, and gives no coin delta, band or trial verdict, which belong to the delta method only.
 Percentages only, never an amount; when the bot does not answer, the hedge is called unknown.
 
 **What could I lose right now?**: ask, such as "what is the worst case now?" or "what happens on a bad day?", and the answer gives the bot's own modelled one-day moves, the same as its page.

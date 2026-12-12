@@ -1,14 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import { FuturesHedgeDialog, FuturesHedgeView } from "@/components/FuturesHedge";
 import HedgeCard from "@/components/HedgeCard";
-import HedgeRows from "@/components/HedgeRows";
+import HedgeRows, { HedgeFigures } from "@/components/HedgeRows";
+import HedgeLine from "@/components/HedgeLine";
 import HedgePicture from "@/components/HowItWorksHedge";
 import HowItWorks from "@/components/HowItWorks";
 import BookPayoffPanel from "@/components/BookPayoffPanel";
 import { HedgeMovesTable } from "@/components/PayoffHedge";
 import OverviewTiles from "@/components/OverviewTiles";
 import PhoneOverview from "@/components/PhoneOverview";
-import { BREAKOUT_RISK, hedgeOpenResult, methodWords, pausedWords } from "@/lib/futuresHedge";
+import { BREAKOUT_RISK, hedgeOpenResult, methodWords, pausedWords, perpLine } from "@/lib/futuresHedge";
 import { marketTurnsWords } from "@/lib/howitworksHedge";
 import { hedgePassage } from "@/lib/assistant/hedgeNow";
 import { openLines, usdFooter } from "@/lib/tiles";
@@ -204,7 +205,7 @@ describe("Scenario: breakout on", () => {
   test("the assistant's hedge passage names the breakout method, not the band", () => {
     const text = hedgePassage("btc", { route: { hedge: breakout() }, nowMs: NOW }).text;
     expect(text).toMatch(/breakout method/);
-    expect(text).toMatch(/GEX shed still buys back/);
+    expect(text).toMatch(/GEX shed still acts/);
     expect(text).not.toMatch(/keeps its legs|inside its band|outside its/);
   });
 
@@ -212,9 +213,10 @@ describe("Scenario: breakout on", () => {
     const fill = { event: "hedge", reason: "hedge_fill", side: "sell", seq: 7, lastAt: "2026-12-10T11:00:00Z" };
     for (const journal of [[{ ...fill, method: "breakout" }], [fill]]) {
       const text = hedgePassage("btc", { route: { hedge: breakout() }, journal, nowMs: NOW }).text;
-      expect(text).toContain("A sale of the perpetual to hold the side the daily breakout signal gives");
+      // #1051's wording (merged from main): the fill follows the signal, the risk is a directional position.
+      expect(text).toContain("A sale of the perpetual to follow the daily breakout signal: a side or nothing.");
       expect(text).not.toMatch(/inside its band|takes over/);
-      expect(text).toMatch(/a large one-way position that loses if the price turns/);
+      expect(text).toMatch(/a directional position of 50 % of the margin balance/);
     }
     // A delta line, under delta, keeps the band's reason.
     const delta = hedgePassage("btc", { route: { hedge: hedge() }, journal: [{ ...fill, method: "delta" }], nowMs: NOW }).text;
@@ -344,6 +346,20 @@ describe("Scenario: hedge unread", () => {
     expect(methodWords(breakout(STALE_ZERO), "BTC", NOW).holds).toMatch(/^What BTC-PERPETUAL holds is unknown: last read/);
     // The hedge off reads nothing: its 0 is flat, as before.
     expect(hedgeOpenResult(breakout({ ...NEVER_READ, enabled: false }), null, "BTC", NOW)).toBeNull();
+  });
+
+  test("a never-read perpetual: the figures and the overview line say unknown, never '$0 long' (review 3)", () => {
+    const { container } = render(<HedgeFigures h={breakout(NEVER_READ)} unit="BTC" />);
+    expect(container).toHaveTextContent("Positionunknown: not read yet");
+    expect(container).toHaveTextContent("Delta and netunknown: not read yet");
+    expect(container).toHaveTextContent("Unrealisedunknown: not read yet");
+    expect(container).not.toHaveTextContent(/-?\$0 |long/);
+    expect(perpLine(breakout(NEVER_READ), "BTC")).toBe("perpetual unknown: not read yet");
+    render(<HedgeLine bot={bot({ hedge: breakout(NEVER_READ) })} now={NOW} />);
+    expect(screen.getByTestId("hedge-line-btc")).toHaveTextContent("breakout unknown");
+    expect(screen.getByTestId("hedge-line-btc")).not.toHaveTextContent("$0");
+    // A reading keeps its figures.
+    expect(perpLine(breakout(), "BTC")).toMatch(/^−\$48,000 · /);
   });
 
   test("no options held and the hedge unread, on the phone: no options open, the total unknown", () => {

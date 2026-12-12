@@ -39,6 +39,21 @@ func TestHedgeLines_RecordTheMethod(t *testing.T) {
 			t.Errorf("hedge_mode_changed lines %+v, want the last under breakout", lines)
 		}
 	})
+	// Review round 3: switching on with a new method journals the method that will run.
+	t.Run("off to on with breakout is journaled under breakout", func(t *testing.T) {
+		f, _ := newHedgeFixture(t, 0.06, -0.2905, false) // off, saved method delta
+		f.startRun()
+		if _, err := f.strat.SetFuturesHedgeMethod(context.Background(), true, hedge.MethodBreakout, orders.Actor{User: "tester", Role: "admin"}); err != nil {
+			t.Fatal(err)
+		}
+		lines := f.journal.hedgeChanges(orders.HedgeModeChanged)
+		if len(lines) == 0 || lines[len(lines)-1].Method != hedge.MethodBreakout || lines[len(lines)-1].Enabled == nil || !*lines[len(lines)-1].Enabled {
+			t.Errorf("hedge_mode_changed lines %+v, want the switch-on under breakout", lines)
+		}
+		if got := f.strat.HedgeState().Method; got != hedge.MethodBreakout {
+			t.Errorf("running method %q, want breakout", got)
+		}
+	})
 }
 
 func TestExplainHedgeBy_BreakoutLinesTellTheBreakoutStory(t *testing.T) {

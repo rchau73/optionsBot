@@ -135,8 +135,8 @@ var hedgeWords = map[string]string{
 // delta method when the line ran under breakout (#1046): there the GEX shed
 // keeps working and the perpetual holds the signal's side, not the delta.
 var hedgeBreakoutWords = map[string]string{
-	orders.HedgeFill: "Traded the perpetual future to hold the side the daily breakout signal gives: " +
-		"half of the margin balance long or short. The GEX shed still buys the threatened side back.",
+	orders.HedgeFill: "Traded the perpetual future to follow the daily breakout signal: " +
+		"half of the margin balance long or short, or nothing after a stop. The GEX shed still buys the threatened side back.",
 	orders.HedgeModeChanged: "A person switched the breakout hedge from the monitor. " +
 		"On, the perpetual holds half of the margin balance long or short by the daily breakout signal; off, it is closed. The GEX shed acts either way.",
 	orders.HedgeHalted: "The futures hedge paused: the exchange will not take its orders for a reason a retry cannot cure, such as maintenance. " +

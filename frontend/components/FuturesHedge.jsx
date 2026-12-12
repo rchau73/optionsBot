@@ -7,7 +7,7 @@ import { fetchBotHedge } from "@/lib/api/bots";
 import { setFuturesHedge } from "@/lib/api/actions";
 import { useBlockingDialog } from "@/lib/dialogs";
 import { formatCoin, formatDateTime, formatPct, formatUSD } from "@/lib/format";
-import { BREAKOUT_RISK, hedgeUnread, isBreakout, methodWords } from "@/lib/futuresHedge";
+import { BREAKOUT_RISK, PERP_UNREAD, hedgeUnread, isBreakout, methodWords } from "@/lib/futuresHedge";
 import { pollWhileVisible } from "@/lib/poll";
 
 /** The card polls no faster than this: the hedge moves once per 40 s cycle. */
@@ -130,7 +130,7 @@ export function FuturesHedgeView({ bot, data, error, onSwitch }) {
           <dt className="text-xs text-muted">Perpetual</dt>
           <dd>
             {hedgeUnread(h) ? (
-              "unknown: not read yet"
+              PERP_UNREAD
             ) : (
               <>
                 {signedCoin(h.perp_delta_coin, unit)} <span className="text-xs text-muted">({signedUSD(h.perp_usd)})</span>

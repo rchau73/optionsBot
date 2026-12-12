@@ -127,7 +127,7 @@ describe("Scenario: breakout on, in Activity", () => {
   });
 
   test.each([
-    ["hedge_fill", "Sold 300 USD of the perpetual to hold the side the daily breakout signal gives: half of the margin balance long or short."],
+    ["hedge_fill", "Sold 300 USD of the perpetual to follow the daily breakout signal: a side or nothing."],
     ["hedge_mode_changed", "bob switched the breakout hedge on from the monitor: the perpetual holds half of the margin balance long or short by the daily breakout signal, and the GEX shed still acts."],
     ["hedge_resumed", "The futures hedge can trade again: the perpetual follows the daily breakout signal, and the GEX shed acts as always."],
     ["hedge_unavailable", "The futures hedge cannot trade, so the perpetual may not hold the side the breakout signal gives until it can; the GEX shed acts as always."],

@@ -1,18 +1,21 @@
-import { cloneElement } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import BandChart from "@/components/BandChart";
-import RegimeChart from "@/components/RegimeChart";
-import { bandChart } from "@/lib/band";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import PriceChart from "@/components/PriceChart";
 import { breakoutView, BREAKOUT_STALE_SEC } from "@/lib/breakout";
+import { LINE, chartModel, stopSegments } from "@/lib/priceChart";
+import { drawn, reset } from "@/test/lightweightChartsMock";
 
 // #1036: the breakout hedge on the Overview's price charts — its swing lines,
 // side, entry, emergency flip, the distance to the line that would flip it and
 // markers where the signal changed; nothing under the delta method or off.
 
-jest.mock("recharts", () => {
-  const actual = jest.requireActual("recharts");
-  return { ...actual, ResponsiveContainer: ({ children }) => cloneElement(children, { width: 800, height: 400 }) };
-});
+beforeEach(() => reset());
+
+/** What the chart drew once the library loaded: its price lines' titles and its markers' words. */
+async function chartDrawn() {
+  await waitFor(() => expect(drawn()?.candles.length).toBeGreaterThan(0));
+  const d = drawn();
+  return { titles: d.lines.map((l) => l.title), markers: d.markers.map((m) => m.text) };
+}
 
 /** 30 daily candles from 1 Oct 2026, rising from 90,000. */
 const candles = () =>
@@ -45,8 +48,8 @@ const hedge = (b = {}, extra = {}) => ({
     support: 94500,
     days: 500,
     signals: [
-      { date: "2026-10-10T00:00:00Z", side: -1, event: "open", price: 93000 },
-      { date: "2026-10-25T00:00:00Z", side: 1, event: "flip", price: 96000 },
+      { date: "2026-10-10T00:00:00Z", side: -1, event: "open", price: 93000, stop: 116250 },
+      { date: "2026-10-25T00:00:00Z", side: 1, event: "flip", price: 96000, stop: 72000 },
     ],
     ...b,
   },
@@ -119,28 +122,56 @@ describe("Scenario: the hedge runs the breakout method and holds a side", () => 
     expect(v.text).toContain("A daily close under $94,500 opens it short.");
   });
 
-  test("the desktop chart draws the lines in its range, the markers and the words; the lines are not the swing walls", () => {
-    const { container } = render(<BandChart status={status()} payoff={payoff} coin="BTC" hedge={hedge()} />);
-    const lines = [...container.querySelectorAll('[data-testid="breakout-line"]')].map((l) => l.getAttribute("data-kind"));
-    expect(lines).toEqual(["resistance", "support", "entry"]); // the emergency flip, 27 % away, does not squash the chart
-    expect(container.querySelectorAll('[data-testid="swing-wall"]')).toHaveLength(2);
-    expect(container.querySelectorAll('[data-testid="breakout-marker"]')).toHaveLength(2);
-    const words = [...container.querySelectorAll("text")].map((t) => t.textContent);
-    expect(words).toEqual(expect.arrayContaining(["breakout high 101,000", "breakout low 94,500", "hedge entry 96,000", "swing high 10-20"]));
-    expect(screen.getByTestId("breakout-note")).toHaveTextContent("flips it short — 4.3 % away");
+  test("the chart draws the breakout levels and the hedge's stop apart from the swing walls, a marker per signal, and the words", async () => {
+    render(<PriceChart status={status()} payoff={payoff} coin="BTC" hedge={hedge()} />);
+    const { titles, markers } = await chartDrawn();
+    expect(titles).toEqual(expect.arrayContaining(["breakout high (hedge)", "breakout low (hedge)", "emergency flip", "swing high 10-20 (options)", "swing low 10-08 (options)"]));
+    expect(markers).toEqual(["Short · stop 116k", "Long · stop 72.0k"]);
+    expect(screen.getByTestId("breakout-note")).toHaveTextContent("A daily close under $94,500 flips it short — 4.3 % away");
     expect(screen.getByRole("img").getAttribute("aria-label")).toContain("Hedge long since 2026-10-25");
   });
 
-  test("the phone chart draws the labelled lines and the markers, and its legend hides them", () => {
-    const { container } = render(<RegimeChart status={status()} coin="BTC" hedge={hedge()} />);
-    const text = () => [...container.querySelectorAll("text")].map((t) => t.textContent);
-    expect(text()).toEqual(expect.arrayContaining(["breakout resistance $101,000", "breakout support $94,500", "hedge long entry $96,000"]));
-    expect(container.querySelectorAll('[data-testid="breakout-marker"]')).toHaveLength(2);
-    expect(screen.getByTestId("breakout-note")).toHaveTextContent("A daily close under $94,500 flips it short");
-    const pill = within(screen.getByRole("group", { name: "BTC chart layers" })).getByRole("button", { name: "Breakout hedge" });
-    fireEvent.click(pill);
-    expect(text()).not.toContain("breakout support $94,500");
-    expect(container.querySelectorAll('[data-testid="breakout-marker"]')).toHaveLength(0);
+  test("breakout levels, hedge position and signals each hide from their own pill", async () => {
+    render(<PriceChart status={status()} payoff={payoff} coin="BTC" hedge={hedge()} />);
+    await chartDrawn();
+    const layers = screen.getByRole("group", { name: "BTC chart layers" });
+    fireEvent.click(within(layers).getByRole("button", { name: "Breakout levels (hedge)" }));
+    await waitFor(() => expect(drawn().lines.map((l) => l.title)).not.toContain("breakout low (hedge)"));
+    expect(drawn().lines.map((l) => l.title)).toContain("emergency flip");
+    fireEvent.click(within(layers).getByRole("button", { name: "Hedge position" }));
+    await waitFor(() => expect(drawn().lines.map((l) => l.title)).not.toContain("emergency flip"));
+    expect(drawn().markers).toHaveLength(2);
+    expect(drawn().stops).toHaveLength(2);
+    fireEvent.click(within(layers).getByRole("button", { name: "Signals" }));
+    await waitFor(() => expect(drawn().markers).toHaveLength(0));
+    expect(drawn().stops).toHaveLength(0);
+  });
+
+  test("each signal's starting stop: a light dotted line over its first 4 days, outside the price scale's fit", async () => {
+    render(<PriceChart status={status()} payoff={payoff} coin="BTC" hedge={hedge()} />);
+    await chartDrawn();
+    const [short, long] = drawn().stops;
+    expect(short.points.map((p) => p.value)).toEqual([116250, 116250, 116250, 116250]);
+    expect(short.points[0].time).toBe(Date.UTC(2026, 9, 10) / 1000);
+    expect(long.points.map((p) => p.time)).toEqual([25, 26, 27, 28].map((d) => Date.UTC(2026, 9, d) / 1000));
+    expect(short.options).toEqual(expect.objectContaining({ lineStyle: LINE.dotted, lineWidth: 1, lastValueVisible: false, priceLineVisible: false }));
+    expect(short.options.autoscaleInfoProvider()).toBeNull();
+  });
+
+  test("stopSegments: cut before the next signal, none for a flat signal or a one-day line, the last day kept", () => {
+    const days = Array.from({ length: 10 }, (_, i) => ({ date: `2026-11-${String(i + 1).padStart(2, "0")}` }));
+    const segs = stopSegments(
+      [
+        { date: "2026-11-01", stop: 100 },
+        { date: "2026-11-03", stop: 0 }, // flat: no stop
+        { date: "2026-11-05", stop: 200 },
+        { date: "2026-11-06", stop: 300 }, // cut to one day by the next: not drawn
+        { date: "2026-11-07", stop: 400 },
+        { date: "2026-11-09", stop: 500 },
+      ],
+      days,
+    );
+    expect(segs.map((s) => [s.price, s.points.length])).toEqual([[100, 2], [400, 2], [500, 2]]);
   });
 });
 
@@ -149,18 +180,20 @@ describe("Scenario: the hedge is off or runs the delta method", () => {
     ["delta method", hedge({}, { method: "delta" })],
     ["hedge off", hedge({}, { enabled: false })],
     ["no hedge answer", null],
-  ])("%s: nothing new is drawn", (_, h) => {
+  ])("%s: nothing new is drawn", async (_, h) => {
     expect(breakoutView(h, 98700)).toBeNull();
-    const desk = render(<BandChart status={status()} payoff={payoff} coin="BTC" hedge={h} />);
-    expect(desk.container.querySelector('[data-testid^="breakout-"]')).toBeNull();
-    desk.unmount();
-    const phone = render(<RegimeChart status={status()} coin="BTC" hedge={h} />);
-    expect(phone.container.querySelector('[data-testid^="breakout-"]')).toBeNull();
-    expect(screen.queryByRole("button", { name: "Breakout hedge" })).toBeNull();
+    render(<PriceChart status={status()} payoff={payoff} coin="BTC" hedge={h} />);
+    const { titles, markers } = await chartDrawn();
+    expect(titles.filter((t) => /breakout|hedge|emergency/.test(t))).toEqual([]);
+    expect(markers).toEqual([]);
+    expect(screen.queryByTestId("breakout-note")).toBeNull();
+    for (const name of ["Breakout levels (hedge)", "Hedge position", "Signals"]) expect(screen.queryByRole("button", { name })).toBeNull();
   });
 
-  test("the chart's geometry without a breakout is unchanged", () => {
-    expect(bandChart(status(), payoff)).toEqual(bandChart(status(), payoff, undefined, undefined, breakoutView(hedge({}, { method: "delta" }), 98700)));
+  test("the chart without a breakout is the same as under the delta method", () => {
+    const off = chartModel({ status: status(), payoff });
+    const delta = chartModel({ status: status(), payoff, hedge: hedge({}, { method: "delta" }), view: breakoutView(hedge({}, { method: "delta" }), 98700) });
+    expect(delta).toEqual(off);
   });
 });
 
@@ -170,13 +203,14 @@ describe("Scenario: the breakout data is missing or stale", () => {
     ["the candles were read over an hour ago", hedge({}, { breakout_read_at: new Date(Date.now() - (BREAKOUT_STALE_SEC + 7200) * 1000).toISOString() }), {}, /hidden: the daily candles were last read/],
     ["no read time", hedge({}, { breakout_read_at: undefined }), {}, /unknown: no time for the candles read/],
     ["no candles yet", hedge({}, { breakout: undefined }), {}, /unknown: no daily candles read yet/],
-  ])("%s: no old line or price is shown as current", (_, h, opts, why) => {
+  ])("%s: no old line or price is shown as current", async (_, h, opts, why) => {
     const v = breakoutView(h, 98700, opts);
     expect(v.unknown).toMatch(why);
     expect(v.lines).toBeUndefined();
-    const { container } = render(<BandChart status={status()} payoff={payoff} coin="BTC" hedge={h} stale={!!opts.stale} />);
-    expect(container.querySelector('[data-testid="breakout-line"]')).toBeNull();
-    expect(container.querySelector('[data-testid="breakout-marker"]')).toBeNull();
+    render(<PriceChart status={status()} payoff={payoff} coin="BTC" hedge={h} stale={!!opts.stale} />);
+    const { titles, markers } = await chartDrawn();
+    expect(titles.filter((t) => /breakout|hedge|emergency/.test(t))).toEqual([]);
+    expect(markers).toEqual([]);
     expect(screen.getByTestId("breakout-note")).toHaveTextContent(why);
     expect(screen.getByTestId("breakout-note")).not.toHaveTextContent("$");
   });

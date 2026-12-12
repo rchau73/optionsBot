@@ -10,7 +10,7 @@ import HedgeLine from "./HedgeLine";
 import IdleNote from "./IdleNote";
 import { Signed } from "./InvestorSummary";
 import MonthBars from "./MonthBars";
-import RegimeChart from "./RegimeChart";
+import PriceChart from "./PriceChart";
 import { dataAge } from "@/lib/dataAge";
 import { summaryUnit, formatMoney, worstValue } from "@/lib/details";
 import { formatDate, formatUSD, isNumber } from "@/lib/format";
@@ -61,7 +61,7 @@ export default function PhoneOverview({ bots, selected, onSelect, now, children 
                 <Headline bot={bot} />
                 <HedgeLine bot={bot} now={now} net />
                 <Card title={`${coinOf(bot)} market regime`}>
-                  <RegimeChart status={bot.status} positions={bot.positions} coin={coinOf(bot)} hedge={bot.hedge} stale={bot.stale} />
+                  <PriceChart bot={bot.name} status={bot.status} payoff={bot.payoff} positions={bot.positions} coin={coinOf(bot)} hedge={bot.hedge} stale={bot.stale} />
                 </Card>
                 <HoldsCard summary={s} bot={bot} />
                 <MakingCard summary={s} bot={bot.name} open={openLines([bot], at)[0]} />

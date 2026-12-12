@@ -267,8 +267,11 @@ export function hedgeOpenResult(h, hedgeError, unit, now) {
 /** The benchmark's pricing flag; a bot without it is priced at the index on testnet. */
 export const pricedAtIndex = (h) => (h.benchmark?.pricing ?? (h.testnet ? "index" : "exchange")) === "index";
 
-/** "−$32,310 · −0.4250 BTC": the perpetual, USD then coin delta. */
-export const perpLine = (h, unit) => `${formatSignedUSD(h.perp_usd)} · ${formatCoin(h.perp_delta_coin, unit, 4)}`;
+/** What a figure of a perpetual not read yet shows (#1046 review 3): unknown, never "$0". */
+export const PERP_UNREAD = "unknown: not read yet";
+
+/** "−$32,310 · −0.4250 BTC": the perpetual, USD then coin delta; unknown when it was not read yet. */
+export const perpLine = (h, unit) => (hedgeUnread(h) ? `perpetual ${PERP_UNREAD}` : `${formatSignedUSD(h.perp_usd)} · ${formatCoin(h.perp_delta_coin, unit, 4)}`);
 
 /** The perpetual's whole P&L net of fees, { coin, usd }; usd at its mark. */
 export function hedgePnl(h) {

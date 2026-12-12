@@ -357,6 +357,8 @@ func runLive(cfg *config.Config, cfgFile string) error {
 		opts = append(opts, api.WithFuturesHedge(strat, cfg.AdminToken, cfg.IsLive()))
 		// Every held missing leg, for the full-strangle study (#676).
 		opts = append(opts, api.WithShadowLegs(shadowLegsPath))
+		// A year of daily candles and the hedge's trades for the Overview chart.
+		opts = append(opts, api.WithChart(strat))
 		mon := api.New(strat, orderLog, opts...)
 		go func() {
 			if err := mon.ListenAndServe(ctx, cfg.APIAddr); err != nil {

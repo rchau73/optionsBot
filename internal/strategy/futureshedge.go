@@ -205,14 +205,17 @@ func (s *Strategy) perpName() string { return s.suggestedHedgeInst() }
 func (s *Strategy) hedgeJournal(r orders.HedgeRecord) {
 	ectx := s.eventContext(nil, nil)
 	r.StrategyID, r.Market, r.Portfolio = s.strategyID(), ectx.Market, ectx.Portfolio
-	if r.Method == "" {
-		r.Method = s.fh.mode.MethodOf()
-	}
 	if r.Instrument == "" {
 		r.Instrument = s.perpName()
 	}
 	if s.fh.kind.Linear {
 		r.AmountUnit, r.Unit = s.cfg.Underlying, config.LinearSettlement
+	}
+	if r.Method == "" {
+		r.Method = hedge.MethodDelta
+		if s.fh.mode.Method == hedge.MethodBreakout {
+			r.Method = hedge.MethodBreakout
+		}
 	}
 	if hj, ok := s.journal.(HedgeJournal); ok {
 		hj.LogHedge(r)
@@ -1045,6 +1048,11 @@ func (s *Strategy) switchHedge(ctx context.Context, enable bool, method string, 
 		res.ClosedUSD = math.Abs(before)
 	}
 	prev := s.fh.mode
+	if enable && method != "" {
+		// #1046: the switch-on line (and the first save) carry the method that will run;
+		// a switch-off keeps the method that was running. A failed save restores prev.
+		s.fh.mode.Method = method
+	}
 	s.fh.mode.Enabled, s.fh.mode.Since, s.fh.mode.By = enable, now, hedge.Actor{User: actor.User, Role: actor.Role}
 	s.fh.mode.BreakoutJoin = nil // a new start joins the signal afresh
 	optionsBack := !enable && s.fh.mode.OptionsOff

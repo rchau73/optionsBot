@@ -462,9 +462,9 @@
     "labels": ["Hedge only"]
   },
   "hedge unavailable": {
-    "short": "The hedge cannot trade, so the GEX shed protects the book again until it can.",
-    "long": "When the exchange refuses the hedge's orders, or its funds or quotes are missing, the card shows Not holding or Paused with the reason. The bot gives the shed back, so the book is never left with neither. It looks again and resumes by itself. This is a testnet experiment.",
-    "risk_income": "While it lasts, the book is protected by the shed, which gives up one side's income, not by the hedge.",
+    "short": "The hedge cannot trade. With the delta method, the GEX shed protects the book again until it can.",
+    "long": "When the exchange refuses the hedge's orders, or its funds or quotes are missing, the card shows Not holding or Paused with the reason. With the delta method, the bot gives the shed back, so the book is never left with neither. With the breakout method, the shed acts as always and the perpetual waits for its side. It looks again and resumes by itself. This is a testnet experiment.",
+    "risk_income": "With the delta method the shed protects the book meanwhile and gives up one side's income. With the breakout method the perpetual may miss its side.",
     "source": "OptionStrategy.md#9-market-regimes-and-what-the-bot-does"
   },
   "hedge vs shed": {
