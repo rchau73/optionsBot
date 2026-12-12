@@ -25,6 +25,8 @@ var PayoffHedgeMoves = []float64{-20, -10, -5, 5, 10, 20}
 const (
 	hedgeNotSplitBand   = "the options' net delta is inside the hedge band"
 	hedgeNotSplitGreeks = "a leg has no greeks yet"
+	// The breakout method has no hedge band (#1046): the same threshold, said without it.
+	hedgeNotSplitSmall = "the options' net delta is too small to share the perpetual out"
 )
 
 // PayoffHedge is the perpetual behind the shares; null when none is held.
@@ -33,6 +35,8 @@ type PayoffHedge struct {
 	PerpDeltaCoin    float64 `json:"perp_delta_coin"` // signed
 	OptionsDeltaCoin float64 `json:"options_delta_coin"`
 	BandCoin         float64 `json:"band_coin"`
+	// Method is the hedge's method, delta or breakout (#1046): the monitor words the curves by it.
+	Method string `json:"method"`
 	// AvgPrice is what the curves count from: the ledger's at index pricing
 	// (testnet, #664), else the exchange's; spot when neither is known.
 	AvgPrice float64 `json:"avg_price"`
@@ -64,9 +68,12 @@ func PayoffWithHedge(v strategy.View, h strategy.HedgeView, now time.Time) Payof
 	for i := range rep.Strangles {
 		options += strangleCoinDelta(rep.Strangles[i])
 	}
-	ph := PayoffHedge{PerpUSD: h.PerpUSD, PerpDeltaCoin: h.PerpDeltaCoin, OptionsDeltaCoin: options, BandCoin: h.BandCoin, AvgPrice: perpAnchor(h, spot)}
+	ph := PayoffHedge{PerpUSD: h.PerpUSD, PerpDeltaCoin: h.PerpDeltaCoin, OptionsDeltaCoin: options, BandCoin: h.BandCoin, Method: payoffMethod(h.Method), AvgPrice: perpAnchor(h, spot)}
 	rep.Hedge = &ph
 	if ph.NotSplitReason = hedgeNotSplitReason(v, options, h.BandCoin); ph.NotSplitReason != "" {
+		if ph.NotSplitReason == hedgeNotSplitBand && h.Method == hedge.MethodBreakout {
+			ph.NotSplitReason = hedgeNotSplitSmall
+		}
 		return rep
 	}
 	ph.Split = true
@@ -76,6 +83,14 @@ func PayoffWithHedge(v strategy.View, h strategy.HedgeView, now time.Time) Payof
 		addHedgeShare(sp, ph, share, now)
 	}
 	return rep
+}
+
+// payoffMethod is the view's method, delta when it names none (a view from before #1036).
+func payoffMethod(m string) string {
+	if m == hedge.MethodBreakout {
+		return hedge.MethodBreakout
+	}
+	return hedge.MethodDelta
 }
 
 // perpAnchor is the average price of the perpetual at the view's pricing:

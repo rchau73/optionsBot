@@ -118,6 +118,31 @@ describe("Scenario: a hedge fill in the feed", () => {
   });
 });
 
+// #1046 review 2: a line written while the breakout method ran (`method` on the record) never tells the delta story.
+describe("Scenario: breakout on, in Activity", () => {
+  const DELTA_STORY = /keeps its legs|offsets their direction|inside its band|the band is|coin delta|shed is back|meanwhile/;
+  test.each(HEDGE_CHANGES.filter((c) => !["hedge_back", "hedge_stood_down"].includes(c)))("%s under breakout has no delta-method words", (change) => {
+    const text = hedgeSentence(hedgeEv(1, { change, ...LINE_OF[change], method: "breakout" }), "BTC");
+    expect(text).not.toMatch(DELTA_STORY);
+  });
+
+  test.each([
+    ["hedge_fill", "Sold 300 USD of the perpetual to follow the daily breakout signal: a side or nothing."],
+    ["hedge_mode_changed", "bob switched the breakout hedge on from the monitor: the perpetual holds half of the margin balance long or short by the daily breakout signal, and the GEX shed still acts."],
+    ["hedge_resumed", "The futures hedge can trade again: the perpetual follows the daily breakout signal, and the GEX shed acts as always."],
+    ["hedge_unavailable", "The futures hedge cannot trade, so the perpetual may not hold the side the breakout signal gives until it can; the GEX shed acts as always."],
+  ])("%s reads the breakout story", (change, want) => {
+    expect(hedgeSentence(hedgeEv(1, { change, ...LINE_OF[change], method: "breakout" }), "BTC")).toBe(want);
+  });
+
+  test("a line without a method (older, or delta) reads as before", () => {
+    expect(hedgeSentence(hedgeEv(1, { change: "hedge_resumed", method: "delta" }), "BTC")).toBe(
+      "The futures hedge can trade again and holds the book's coin delta: the GEX shed keeps its legs.",
+    );
+    expect(hedgeSentence(hedgeEv(1, { change: "hedge_mode_changed", ...LINE_OF.hedge_mode_changed }), "BTC")).toMatch(/the GEX shed keeps its legs and the perpetual offsets their direction/);
+  });
+});
+
 describe("Scenario: hedge unavailable", () => {
   test("the row says the hedge cannot trade and the GEX shed is back, under Protection", () => {
     const ev = hedgeEv(3, { change: "hedge_unavailable", ...LINE_OF.hedge_unavailable });

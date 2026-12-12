@@ -18,7 +18,27 @@ function BotLine({ l, dim = false }) {
       <span className="text-xs font-semibold text-muted">{l.coin}</span>
       <span className={clsx("text-base font-semibold", TONE[l.tone] ?? "")}>{l.text}</span>
       {l.note && !l.unknown ? <span className="w-full text-right text-xs text-muted">{l.note}</span> : null}
+      {l.hedge ? <HedgeTotal l={l} /> : null}
     </li>
+  );
+}
+
+/**
+ * Open now's second line while a perpetual is open (#1046): the hedge's
+ * unrealised result and the total, the same size and weight whether gain or loss.
+ */
+function HedgeTotal({ l }) {
+  return (
+    <span className="flex w-full flex-wrap justify-between gap-x-2 text-sm" data-testid={`tile-hedge-${l.bot}`}>
+      <span>
+        <span className="text-xs text-muted">hedge </span>
+        <span className={clsx("font-semibold", TONE[l.hedge.tone] ?? "")}>{l.hedge.text}</span>
+      </span>
+      <span>
+        <span className="text-xs text-muted">total </span>
+        <span className={clsx("font-semibold", TONE[l.total.tone] ?? "")}>{l.total.text}</span>
+      </span>
+    </span>
   );
 }
 
@@ -38,7 +58,7 @@ export default function OverviewTiles({ bots, loading = false, now }) {
     );
   }
   const earned = earnedLines(bots);
-  const open = openLines(bots);
+  const open = openLines(bots, now);
   const worst = worstLines(bots);
   const margin = marginLines(bots);
   const delta = netDeltaLines(bots);

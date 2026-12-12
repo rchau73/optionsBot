@@ -29,8 +29,9 @@ const byId = Object.fromEntries(golden.map((q) => [q.id, q]));
 const HEDGE_IDS = ["hedge-off", "hedge-on", "hedge-unavailable", "hedge-unknown"];
 const [off, on, unavailable, unknown] = HEDGE_IDS.map((id) => byId[id]);
 // The breakout method's cases (#1051).
-const BREAKOUT_IDS = ["hedge-breakout-flat", "hedge-breakout-flip", "hedge-breakout-forecast", "hedge-breakout-shed", "hedge-breakout-short", "hedge-breakout-unknown"];
-const [boFlat, boFlip, boForecast, boShed, boShort, boUnknown] = BREAKOUT_IDS.map((id) => byId[id]);
+// hedge-breakout-on (#1046): the monitor-side question "which hedge protects my book now".
+const BREAKOUT_IDS = ["hedge-breakout-flat", "hedge-breakout-flip", "hedge-breakout-forecast", "hedge-breakout-on", "hedge-breakout-shed", "hedge-breakout-short", "hedge-breakout-unknown"];
+const [boFlat, boFlip, boForecast, breakoutOn, boShed, boShort, boUnknown] = BREAKOUT_IDS.map((id) => byId[id]);
 /** The breakout short fixture's /api/hedge answer with its hedge view (and its breakout state) patched. */
 const boRoute = (patch = {}, breakout = {}) => {
   const r = structuredClone(boShort.bot.hedge);
@@ -329,8 +330,16 @@ describe("the hedge passage: the breakout method (#1051)", () => {
 });
 
 describe("Scenario: golden set", () => {
-  test("the hedge cases: the breakout method's six, then off, on, unavailable, unknown", () => {
+  test("the hedge cases: the breakout method's seven, then off, on, unavailable, unknown", () => {
     expect(golden.filter((q) => q.category === "hedge").map((q) => q.id)).toEqual([...BREAKOUT_IDS, ...HEDGE_IDS]);
+  });
+
+  test("breakout on: the passage names the method, the side and its risk, never the delta band (#1046)", () => {
+    const p = passageOf(breakoutOn).text;
+    expect(p).toContain("State: on, breakout method: the perpetual holds 50 % of the margin balance long or short by the daily swing breakouts");
+    expect(p).toContain("Perpetual: short, 50 % of the margin balance.");
+    expect(p).toContain("A sale of the perpetual to follow the daily breakout signal: a side or nothing.");
+    expect(p).not.toMatch(/keeps its legs|inside its|outside its|Coin delta/);
   });
 
   test("every golden hedge answer passes the guard on the passages built from its fixture, citing live:btc/hedge", () => {

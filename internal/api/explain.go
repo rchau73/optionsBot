@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"optionsbot/internal/gateway"
+	"optionsbot/internal/hedge"
 	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/strategy"
@@ -128,6 +129,20 @@ var hedgeWords = map[string]string{
 		"flipped when the price closes past the opposite swing line or moves 25 % against the hedge. The option legs are not touched by it.",
 	orders.HedgeLeftOpen: "The kill switch left a perpetual future open: it was beyond what the bot itself held, such as one held by hand. " +
 		"It stays on the account until a person closes it.",
+}
+
+// hedgeBreakoutWords replaces the hedgeWords sentences that describe the
+// delta method when the line ran under breakout (#1046): there the GEX shed
+// keeps working and the perpetual holds the signal's side, not the delta.
+var hedgeBreakoutWords = map[string]string{
+	orders.HedgeFill: "Traded the perpetual future to follow the daily breakout signal: " +
+		"half of the margin balance long or short, or nothing after a stop. The GEX shed still buys the threatened side back.",
+	orders.HedgeModeChanged: "A person switched the breakout hedge from the monitor. " +
+		"On, the perpetual holds half of the margin balance long or short by the daily breakout signal; off, it is closed. The GEX shed acts either way.",
+	orders.HedgeHalted: "The futures hedge paused: the exchange will not take its orders for a reason a retry cannot cure, such as maintenance. " +
+		"The perpetual waits and the GEX shed acts as always; the bot looks again every 10 minutes.",
+	orders.HedgeUnavailable: "The breakout hedge cannot trade, so the perpetual may not hold the signal's side until it can; the GEX shed acts as always.",
+	orders.HedgeResumed:     "The breakout hedge can trade again: the perpetual follows the daily breakout signal, and the GEX shed acts as always.",
 }
 
 // skipWords explains a journaled skip, by its reason word.
@@ -300,6 +315,7 @@ type journalLine struct {
 		Key string `json:"key"`
 	} `json:"changes"`
 	Status string `json:"status"` // key_scope
+	Method string `json:"method"` // hedge: delta | breakout (#1046; empty = delta)
 }
 
 // keyScopeWords says what a key_scope line (#538) recorded, by its status.
@@ -391,14 +407,22 @@ func ExplainEvent(e orders.RecentEvent) (plain, unknown string) {
 	case orders.EventKeyScope:
 		return explainKeyScope(l), ""
 	case orders.EventHedge:
-		return ExplainHedge(l.Change)
+		return ExplainHedgeBy(l.Change, l.Method)
 	}
 	return generic("event=" + e.Event)
 }
 
 // ExplainHedge says what a futures hedge line (its orders.Hedge* change)
 // means: ExplainEvent's sentence, also the summary's last action (#794).
-func ExplainHedge(change string) (plain, unknown string) {
+func ExplainHedge(change string) (plain, unknown string) { return ExplainHedgeBy(change, "") }
+
+// ExplainHedgeBy is ExplainHedge for a line written under method (the
+// record's own, #1046): a breakout line whose delta sentence would be false
+// gets its own; any other method, or none (older lines), the delta words.
+func ExplainHedgeBy(change, method string) (plain, unknown string) {
+	if s, ok := hedgeBreakoutWords[change]; ok && method == hedge.MethodBreakout {
+		return s, ""
+	}
 	if s, ok := hedgeWords[change]; ok {
 		return s, ""
 	}

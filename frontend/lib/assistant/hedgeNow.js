@@ -112,7 +112,8 @@ function orderLine(journal, method = "delta", after = -Infinity) {
     HEDGE_ORDER_CHANGES,
   );
   if (!newest) return `Newest hedge order: none in the journal of the last ${JOURNAL_WINDOW_DAYS} days${after > -Infinity ? " since the hedge was last switched" : ""}.`;
-  return `Newest hedge order (${lineTime(newest)}): ${hedgeOrderSentence(newest.reason, newest.side, method)}`;
+  // A line that recorded its method (#1046) is worded by it; an older line by the method given.
+  return `Newest hedge order (${lineTime(newest)}): ${hedgeOrderSentence(newest.reason, newest.side, newest.method || method)}`;
 }
 
 // ---- The breakout method (#1051) ----------------------------------------

@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { formatCoin } from "@/lib/format";
-import { formatBookMove } from "@/lib/futuresHedge";
+import { formatBookMove, payoffHedgeNote } from "@/lib/futuresHedge";
 import { hedgeDeltaRows, wholeBookLine } from "@/lib/payoff";
 import { formatSignedUSD } from "@/lib/summary";
 
@@ -75,7 +75,7 @@ function Amount({ coinValue, usd, coin }) {
 }
 
 /** The moves, options only against with the hedge share, and what the curve assumes. */
-export function HedgeMovesTable({ sp, coin }) {
+export function HedgeMovesTable({ sp, coin, method }) {
   const moves = sp.hedge_moves ?? [];
   return (
     <div className="space-y-1">
@@ -104,7 +104,7 @@ export function HedgeMovesTable({ sp, coin }) {
         <p className="text-sm text-warn">Moves unknown: there is no today curve for this strangle.</p>
       )}
       <p className="text-xs text-muted">
-        The hedge is drawn as held now. The bot re-hedges each time the book&apos;s delta leaves its band, so a real move lands near the solid blue curve, minus fees.
+        {payoffHedgeNote(method)}
       </p>
     </div>
   );

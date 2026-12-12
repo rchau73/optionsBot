@@ -31,6 +31,10 @@ Amber means the bot is waiting on purpose, not that it is broken.
   It counts only positions already closed.
 - *Open now*: the profit or loss of positions still open.
   It is not realised until they close and can change every minute.
+  While the bot holds a perpetual, a second line gives the hedge's own open result and the total, a loss with its minus sign, as large as a gain; the footer counts the total.
+  If the hedge cannot be read, or its reading is old, the hedge and the total say "unknown", never 0, and the footer names the hedge it left out.
+  With no options held, the options' line says "no options open" beside the hedge, never "nothing open".
+  On a phone the *Making or losing* card adds *Hedge, open now* and *Total open* the same way.
 - *Worst case*: the loss of one very bad day, as an estimate.
   The Worst case page explains it.
 - *Margin used*: how much of the margin limit the bot has used.
@@ -41,10 +45,19 @@ Amber means the bot is waiting on purpose, not that it is broken.
 
 **The futures hedge line** appears under the tiles, one per bot, while a hedge is on or a position is left open.
 It shows the perpetual's size and delta and its profit and loss net of fees, and links to Details (pro).
-"Futures hedge paused" is amber and gives the reason; the GEX shed protects the book meanwhile.
-It also pauses while the book holds one side only (calls or puts): the hedge stands down so the book keeps its direction, and comes back once both sides are held.
+With the breakout method it also names the side, such as "breakout short"; a perpetual not read yet shows as unknown, never as an empty position.
+"Futures hedge paused" is amber and gives the reason.
+With the delta method the GEX shed protects the book meanwhile, and the hedge also pauses while the book holds one side only (calls or puts): it stands down so the book keeps its direction, and comes back once both sides are held.
+With the breakout method the GEX shed acts as always and the perpetual waits for its side; it never stands down for a one-sided book.
 With the hedge off and flat, nothing is shown.
 On a phone the line sits under the headline and also gives the net delta.
+
+**Which hedge method runs.** The futures hedge has two methods, and every hedge text describes the one running.
+- *Delta*: the GEX shed keeps its options and the perpetual holds the book's delta near zero, within a band; the Account card compares the hedge with the shed.
+- *Breakout*: the perpetual holds half the margin balance long or short, set by the daily swing breakouts, and the GEX shed still buys back the threatened side as usual.
+  The texts then say which side it holds, since when, what flips or closes it (BTC: an opposite breakout, or 25 % against its entry at once; ETH: its stop or its 2nd new swing in favour), and its risk: a large one-way position that loses if the price turns.
+  No band, net-delta target or hedge-versus-shed comparison is shown, and the overview's hedge line starts with "breakout short" or "breakout long".
+The switch on Account names the method that will run and its risk before the *Switch on* button, and How it works tells that method's story.
 
 **The profit and loss chart** has two switches: Coin or USD, and 1 day, 1 week or 1 month.
 The solid line is total profit and loss, including open positions.
@@ -237,7 +250,8 @@ A negative delta means the position gains if the price falls.
 **With a futures hedge**, two more blocks come first, for that bot only:
 - *The whole book, for a one-day move*: a chart and a table of the book's result at −10, −5, +5 and +10 %, with the hedge (solid) and the options alone (dashed), coin first.
   It is a model, not a quote.
-  The hedge takes out the slope (delta), not the curve (gamma): the book still loses on a big move either way.
+  With the delta method the hedge takes out the slope (delta), not the curve (gamma): the book still loses on a big move either way.
+  With the breakout method the hedge does not offset the options: it is a one-way position that adds to the book's gain or loss on a move.
 - *The hedge card*: the perpetual's size, delta and net delta, average and mark, unrealised and realised results, and funding.
 
 **Each strangle's hedge share**: while the bot holds a perpetual, every payoff chart includes that strangle's part of it, here, on the overview cards and in the window that opens from a leg.
@@ -248,9 +262,10 @@ A strangle's share is the perpetual × its part of the options' net delta, so th
 - A table gives the result at −20, −10, −5, +5, +10 and +20 %, options only and with its hedge share, coin first, USD at the moved price.
 - Break-evens, exit lines and stop levels stay the options' own, because they are option rules; the legend lists where the hedged curve at expiry crosses zero.
 The hedge is drawn as held now.
-The bot re-hedges each time the book's delta leaves its band, so a real move lands near the solid blue curve, minus fees.
+With the delta method the bot re-hedges each time the book's delta leaves its band, so a real move lands near the solid blue curve, minus fees.
+With the breakout method the hedge keeps its size until its signal flips or closes it, and the note under the table says so.
 
-When the options' net delta is inside the hedge band, the shares would blow up, so the hedge is not split.
+When the options' net delta is inside the hedge band (with the breakout method: too small to share the perpetual out), the shares would blow up, so the hedge is not split.
 Each card then shows the options alone with the line "Hedge counted on the whole book" and a link to the whole-book block.
 With the hedge off and no perpetual, the card is the same as without a hedge.
 
@@ -266,7 +281,8 @@ Learn more: glossary terms *strangle*, *break-even*, *exit line*, *delta*, *stop
 
 The bot's method in four pictures, using the strangle you hold.
 If none is held, an example is shown and is labelled as an example.
-While a futures hedge is on or holds a position, the introduction says so in one sentence.
+While a futures hedge is on or holds a position, the introduction says so in one sentence, by its method.
+With the delta method the perpetual offsets the options' direction; with the breakout method it is held long or short by the daily price breakouts, not against the options.
 
 **1. One position, two legs**: the put (the floor) and the call (the ceiling), each with its strike, what it commits to on the expiry date and the premium paid now, in coin.
 
@@ -282,21 +298,26 @@ The dashed line is today's price.
 - *Stop-loss*: buy back at market when the price of the option reaches the stop multiple.
 - *Wait, then repair*: after a stop, the bot waits the repair cooldown before it sells that side again.
 - *Market turns*: this card follows the futures hedge.
-  On, the bot keeps both legs and the perpetual cancels the lean.
+  With the delta method on, the bot keeps both legs and the perpetual cancels the lean.
   Paused or not holding, the GEX shed protects the book until the hedge can trade.
+  With the breakout method, on or off, it is the GEX shed: the breakout hedge adds to it and does not replace it.
   Off, it is the GEX shed, and the hedge can be turned on in Account.
 
 **4. The safety net: a futures hedge**: a testnet experiment, with its state beside the title: ON, PAUSED, NOT HOLDING or OFF.
-A picture shows the options' delta and the perpetual's delta as bars, the net as a dot and the hedge band shaded, from the bot's live figures, with the same numbers in words under it.
+With the delta method, a picture shows the options' delta and the perpetual's delta as bars, the net as a dot and the hedge band shaded, from the bot's live figures, with the same numbers in words under it.
 With the hedge off and flat there is no perpetual bar.
 Four cards say what it does, what it replaces, what it does not do and where you see it.
-The hedge removes the lean, not the curve: a big move still costs money.
+The hedge removes the lean, not the curve, with the delta method: a big move still costs money.
+With the breakout method there is no delta picture and no band.
+A line says what the perpetual holds now and why: a daily close past a swing, or the emergency stop after a move against the previous side's entry.
+Cards say that the GEX shed still acts, what flips or closes the hedge, and its risk: a large one-way position that loses if the price turns.
+The page says the perpetual "holds" a side only when it really does; before its first trade, with the hedge off, or after a late join's own stop, it names the signal and what the perpetual holds apart.
 If the hedge cannot be read, the page says the live figures are unavailable and keeps the explanation without numbers.
 
 **When something looks wrong**: "exit lines move with the market (unknown …)" means the model has no volatility figure at the moment.
 The explanations are the same words as the glossary.
 
-Learn more: glossary terms *premium*, *delta*, *strike*, *expiry*, *margin*, *perpetual*, *hedge band*, *coin delta*; OptionStrategy.md sections 1 to 4.
+Learn more: glossary terms *premium*, *delta*, *strike*, *expiry*, *margin*, *perpetual*, *hedge band*, *coin delta* (with the breakout method, *breakout hedge* in place of the last two); OptionStrategy.md sections 1 to 4.
 
 ## Activity
 
@@ -317,13 +338,15 @@ A clock is waiting.
 A person is an action by a person, with their name and role.
 Opens show *Paid to you*; closes show *Result*, both in coin, signed.
 
-**The futures hedge's lines** say what the hedge did and why, with their numbers.
-A trade names its side and size in USD of the perpetual, and the book's coin delta before and after against its band: "Sold 30,000 USD of the perpetual to bring the book's coin delta back inside its band (it was +0.4200 BTC, about +0.0200 BTC after; the band is ±0.3000 BTC)."
+**The futures hedge's lines** say what the hedge did and why, with their numbers, in the words of the method that ran when the line was written.
+With the delta method a trade names its side and size in USD of the perpetual, and the book's coin delta before and after against its band: "Sold 30,000 USD of the perpetual to bring the book's coin delta back inside its band (it was +0.4200 BTC, about +0.0200 BTC after; the band is ±0.3000 BTC)."
 The delta after is an estimate from the fill's size and price.
+With the breakout method a trade names its side and size and the signal's reason, with no band or delta: "Sold 30,000 USD of the perpetual to follow the daily breakout signal: a side or nothing."
 An order that filled in part or not at all says so.
 Closing the hedge shows its *Result* net of its fee, a loss with its minus sign.
-When the hedge cannot trade, the line says so and that the GEX shed is back on.
-A leg the shed would have bought back and the hedge kept has its own line.
+When the hedge cannot trade, the line says so; with the delta method it adds that the GEX shed is back on, with the breakout method that the perpetual may miss its side while the GEX shed acts as always.
+Switching the hedge on or off, a pause and its end are worded by the method the same way.
+A leg the shed would have bought back and the delta hedge kept has its own line.
 
 **An ignored volatility reading** has its own line: the bot ignores a DVOL reading that disagrees with the option prices by more than 1.5 times, or that jumps more than 25 % while the price moves less than 1 %.
 The line gives the reading and the value kept, which stays in use for the margin band and the GEX buffer.
@@ -375,8 +398,12 @@ If your accounts cannot be read, the card says "We could not read your accounts.
 The card shows account names and ids only, never a key or a password.
 
 **Futures hedge (experiment, testnet)**: one card per bot.
-Off by default; while it is on, the GEX shed keeps its legs and the bot trades the coin's perpetual future to hold the book's direction (delta) near zero.
-The card shows the options' delta, the perpetual and the net delta, how many hedge orders went out in the last hour, and the comparison with the shed since the experiment started: positive when the hedge did better, negative (in red, with its minus sign) when the shed did.
+Off by default; it runs one of two methods, and the card, its tip and the switch window describe the one that runs.
+With the delta method on, the GEX shed keeps its legs and the bot trades the coin's perpetual future to hold the book's direction (delta) near zero.
+The delta card shows the options' delta, the perpetual and the net delta, how many hedge orders went out in the last hour, and the comparison with the shed since the experiment started: positive when the hedge did better, negative (in red, with its minus sign) when the shed did.
+With the breakout method on, the GEX shed still buys back the threatened side and the perpetual holds half the margin balance long or short by the daily swing breakouts.
+The breakout card shows a *Breakout side* line: what the perpetual holds now and why, what flips or closes it, and its risk, a large one-way position that loses if the price turns; it has no net-delta target, band or comparison with the shed.
+The switch window names the method that will run and its risk above the confirm button; with the breakout method, switching off gives no shed warning, because the shed already acts.
 The comparison is an estimate: the side that is not trading is followed on paper.
 On testnet the comparison is priced at the index: fills and marks at the index price, funding left out, because the testnet perpetual trades about 3.5 % from the index; the card says "benchmark priced at the index (testnet)".
 If the hedge cannot trade, the GEX shed works as usual until it can, so the book is never left with neither; the card shows "Not holding" with the reason.
@@ -425,8 +452,9 @@ The **section bar** jumps to Positions, Missing legs, Trades, Working orders and
 A section is amber when it needs attention.
 
 **Futures hedge**, under Open positions, while a hedge is on or a position is left open: one row per bot with the perpetual's position, its delta and the net delta, average and mark, unrealised, realised less fees, and funding ("left out on testnet" when the benchmark is priced at the index).
-The row says how close the hedge holds the delta and how many orders went out in the last hour, and links to the switch on Account.
-A row whose perpetual was not read for two cycles is dimmed with its age.
+With the delta method the row says how close the hedge holds the delta; with the breakout method it says "breakout short" or "breakout long", the target as a share of the margin balance, and that the GEX shed still acts, with no band.
+It also says how many orders went out in the last hour, and links to the switch on Account.
+A row whose perpetual was not read for two cycles is dimmed with its age; a perpetual not read since the bot started reads "side unknown", never flat.
 
 **Open positions**: one line per leg, grouped by strangle.
 Columns include quantity, entry and mark prices, *premium kept*, profit and loss, *Position Δ*, *|Δ| per contract → exit* (amber from 80 % of the threshold), distance out of the money, the stop level and the greeks.
@@ -435,7 +463,8 @@ The legs add up to the strangle, the strangles to the book; the foot rows add th
 Example: a put at Δ −0.227, 0.2 sold, is +0.045 BTC; with a call at Δ +0.088, 0.2 sold (−0.018 BTC), the strangle's net is +0.028 BTC.
 *|Δ| per contract → exit* is one contract's delta, the number the delta exit checks — don't add it up.
 Under the last strangle of each bot, *All options* sums its position Δ, and while a futures hedge is shown, *Futures hedge* gives the perpetual's delta and *Book* the two together.
-The Book row's note gives the coin delta the hedge holds flat, which also counts the options' own value moving with the price, and whether it is inside the hedge band.
+With the delta method the Book row's note gives the coin delta the hedge holds flat, which also counts the options' own value moving with the price, and whether it is inside the hedge band.
+With the breakout method the note says the hedge is a breakout hedge, not held flat: the Book's delta includes a one-way position by design.
 *Close…* appears only where the manual-close rule allows it: a leg on the side the confirmed regime blocks.
 
 *Opened* is when the bot sold the leg, with its age.
@@ -490,7 +519,9 @@ When the bot does not answer, the reason is called unknown, never guessed.
 
 **What is the futures hedge doing, and why did it trade the perpetual?**: ask, such as "what is the hedge doing?" or "why did it sell the perpetual?", and the answer reads the bot's hedge as it is now.
 It says whether the hedge is on, off or cannot trade, and why: no futures connection, the exchange refusing its orders, a book holding one side only, or the kill switch.
-It gives the perpetual's side and size as a percentage of the margin balance, the book's coin delta against its band, and the newest hedge order with its reason, such as a sale of the perpetual to bring the delta back inside its band.
+It gives the perpetual's side and size as a percentage of the margin balance and the newest hedge order with its reason, in the words of the method that sent it.
+With the delta method it adds the book's coin delta against its band, and an order's reason is such as a sale of the perpetual to bring the delta back inside its band.
+With the breakout method there is no band, and an order's reason is to follow the daily breakout signal (a side or nothing); the rest of that answer is below.
 It also says how many days the trial has run and whether it needs more days or has not started, with its risks; whether to switch the hedge on is your decision, and the assistant does not advise it or predict its result.
 With the breakout method on, the answer is different: it gives the daily breakout signal and the side the perpetual holds (or that it holds nothing until the next breakout, or that it is not holding the signal's side and why), and its size as a percentage of the margin balance.
 It names the market price levels the rule watches, the swing lines that flip or open it, its stops and a breakout waiting for confirmation, as what would change it, never as a forecast of the price.

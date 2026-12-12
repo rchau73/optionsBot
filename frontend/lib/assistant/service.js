@@ -155,6 +155,8 @@ export function journalPassages(bot, items, held = []) {
         event: e.event,
         // buy | sell: an order's direction or a hedge line's side (#877).
         side: typeof e.side === "string" ? e.side : "",
+        // delta | breakout: the hedge method a hedge line ran under (#1046).
+        method: typeof e.method === "string" ? e.method : "",
         slot: e.slot ?? null,
         lastAt: e.last ?? e.at,
         instrument,

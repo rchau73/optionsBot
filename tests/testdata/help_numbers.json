@@ -41,6 +41,10 @@
     "backtest.slippage_pct.long": [
       ["0.001 is 0.1 %", "config:Backtest.SlippagePct", "config:Backtest.SlippagePct *100"]
     ],
+    "breakout hedge.long": [
+      ["flips at once 25 % against its entry", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct"],
+      ["after its 2nd new swing in favour", "code:internal/config/fixed.go#FixedBreakoutETHExitSwings"]
+    ],
     "churn pause.long": [
       ["After 3 round trips in 60 minutes", "config:ChurnMaxRoundTrips", "config:ChurnWindowMinutes"]
     ],
@@ -142,7 +146,8 @@
       ["over 5 minutes old", "code:internal/strategy/gexready.go#GEXStaleAfter /time.Minute"]
     ],
     "hedge band.long": [
-      ["at most 12 orders", "code:internal/config/fixed.go#FixedFuturesHedgeMaxPerHour"]
+      ["at most 12 orders", "code:internal/config/fixed.go#FixedFuturesHedgeMaxPerHour"],
+      ["the same 5 % only spares", "code:internal/config/fixed.go#FixedFuturesHedgeBandPct"]
     ],
     "hedge band.short": [
       ["5 % of the margin balance", "code:internal/config/fixed.go#FixedFuturesHedgeBandPct"]
@@ -448,6 +453,9 @@
       ["25 % against the signal's entry", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct"],
       ["at most 15 % from the entry", "code:internal/config/fixed.go#FixedBreakoutETHStopCapPct"],
       ["at the 2nd new swing in its favour", "code:internal/config/fixed.go#FixedBreakoutETHExitSwings"],
+      ["say \"unknown\", never 0", "example:zero is a definition, not a rule value"],
+      ["or 25 % against its entry at once", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct"],
+      ["its stop or its 2nd new swing in favour", "code:internal/config/fixed.go#FixedBreakoutETHExitSwings"],
       ["its own stop 25 % (ETH: 15 %)", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct", "code:internal/config/fixed.go#FixedBreakoutETHStopCapPct"],
       ["\"Bot sold 11.6k\"", "example:a sample trade marker"],
       ["\"Short · stop 94.7k\"", "example:a sample signal marker"],

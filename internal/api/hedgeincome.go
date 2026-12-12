@@ -160,7 +160,7 @@ func LastActionWithHedge(last *LastAction, fills []orders.PerpFill) *LastAction 
 	if last != nil && !f.At.After(last.At) {
 		return last
 	}
-	plain, _ := ExplainHedge(f.Change)
+	plain, _ := ExplainHedgeBy(f.Change, f.Method)
 	la := &LastAction{At: f.At, Kind: "hedge", Instrument: f.Instrument, Rule: f.Change, Reason: plain,
 		Side: f.Side, SizeUSD: f.FilledUSD}
 	price := f.FillPrice()

@@ -73,7 +73,7 @@ export default function PayoffCard({ sp, report, compact = false, onOpen, headin
             <PayoffChart sp={sp} coin={coin} hedged={hedged} />
             <DeltaBox sp={sp} report={report} coin={coin} />
           </div>
-          {shared ? <HedgeMovesTable sp={sp} coin={coin} /> : null}
+          {shared ? <HedgeMovesTable sp={sp} coin={coin} method={report?.hedge?.method} /> : null}
         </>
       )}
       {compact ? null : <p className="text-xs text-muted">Model: {report?.model || "unknown"}. A model, not a quote; the dot is the book&apos;s P&L now.</p>}

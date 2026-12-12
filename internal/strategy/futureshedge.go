@@ -577,17 +577,22 @@ func (s *Strategy) hedgePriceAway(side string, usd, price, index, optDelta, perp
 // shed is back from the next cycle), and once when it holds it again.
 func (s *Strategy) noteHedgeHealth() {
 	why := s.fh.health.NotHolding(config.FixedFuturesHedgeUnfilledCycles)
+	// Under breakout the shed never stopped (#1046): the lines say only what the perpetual does.
+	unavail, resumed := ": the GEX shed works as with the mode off until the hedge can trade", "the hedge can trade again: the GEX shed keeps its legs"
+	if s.fh.mode.MethodOf() == hedge.MethodBreakout {
+		unavail, resumed = ": the perpetual waits for its side; the GEX shed acts as always", "the hedge can trade again: the perpetual follows the breakout signal"
+	}
 	switch {
 	case why != "" && !s.fh.unavailNoted:
 		s.fh.unavailNoted = true
-		slog.Warn("futures hedge unavailable: the GEX shed is back", "reason", why)
+		slog.Warn("futures hedge unavailable", "reason", why, "method", s.fh.mode.MethodOf())
 		s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeUnavailable, OptionsDelta: s.hedgeOptionsDelta(),
-			Detail: why + ": the GEX shed works as with the mode off until the hedge can trade"})
+			Detail: why + unavail})
 	case why == "" && s.fh.unavailNoted:
 		s.fh.unavailNoted = false
-		slog.Info("futures hedge available again")
+		slog.Info("futures hedge available again", "method", s.fh.mode.MethodOf())
 		s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeResumed, OptionsDelta: s.hedgeOptionsDelta(),
-			Detail: "the hedge can trade again: the GEX shed keeps its legs"})
+			Detail: resumed})
 	}
 }
 
@@ -1043,6 +1048,11 @@ func (s *Strategy) switchHedge(ctx context.Context, enable bool, method string, 
 		res.ClosedUSD = math.Abs(before)
 	}
 	prev := s.fh.mode
+	if enable && method != "" {
+		// #1046: the switch-on line (and the first save) carry the method that will run;
+		// a switch-off keeps the method that was running. A failed save restores prev.
+		s.fh.mode.Method = method
+	}
 	s.fh.mode.Enabled, s.fh.mode.Since, s.fh.mode.By = enable, now, hedge.Actor{User: actor.User, Role: actor.Role}
 	s.fh.mode.BreakoutJoin = nil // a new start joins the signal afresh
 	optionsBack := !enable && s.fh.mode.OptionsOff
