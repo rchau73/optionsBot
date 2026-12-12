@@ -158,6 +158,8 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
   - files one `bug` `[E13] Engagement drop: <metrics> <week>` in Triage when pure `usage.Drops`
     (`internal/usage/drops.go`: active users or help used ≥ 30 % under the 3 weeks' mean, a funnel ≥ 20 points under, a base under 10 = too few to judge, a week without events left out)
     finds one (dedup by week as `flaky.py`),
+  - notifies a person once a week of each repeated survey pain (#1031, `internal/usage/pains.go`: a code chosen by 5 people over 4 weeks, `other`/`none` never; `usage_week.py pain-notice`)
+    and, only with `USAGE_PAIN_ISSUES=1` in `agents.env` (off until legal review), files one `agent:pm` + `agent:needs-human` `[E13] Repeated pain: <survey> <code>` in Triage (`pain-issues`: none while open or closed in 90 days),
   - appends each env's lab usage (`cmd/labstats`, #824, counts only) to its report as "Lab usage" when the clone has `data/compare/requests/` (`lib.sh lab_section`; a failure is logged, never stops the report),
     and the lab follow-up (`cmd/labfollow -all`, #855, percentages only) as "Lab follow-up" when a record has an `applied/<id>.live` day (`lib.sh lab_follow_section`, the same way),
   - and posts `usage_week.py`'s summary on the E13 epic — named figures only, so no user, session or amount field; percentages only for a live env.

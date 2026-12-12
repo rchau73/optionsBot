@@ -275,6 +275,96 @@ class Pure(unittest.TestCase):
         self.assertEqual(usage_week.issue(WEEK, self.envs, self.state, [], NOW), ("no engagement drop", None))
 
 
+def pains_block(*pains):
+    """cmd/usage's repeated_pains block (#1031) with the given (survey, code, people[, share])."""
+    return {"weeks": ["2026-W40", "2026-W41", "2026-W42", WEEK], "floor": 5, "pains": [
+        {"survey": p[0], "code": p[1], "words": "from the report", "people": p[2],
+         "share_pct": p[3] if len(p) > 3 else 50.0} for p in pains]}
+
+
+class RepeatedPains(unittest.TestCase):
+    """#1031: a survey pain code chosen by 5 people becomes a notification and, switched on, one ticket."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.envs = os.path.join(self.tmp, "envs")
+        self.state = os.path.join(self.tmp, "state")
+
+    def put(self, env, block, dotenv="DERIBIT_ENV=testnet\n"):
+        write(os.path.join(self.envs, env, ".env"), dotenv)
+        write(os.path.join(self.envs, env, "data", "monitor", "reports", f"{WEEK}.json"),
+              json.dumps(report(repeated_pains=block)))
+
+    def rows(self):
+        return usage_week.pains(WEEK, self.envs, self.state)
+
+    def test_scenario_below_the_floor_notifies_and_files_nothing(self):
+        # cmd/usage keeps a code under 5 out; a block that carried one anyway is not trusted.
+        self.put("mvp", pains_block(("nps", "too_complex", 4)))
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(usage_week.pain_notice(WEEK, self.rows()), "")
+        self.assertEqual(usage_week.pain_issues(WEEK, self.rows(), [], NOW), ([], []))
+
+    def test_scenario_repeated_pain_notice_names_it(self):
+        self.put("mvp", pains_block(("nps", "too_complex", 5)))
+        notice = usage_week.pain_notice(WEEK, self.rows())
+        self.assertIn("Repeated pain over 2026-W40 … 2026-W43: nps too_complex (mvp: 5 people)", notice)
+        self.assertNotIn("\n", notice)
+
+    def test_scenario_switch_on_one_issue_then_none(self):
+        self.put("mvp", pains_block(("nps", "too_complex", 6)))
+        self.put("stable", pains_block(("nps", "too_complex", 5, 40.0)), dotenv="DERIBIT_ENV=live\n")
+        logs, filings = usage_week.pain_issues(WEEK, self.rows(), [], NOW)
+        self.assertEqual(len(filings), 1, logs)
+        title, body = filings[0]
+        self.assertEqual(title, "[E13] Repeated pain: nps too_complex")
+        for s in ('"too hard to understand"', "2026-W40 … 2026-W43", "  - mvp: 6 people",
+                  "  - stable (live): 40 % of the people who answered", "<!-- repeated-pain: nps too_complex -->"):
+            self.assertIn(s, body)
+        self.assertNotIn("stable (live): 5", body)  # a live env: the share only
+        self.assertNotIn("from the report", body)   # words come from the fixed table
+        issues = [{"number": 7, "title": title, "state": "OPEN"}]
+        self.assertEqual(usage_week.pain_issues(WEEK, self.rows(), issues, NOW)[1], [])
+
+    def test_filed_body_is_an_agent_text_the_pm_does_not_answer(self):
+        # #1031 review: without an agent marker pm_answer.sh read the body as a person's message.
+        import pm_board
+        self.put("mvp", pains_block(("nps", "too_complex", 5)))
+        body = usage_week.pain_issues(WEEK, self.rows(), [], NOW)[1][0][1]
+        self.assertTrue(pm_board.is_agent_comment(body))
+        self.assertFalse(pm_board.PM_COMMENT.search(body))  # a person's later comment is still picked up
+
+    def test_env_without_events_in_the_week_still_counts(self):
+        # #1031 review: the fifth exit reason can arrive in a week with no other event.
+        write(os.path.join(self.envs, "mvp", ".env"), "DERIBIT_ENV=testnet\n")
+        path = os.path.join(self.envs, "mvp", "data", "monitor", "reports", f"{WEEK}.json")
+        write(path, json.dumps(report(events_in_week=0, repeated_pains=pains_block(("exit", "too_complex", 5)))))
+        self.assertEqual([(s, c) for s, c, _ in self.rows()], [("exit", "too_complex")])
+
+    def test_closed_within_90_days_is_a_duplicate_after_is_not(self):
+        self.put("mvp", pains_block(("answers", "worst_case", 5)))
+        title = "[E13] Repeated pain: answers worst_case"
+        recent = [{"number": 3, "title": title, "state": "CLOSED", "closedAt": (NOW - dt.timedelta(days=89)).isoformat()}]
+        old = [{"number": 3, "title": title, "state": "CLOSED", "closedAt": (NOW - dt.timedelta(days=91)).isoformat()}]
+        other = [{"number": 4, "title": "[E13] Repeated pain: exit worst_case", "state": "OPEN"}]
+        self.assertEqual(usage_week.pain_issues(WEEK, self.rows(), recent, NOW)[1], [])
+        self.assertEqual(len(usage_week.pain_issues(WEEK, self.rows(), old, NOW)[1]), 1)
+        self.assertEqual(len(usage_week.pain_issues(WEEK, self.rows(), other, NOW)[1]), 1)
+
+    def test_other_none_and_unknown_codes_or_surveys_file_nothing(self):
+        self.put("mvp", pains_block(("nps", "other", 9), ("answers", "none", 9), ("nps", "alice wrote this", 9),
+                                    ("free_text", "price", 9), ("exit", "price", "9")))
+        self.assertEqual(self.rows(), [])
+
+    def test_one_row_per_survey_and_code_most_people_first(self):
+        self.put("mvp", pains_block(("exit", "too_complex", 5), ("nps", "too_complex", 8)))
+        self.assertEqual([(s, c) for s, c, _ in self.rows()], [("nps", "too_complex"), ("exit", "too_complex")])
+
+    def test_window_crosses_the_year(self):
+        self.assertEqual(usage_week.pain_weeks("2027-W02"), ["2026-W52", "2026-W53", "2027-W01", "2027-W02"])
+
+
 AR_SUMMARY = {
     "answers": 10, "skipped_lines": 1, "flagged": 2, "flag_pct": 20.0, "answered_pct": 60.0,
     "by_outcome": [{"kind": "answered", "answers": 6, "flagged": 1, "flag_pct": 16.7},
@@ -530,6 +620,43 @@ class UsageScript(unittest.TestCase):
         self.assertEqual(self.ledger()[-1]["outcome"], "skipped")
         self.run_script()  # the next tick, within the hour: not looked at again
         self.assertEqual(len(self.read("go.log").splitlines()), 1)
+
+    def with_pain(self, people=5):
+        write(self.t("report.json"), json.dumps(report(repeated_pains=pains_block(("nps", "too_complex", people)))))
+        write(self.t("drops.json"), json.dumps(drops()))  # no engagement drop: only pain issues can be filed
+
+    def test_scenario_pain_below_the_floor_nothing_notified_or_filed(self):
+        self.with_pain(4)
+        self.env["USAGE_PAIN_ISSUES"] = "1"
+        self.events("mvp")
+        self.run_script()
+        self.assertIn("repeated pains: below the floor", self.output)
+        self.assertEqual(self.read("repo", "data", "agents", "usage", self.week, "pains.notified"), "")
+        self.assertEqual(self.files("title-"), [])
+
+    def test_scenario_repeated_pain_switch_off_notifies_and_files_nothing(self):
+        self.with_pain()
+        self.events("mvp")
+        self.run_script()
+        notice = self.read("repo", "data", "agents", "usage", self.week, "pains.notified")
+        self.assertIn("nps too_complex (mvp: 5 people)", notice)
+        self.assertIn("USAGE_PAIN_ISSUES is off", self.output)
+        self.assertEqual(self.files("title-"), [])
+        self.assertNotIn("Repeated pain in:title", self.read("gh.log"))
+        self.assertNotIn("too_complex", self.files("comment-")[0])  # nothing of it on GitHub
+
+    def test_scenario_repeated_pain_switch_on_files_one_issue_and_a_rerun_none(self):
+        self.with_pain()
+        self.env["USAGE_PAIN_ISSUES"] = "1"
+        self.events("mvp")
+        self.run_script()
+        self.assertEqual(self.files("title-"), ["[E13] Repeated pain: nps too_complex\n"], self.output)
+        self.assertIn("--label agent:pm --label agent:needs-human", self.read("gh.log"))
+        self.assertIn("1 repeated pain(s) filed", self.read("envs", "history", "agent_runs.jsonl"))
+        os.remove(self.t("repo", "data", "agents", "usage", self.week + ".done"))
+        self.run_script()  # the issue is open now: nothing more
+        self.assertEqual(len(self.files("title-")), 1)
+        self.assertIn("#900 already reports it", self.output)
 
     def test_scenario_drop_already_filed_this_week_no_second_issue(self):
         self.events("mvp")

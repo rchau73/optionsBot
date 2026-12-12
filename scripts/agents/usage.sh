@@ -16,6 +16,11 @@
 #   one `bug` issue "[E13] Engagement drop: <metrics> <week>" in Triage when a
 #   key number fell (usage_week.py issue: one per week, deduplicated by title
 #   against open issues and those closed in 14 days);
+#   a survey pain code chosen by 5 people or more over 4 weeks (the report's
+#   "Repeated pains", #1031): one local notification; with USAGE_PAIN_ISSUES=1
+#   (agents.env, off until legal review) also one agent:pm + agent:needs-human
+#   issue "[E13] Repeated pain: <survey> <code>" in Triage (usage_week.py
+#   pain-issues: none while one is open or was closed in 90 days);
 #   one comment on the E13 epic (usage_week.py comment: counts and percentages
 #   only, percentages only for a live env).
 # A missing or empty events file, or one with no event in the week, is logged
@@ -61,6 +66,7 @@ mkdir -p "$dir"
 run_begin usage "" "" "$dir" # the run ledger (lib.sh): every exit below ends it
 
 envs_csv="" # the environments with events in the week (a string: bash 3.2 and set -u)
+pain_envs_csv="" # every environment whose report was written: the 4-week pain check reads it even without events in the week (#1031)
 for env in $ENV_NAMES; do
   root="$(env_dir "$env")"
   events="$root/data/monitor/events.jsonl"
@@ -73,6 +79,7 @@ for env in $ENV_NAMES; do
   fi
   { grep '^DROPS ' "$dir/$env.log" || true; } | tail -1 | sed 's/^DROPS //' > "$dir/$env.drops.json"
   [[ -s "$dir/$env.drops.json" ]] || { rm -f "$dir/$env.drops.json"; log "usage: $env: no drop check in $dir/$env.log"; }
+  pain_envs_csv="${pain_envs_csv:+$pain_envs_csv,}$env"
   n="$(python3 "$US_PY" events "$root/data/monitor/reports/$week.json")"
   if [[ "$n" == "0" ]]; then
     log "usage: $env: no event in $week ($events), skipped"; continue
@@ -118,6 +125,46 @@ else
   log "usage: could not list issues, the drop check files nothing this tick"
 fi
 
+# Repeated pains (#1031): a survey pain code chosen by 5 people or more over 4
+# weeks. Default: one local notification (the report has the section), once a
+# week. USAGE_PAIN_ISSUES=1 (agents.env, a person's switch, waiting for legal
+# review) also files one agent:pm ticket per survey and code in Triage, none
+# while one is open or was closed in 90 days.
+pains_filed=0
+notice="$(python3 "$US_PY" pain-notice "$week" "$ENVS_DIR" "$dir" "$pain_envs_csv")"
+if [[ -z "$notice" ]]; then
+  log "usage: repeated pains: below the floor, nothing notified"
+else
+  if [[ ! -f "$dir/pains.notified" ]]; then
+    printf '%s\n' "$notice" > "$dir/pains.notified"
+    notify "Repeated pain $week" "$notice"
+  fi
+  log "usage: $notice"
+  if [[ "${USAGE_PAIN_ISSUES:-0}" == "1" ]]; then
+    rm -rf "$dir/pains"
+    if gh issue list -R "$slug" --state all -L 300 --search "Repeated pain in:title" \
+      --json number,title,state,closedAt > "$dir/pains.json"; then
+      python3 "$US_PY" pain-issues "$week" "$ENVS_DIR" "$dir" "$dir/pains.json" "$dir/pains" "$pain_envs_csv" > "$dir/pains.log"
+      while IFS= read -r line; do log "usage: $line"; done < "$dir/pains.log"
+      for title_file in "$dir"/pains/pain-*.title; do
+        [[ -f "$title_file" ]] || continue
+        if url="$(gh issue create -R "$slug" --label agent:pm --label agent:needs-human \
+          --title "$(cat "$title_file")" --body-file "${title_file%.title}.body")"; then
+          pains_filed=$((pains_filed + 1))
+          add_to_board "$url" "Triage" >/dev/null || log "usage: $url filed but not put on the board"
+          log "usage: filed $url"
+        else
+          log "usage: could not file \"$(cat "$title_file")\""
+        fi
+      done
+    else
+      log "usage: could not list issues, no repeated pain filed this tick"
+    fi
+  else
+    log "usage: repeated pains not filed: USAGE_PAIN_ISSUES is off (legal review pending)"
+  fi
+fi
+
 comment="$dir/comment.md"
 python3 "$US_PY" comment "$week" "$ENVS_DIR" "$dir" "$envs_csv" > "$comment"
 # What's new notes (#979): releases in the last 90 days and how many have a note (counts only).
@@ -139,7 +186,7 @@ else
 fi
 if [[ $posted -eq 1 || $attempt -ge 2 ]]; then
   date -u +%Y-%m-%dT%H:%M:%SZ > "$done_marker"
-  run_end "$([[ $posted -eq 1 ]] && echo posted || echo failed)" "$envs_csv; $filed drop issue(s) filed"
+  run_end "$([[ $posted -eq 1 ]] && echo posted || echo failed)" "$envs_csv; $filed drop issue(s), $pains_filed repeated pain(s) filed"
 else
   log "usage: $week will be retried once on a later tick"
   run_end failed "comment not posted, retried once"
