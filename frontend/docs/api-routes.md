@@ -172,6 +172,14 @@ Admins only, same-origin JSON `{}`; the Users page's **Unlock** button sends it.
 - Sessions and the password are untouched; `GET /api/admin/users` shows `locked_until` on a row only while it is locked.
 - The full answer and refusals: `users-and-roles.md` "`POST /api/admin/users/<id>/unlock`".
 
+### `POST /api/assistant` (#191, #1073)
+
+One question to the help assistant, answered on the monitor's own server (`app/api/assistant/route.js`, `lib/assistant/service.js`); with `bot` it reads that bot's journal and page routes.
+Any signed-in role, same-origin JSON `{"question", "bot"?, "seq"?, "previous_question"?}`.
+- `previous_question` (#1073): the person's preceding question in the panel's tab, a string of at most 500 characters; another type or a longer one → 400.
+  It joins a short follow-up's search and triggers only, never the model's prompt, and the review log keeps it on the answer line.
+- The full answer, the follow-up rule and the refusals: `assistant.md` "`POST /api/assistant`" and its Flow.
+
 ### `GET` and `POST /api/bots/<bot>/hedge` (#657)
 
 The futures hedge experiment of one bot (`app/api/bots/[bot]/hedge/route.js`), shown as a card per bot on the Account page (`components/FuturesHedge.jsx`).

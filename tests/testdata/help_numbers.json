@@ -499,6 +499,7 @@
       ["5 wrong passwords in 15 minutes lock your username for 15 minutes", "code:frontend/lib/auth/limits.js#LOCK_FAILURES", "code:frontend/lib/auth/limits.js#LOCK_WINDOW_MS /60000", "code:frontend/lib/auth/limits.js#LOCK_WINDOW_MS /60000"]
     ],
     "The assistant": [
+      ["and why 72 hours?", "config:RepairCooldownHours"],
       ["last 7 and 30 days", "match:frontend/lib/assistant/service.js#PERF_WINDOWS\\s=\\s\\{\\s\"7d\":\\s\"Last\\s(\\d+) | match:frontend/lib/assistant/server.js#readBot\\(target,\\s\"/api/performance\\?range=(\\d+)d\"", "match:frontend/lib/assistant/service.js#\"30d\":\\s\"Last\\s(\\d+) | match:frontend/lib/assistant/server.js#range=7d\"\\),\\sreadBot\\(target,\\s\"/api/performance\\?range=(\\d+)d\""],
       ["a \"1\" on the Ask button", "example:the badge's count of one waiting question"],
       ["from 0 to 10", "example:the low end of the standard 0 to 10 recommendation scale", "example:the high end of the standard 0 to 10 recommendation scale"],
