@@ -96,6 +96,9 @@ See [seq_gateway](seq_gateway.png), [rate limiter](gateway_ratelimiter.png), [ci
 - **Connection stats** (`connstats.go`, `Gateway.ConnStats`): drops (with the read error), successful reconnects and request timeouts per UTC day, plus the last time of each — served by `/api/status` under `connections.<gateway name>`.
   In memory, so they restart with the process: `counting_since` (the later of the gateway's start and the UTC midnight) says what window the counts cover — compare two bots only over similar windows (#966).
   Each `websocket read error` log line carries `drops_today`, so a burst shows in the log alone.
+  The drops and timeouts within `HostSuspendMargin` (2 min) of a host suspension are also counted apart (`drops_host_asleep_today`, `timeouts_host_asleep_today`, `host_suspends_today`, `last_host_suspend_at`):
+  `strategy.WatchLoopAge` detects the suspension and tells both gateways (`NoteHostSuspended`), which also attribute the drops already counted as the host went to sleep (#966).
+  `drops_today − drops_host_asleep_today` is what the network or the exchange did while the bot ran.
 - **Decision-loop watchdog** (`strategy.WatchProgress`, in `main`): if no decision cycle completes for max(10 × `eval_interval_ms`, 10 min), the bot logs `decision loop stalled` and exits non-zero for a supervised restart — a stalled loop checks no stop-loss.
   A halted bot (kill switch) is idle on purpose and never trips it.
 - **Heartbeats:** Deribit `test_request`s are answered directly on the socket, bypassing the queue.

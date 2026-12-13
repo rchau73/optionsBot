@@ -397,7 +397,15 @@ func runLive(cfg *config.Config, cfgFile string) error {
 	})
 	// Earlier and log-only (#593): a cycle more than 2 intervals old, or the
 	// host suspended, is an ERROR line; /api/status shows loop_stale.
-	go strategy.WatchLoopAge(ctx, strat.Progress, time.Duration(cfg.EvalIntervalMS)*time.Millisecond, 10*time.Second)
+	// Each suspension is also told to the gateways, which count the drops it
+	// caused apart from the network's (#966: the Mac's sleep was most drops).
+	go strategy.WatchLoopAge(ctx, strat.Progress, time.Duration(cfg.EvalIntervalMS)*time.Millisecond, 10*time.Second,
+		func(from, to time.Time) {
+			gw.NoteHostSuspended(from, to)
+			if marketGW != gw {
+				marketGW.NoteHostSuspended(from, to)
+			}
+		})
 
 	if err := strat.Run(ctx); err != nil {
 		slog.Info("bot stopped", "reason", err)

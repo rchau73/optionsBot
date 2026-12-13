@@ -152,6 +152,109 @@ func TestGateway_CountingSinceIsItsStart(t *testing.T) {
 	}
 }
 
+// #966: most drops were the Mac asleep — the socket dies as the host goes to
+// sleep (seconds before the watchdog's last reading) or is read dead just
+// after it wakes. Those are counted apart; the rest is the network's.
+func TestConnTracker_DropsNearAHostSuspensionAreCountedApart(t *testing.T) {
+	var tr gw.ConnTracker
+	from := time.Date(2026, 12, 13, 13, 41, 50, 0, time.UTC)
+	to := from.Add(57 * time.Minute)
+
+	tr.Drop(from.Add(-30*time.Minute), "EOF")             // the network's: long before
+	tr.Drop(from.Add(-15*time.Second), "heartbeat close") // going to sleep
+	tr.Timeout(from.Add(-10 * time.Second))
+	if s := tr.Stats(from); s.DropsHostAsleepToday != 0 || s.TimeoutsHostAsleepToday != 0 {
+		t.Fatalf("no suspension known yet: %+v", s)
+	}
+
+	if n := tr.HostSuspended(from, to, to.Add(time.Second)); n != 1 {
+		t.Errorf("HostSuspended attributed %d earlier drops, want 1", n)
+	}
+	tr.Drop(to.Add(20*time.Second), "EOF")                 // read dead on waking
+	tr.Drop(to.Add(10*time.Minute), "EOF")                 // the network's again
+	tr.Timeout(to.Add(gw.HostSuspendMargin + time.Second)) // just past the margin
+
+	s := tr.Stats(to.Add(11 * time.Minute))
+	if s.DropsToday != 4 || s.DropsHostAsleepToday != 2 {
+		t.Errorf("drops = %d, while asleep = %d; want 4 and 2", s.DropsToday, s.DropsHostAsleepToday)
+	}
+	if s.TimeoutsToday != 2 || s.TimeoutsHostAsleepToday != 1 {
+		t.Errorf("timeouts = %d, while asleep = %d; want 2 and 1", s.TimeoutsToday, s.TimeoutsHostAsleepToday)
+	}
+	if s.HostSuspendsToday != 1 || s.LastHostSuspendAt == nil || !s.LastHostSuspendAt.Equal(to) {
+		t.Errorf("suspensions = %d, last = %v; want 1 at %v", s.HostSuspendsToday, s.LastHostSuspendAt, to)
+	}
+
+	// A second, overlapping report never counts a drop twice.
+	if n := tr.HostSuspended(from, to, to.Add(12*time.Minute)); n != 0 {
+		t.Errorf("a drop already attributed was counted again: %d", n)
+	}
+	if s := tr.Stats(to.Add(12 * time.Minute)); s.DropsHostAsleepToday != 2 {
+		t.Errorf("while asleep = %d after a repeated report, want 2", s.DropsHostAsleepToday)
+	}
+}
+
+// The margin's edges: exactly at it counts, a second beyond does not.
+func TestConnTracker_HostSuspendMarginEdges(t *testing.T) {
+	from := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	to := from.Add(10 * time.Minute)
+	cases := []struct {
+		name string
+		at   time.Time
+		want int
+	}{
+		{"margin before the span", from.Add(-gw.HostSuspendMargin), 1},
+		{"a second earlier", from.Add(-gw.HostSuspendMargin - time.Second), 0},
+		{"inside the span", from.Add(time.Minute), 1},
+		{"margin after the span", to.Add(gw.HostSuspendMargin), 1},
+		{"a second later", to.Add(gw.HostSuspendMargin + time.Second), 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var before, after gw.ConnTracker
+			// Attributed whether the drop is counted before the report or after it.
+			before.Drop(c.at, "EOF")
+			before.HostSuspended(from, to, to)
+			after.HostSuspended(from, to, to)
+			after.Drop(c.at, "EOF")
+			for name, tr := range map[string]*gw.ConnTracker{"drop first": &before, "report first": &after} {
+				if got := tr.Stats(to.Add(time.Hour)).DropsHostAsleepToday; got != c.want {
+					t.Errorf("%s: drops while asleep = %d, want %d", name, got, c.want)
+				}
+			}
+		})
+	}
+}
+
+// The new counts restart at the UTC midnight with the others.
+func TestConnTracker_HostAsleepCountsResetAtUTCMidnight(t *testing.T) {
+	var tr gw.ConnTracker
+	from := time.Date(2026, 12, 13, 23, 30, 0, 0, time.UTC)
+	tr.Drop(from.Add(time.Minute), "EOF")
+	tr.HostSuspended(from, from.Add(5*time.Minute), from.Add(5*time.Minute))
+	s := tr.Stats(from.Add(40 * time.Minute)) // 00:10 the next day
+	if s.Day != "2026-12-14" || s.DropsHostAsleepToday != 0 || s.HostSuspendsToday != 0 || s.TimeoutsHostAsleepToday != 0 {
+		t.Errorf("counts must restart on a new UTC day: %+v", s)
+	}
+	if s.LastHostSuspendAt == nil {
+		t.Error("the last suspension stays visible across the day change")
+	}
+}
+
+// A real gateway takes the watchdog's report and shows it in its stats.
+func TestGateway_NoteHostSuspendedAttributesADrop(t *testing.T) {
+	m := newMockDeribit(t)
+	g := connectGateway(t, m, testGatewayConfig())
+	m.dropConnections()
+	eventually(t, 3*time.Second, "reconnect counted", func() bool { return g.ConnStats().ReconnectsToday == 1 })
+	now := time.Now()
+	g.NoteHostSuspended(now.Add(-2*time.Minute), now)
+	s := g.ConnStats()
+	if s.DropsToday != 1 || s.DropsHostAsleepToday != 1 || s.HostSuspendsToday != 1 {
+		t.Errorf("want the drop counted as the host's: %+v", s)
+	}
+}
+
 func TestConnTracker_ZeroValue(t *testing.T) {
 	var tr gw.ConnTracker
 	s := tr.Stats(time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC))

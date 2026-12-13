@@ -546,6 +546,12 @@ Startup clean-up cancels only the bot's own currency (`private/cancel_all_by_cur
 Docker Desktop suspends containers while the Mac sleeps.
 Use `caffeinate -i`, disable sleep, or — most reliable — run on a small always-on VPS.
 
+Each sleep costs every bot both connections (#966): the socket dies as the Mac goes to sleep, or Deribit closes it (`close 4000: heartbeat close`, `close 1006 … unexpected EOF`) because nothing answered its heartbeat.
+On 2026-12-02 and 2026-12-13 the Mac slept 24–26 times a day and every bot, stable and mvp alike, counted 50–58 drops; 96 % of them came within 2 minutes of a `host was suspended` line.
+On the other days the bots counted 2–10 drops each over both connections.
+To tell them apart, `curl -s $BOT_API_ADDR/api/status | jq .connections` gives `host_suspends_today` and the drops and timeouts while the host slept (`drops_host_asleep_today`, `timeouts_host_asleep_today`).
+A sleeping host also stops exits, so the fix is on the host, not in the bot: keep the Mac awake while the bots run (on power: `sudo pmset -c sleep 0`, or `caffeinate -s` running for the bots' lifetime).
+
 ## Troubleshooting
 
 | Symptom | Likely cause | What to do |
@@ -555,7 +561,7 @@ Use `caffeinate -i`, disable sleep, or — most reliable — run on a small alwa
 | `forbidden` then a 60 s pause | API key scope revoked | fix the key; the bot backs off instead of spamming |
 | `circuit breaker opened` | exchange overload/maintenance responses | wait; stop-losses still go through (high priority bypasses the breaker) |
 | `gateway giving up` then exit code 1 | reconnect attempts exhausted | the supervisor restarts it and reconcile restores state |
-| `margin_unknown` skips, `websocket read error` / `reconnected successfully` | the connection to Deribit dropped or a request timed out | `curl -s $BOT_API_ADDR/api/status \| jq .connections` shows drops, reconnects and timeouts today per gateway with the last drop's time and error; the same time on both bots (and on `trading` and `mainnet-public`) points at the host or network, not the bot |
+| `margin_unknown` skips, `websocket read error` / `reconnected successfully` | the connection to Deribit dropped or a request timed out | `curl -s $BOT_API_ADDR/api/status \| jq .connections` shows drops, reconnects and timeouts today per gateway with the last drop's time and error; the same time on both bots (and on `trading` and `mainnet-public`) points at the host or network, not the bot; `drops_host_asleep_today` counts those the Mac's sleep caused ([macOS sleep caveat](#macos-sleep-caveat)) |
 | `decision loop stalled` then exit code 1 | no decision cycle for 10+ minutes (stop-losses were not being checked) | the supervisor restarts it; report it — something blocked the loop |
 | monitor shows **LOOP STALLED** | the bot's API answers but its loop has not cycled for 3 intervals (≥ 2 min) | if it persists past the watchdog limit the bot restarts itself; otherwise `scripts/envctl.sh stable restart bot-<coin>` |
 | `skip slot: no suitable expiry` | no listed expiry inside the slot's DTE window | change the slot DTE (the ±10-day window is fixed in code) |

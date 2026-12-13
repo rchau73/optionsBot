@@ -19,3 +19,4 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   `strategy.WatchLoopAge` (`loopage.go`, log only, never restarts or trades): one ERROR when the last cycle is over 2 intervals old on the wall clock, an INFO when on time again,
   and an ERROR when the host was suspended (wall clock ≥ 1 min ahead of the process's monotonic clock between two 10 s checks)
   — 2026-11-02 both stable bots ran only in bursts about an hour apart (BTC's 6 s reconnect backoff took 49 min): Go's timers, deadlines and `WatchProgress` count only time the host is awake.
+  Each suspension is passed to both gateways (`NoteHostSuspended`): drops and timeouts within `HostSuspendMargin` (2 min) of it are counted apart in `ConnStats` (#966: the Mac's sleep was 96 % of the worst days' drops).
