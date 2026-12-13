@@ -80,7 +80,7 @@ The Active sessions dialog opens with the person's previous sign-in and the wron
 The line reads "Last sign-in: <date and time>. <N> wrong-password attempts since.", then "Not you? Change your password and sign out the other browsers." and a **Change your password** button that opens that dialog.
 A first sign-in reads "This is your first sign-in." with no count; a sign-in before #803 shipped reads "Your sign-in before this one was not recorded.".
 While the username is locked the dialog also says until when.
-`GET /api/auth/security-summary` (any role, a live session re-read like `GET /api/auth/sessions`) answers `{previous_sign_in, first_sign_in, failed_since, notice_id, locked_until?}` from the person's own `users` row and the lock ([API routes](api-routes.md)); never an IP, a browser, a token or another person's data.
+`GET /api/auth/security-summary` (any role, a live session re-read like `GET /api/auth/sessions`) answers `{previous_sign_in, first_sign_in, failed_since, notice_id, locked_until?, access, account_changes}` (the last two: #968 and [Changes to your account](#changes-to-your-account)) from the person's own `users` row and the lock ([API routes](api-routes.md)); never an IP, a browser, a token or another person's data.
 The count is not derivable from what existed: `login_failures` loses its rows after 15 minutes, at a lock and at a sign-in, and the audit trail is a file the monitor does not read per request.
 So `users` has three columns: `failed_sign_ins` (wrong passwords at the sign-in form for an existing username since the last sign-in), `failed_sign_ins_before` (those between the previous sign-in and the last one) and `previous_sign_in_at`.
 A successful sign-in moves `last_sign_in_at` to `previous_sign_in_at` and `failed_sign_ins` to `failed_sign_ins_before`, and sets `failed_sign_ins` to 0: the count starts again from 0.
@@ -91,6 +91,27 @@ When `failed_since` > 0 (not on a first sign-in) the bell lists one Needs you it
 The bell's badge drops at its next refresh (at most a minute).
 The count is never logged: the existing `sign-in failed` line keeps its fields.
 Analytics: `security_summary_seen` with `failed_since` as a bucket (`0`, `1`, `2_4`, `5_plus`; none on a first sign-in), for consenting people only ([event plan](../../docs/product/analytics/event-plan.md)).
+
+### Changes to your account
+
+When someone else changes a person's account, the person is told in the bell (#1077), so a change they did not make cannot go unnoticed.
+The changes are four audit actions: `password_reset` and `role_changed` and `signed_out_everywhere` naming the person as `target`, made by someone else, and `password_reset_by_link` on the person's own row (`username`), whose `by` is the link's creator.
+A person's own actions are never listed (changing their own password is `password_changed`, which is not read).
+Source: the audit trail itself, no new store; `lib/accountChangesServer.js` reads it newest first through `trailEntries` and stops at the first line older than the start.
+The start is the person's previous sign-in (`previous_sign_in_at`), never before their row's `created_at`, so a username used by a deleted person shows nothing of theirs; a first sign-in starts at `created_at`.
+Each of these four actions ends every session of the person, so the change always falls after the previous sign-in when they sign in again.
+The bell lists at most 5 (`MAX_ACCOUNT_CHANGES`), newest first, as Needs you items of kind `account_change`, labelled "Changes to your account" (`lib/accountChanges.js`).
+Each item's id is `account:<action>:<time in ms>`, so each change is read once.
+Each line says what changed, who did it (name and role) and when, then "If you did not expect this, tell an admin.":
+- "An admin (ana) reset your password on <date and time>."
+- "A reset link from an admin (ana) was used to set your password on <date and time>." (only admins make reset links);
+- "Your role changed from manager to user on <date and time>. It was done by an admin (ana).";
+- "An admin (ana) signed out all your sessions on <date and time>."
+Never a token, a link, a password or an IP address: only the action, the actor's name and role, the roles and the time are read from the line.
+Active sessions lists the same items under the sign-in line, and opening it marks them read with the wrong-password item (one `POST /api/notifications` read).
+`GET /api/auth/security-summary` carries them as `account_changes` (`{id, kind, change, ts, title, text, read}`, newest first; `null` when the trail cannot be read, a WARN).
+A trail that cannot be read leaves the rest of the bell listed, with `errors.account_changes` and a line saying so.
+Analytics: one `account_change_notice_seen` per unread change shown, with `change` (the action) only, never a name, a role or the time.
 
 ### Reset link
 
