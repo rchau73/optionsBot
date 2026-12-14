@@ -552,6 +552,11 @@ On the other days the bots counted 2–10 drops each over both connections.
 To tell them apart, `curl -s $BOT_API_ADDR/api/status | jq .connections` gives `host_suspends_today` and the drops and timeouts while the host slept (`drops_host_asleep_today`, `timeouts_host_asleep_today`).
 A sleeping host also stops exits, so the fix is on the host, not in the bot: keep the Mac awake while the bots run (on power: `sudo pmset -c sleep 0`, or `caffeinate -s` running for the bots' lifetime).
 
+The quieter days point at the host too.
+From 2026-11-02 to 12-14 the SME's daily snapshots show, on 10 of 34 days, the last drop of both stable bots' four connections (testnet trading and mainnet market data, two Deribit servers) within 60 s, most within 6 s — 2026-11-16, 11-30, 12-07 and 12-14 at 09:00:01–02 local, the second the scheduled review starts (likely the Mac waking for it).
+On testnet the bot counts those apart: `drops_shared_today` is the drops within 30 s of a drop of its other connection, the host awake (the local network).
+`drops_today − drops_host_asleep_today − drops_shared_today` is what that Deribit endpoint did alone; that is the number to hold under 3 a day, while `drops_today` mostly measures the host.
+
 ## Troubleshooting
 
 | Symptom | Likely cause | What to do |

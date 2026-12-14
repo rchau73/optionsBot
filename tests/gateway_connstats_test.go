@@ -255,6 +255,106 @@ func TestGateway_NoteHostSuspendedAttributesADrop(t *testing.T) {
 	}
 }
 
+// #966: the bot's two connections reach two Deribit servers, so both dropping
+// within seconds is the host's network. Those are counted apart, whichever
+// connection reports first; a drop alone stays the endpoint's.
+func TestConnTracker_DropsWithTheOtherConnectionAreShared(t *testing.T) {
+	var tr gw.ConnTracker
+	at := time.Date(2026, 12, 14, 12, 0, 1, 0, time.UTC)
+
+	tr.Drop(at, "EOF")                                    // this one first…
+	tr.PeerDrop(at.Add(4 * time.Second))                  // …the other 4 s later
+	tr.PeerDrop(at.Add(time.Hour))                        // the other alone
+	tr.Drop(at.Add(time.Hour+gw.SharedDropWindow), "EOF") // the other first, at the window's edge
+	tr.Drop(at.Add(3*time.Hour), "EOF")                   // this one alone
+
+	s := tr.Stats(at.Add(4 * time.Hour))
+	if s.DropsToday != 3 || s.DropsSharedToday != 2 {
+		t.Errorf("drops = %d, shared = %d; want 3 and 2", s.DropsToday, s.DropsSharedToday)
+	}
+	if s.DropsHostAsleepToday != 0 {
+		t.Errorf("no suspension: drops while asleep = %d", s.DropsHostAsleepToday)
+	}
+}
+
+func TestConnTracker_SharedDropWindowEdges(t *testing.T) {
+	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name string
+		peer time.Duration
+		want int
+	}{
+		{"same second", 0, 1},
+		{"window before", -gw.SharedDropWindow, 1},
+		{"a second beyond, before", -gw.SharedDropWindow - time.Second, 0},
+		{"window after", gw.SharedDropWindow, 1},
+		{"a second beyond, after", gw.SharedDropWindow + time.Second, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var tr gw.ConnTracker
+			tr.Drop(at, "EOF")
+			tr.PeerDrop(at.Add(c.peer))
+			if got := tr.Stats(at.Add(time.Hour)).DropsSharedToday; got != c.want {
+				t.Errorf("shared = %d, want %d", got, c.want)
+			}
+		})
+	}
+}
+
+// A drop both shared and near a suspension is the host's sleep only: the
+// three parts (asleep, shared, the endpoint's) add up to drops_today.
+func TestConnTracker_SharedAndAsleepCountOnce(t *testing.T) {
+	var tr gw.ConnTracker
+	from := time.Date(2026, 12, 14, 11, 0, 0, 0, time.UTC)
+	to := from.Add(time.Hour) // the Mac woke for the 09:00 local review
+	tr.PeerDrop(to.Add(time.Second))
+	tr.Drop(to.Add(2*time.Second), "EOF")
+	tr.HostSuspended(from, to, to.Add(10*time.Second))
+	s := tr.Stats(to.Add(time.Minute))
+	if s.DropsToday != 1 || s.DropsHostAsleepToday != 1 || s.DropsSharedToday != 0 {
+		t.Errorf("want the drop counted as the host's sleep only: %+v", s)
+	}
+}
+
+func TestConnTracker_SharedResetsAtUTCMidnight(t *testing.T) {
+	var tr gw.ConnTracker
+	at := time.Date(2026, 12, 13, 23, 59, 50, 0, time.UTC)
+	tr.PeerDrop(at)
+	tr.Drop(at, "EOF")
+	next := at.Add(20 * time.Second) // 00:00:10 the next day
+	tr.Drop(next, "EOF")             // within the window of yesterday's peer drop
+	if s := tr.Stats(next); s.Day != "2026-12-14" || s.DropsToday != 1 || s.DropsSharedToday != 0 {
+		t.Errorf("yesterday's drops must not count today: %+v", s)
+	}
+}
+
+// Two real gateways, paired: one drop each within seconds counts as shared on
+// both; an unpaired gateway counts nothing shared.
+func TestGateway_PairedConnectionsCountSharedDrops(t *testing.T) {
+	m1, m2, m3 := newMockDeribit(t), newMockDeribit(t), newMockDeribit(t)
+	a := connectGateway(t, m1, testGatewayConfig())
+	b := connectGateway(t, m2, testGatewayConfig())
+	alone := connectGateway(t, m3, testGatewayConfig())
+	gw.PairConnections(a, b)
+	gw.PairConnections(a, a) // a gateway is never its own peer
+	gw.PairConnections(nil, alone)
+
+	m1.dropConnections()
+	m2.dropConnections()
+	m3.dropConnections()
+	eventually(t, 3*time.Second, "all reconnected", func() bool {
+		return a.ConnStats().ReconnectsToday == 1 && b.ConnStats().ReconnectsToday == 1 && alone.ConnStats().ReconnectsToday == 1
+	})
+	for name, g := range map[string]*gw.Gateway{"a": a, "b": b} {
+		if s := g.ConnStats(); s.DropsToday != 1 || s.DropsSharedToday != 1 {
+			t.Errorf("%s: want its drop shared: %+v", name, s)
+		}
+	}
+	if s := alone.ConnStats(); s.DropsToday != 1 || s.DropsSharedToday != 0 {
+		t.Errorf("unpaired: want its drop its own: %+v", s)
+	}
+}
+
 func TestConnTracker_ZeroValue(t *testing.T) {
 	var tr gw.ConnTracker
 	s := tr.Stats(time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC))

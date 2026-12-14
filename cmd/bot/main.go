@@ -157,6 +157,9 @@ func runLive(cfg *config.Config, cfgFile string) error {
 		}
 		defer pub.Close()
 		marketGW = pub
+		// Two servers: a drop on both within seconds is the host's network,
+		// counted apart as drops_shared_today (#966).
+		gateway.PairConnections(gw, pub)
 	}
 
 	// If the gateway gives up reconnecting, stop the bot cleanly and exit

@@ -13,6 +13,17 @@ import (
 // 96 % of them within this margin of one of the day's 24–26 suspensions.
 const HostSuspendMargin = 2 * time.Minute
 
+// SharedDropWindow is how close a drop must be to a drop of the bot's other
+// connection to count as shared. The bot's two gateways reach two Deribit
+// servers (testnet for trading, mainnet for market data), so both dropping
+// within seconds points at the host's network, not at either exchange
+// (#966: on 10 of 34 days the last drops of both bots' four connections came
+// within 60 s, most within 6 s). A dead link is seen on the next read or
+// heartbeat, so two heartbeat intervals (15 s) cover the later one. Two
+// independent drops at ~5 a day each fall this close by chance ~0.3 % of
+// the time.
+const SharedDropWindow = 30 * time.Second
+
 // maxTracked bounds the drop and timeout times kept per day for attribution.
 const maxTracked = 1000
 
@@ -27,8 +38,10 @@ const maxTracked = 1000
 //
 // The *HostAsleepToday counts are the part of the day's drops and timeouts
 // within HostSuspendMargin of a host suspension (the machine asleep, #966):
-// drops_today − drops_host_asleep_today is what the network or the exchange
-// did while the bot was running.
+// DropsSharedToday are the other drops (the host awake) within
+// SharedDropWindow of a drop of the bot's other connection: the local network.
+// drops_today − drops_host_asleep_today − drops_shared_today is what this
+// connection's exchange endpoint, or the path to it alone, did.
 type ConnStats struct {
 	Day                     string     `json:"day"`              // UTC date the counts are for
 	CountingSince           time.Time  `json:"counting_since"`   // start of the window the counts cover
@@ -38,7 +51,8 @@ type ConnStats struct {
 	HostSuspendsToday       int        `json:"host_suspends_today"`
 	DropsHostAsleepToday    int        `json:"drops_host_asleep_today"`
 	TimeoutsHostAsleepToday int        `json:"timeouts_host_asleep_today"`
-	LastDropAt              *time.Time `json:"last_drop_at"` // null until the first drop
+	DropsSharedToday        int        `json:"drops_shared_today"` // with the other connection, host awake
+	LastDropAt              *time.Time `json:"last_drop_at"`       // null until the first drop
 	LastDropReason          string     `json:"last_drop_reason,omitempty"`
 	LastReconnectAt         *time.Time `json:"last_reconnect_at"`
 	LastTimeoutAt           *time.Time `json:"last_timeout_at"`
@@ -49,6 +63,7 @@ type ConnStats struct {
 type event struct {
 	at     time.Time // wall clock only
 	asleep bool
+	shared bool // the bot's other connection dropped within SharedDropWindow
 }
 
 // suspension is one span the host was asleep, by the wall clock.
@@ -64,6 +79,7 @@ type ConnTracker struct {
 	drops    []event
 	timeouts []event
 	last     *suspension // the latest suspension, for drops read just after it
+	peer     []time.Time // the other connection's drops today
 }
 
 // Start records when counting began (the gateway's creation).
@@ -81,7 +97,7 @@ func (t *ConnTracker) rollDay(now time.Time) {
 		t.s.Day = day
 		t.s.DropsToday, t.s.ReconnectsToday, t.s.TimeoutsToday = 0, 0, 0
 		t.s.HostSuspendsToday, t.s.DropsHostAsleepToday, t.s.TimeoutsHostAsleepToday = 0, 0, 0
-		t.drops, t.timeouts = nil, nil
+		t.drops, t.timeouts, t.peer = nil, nil, nil
 	}
 	t.s.CountingSince = countingSince(t.started, now)
 }
@@ -122,9 +138,40 @@ func (t *ConnTracker) Drop(now time.Time, reason string) int {
 	if t.record(&t.drops, now) {
 		t.s.DropsHostAsleepToday++
 	}
+	last := &t.drops[len(t.drops)-1]
+	for _, p := range t.peer {
+		if withinShared(last.at, p) {
+			last.shared = true
+			break
+		}
+	}
 	t.s.LastDropAt = &now
 	t.s.LastDropReason = reason
 	return t.s.DropsToday
+}
+
+// PeerDrop records that the bot's other connection dropped at now and marks
+// this connection's drops within SharedDropWindow of it as shared.
+func (t *ConnTracker) PeerDrop(now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.rollDay(now)
+	at := now.Round(0)
+	if len(t.peer) >= maxTracked {
+		t.peer = t.peer[1:]
+	}
+	t.peer = append(t.peer, at)
+	for i := range t.drops {
+		if withinShared(t.drops[i].at, at) {
+			t.drops[i].shared = true
+		}
+	}
+}
+
+// withinShared reports whether two drops are within SharedDropWindow (pure).
+func withinShared(a, b time.Time) bool {
+	d := a.Sub(b)
+	return d <= SharedDropWindow && d >= -SharedDropWindow
 }
 
 // Reconnect records a successful reconnect (subscriptions restored).
@@ -186,11 +233,30 @@ func (t *ConnTracker) Stats(now time.Time) ConnStats {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.rollDay(now)
-	return t.s
+	s := t.s
+	// Counted from the day's drops, so the order the reports come in (this
+	// drop, the other connection's, a suspension) never changes the split.
+	for _, e := range t.drops {
+		if e.shared && !e.asleep {
+			s.DropsSharedToday++
+		}
+	}
+	return s
 }
 
 // ConnStats reports the connection's drops, reconnects and timeouts today.
 func (g *Gateway) ConnStats() ConnStats { return g.conns.Stats(time.Now()) }
+
+// PairConnections tells each of the bot's two gateways about the other, so a
+// drop on both within SharedDropWindow is counted as the local network's
+// (#966). Nothing else is shared: each keeps its own socket and counters.
+func PairConnections(a, b *Gateway) {
+	if a == nil || b == nil || a == b {
+		return
+	}
+	a.peer.Store(b)
+	b.peer.Store(a)
+}
 
 // NoteHostSuspended tells the gateway the host was asleep from → to, so the
 // drops and timeouts it caused are counted apart (#966). The caller is the
