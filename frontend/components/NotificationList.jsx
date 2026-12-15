@@ -65,6 +65,11 @@ export default function NotificationList({ notifications, onFollow = () => {} })
           The bot&apos;s events could not be read ({view.errors.bot_events}); the rest is listed.
         </p>
       ) : null}
+      {view.errors?.account_changes ? (
+        <p role="status" className="px-3 text-xs text-warn">
+          The changes to your account could not be read; the rest is listed.
+        </p>
+      ) : null}
       {actionError ? (
         <p role="alert" className="px-3 text-xs text-warn">
           Not saved: {actionError}.
