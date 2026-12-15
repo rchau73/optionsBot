@@ -672,6 +672,10 @@ If your username is locked after too many wrong passwords, it says until when.
 **Not you?** If that sign-in or those attempts were not you, choose Change your password in the same window, then sign out the browsers you don't recognise.
 Only you see this line; it never shows an address.
 
+**Changes to your account**: below that line, Active sessions lists what someone else changed on your account since your previous sign-in.
+That is a password reset by an admin or with a reset link, a role change, or all your sessions signed out.
+Opening the window marks these items read in the bell.
+
 **How to sign out another device**: choose Sign out on its row. From that moment the browser can no longer change anything, and it goes to the sign-in page within 15 minutes, when its sign-in renews and fails. Until then it can still read pages.
 
 **Signing out this browser**: use Sign out in the account menu. Active sessions does not sign out the browser you are using.
@@ -1022,6 +1026,15 @@ On a phone it opens the Notifications page.
 **Needs you** (counted on the bell): a short question from the team is waiting, a request you sent needs more from you, or wrong passwords were typed for your username since your previous sign-in.
 Their buttons open the question or My requests in the assistant.
 The wrong-password item stays until you open Active sessions in the account menu, where you see when you last signed in.
+
+**Changes to your account** (under Needs you): when someone else changes your account, the bell tells you.
+That is when an admin resets your password, a reset link sets it, your role changes, or all your sessions are signed out.
+Each item says what changed, who did it with their role, and when.
+For example: "An admin (ana) reset your password on" a date and time, then "If you did not expect this, tell an admin."
+The bell lists up to 5, newest first, made since your previous sign-in.
+Changes you make yourself, such as changing your own password, are not listed.
+These items stay until you open Active sessions in the account menu, which shows them too.
+You only ever see changes to your own account.
 
 **The number on the bell**: how many items under Needs you you have not read yet.
 Above 9 it shows 9+; with nothing unread there is no number.

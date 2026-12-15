@@ -42,6 +42,8 @@ var Properties = map[string]Rule{
 	// The kind of the assistant's reply, never its text (#424).
 	"answer":   enumOf(AssistantAnswers...),
 	"came_for": enumOf(fourAnswers...),
+	// The kind of a change to the person's account seen in Active sessions (#1077), never who or when.
+	"change": enumOf(AccountChanges...),
 	// The person's analytics answer (#577); only a yes can be sent.
 	"consent":    enumOf("yes", "no"),
 	"elapsed_ms": duration(hourMs),
@@ -90,48 +92,53 @@ var Screens = []string{"overview", "income", "worst_case", "positions", "how_it_
 // "I don't know", the refusal, the safe fallback.
 var AssistantAnswers = []string{"answered", "dont_know", "refused", "fallback"}
 
+// AccountChanges are the changes to a person's account made by someone else
+// that the bell tells them about (#1077, frontend/lib/accountChanges.js).
+var AccountChanges = []string{"password_reset", "password_reset_by_link", "role_changed", "signed_out_everywhere"}
+
 // E3's four investor answers, plus "none of these" (surveys.md §2).
 var fourAnswers = []string{"holding", "income", "worst_case", "last_action", "none"}
 
 // Events is the plan's §2: event → the properties it may carry.
 var Events = map[string][]string{
-	"assistant_answered":     {"answer"},
-	"assistant_ask":          {"entry"},
-	"assistant_flag":         {},
-	"assistant_helpful":      {"helped"},
-	"assistant_open":         {"entry"},
-	"consent_answered":       {"consent"},
-	"consent_notice_shown":   {},
-	"data_stale_shown":       {"source"},
-	"details_section_jump":   {"section"},
-	"details_trade_expand":   {},
-	"drill_opened":           {"level"},
-	"filter_changed":         {"filter"},
-	"first_answers_seen":     {"elapsed_ms"},
-	"help_resolved":          {"tip_id", "video_id", "helped"},
-	"manual_close_cancelled": {"side"},
-	"manual_close_confirmed": {"side", "last_leg"},
-	"manual_close_opened":    {"side", "allowed"},
-	"manual_close_result":    {"side", "outcome"},
-	"my_data_downloaded":     {"outcome"},
-	"notification_followed":  {"kind"},
-	"notifications_opened":   {},
-	"overview_layer_toggle":  {"layer"},
-	"overview_unit_toggle":   {"unit"},
-	"panel_collapsed":        {"panel", "open_ms"},
-	"panel_expanded":         {"panel"},
-	"rebalance_confirmed":    {"outcome"},
-	"rebalance_previewed":    {"outcome"},
-	"screen_viewed":          {"screen", "topic"},
-	"security_summary_seen":  {"failed_since"},
-	"session_started":        {"entry_screen", "viewport"},
-	"signed_out":             {"reason"},
-	"survey_answered":        {"survey_id", "score", "reason_code", "came_for", "hardest_to_find"},
-	"survey_dismissed":       {"survey_id"},
-	"survey_shown":           {"survey_id"},
-	"tip_opened":             {"tip_id", "screen"},
-	"video_completed":        {"video_id", "watched_ms"},
-	"video_played":           {"video_id"},
+	"account_change_notice_seen": {"change"},
+	"assistant_answered":         {"answer"},
+	"assistant_ask":              {"entry"},
+	"assistant_flag":             {},
+	"assistant_helpful":          {"helped"},
+	"assistant_open":             {"entry"},
+	"consent_answered":           {"consent"},
+	"consent_notice_shown":       {},
+	"data_stale_shown":           {"source"},
+	"details_section_jump":       {"section"},
+	"details_trade_expand":       {},
+	"drill_opened":               {"level"},
+	"filter_changed":             {"filter"},
+	"first_answers_seen":         {"elapsed_ms"},
+	"help_resolved":              {"tip_id", "video_id", "helped"},
+	"manual_close_cancelled":     {"side"},
+	"manual_close_confirmed":     {"side", "last_leg"},
+	"manual_close_opened":        {"side", "allowed"},
+	"manual_close_result":        {"side", "outcome"},
+	"my_data_downloaded":         {"outcome"},
+	"notification_followed":      {"kind"},
+	"notifications_opened":       {},
+	"overview_layer_toggle":      {"layer"},
+	"overview_unit_toggle":       {"unit"},
+	"panel_collapsed":            {"panel", "open_ms"},
+	"panel_expanded":             {"panel"},
+	"rebalance_confirmed":        {"outcome"},
+	"rebalance_previewed":        {"outcome"},
+	"screen_viewed":              {"screen", "topic"},
+	"security_summary_seen":      {"failed_since"},
+	"session_started":            {"entry_screen", "viewport"},
+	"signed_out":                 {"reason"},
+	"survey_answered":            {"survey_id", "score", "reason_code", "came_for", "hardest_to_find"},
+	"survey_dismissed":           {"survey_id"},
+	"survey_shown":               {"survey_id"},
+	"tip_opened":                 {"tip_id", "screen"},
+	"video_completed":            {"video_id", "watched_ms"},
+	"video_played":               {"video_id"},
 }
 
 // The envelope's own rules (§3 and collector.js).

@@ -19,8 +19,8 @@ const BUTTON = "min-h-11 rounded px-3 font-semibold focus-visible:outline focus-
 export const TAKES_EFFECT =
   "Signing out another browser stops it from changing anything at once; it can still read pages for up to 15 minutes, until its sign-in renews and fails.";
 
-/** Marks the bell's sign-in item read: opening this dialog is reading it (#803). */
-const markNoticeRead = (id) => sendNotificationAction(null, { action: "read", ids: [id] });
+/** Marks the bell's sign-in and account-change items read: opening this dialog is reading them (#803, #1077). */
+const markNoticeRead = (...ids) => sendNotificationAction(null, { action: "read", ids });
 
 const DEPS = { listSessions, endSession, securitySummary, markNoticeRead };
 
@@ -40,6 +40,40 @@ function SignInSummary({ summary, onChangePassword }) {
   }
   const s = summary.value;
   const locked = lockedLine(s);
+  return (
+    <>
+      <SignInLine s={s} locked={locked} onChangePassword={onChangePassword} />
+      <AccountChanges changes={s.account_changes} />
+    </>
+  );
+}
+
+/**
+ * Changes to your account (#1077): what someone else changed since the
+ * previous sign-in, newest first, as the bell words them. Nothing when there
+ * is none; a line when they could not be read (null).
+ */
+function AccountChanges({ changes }) {
+  if (changes === undefined) return null;
+  if (changes === null) return <p className="text-muted">The changes to your account could not be read.</p>;
+  if (changes.length === 0) return null;
+  return (
+    <section aria-labelledby="account-changes-title" className="space-y-1 rounded border border-warn px-2 py-2" data-testid="account-changes">
+      <h3 id="account-changes-title" className="font-semibold">
+        Changes to your account
+      </h3>
+      <ul className="space-y-1">
+        {changes.map((c) => (
+          <li key={c.id}>
+            <span className="font-semibold">{c.title}.</span> {c.text}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function SignInLine({ s, locked, onChangePassword }) {
   return (
     <div className={clsx("space-y-1 rounded border px-2 py-2", s.failed_since > 0 && !s.first_sign_in ? "border-warn" : "border-line")} data-testid="sign-in-summary">
       <p className="font-semibold">{summaryLine(s)}</p>
@@ -112,8 +146,12 @@ export default function ActiveSessionsModal({ onClose, onChangePassword = null, 
         if (!live) return;
         setSummary({ phase: "ready", value });
         track("security_summary_seen", value.first_sign_in ? {} : { failed_since: failedBucket(value.failed_since) });
-        // If this fails the bell keeps the item until the dialog is opened again: nothing to tell the person here.
-        if (value.notice_id) deps.markNoticeRead(value.notice_id).catch(() => {});
+        // Each unread account change is seen here once (#1077): its kind only, never a name or a time.
+        const unseen = (value.account_changes ?? []).filter((c) => !c.read);
+        for (const c of unseen) track("account_change_notice_seen", { change: c.change });
+        const ids = [value.notice_id, ...unseen.map((c) => c.id)].filter(Boolean);
+        // If this fails the bell keeps the items until the dialog is opened again: nothing to tell the person here.
+        if (ids.length > 0) deps.markNoticeRead(...ids).catch(() => {});
       },
       (err) => live && setSummary({ phase: "error", error: err.message }),
     );
