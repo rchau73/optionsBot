@@ -52,6 +52,7 @@ The big number is what the account is worth now in its own coin: the cash plus t
 Under it, the change today, over the last week, this month and since the first balance, each in coin and in percent.
 A balance that is higher in coin tomorrow than tonight is a gain, whatever the dollar price did.
 Deposits and withdrawals are taken out of these changes, and the card names them.
+The percentage counts a deposit only for the time it has been in the account, so new money does not make the growth look bigger.
 The line shows the balance since the start, with a dashed line where you started; the bars show the coins gained each month.
 *Still to collect* is the premium left in the options held: you get it only if they expire worthless, so it is not a forecast.
 A SOL or XRP bot settles in USDC, so its card shows USDC.
