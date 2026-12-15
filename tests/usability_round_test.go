@@ -208,7 +208,7 @@ func TestUsabilityRound_HedgedScenario(t *testing.T) {
 	printed := waitForText(t, out, "Sign in:")
 	waitForText(t, f.log, "demo -addr 127.0.0.1:")
 	waitForText(t, f.log, "-scenario hedged")
-	for _, want := range []string{"Scenario:  hedged", "Demo API:  http://127.0.0.1:", "Monitor:   http://localhost:", "(user moderator, password ", "default, mixed, drawdown or hedged"} {
+	for _, want := range []string{"Scenario:  hedged", "Demo API:  http://127.0.0.1:", "Monitor:   http://localhost:", "(user moderator, password ", "default, mixed, drawdown, hedged or frozen"} {
 		if !strings.Contains(printed, want) {
 			t.Errorf("output does not contain %q:\n%s", want, printed)
 		}

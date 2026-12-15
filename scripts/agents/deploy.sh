@@ -31,7 +31,9 @@
 #      ticket — when the Docker disk is over 85 % full (#548, deploy_disk.py);
 #   4. moves every card whose issue is now closed (the PR said "Closes #n",
 #      or a person closed it) to Done; a card that was In review or In
-#      progress gets a comment naming the deployed commit.
+#      progress gets a comment naming the deployed commit; first, an open
+#      issue In review or In progress whose closing PR merged into main is
+#      closed here (GitHub's auto-close missed it, #958: merged_close.py).
 #   5. deletes the mvp clone's local branches already in main (the Dev agent's
 #      agent/issue-<n>; GitHub deletes the remote one at merge).
 # With mvp up to date, a tick still moves closed cards to Done (no comment):
@@ -53,7 +55,8 @@ take_lock deploy || exit 0
 # progress are told where it runs. Epics carry no Status and are left alone.
 close_out() {
   local commit="${1:-}" slug item issue status
-  slug="$(repo_slug)"
+  slug="$(repo_slug)" || return 0
+  close_merged "$slug"
   board_json | py 'import json,sys
 for c in json.load(sys.stdin):
     if c["state"] == "CLOSED" and c["status"] not in ("Done", "-"):
@@ -64,6 +67,28 @@ for c in json.load(sys.stdin):
         gh issue comment "$issue" -R "$slug" --body "🚀 Deployed to **mvp** (testnet) in $(git -C "$dir" log -1 --format='%h (%s)' "$commit"). The SME agent verifies it there in its next daily review; it reaches **stable** when a person promotes a release containing it (scripts/promote.sh)." >/dev/null
       fi
       log "deploy: #$issue (${status//_/ }, closed) → Done"
+    done || true
+}
+
+# close_merged <slug> — GitHub's auto-close sometimes misses (#958: #620 sat
+# In review 27 days after its PR #626 merged). Every open issue In review or
+# In progress whose closing PR merged into main (merged_close.py) is closed
+# here as completed, with a comment naming the PR; close_out then moves its
+# card to Done like any closed issue. Never fails the sweep.
+close_merged() {
+  local slug="$1" num issue pr
+  num="$(project_info | cut -d' ' -f1)" || return 0
+  gh api graphql -f query="$(python3 "$AGENT_REPO_DIR/scripts/agents/merged_close.py" query)" \
+    -f owner="${slug%/*}" -f name="${slug#*/}" 2>/dev/null |
+    python3 "$AGENT_REPO_DIR/scripts/agents/merged_close.py" pick "$num" "$slug" 2>/dev/null |
+    while read -r issue pr; do
+      [[ -n "$pr" ]] || continue
+      if gh issue close "$issue" -R "$slug" --reason completed \
+        --comment "$(python3 "$AGENT_REPO_DIR/scripts/agents/merged_close.py" comment "$pr")" >/dev/null; then
+        log "deploy: #$issue open although PR #$pr merged — closed (#958)"
+      else
+        log "deploy: could not close #$issue (PR #$pr merged) — retried next tick"
+      fi
     done || true
 }
 

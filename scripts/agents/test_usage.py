@@ -489,6 +489,22 @@ class UsageScript(unittest.TestCase):
         self.assertEqual(runs[0]["agent"], "usage")
         self.assertEqual(runs[1]["outcome"], "posted")
 
+    def test_scenario_the_comment_ends_with_the_whats_new_coverage(self):
+        # Three releases in 90 days: one with a note delivered, one whose draft found
+        # nothing visible (release.sh's $state/notes), one missing; one older is left out.
+        now = dt.datetime.now(dt.timezone.utc)
+        ago = lambda d: (now - dt.timedelta(days=d)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        write(self.t("envs", "history", "promotions.tsv"),
+              f"{ago(200)}\tv0.0.9\ta\n{ago(30)}\tv0.1.0\tb\n{ago(20)}\tv0.1.1\tc\n{ago(10)}\tv0.1.2\td\n")
+        write(self.t("envs", "history", "releases", "v0.1.0.md"), "---\ndate: x\ntitle: y\n---\nz\n")
+        write(self.t("repo", "data", "agents", "release", "notes", "v0.1.1.json"), json.dumps({"visible": 0}))
+        self.events("mvp")
+        self.run_script()
+        comments = self.files("comment-")
+        self.assertEqual(len(comments), 1, self.output)
+        self.assertIn("**What's new notes** (#979): 3 release(s) in the last 90 days, 1 with a note, "
+                      "1 with nothing a person sees, 1 missing a note.", comments[0])
+
     def test_scenario_the_marker_exists_nothing_runs_nothing_posted(self):
         self.events("mvp")
         write(self.t("repo", "data", "agents", "usage", self.week + ".done"), "x\n")
@@ -638,17 +654,17 @@ class UsageScript(unittest.TestCase):
         self.assertEqual(len(self.files("comment-")), 1)
         self.assertTrue(self.done())
 
-    def test_the_lab_follow_up_is_the_reports_section_when_a_live_day_is_on_file(self):
-        """#855: an env with an applied/<id>.live gets cmd/labfollow -all appended once; one without none."""
+    def test_the_lab_follow_up_is_the_reports_section_when_a_change_is_recorded(self):
+        """#855, #1050: an env with a recorded change gets cmd/labfollow -all -detect-live appended once
+        (its live day read from the journal, none needed on file); one without a record none."""
         self.events("mvp")
         self.events("stable")
         compare = self.t("envs", "mvp", "data", "compare")
-        write(os.path.join(compare, "applied", "20261104T230000Z.json"), "{}\n")
-        write(os.path.join(compare, "applied", "20261104T230000Z.live"), "2026-11-10\n")
-        write(self.t("envs", "stable", "data", "compare", "applied", "20261101T000000Z.json"), "{}\n")  # no .live
+        write(os.path.join(compare, "applied", "20261104T230000Z.json"), "{}\n")  # no .live: detected
+        write(self.t("envs", "stable", "data", "compare", "requests", "x.json"), "{}\n")  # a lab, no record
         self.run_script()
         calls = self.read("labfollow.log").splitlines()
-        self.assertEqual(calls, ["run ./cmd/labfollow -all -compare " + compare + " -root " + self.t("envs", "mvp")], self.output)
+        self.assertEqual(calls, ["run ./cmd/labfollow -all -detect-live -compare " + compare + " -root " + self.t("envs", "mvp")], self.output)
         md = self.read("envs", "mvp", "data", "monitor", "reports", self.week + ".md")
         self.assertEqual(md.count("## Lab follow-up"), 1, md)
         self.assertIn("### Run 20261104T230000Z", md)
@@ -657,7 +673,7 @@ class UsageScript(unittest.TestCase):
 
     def test_a_failed_lab_follow_up_never_stops_the_usage_report(self):
         self.events("mvp")
-        write(self.t("envs", "mvp", "data", "compare", "applied", "20261104T230000Z.live"), "2026-11-10\n")
+        write(self.t("envs", "mvp", "data", "compare", "applied", "20261104T230000Z.json"), "{}\n")
         write(self.t("labfollow_fail"), "")
         self.run_script()
         self.assertIn("lab follow-up failed", self.output)

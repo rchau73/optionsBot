@@ -78,7 +78,8 @@ function docHref(source) {
  * Where a citation's chip links to: an OptionStrategy.md section or another
  * document (the parameters doc) on the repository, a glossary term's own
  * source section, a journal entry's trade in Details (pro), the plain-words
- * catalogue's entries on the Activity page. external: opens in a new tab.
+ * catalogue's entries on the Activity page, the worst case now on the Worst
+ * case page (#983). external: opens in a new tab.
  * null for a source it does not know (the chip is shown without a link).
  */
 export function citationHref(citation, bot = null) {
@@ -95,6 +96,9 @@ export function citationHref(citation, bot = null) {
     const term = glossary[source.slice("glossary:".length)];
     return term?.source ? { href: docHref(term.source), external: true } : null;
   }
+  // The worst case now (#983) links the bot's Worst case page.
+  const worst = /^live:([a-z0-9_-]+)\/worst-case$/i.exec(id);
+  if (worst) return { href: `/worst-case${q(worst[1])}`, external: false };
   if (source.startsWith(TIP_PREFIX)) return { href: `${DOCS_BASE}/${TIPS_FILE}`, external: true };
   if (source.startsWith("explain:")) return { href: `/activity${q(bot)}`, external: false };
   if (/^[\w./-]+\.md(#.*)?$/.test(source)) return { href: docHref(source), external: true };

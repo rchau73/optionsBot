@@ -275,7 +275,7 @@ func TestLabFollow_ReadOnly(t *testing.T) {
 	if fmt.Sprint(after) != fmt.Sprint(before) {
 		t.Error("a run without -record-live-from changed a file")
 	}
-	for _, file := range []string{"../cmd/labfollow/main.go", "../internal/compare/labfollow.go"} {
+	for _, file := range []string{"../cmd/labfollow/main.go", "../internal/compare/labfollow.go", "../internal/compare/lablive.go"} {
 		f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
 		if err != nil {
 			t.Fatal(err)

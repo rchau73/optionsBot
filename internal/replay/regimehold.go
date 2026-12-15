@@ -21,12 +21,13 @@ import (
 
 // The rules the study compares (Settings.RegimeHold).
 const (
-	RegimeHoldConfirmed = "confirmed" // the bot: the trend's side is held under a confirmed negative regime
+	RegimeHoldConfirmed = "confirmed" // the bot: the trend's side (or the structure's, #550) is held under a confirmed negative regime
 	RegimeHoldLive      = "live"      // also held while the live regime is negative, before confirmation
+	RegimeHoldTrend     = "trend"     // the rule before #550's fix: the trend alone, the SMA structure not read
 )
 
 // RegimeHolds are the rules -regimeholds accepts.
-var RegimeHolds = []string{RegimeHoldConfirmed, RegimeHoldLive}
+var RegimeHolds = []string{RegimeHoldConfirmed, RegimeHoldLive, RegimeHoldTrend}
 
 // onTrendSide reports whether a short of optType sells into the trend: a put
 // in a bear trend, a call in a bull trend.
@@ -39,10 +40,15 @@ func liveNegative(dec strategy.GammaDecision) bool {
 }
 
 // LiveRegimeSideBlockReason is the study's rule: the bot's
-// RegimeSideBlockReason, and under hold "live" also the trend's side while
+// RegimeSideBlockReason (under hold "trend" without the structure, the rule
+// before #550's fix), and under hold "live" also the trend's side while
 // the live regime is negative. "" = optType may be sold.
 func LiveRegimeSideBlockReason(hold, optType string, dec strategy.GammaDecision, st risk.Status) string {
-	if why := strategy.RegimeSideBlockReason(optType, dec.TrendDir, st); why != "" {
+	structure := dec.Structure
+	if hold == RegimeHoldTrend {
+		structure = 0
+	}
+	if why := strategy.RegimeSideBlockReason(optType, dec.TrendDir, structure, st); why != "" {
 		return why
 	}
 	if hold == RegimeHoldLive && liveNegative(dec) && onTrendSide(optType, dec.TrendDir) {

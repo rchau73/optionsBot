@@ -183,8 +183,11 @@ func (s *Strategy) checkPositions(ctx context.Context) {
 			delete(s.drift, name)
 			continue
 		}
-		if have < want && s.restingOn(name) {
-			continue // a resting close is filling: booked at its next poll (restingclose.go)
+		if have < want && (s.restingOn(name) || s.lateOn(name)) {
+			// A resting close, or a market buy-back that filled after its
+			// reply, is filling: booked at its next read (restingclose.go,
+			// lateclose.go), never removed here unbooked (#999).
+			continue
 		}
 		s.drift[name]++
 		if s.drift[name] < driftConfirmations && !s.forceCheck[name] {
@@ -207,6 +210,7 @@ func (s *Strategy) adoptPosition(name string, held []*orders.Position, rp orders
 
 	sort.Slice(held, func(i, j int) bool { return held[i].EntryTime.After(held[j].EntryTime) })
 	diff := qty - before
+	detail := PositionCheckDetail(qty, before)
 	switch {
 	case diff < 0:
 		for _, pos := range held {
@@ -216,18 +220,19 @@ func (s *Strategy) adoptPosition(name string, held []*orders.Position, rp orders
 			cut := math.Min(pos.Qty, -diff)
 			diff += cut
 			left := pos.Qty - cut
-			if left <= qtyEpsilon { // closed outside the bot
+			if left <= qtyEpsilon { // closed outside the bot's booked fills
+				s.logRemoved(name, pos, detail)
 				s.state.RemovePosition(pos.ID)
 				s.state.RemoveStrangleContaining(pos.ID)
 				continue
 			}
 			s.state.UpdatePositionQty(pos.ID, left, pos.PremiumReceived*left/pos.Qty)
-			s.logAdopted(name, pos.ID)
+			s.logAdopted(name, pos.ID, detail)
 		}
 	case len(held) > 0:
 		pos := held[0]
 		s.state.UpdatePositionQty(pos.ID, pos.Qty+diff, pos.PremiumReceived+rp.AveragePrice*diff)
-		s.logAdopted(name, pos.ID)
+		s.logAdopted(name, pos.ID, detail)
 	default:
 		p, err := s.positionFromRaw(rp, time.Now())
 		if err != nil {
@@ -237,15 +242,53 @@ func (s *Strategy) adoptPosition(name string, held []*orders.Position, rp orders
 		p.Qty, p.PremiumReceived = qty, rp.AveragePrice*qty
 		s.state.AddPosition(p)
 		slot := s.attachToStrangle(p)
-		s.journal.LogReconciled(p, s.instrumentContext(name, slot))
+		ctx := s.instrumentContext(name, slot)
+		ctx.Detail = detail
+		s.journal.LogReconciled(p, ctx)
 	}
 }
 
-// logAdopted journals a book position whose size was set from the exchange.
-func (s *Strategy) logAdopted(name, id string) {
+// logAdopted journals a book position whose size was set from the exchange,
+// with the position check's numbers (detail).
+func (s *Strategy) logAdopted(name, id, detail string) {
 	if p, ok := s.state.GetPosition(id); ok {
-		s.journal.LogReconciled(p, s.instrumentContext(name, s.slotOf(id)))
+		ctx := s.instrumentContext(name, s.slotOf(id))
+		ctx.Detail = detail
+		s.journal.LogReconciled(p, ctx)
 	}
+}
+
+// logRemoved journals a book position the position check removes because the
+// exchange no longer holds it (#999): a reconciled line of size 0 for the
+// instrument, its slot, and the detail giving the contracts removed and why.
+// Call it before the position leaves the book (its slot is read from it).
+func (s *Strategy) logRemoved(name string, pos *orders.Position, detail string) {
+	ctx := s.instrumentContext(name, s.slotOf(pos.ID))
+	ctx.Detail = fmt.Sprintf("%s; this position's %g removed from the book", detail, pos.Qty)
+	gone := *pos
+	gone.Qty, gone.PremiumReceived = 0, 0
+	s.journal.LogReconciled(&gone, ctx)
+	slog.Error("position check removed a book position the exchange no longer holds; no fill was booked for it",
+		"instrument", name, "position", pos.ID, "removed_qty", pos.Qty)
+}
+
+// PositionCheckPrefix starts the detail of every journal line the position
+// check writes, so the monitor and the reports can tell it from the startup
+// reconcile.
+const PositionCheckPrefix = "position check:"
+
+// PositionCheckDetail is the journal's why for a size the position check set
+// from the exchange: the two sizes and, when the book held more, that no fill
+// was booked for the difference and its price is not known — its realised P&L
+// is missing from the journal (#999).
+func PositionCheckDetail(exchangeQty, bookQty float64) string {
+	if exchangeQty < bookQty {
+		return fmt.Sprintf("%s the exchange holds %g, the book held %g: %g contracts left the book with no booked fill "+
+			"(bought back outside a tracked order or after its reply); price unknown, no realised P&L booked for them",
+			PositionCheckPrefix, exchangeQty, bookQty, bookQty-exchangeQty)
+	}
+	return fmt.Sprintf("%s the exchange holds %g, the book held %g: %g contracts adopted at the exchange's average price",
+		PositionCheckPrefix, exchangeQty, bookQty, exchangeQty-bookQty)
 }
 
 // totalQty sums the sizes of positions.

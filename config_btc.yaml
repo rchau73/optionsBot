@@ -24,7 +24,7 @@ repair_cooldown_hours:  72      # a stopped-out leg is re-sold no sooner than th
 
 # ── Gamma monitor ─────────────────────────────────────────────────────────────
 gamma_flip_buffer_sd:      1.5  # shed a leg only when spot is this many daily std devs (DVOL/sqrt(365)) beyond the gamma flip — BTC ~3.0%, ETH ~4.0% today (1.0 until 2026-10-14)
-gex_direction:             bias # LIVE TRIAL from 2026-10-12 (ETH stays on sma as the control) — side to avoid in a negative regime: sma (SMA trend) | bias (script's ACCELERATION BIAS: spot vs flip ± the buffer). Both are recorded (data/direction_history.jsonl); stress 2026-10-12: bias −16…−139 % vs sma
+gex_direction:             sma  # side to avoid in a negative regime: sma (SMA trend, the official direction since 2026-11-29, #574) | bias (script's ACCELERATION BIAS: spot vs flip ± the buffer). Both are recorded (data/direction_history.jsonl); the bias trial on stable BTC 2026-10-12 → 11-29 ended: replay to 11-29 sma beat bias by 6–8 pt on BTC, 9–10 pt on ETH
 
 # ── Margin policy (all figures are Deribit's: % of margin balance) ────────────
 # Initial-margin limit by DVOL IV-percentile band: rich premium allows more,

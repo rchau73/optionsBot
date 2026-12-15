@@ -50,6 +50,7 @@ func Load(env, bot string, p Paths, w Window, equity float64, notes io.Writer) I
 		in.JournalNote = err.Error()
 	} else {
 		in.Trades = rp.Trades
+		in.PerpFills, in.PerpRead = rp.PerpFills, true // the futures hedge's perpetual (#1045)
 		loadE1Journal(&in, p, env, note)
 	}
 	readErrs := map[string]error{} // dataset → why Load could not read it (coverage)
@@ -78,11 +79,16 @@ func Load(env, bot string, p Paths, w Window, equity float64, notes io.Writer) I
 	in.Equity, in.EquitySource = equity, "-equity"
 	if equity <= 0 {
 		acct := filepath.Join(p.Stress, "account.json")
-		in.Equity = replay.ReadEquity(acct, bot)
+		// A linear bot's margin balance is its USDC asset, the unit of its P&L (#1004).
+		in.Equity = replay.ReadEquity(acct, AmountUnit(bot, ""))
 		in.EquitySource = acct + " (margin balance when captured)"
 	}
+	in.Settings = LoadSettings(p.Journal, note)
 	loadEarlier(&in, p, bot, note)
 	in.Hedge = LoadHedge(p.HedgeMode, time.Now().UTC())
+	if in.PerpRead {
+		in.PerpFills, in.Hedge = recheckPerp(p.Journal, p.HedgeMode, in.PerpFills, in.Hedge)
+	}
 	if in.Hedge.Err != "" {
 		note("hedge mode file not read: %s", in.Hedge.Err)
 	} else if since := in.Hedge.State.Ledger.Since; !since.IsZero() {
@@ -94,6 +100,21 @@ func Load(env, bot string, p Paths, w Window, equity float64, notes io.Writer) I
 		}
 	}
 	return in
+}
+
+// recheckPerp reads the journal's perpetual fills and the hedge mode file
+// once more when they disagree (PerpLedgerGap), journal first as before: a
+// fill journaled between the two reads is then in both, not a gap. A gap
+// that stays is reported by Build as not rebuilt.
+func recheckPerp(journal, mode string, fills []orders.PerpFill, h HedgeInputs) ([]orders.PerpFill, HedgeInputs) {
+	if PerpLedgerGap(fills, h) == "" {
+		return fills, h
+	}
+	rp, err := orders.ReplayFile(journal, 0)
+	if err != nil {
+		return fills, h
+	}
+	return rp.PerpFills, LoadHedge(mode, time.Now().UTC())
 }
 
 // loadEarlier reads the bot's earlier weekly reports for the scoreboard
@@ -125,6 +146,9 @@ func RunStress(in *Inputs, stressCmd string) {
 	switch {
 	case len(cmd) == 0 || stressCmd == "none":
 		in.StressNote = "skipped (-stress-cmd none)"
+		return
+	case in.Cfg != nil && config.IsLinear(in.Cfg.Underlying): // #1004: never ETH's paths presented as SOL's
+		in.StressNote = LinearStressNote
 		return
 	case statErr != nil:
 		in.StressNote = fmt.Sprintf("no captured book (%s): run scripts/stress_inputs.sh %s first", positions, in.Bot)

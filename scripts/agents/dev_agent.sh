@@ -185,7 +185,9 @@ __tests__/empty-states.test.js __tests__/menu.test.jsx, and go run ./cmd/helpind
 help source changed (OptionStrategy.md, docs/parameters.md, the glossary, the monitor guide, internal/api's
 catalogue or explain). As your last step, git merge --no-edit origin/main (resolve any conflict as main's
 behaviour plus yours), then rerun the tests your change touches and those checks, and commit.
-End your answer with the exact RESULT block the skill defines."
+The skill is the repository's .claude/skills/developer/SKILL.md (read its \"Agent mode\" section; a developer
+skill of another folder is not it). End your answer with the block it defines, its first line exactly
+RESULT: done or RESULT: needs_human (no other word, nothing after it)."
 
 allowed=( "Read" "Edit" "Write" "Grep" "Glob" "Skill"
   "Bash(go build:*)" "Bash(go test:*)" "Bash(go vet:*)" "Bash(gofmt:*)" "Bash(go run:*)" "Bash(go mod tidy)"
@@ -224,7 +226,8 @@ elapsed=$(( $(date +%s) - started ))
 rm -f "$wt/.agent-task.md"
 log "dev: agent exit $rc after ${elapsed}s"
 
-result="$(grep -m1 '^RESULT:' "$run_dir/agent.md" | sed 's/^RESULT: *//' || true)"
+# done | needs_human | "" (#1088: RESULT: DONE, success — …, a status: line all count).
+result="$(python3 "$AGENT_REPO_DIR/scripts/agents/agent_result.py" "$run_dir/agent.md" || true)"
 py 'import re,sys
 t = open(sys.argv[1]).read()
 m = re.search(r"<!-- PR-BODY\s*(.*?)\s*-->", t, re.S)
@@ -241,7 +244,7 @@ if [[ $rc -ne 0 || "$result" != "done" ]]; then
       # answer): back to Ready, retried after the pause, never agent:needs-human.
       # One comment per episode: none when the last one (pickups aside) says it.
       if ! python3 "$AGENT_REPO_DIR/scripts/agents/requeue.py" limit-noted "$run_dir/history.json"; then
-        gh issue comment "$issue" -R "$slug" --body "🤖 Dev agent hit a usage/rate limit (exit $rc after ${elapsed}s). The card goes back to **Ready**; the agents pause 30 min and retry." >/dev/null
+        gh issue comment "$issue" -R "$slug" --body "🤖 Dev agent hit a usage/rate limit (exit $rc after ${elapsed}s). The card goes back to **Ready**; the agents pause until the limit resets (30 min when it does not say) and retry." >/dev/null
       fi
       gh issue edit "$issue" -R "$slug" --remove-label agent:needs-human >/dev/null 2>&1 || true
       run_end skipped_limit "exit $rc after ${elapsed}s: back to Ready"

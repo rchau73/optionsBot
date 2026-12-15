@@ -20,12 +20,14 @@ func Run(eventsPath string, from, to time.Time, label, outDir string) (Report, [
 // A missing or empty file is a report that says no events were recorded, not
 // an error. Returns the two paths.
 func RunWith(eventsPath string, from, to time.Time, label, outDir string, rules Rules, flat FlatRules, baseWeeks int) (Report, []string, error) {
-	return RunWithRunning(eventsPath, from, to, label, outDir, rules, flat, baseWeeks, nil)
+	return RunWithRunning(eventsPath, from, to, label, outDir, rules, flat, baseWeeks, nil, "")
 }
 
 // RunWithRunning is RunWith plus the north star (#801) over the running days
-// of the environments in running (LoadRunning); nil leaves it out.
-func RunWithRunning(eventsPath string, from, to time.Time, label, outDir string, rules Rules, flat FlatRules, baseWeeks int, running []Running) (Report, []string, error) {
+// of the environments in running (LoadRunning; nil leaves it out) and "Why
+// people left" (#947) from the exit-reason counter at exitsPath ("" leaves it
+// out; a missing file says the count is off).
+func RunWithRunning(eventsPath string, from, to time.Time, label, outDir string, rules Rules, flat FlatRules, baseWeeks int, running []Running, exitsPath string) (Report, []string, error) {
 	lg, err := Load(eventsPath)
 	if err != nil {
 		return Report{}, nil, err
@@ -34,6 +36,14 @@ func RunWithRunning(eventsPath string, from, to time.Time, label, outDir string,
 	r.Week = label
 	if running != nil {
 		r.NorthStar = BuildNorthStar(lg.Events, running, to)
+	}
+	if exitsPath != "" {
+		// An unreadable counter is named in the block; it never stops the report.
+		counts, missing, err := LoadExitCounts(exitsPath)
+		r.ExitsLeft = BuildExitsLeft(counts, exitsPath, missing, from, ExitWeeksShown)
+		if err != nil {
+			r.ExitsLeft = &ExitsLeft{File: exitsPath, Error: err.Error()}
+		}
 	}
 	r.SetCohortRules(flat)
 	a := Drops(r, BuildWeeks(lg.Events, from, baseWeeks), rules)

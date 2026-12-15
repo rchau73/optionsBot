@@ -144,6 +144,30 @@ describe("Active sessions dialog", () => {
     expect(within(await screen.findByRole("list", { name: "Your sessions" })).getAllByRole("listitem")).toHaveLength(2);
   });
 
+  // #1077: the changes someone else made to the account, shown and acknowledged here.
+  const RESET = { id: "account:password_reset:1765548180000", kind: "account_change", change: "password_reset", ts: "2026-12-12T14:03:00.000Z", title: "Your password was reset", text: "An admin (ana) reset your password. If you did not expect this, tell an admin.", read: false };
+  const ROLE = { ...RESET, id: "account:role_changed:1765548000000", change: "role_changed", title: "Your role changed", text: "Your role changed from manager to user.", read: true };
+
+  test("Scenario: acknowledged — the changes are listed and the unread ones marked read with the sign-in item, one event each", async () => {
+    const d = deps([HERE], { securitySummary: jest.fn(async () => ({ ...THREE, account_changes: [RESET, ROLE] })) });
+    render(<ActiveSessionsModal onClose={() => {}} deps={d} />);
+    const box = await screen.findByTestId("account-changes");
+    expect(within(box).getByRole("heading", { name: "Changes to your account" })).toBeInTheDocument();
+    expect(within(box).getAllByRole("listitem").map((li) => li.textContent)).toEqual([`${RESET.title}. ${RESET.text}`, `${ROLE.title}. ${ROLE.text}`]);
+    await waitFor(() => expect(d.markNoticeRead).toHaveBeenCalledWith(THREE.notice_id, RESET.id));
+    expect(track).toHaveBeenCalledWith("account_change_notice_seen", { change: "password_reset" });
+    expect(track).not.toHaveBeenCalledWith("account_change_notice_seen", { change: "role_changed" });
+  });
+
+  test("no change: nothing listed; changes that cannot be read say so", async () => {
+    const { unmount } = render(<ActiveSessionsModal onClose={() => {}} deps={deps([HERE], { securitySummary: jest.fn(async () => ({ ...CLEAN, account_changes: [] })) })} />);
+    await summaryBox();
+    expect(screen.queryByTestId("account-changes")).toBeNull();
+    unmount();
+    render(<ActiveSessionsModal onClose={() => {}} deps={deps([HERE], { securitySummary: jest.fn(async () => ({ ...CLEAN, account_changes: null })) })} />);
+    expect(await screen.findByText("The changes to your account could not be read.")).toBeInTheDocument();
+  });
+
   test("Escape and Close window close it", async () => {
     const onClose = jest.fn();
     render(<ActiveSessionsModal onClose={onClose} deps={deps()} />);

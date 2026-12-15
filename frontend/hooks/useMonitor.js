@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchBotEvents, fetchBotState, fetchBotTrades, fetchMonitorConfig } from "@/lib/api/bots";
 import { isHedgeEvent } from "@/lib/hedgeWords";
+import { pollWhileVisible } from "@/lib/poll";
 import { mergeTrades } from "@/lib/trades";
 import { STALE_AFTER_SEC, describeEvent, mergeFeed, summarise, totalsByBot } from "@/lib/monitor";
 
@@ -11,8 +12,8 @@ const TRADE_PAGE = 1000; // fetchBotTrades' limit
 const HEDGE_EVENTS = 500; // as many as the bot keeps in memory
 
 /**
- * Polls every configured bot (interval from the server's MONITOR_POLL_MS)
- * and keeps the latest state, a merged activity feed and a session P&L history.
+ * Polls every configured bot (interval from the server's MONITOR_POLL_MS;
+ * paused while the page is hidden, read at once on return: pollWhileVisible) and keeps the latest state, a merged activity feed and a session P&L history.
  * Returns { names, bots, feed, history, trades, tradesComplete, hedgeEvents, error, pollMs }; trades is
  * every open and close per bot from the journals (fetched incrementally);
  * tradesComplete says, per bot, that the last page has been read; hedgeEvents
@@ -34,33 +35,32 @@ export function useMonitor() {
   const [hedgeEvents, setHedgeEvents] = useState({}); // bot → its hedge journal lines, oldest first
   const hedgeRef = useRef({});
 
-  // Discover the bots once (retry until the server answers).
+  // Discover the bots once (retry every 2 s until the server answers, never while the page is hidden).
   useEffect(() => {
-    let timer;
     const controller = new AbortController();
+    let stop = null;
     const load = async () => {
       try {
         const config = await fetchMonitorConfig(controller.signal);
         setIntervalMs(config.pollMs);
         setNames(config.names);
         setError(null);
+        stop?.(); // found: no more retries
       } catch (e) {
         if (controller.signal.aborted) return;
         setError(`monitor server: ${e.message}`);
-        timer = setTimeout(load, 2000);
       }
     };
-    load();
+    stop = pollWhileVisible(load, 2000);
     return () => {
       controller.abort();
-      clearTimeout(timer);
+      stop();
     };
   }, []);
 
   // Poll every bot.
   useEffect(() => {
     if (!names?.length) return undefined;
-    let timer;
     let stopped = false;
     const controller = new AbortController();
 
@@ -73,7 +73,8 @@ export function useMonitor() {
           lastSeq.current[name] = 0;
           hedgeRef.current[name] = [];
         }
-        const events = await fetchBotEvents(name, lastSeq.current[name] ?? 0, controller.signal);
+        // As many as the bot keeps (its ring and the route's maximum): after a long pause the oldest missed ones are still asked for.
+        const events = await fetchBotEvents(name, lastSeq.current[name] ?? 0, controller.signal, HEDGE_EVENTS);
         if (events.length) lastSeq.current[name] = events[events.length - 1].seq;
         hedgeRef.current[name] = mergeTrades(hedgeRef.current[name] ?? [], events.filter(isHedgeEvent)).slice(-HEDGE_EVENTS);
         // Trades: only those after the last one held; a reset journal starts over.
@@ -116,13 +117,14 @@ export function useMonitor() {
       setHedgeEvents((prev) => (names.some((n) => prev[n]?.at(-1)?.seq !== hedgeRef.current[n]?.at(-1)?.seq) ? { ...hedgeRef.current } : prev));
       setTradesComplete((prev) => (names.some((n) => prev[n] !== completeRef.current[n]) ? { ...completeRef.current } : prev));
       setPolledAt(Date.now());
-      timer = setTimeout(tick, intervalMs);
     };
-    tick();
+    // Shown again after a pause: move the staleness clock now, so figures from
+    // before the pause show their age and STALE mark until the fresh read lands.
+    const stop = pollWhileVisible(tick, intervalMs, undefined, { onResume: () => setPolledAt(Date.now()) });
     return () => {
       stopped = true;
       controller.abort();
-      clearTimeout(timer);
+      stop();
     };
   }, [names, intervalMs]);
 

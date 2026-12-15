@@ -1,12 +1,14 @@
 import { cloneElement } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import Monitor from "@/components/Monitor";
-import RegimeChart from "@/components/RegimeChart";
+import PriceChart from "@/components/PriceChart";
 import DashboardTiles from "@/components/DashboardTiles";
 import { RegimeLine } from "@/components/BotDashboard";
 import { AccountView } from "@/components/AccountPage";
 import { useMonitor } from "@/hooks/useMonitor";
-import { candleRows, gexFreshness, regimeBadge, regimeLevels, regimeText, strikeLines, trendBadge, yDomain } from "@/lib/regime";
+import { gexFreshness, regimeBadge, regimeLevels, regimeText, strikeLines, trendBadge } from "@/lib/regime";
+import { mergeCandles, smaSeries } from "@/lib/priceChart";
+import { drawn, reset as resetChart } from "@/test/lightweightChartsMock";
 
 // #394: the overview as a dashboard — regime chart, strangle cards, four
 // tiles and the P&L charts per bot; Account as its own page.
@@ -101,7 +103,7 @@ describe("Scenario: the Overview reads as a dashboard", () => {
     const desktop = screen.getByTestId("desktop-monitor");
     for (const coin of ["BTC", "ETH"]) {
       const dash = within(desktop).getByRole("region", { name: `${coin} dashboard` });
-      expect(within(dash).getByTestId(`band-chart-${coin}`)).toBeInTheDocument();
+      expect(within(dash).getByTestId(`price-chart-${coin}`)).toBeInTheDocument();
       expect(within(dash).getByRole("region", { name: `${coin} · strangles` })).toBeInTheDocument();
     }
     for (const tile of ["Coins earned this month", "Open now", "Worst case", "Margin used"]) {
@@ -127,30 +129,30 @@ describe("Scenario: the Overview reads as a dashboard", () => {
 });
 
 describe("Scenario: everything about the regime is on the chart", () => {
-  test("daily candles, SMA9, SMA21, the swing walls, the flip with its shed band and the held strikes", () => {
-    const { container } = render(<RegimeChart status={status()} positions={positions} coin="BTC" />);
-    const svg = container.querySelector("svg.recharts-surface");
-    expect(svg).not.toBeNull();
-    const words = [...svg.querySelectorAll("text")].map((t) => t.textContent);
-    expect(words).toEqual(
-      expect.arrayContaining(["flip $100,000", "swing high 10-20", "swing low 10-08", "floor 50d", "ceiling 25d/50d", "now $98,700"]),
-    );
-    expect(container.querySelectorAll(".recharts-reference-area").length).toBe(1); // the shed band
-    expect(container.querySelectorAll(".recharts-line").length).toBe(2); // SMA9, SMA21
-    expect(container.querySelectorAll(".recharts-bar-rectangle").length).toBe(30); // one candle per day
+  test("daily candles, SMA9, SMA21, the swing walls, the flip with its shed band and the held strikes", async () => {
+    resetChart();
+    render(<PriceChart status={status()} positions={positions} coin="BTC" />);
+    await waitFor(() => expect(drawn()?.candles).toHaveLength(30)); // one candle per day
+    const d = drawn();
+    expect(d.lines.map((l) => l.title)).toEqual(expect.arrayContaining(["flip", "shed band", "swing high 10-20 (options)", "swing low 10-08 (options)", "floor 50d", "ceiling 25d/50d"]));
+    expect(d.sma9.length).toBeGreaterThan(0);
+    expect(d.sma21.length).toBeGreaterThan(0);
+    expect(screen.getByText(/now \$98,700/)).toBeInTheDocument();
   });
 
-  test("the legend toggles each line kind, and the text alternative states regime, trend, spot vs flip and SMAs", () => {
-    const { container } = render(<RegimeChart status={status()} positions={positions} coin="BTC" />);
+  test("the layers toggle each line kind, and the text alternative states regime, trend, spot vs flip and SMAs", async () => {
+    resetChart();
+    render(<PriceChart status={status()} positions={positions} coin="BTC" />);
+    await waitFor(() => expect(drawn()?.candles).toHaveLength(30));
     const layers = screen.getByRole("group", { name: "BTC chart layers" });
     const sma9 = within(layers).getByRole("button", { name: "SMA9" });
     expect(sma9).toHaveAttribute("aria-pressed", "true");
     expect(sma9).toHaveClass("min-h-11");
     fireEvent.click(sma9);
     expect(sma9).toHaveAttribute("aria-pressed", "false");
-    expect(container.querySelectorAll(".recharts-line").length).toBe(1);
-    fireEvent.click(within(layers).getByRole("button", { name: "Held strikes" }));
-    expect([...container.querySelectorAll("text")].map((t) => t.textContent)).not.toContain("floor 50d");
+    await waitFor(() => expect(drawn().sma9).toEqual([]));
+    fireEvent.click(within(layers).getByRole("button", { name: "Sold strikes" }));
+    await waitFor(() => expect(drawn().lines.map((l) => l.title)).not.toContain("floor 50d"));
     // No median flip button outside the bias source.
     expect(within(layers).queryByRole("button", { name: /Median flip/ })).toBeNull();
 
@@ -161,16 +163,17 @@ describe("Scenario: everything about the regime is on the chart", () => {
     expect(alt).toContain("above SMA9 $97,000");
   });
 
-  test("under the bias source the median flip is drawn and toggleable", () => {
-    const { container } = render(<RegimeChart status={status({ direction: "bias", median_flip: 99000 })} positions={positions} coin="BTC" />);
-    expect([...container.querySelectorAll("text")].map((t) => t.textContent)).toContain("median flip");
+  test("under the bias source the median flip is drawn and toggleable", async () => {
+    resetChart();
+    render(<PriceChart status={status({ direction: "bias", median_flip: 99000 })} positions={positions} coin="BTC" />);
+    await waitFor(() => expect(drawn()?.lines.map((l) => l.title)).toContain("median flip"));
     expect(screen.getByRole("button", { name: "Median flip (bias)" })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("no candles says unknown with the reason, never a flat zero chart", () => {
     const s = status();
     s.sma = { ...s.sma, candles: undefined };
-    render(<RegimeChart status={s} coin="BTC" />);
+    render(<PriceChart status={s} coin="BTC" />);
     expect(screen.getByText(/Candles unknown: the bot has not reported its daily price history/)).toBeInTheDocument();
   });
 
@@ -260,18 +263,24 @@ describe("Scenario: Account is a page in the menu", () => {
 });
 
 describe("lib/regime", () => {
-  test("candleRows: SMAs of the completed closes before each day; bad candles dropped", () => {
+  test("mergeCandles and smaSeries: the year (the signal's market) over the 60 days, SMAs of the completed closes before each day; bad candles dropped", () => {
     const s = status();
-    const rows = candleRows(s);
+    const rows = mergeCandles(null, s.sma.candles);
     expect(rows).toHaveLength(30);
-    expect(rows[8].sma9).toBeNull();
+    const sma9 = smaSeries(rows, 9);
+    expect(sma9[0].time).toBe(rows[9].time);
     const want9 = s.sma.candles.slice(20, 29).reduce((a, c) => a + c.close, 0) / 9;
-    expect(rows[29].sma9).toBeCloseTo(want9, 6);
-    expect(rows[29].range).toEqual([rows[29].low, rows[29].high]);
-    expect(candleRows({ sma: { candles: [{ date: "2026-10-01", close: 0 }, { date: "2026-10-02", close: 5 }] } })).toEqual([
-      { date: "2026-10-02", open: 5, high: 5, low: 5, close: 5, range: [5, 5], up: true, sma9: null, sma21: null },
+    expect(sma9[sma9.length - 1].value).toBeCloseTo(want9, 6);
+    expect(mergeCandles(null, [{ date: "2026-10-01", close: 0 }, { date: "2026-10-02", close: 5 }])).toEqual([
+      { date: "2026-10-02", open: 5, high: 5, low: 5, close: 5, time: Date.UTC(2026, 9, 2) / 1000 },
     ]);
-    expect(candleRows({})).toEqual([]);
+    expect(mergeCandles(undefined, undefined)).toEqual([]);
+    // The chart's candles (the signal's market) win a day both have; the status adds the days the chart lacks.
+    const merged = mergeCandles([{ date: "2026-09-30", open: 1, high: 2, low: 1, close: 2 }, { ...s.sma.candles[0], close: 1 }], s.sma.candles);
+    expect(merged).toHaveLength(31);
+    expect(merged[0].date).toBe("2026-09-30");
+    expect(merged[1].close).toBe(1);
+    expect(merged[2].close).toBe(s.sma.candles[1].close);
   });
 
   test("strikeLines: floor/ceiling with their slots, one line per strike", () => {
@@ -282,16 +291,12 @@ describe("lib/regime", () => {
     expect(strikeLines(null)).toEqual([]);
   });
 
-  test("regimeLevels, yDomain", () => {
+  test("regimeLevels", () => {
     const l = regimeLevels(status({ direction: "bias", median_flip: 99000 }));
     expect(l.flip).toEqual({ price: 100000, low: 98000, high: 102000, bufferPct: 2 });
     expect(l.medianFlip).toBe(99000);
     expect(l.swingHigh).toEqual({ price: 99500, date: "2026-10-20", label: "swing high 10-20" });
     expect(regimeLevels(status()).medianFlip).toBeNull(); // sma source
-    const [lo, hi] = yDomain([{ low: 100, high: 110 }], [120, null, 0]);
-    expect(lo).toBeLessThan(100);
-    expect(hi).toBeGreaterThan(120);
-    expect(yDomain([], [])).toBeNull();
   });
 
   test("badges and freshness: unknown says why", () => {

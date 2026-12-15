@@ -220,8 +220,12 @@ func (t *tracker) apply(e Event) {
 			st.legs[e.Instrument] += e.Qty
 		}
 	case orders.EventReconciled:
-		if e.Instrument != "" && e.Qty > 0 {
+		switch {
+		case e.Instrument == "":
+		case e.Qty > 0:
 			st.legs[e.Instrument] = e.Qty // the exchange's size
+		default:
+			delete(st.legs, e.Instrument) // the position check removed it (#999)
 		}
 	case orders.EventClosed:
 		t.close(st, e)

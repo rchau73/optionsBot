@@ -282,12 +282,14 @@ export class AuthStore {
   /**
    * What the sign-in summary reads (#803): { lastSignInSec, previousSignInSec
    * (null = none recorded), signIns, failedSince (wrong passwords since the
-   * previous sign-in) }, or null for an unknown user.
+   * previous sign-in), createdAtSec (the bell's account changes start no
+   * earlier, #1077) }, or null for an unknown user.
    */
   signInState(id) {
-    const r = this.one("SELECT last_sign_in_at, previous_sign_in_at, sign_in_count, failed_sign_ins, failed_sign_ins_before FROM users WHERE id = ?", [id]);
+    const r = this.one("SELECT last_sign_in_at, previous_sign_in_at, sign_in_count, failed_sign_ins, failed_sign_ins_before, created_at FROM users WHERE id = ?", [id]);
     if (!r) return null;
     return {
+      createdAtSec: r.created_at,
       lastSignInSec: r.last_sign_in_at ?? null,
       previousSignInSec: r.previous_sign_in_at ?? null,
       signIns: r.sign_in_count,

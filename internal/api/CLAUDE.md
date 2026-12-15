@@ -9,17 +9,20 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   - `flip_buffer_pct` is the live shed buffer, `GammaMonitor.FlipBuffer`, so the monitor's flip ±1σ band is the one the shed uses;
   - `sma` is the SMA trend's levels, `GammaMonitor.SMALevels` — SMA9, SMA21, swings with their days, the trend and the `SMATrendOf` reason —
     plus `candles` (#394, `candles.go`: the last 60 daily OHLC candles and today's live one, built from the startup history fetch and the pushed prices, no new Deribit call; only `Close` drives the trend),
-    with `median_flip` and `gex_as_of` beside it for the monitor's regime chart;
+    with `median_flip` and `gex_as_of` beside it for the monitor's price chart;
+  - `GET /api/chart` (`routes_chart.go`, `WithChart`): a year of daily candles (`Strategy.ChartCandles`, mainnet, once a day) and the breakout method's perpetual trades (`PerpFills` with `Method` breakout), read by the chart every few minutes, never in the status every second;
+    each hedge line records the method in force; older lines are read by `orders.PerpMethod` (the delta method's re-hedges stay off the chart);
   - a change of the SMA trend is journaled once as `trend_changed` (`trend.go`, #118); loop-published snapshots, never calls Deribit) and the journal's in-memory recent events;
   - `loop_age_sec` (wall-clock age of `loop_at`) and `loop_stale` (over 2 eval intervals, not halted; `strategy.LoopLate`, #593) in `/api/status`; the SME collection names a stale loop in its MANIFEST.
-  - `connections.<gateway>` in `/api/status` is each gateway's `ConnStats` (drops, reconnects, timeouts today; last drop time and error — `api.WithConnection`, #87).
+  - `connections.<gateway>` in `/api/status` is each gateway's `ConnStats` (drops, reconnects, timeouts today; last drop time and error — `api.WithConnection`, #87; `counting_since`, the window the counts cover, #966).
+  - `vol_source` in `/api/status` names the reading behind `market.dvol` (#1027, `marketdata.VolSource`): DVOL, or "chain ATM IV 30d" for SOL and XRP; the assistant's passages use it.
   - `key_scope` in `/api/status` is the trading key's scope (`api.WithKeyScope`, #538): `scopes`, `fund_scopes`, `can_move_funds` (null = unknown) and `status` trade_only|can_move_funds|unknown — scope names only, never the key; null when not wired.
   `GET /api/hedge[?preview=true]` (`routes_hedge.go`, #657) is the futures hedge experiment: `Strategy.HedgeState` (mode, the perpetual, net delta, band, benchmark with its `pricing`, `kill_switch`,
   `book_scenarios` for the Positions page (#666), and #664's `halted`, `halt_reason`, `recheck_at`, `not_holding`), `switchable`,
   and with `preview` `Strategy.HedgePreview` (exchange reads, cached 10 s; an error is `preview_error`).
   `GET /api/shadow-legs` (`routes_shadow.go`, #676) is `shadow.Summarize` over `data/shadow_legs.jsonl`, read on each request (nothing polls it): legs by rule and ISO week, closes by reason, P&L, coverage, the open legs; no monitor page yet.
   The state-changing routes are `POST /api/positions/close` (manual close, below: testnet only), `POST /api/rebalance` (manual rebalance, below: live and testnet)
-  and `POST /api/hedge` (`{"enabled": bool, "actor"}`, the futures hedge switch: testnet only, 403 live, 409 when the strategy refuses — the perpetual not closed, the mode unchanged):
+  and `POST /api/hedge` (`{"enabled": bool, "method", "options": "off"|"on" (hedge only, #1059), "actor"}`, the futures hedge switch: testnet only, 403 live, 409 when the strategy refuses — the perpetual not closed, the mode unchanged):
   - bearer `BOT_ADMIN_TOKEN`, audited in the bot log and journaled; the monitor's server-side proxies add the token and refuse cross-origin requests.
   All three take an optional `"actor": {"user", "role"}` (#171: the monitor's signed-in person; `api.ActorOf` checks only its form — username 3–64 of `a-z 0-9 . _ -`, role admin|manager|user — none → `monitor`),
   - logged as `by` and journaled as `orders.Actor` (the close's `actor` via `buyToCloseBy`, `rebalance_manual`'s `actor`, `Trade.Actor` in `/api/trades`);
@@ -58,7 +61,12 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   `/api/performance?range=7d|30d|all` (`performance.go`, pure `BuildPerformance`, #232) is `perf.Summarize` over the history's raw points (`history.Store.Points`; `all` from the first point; another range → 400):
   - equity at the window start is the first line's Deribit `margin_balance` (#277's field; USD converted at that line's spot, `EquityAtStart`), never P&L
     — none → every % of equity null, `equity_known` false;
+  - a USDC bot (SOL, XRP: the history's `pnl_unit`) takes a USD or USDC balance as it is, never ÷ the coin's spot (`EquityInPnLUnit`, #1016); `unit` names the amounts' unit (`PerformanceUnit`: `pnl_unit`, else `config.SettlementCurrency`);
+    `/api/income` still reads `firstBalance`, the coin-equity path;
   - `missing_days` listed, never filled; `label` live|testnet from `DERIBIT_ENV`.
+  `/api/balance` (`balance.go`, pure `BuildBalance`, #1082) is the account's balance in its settlement currency, now and since each period's start, net of transfers:
+  - now from the account poll (`AccountSource`, its asset for `config.SettlementCurrency`; skipped under cross collateral), else the history's last `equity`/`margin_balance` in that unit;
+  - transfers from `WithTransfers` (`account.TransferLog`: `private/get_transaction_log` deposit, withdrawal and transfer, every 10 minutes, the last 366 days; `transfers_known` false until it reads).
   `/api/income` (`income.go`, pure `IncomeWithHistory`, #319) is the summary's income completed for the income page:
   - each month's `premium_coin`/`buyback_coin`/`fees_coin` (from the journal's closes, `CloseParts`: buy-back = premium − fees − P&L, so `premium − buyback − fees = realised` always;
     USD at each close's spot, `CloseSpot`; these are in `/api/summary`'s months too),

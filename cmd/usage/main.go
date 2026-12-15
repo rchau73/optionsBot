@@ -1,7 +1,7 @@
 // Command usage writes the weekly monitor usage and cohort report (#295)
 // from the analytics events the monitor collects (data/monitor/events.jsonl,
 // docs/product/analytics/event-plan.md): active users, cohort retention,
-// activation (#620), retention by activation (#818), panels opened, first answers, help, the manual-close
+// activation (#620), retention by activation (#818), panels opened, the notification bell (#1005), first answers, help, the manual-close
 // and rebalance funnels and trust signals — counts and shares only, never a user or session id.
 // The north star (#801, PRD §7) joins those visits with the days each bot ran,
 // from the clone's data/<bot>/data/regime_history.jsonl (its days only, no amount).
@@ -41,8 +41,12 @@ func main() {
 	baseWeeks := flag.Int("alert-base-weeks", usage.DropBaseWeeks, "study: how many weeks before the report's are its base")
 	bots := flag.String("bots", "", "the clone's data folder holding each bot's data/"+usage.RunningFile+" for the north star (#801; default: two levels above -events)")
 	env := flag.String("env", "", "the environment the -bots folder belongs to (stable|mvp; default: the one the window's visits name)")
+	exits := flag.String("exits", "", "the monitor's anonymous exit-reason counter for \"Why people left\" (#947; default: "+usage.ExitCountsFile+" beside -events)")
 	flag.Parse()
 
+	if *exits == "" {
+		*exits = filepath.Join(filepath.Dir(*events), usage.ExitCountsFile)
+	}
 	dataDir := *bots
 	if dataDir == "" {
 		dataDir = filepath.Dir(filepath.Dir(*events))
@@ -52,7 +56,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage:", err)
 		os.Exit(1)
 	}
-	r, err := run(*events, *week, *out, rules, flat, *baseWeeks, []usage.Running{running})
+	r, err := run(*events, *week, *out, rules, flat, *baseWeeks, []usage.Running{running}, *exits)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "usage:", err)
 		os.Exit(1)
@@ -93,12 +97,12 @@ func window(week string) (evidence.Window, error) {
 	return evidence.ParseWeek(week)
 }
 
-func run(events, week, out string, rules usage.Rules, flat usage.FlatRules, baseWeeks int, running []usage.Running) (usage.Report, error) {
+func run(events, week, out string, rules usage.Rules, flat usage.FlatRules, baseWeeks int, running []usage.Running, exits string) (usage.Report, error) {
 	w, err := window(week)
 	if err != nil {
 		return usage.Report{}, err
 	}
-	r, paths, err := usage.RunWithRunning(events, w.From, w.To, w.Label, out, rules, flat, baseWeeks, running)
+	r, paths, err := usage.RunWithRunning(events, w.From, w.To, w.Label, out, rules, flat, baseWeeks, running, exits)
 	if err != nil {
 		return usage.Report{}, err
 	}
@@ -115,6 +119,18 @@ func run(events, week, out string, rules usage.Rules, flat usage.FlatRules, base
 	}
 	if ar := r.ActivationRetention; ar != nil {
 		fmt.Println(ar.Headline())
+	}
+	if b := r.Bell; b != nil {
+		fmt.Println("Notification bell (opened, followed by kind):")
+		for _, l := range b.Lines() {
+			fmt.Println("  " + l)
+		}
+	}
+	if e := r.ExitsLeft; e != nil {
+		fmt.Println("Why people left (exit reasons counted at account deletion):")
+		for _, l := range e.Lines() {
+			fmt.Println("  " + l)
+		}
 	}
 	for _, p := range paths {
 		fmt.Println("wrote", p)

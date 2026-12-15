@@ -426,7 +426,7 @@ func TestLabPR_BothShippedConfigsStayInStep(t *testing.T) {
 	if len(plan.Files) != 2 || plan.Files[0].Path != "config_btc.yaml" || plan.Files[1].Path != "config_btc.mvp.yaml" {
 		t.Fatalf("files %v", plan.Files)
 	}
-	// TestConfig_MVPBTCDiffersOnlyInDirection's check on the branch's files.
+	// TestConfig_MVPBTCEqualsStable's check on the branch's files.
 	dir := t.TempDir()
 	var loaded []*config.Config
 	for _, f := range plan.Files {

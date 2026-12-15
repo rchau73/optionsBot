@@ -50,7 +50,19 @@ case "$1 $2" in
       shift
     done
     echo https://github.com/owner/repo/issues/999 ;;
-  *) exit 1 ;;
+  # The board (#958): open.json answers merged_close.py's query, board.json
+  # board_json's, with the issues closed so far marked CLOSED.
+  "api graphql")
+    if [[ "$*" == *closedByPullRequestsReferences* ]]; then cat "$state/open.json" 2>/dev/null || exit 1
+    else [[ -f "$state/board.json" ]] || exit 1
+      python3 -c 'import json,sys
+d = json.load(open(sys.argv[1])); closed = open(sys.argv[2]).read().split() if sys.argv[2] else []
+for i in d["data"]["repository"]["issues"]["nodes"]:
+    if str(i["number"]) in closed: i["state"] = "CLOSED"
+json.dump(d, sys.stdout)' "$state/board.json" "$( [[ -f "$state/closed.txt" ]] && echo "$state/closed.txt")"
+    fi ;;
+  "issue close") echo "$3" >> "$state/closed.txt" ;;
+  "issue comment"|"project item-edit") ;;
 esac
 """
 
@@ -400,6 +412,56 @@ class Deploy(unittest.TestCase):
         self.assertEqual(self.run_deploy(), 0, self.output)
         self.assertEqual(self.creates(), [])
         self.assertNotIn("WARNING", self.output)
+
+    # #958: GitHub missed the auto-close of an issue whose PR merged.
+    def board(self, *cards):
+        """cards: (issue, status, prs) with prs [(number, merged)]; the board is project 7."""
+        cache = self.t("repo", "data", "agents", "project.json")
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        self._write(cache, json.dumps({"number": 7, "id": "P", "status_field": "F", "priority_field": None,
+                                       "priority_options": {}, "options": {"Done": "D", "In review": "R"}}))
+        item = lambda n, st: {"id": f"I{n}", "project": {"number": 7}, "status": {"name": st}, "priority": None}
+        self._write(self.t("open.json"), json.dumps({"data": {"repository": {"issues": {"nodes": [
+            {"number": n, "projectItems": {"nodes": [item(n, st)]}, "closedByPullRequestsReferences": {"nodes": [
+                {"number": p, "merged": m, "baseRefName": "main", "repository": {"nameWithOwner": "owner/repo"}}
+                for p, m in prs]}} for n, st, prs in cards]}}}}))
+        self._write(self.t("board.json"), json.dumps({"data": {"repository": {"issues": {"nodes": [
+            {"id": f"N{n}", "number": n, "title": "t", "body": "", "state": "OPEN", "updatedAt": "2026-12-01T00:00:00Z",
+             "labels": {"nodes": []}, "parent": None, "projectItems": {"nodes": [item(n, st)]}} for n, st, _ in cards]}}}}))
+
+    def gh_calls(self, prefix):
+        return [l for l in self.read("gh.log").splitlines() if l.startswith(prefix)]
+
+    # Scenario: merged PR + open issue → closed and Done; open PR → untouched.
+    def test_open_issue_whose_pr_merged_is_closed_and_done(self):
+        Monitor.healthy = {"A", "B"}
+        self.board((620, "In review", [(626, True)]), (700, "In review", [(701, False)]))
+        self.assertEqual(self.run_deploy(), 0, self.output)
+        self.assertEqual(self.read("closed.txt").split(), ["620"])
+        close = self.gh_calls("issue close")
+        self.assertEqual(len(close), 1)
+        self.assertIn("620 -R owner/repo --reason completed --comment 🚀 Closed: its pull request #626 merged", close[0])
+        self.assertIn("#620 open although PR #626 merged — closed", self.output)
+        edits = self.gh_calls("project item-edit")
+        self.assertEqual(edits, ["project item-edit --id I620 --project-id P --field-id F --single-select-option-id D"])
+        self.assertIn("#620 (In review, closed) → Done", self.output)
+        self.assertEqual(len(self.gh_calls("issue comment 620")), 1)  # the deploy note, as for any card closed by a merge
+        self.assertEqual(self.gh_calls("issue comment 700"), [])
+
+    def test_up_to_date_tick_closes_it_too(self):
+        Monitor.healthy = {"A", "B"}
+        self.assertEqual(self.run_deploy(), 0, self.output)
+        self.board((620, "In progress", [(626, True)]))
+        self.assertEqual(self.run_deploy(), 0, self.output)  # nothing to deploy, the sweep still runs
+        self.assertEqual(self.read("closed.txt").split(), ["620"])
+        self.assertIn("#620 (In progress, closed) → Done", self.output)
+        self.assertEqual(self.gh_calls("issue comment"), [])  # no deploy note without a deploy
+
+    def test_board_unreadable_closes_nothing_and_the_deploy_still_succeeds(self):
+        Monitor.healthy = {"A", "B"}
+        self.assertEqual(self.run_deploy(), 0, self.output)  # no board files: every graphql call fails
+        self.assertEqual(self.gh_calls("issue close"), [])
+        self.assertEqual(self.read("envs", "history", "mvp.deployed").strip(), self.b)
 
     # The run ledger (#206): one start and one end line per deploy attempt.
     def ledger_ends(self):

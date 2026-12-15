@@ -17,12 +17,17 @@ comment from the reports it wrote.
                                                                shed, early stop, review due) no issue
                                                                carries yet; issues.json: gh issue list
                                                                --state all --json number,title,state
+    evidence_week.py trial-open <week>                       → exit 0 while the direction trial runs, 1 for a
+                                                               week after TRIAL_LAST_WEEK (decided, #1026)
 
 <envs dir> holds one clone per environment (<envs dir>/<env>, as
 scripts/env_lib.sh lays them out); each report is
 <env>/data/evidence/<week>/<bot>.json (cmd/evidence). <failures.tsv> has one
 line per failed step: env <TAB> bot <TAB> step <TAB> detail (bot "-" for the
-whole env). <bots> is comma-separated; [envs] defaults to "stable,mvp".
+whole env). <bots> is comma-separated, or empty for each environment's own
+bots (env_registry.py: btc eth, plus sol xrp with BOT_LINEAR=1, #1004);
+[envs] defaults to "stable,mvp". A SOL/XRP report's amounts are USDC (its
+"unit"), labelled so.
 
 Live accounts: an env whose .env says DERIBIT_ENV=live gets percentages and
 the report's path only — never a coin or USD amount, nor a failure's detail
@@ -35,6 +40,12 @@ block and the decision tickets are built from those files with the brief's
 rules (minimum span, noise, kill rule, review date); a ticket only asks a
 person to decide — no agent changes gex_direction. The verdict line is the
 scorecard's own `verdict.line` (#788, computed by cmd/evidence), not redone here.
+The trial was decided on 2026-11-29 (#574): after TRIAL_LAST_WEEK there is no
+scorecard, block or ticket, only the TRIAL_DECISION line (#1026).
+
+Settings (#1026): each report's "settings" (the journal's config_loaded lines
+in the week) is one line per env × bot — the days and setting keys changed,
+never a value, or "no change" / "not recorded".
 
 Standard library only: launchd runs it with the system python3.
 """
@@ -44,7 +55,22 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from metrics import previous_week  # noqa: E402  the same "last complete week"
+from env_registry import bot_names  # noqa: E402  the bots an environment runs (#1004)
+
+
+def env_bot_list(bots, env_root):
+    """The bots to read for one environment: <bots> when given (EVIDENCE_BOTS),
+    else the bots its stack runs — btc eth, plus sol xrp with BOT_LINEAR=1
+    (env_registry.py, #1004), so an env without them reports nothing missing."""
+    return list(bots) if bots else bot_names(env_root)
+
+
+def unit_of(r, bot):
+    """The unit of a report's amounts: its "unit" (USDC for a SOL/XRP bot,
+    #1004), else the bot's coin. A USDC amount is never labelled SOL or XRP."""
+    return r.get("unit") or bot.upper()
 
 HEADER = "🤖 **Evidence report**"
 
@@ -280,7 +306,7 @@ def notices(week, envs_dir, bots, envs=("stable", "mvp")):
     """Every env × bot's gap notices, as "env bot: notice" lines."""
     out = []
     for env in envs:
-        for bot in bots:
+        for bot in env_bot_list(bots, os.path.join(envs_dir, env)):
             try:
                 with open(os.path.join(envs_dir, env, "data", "evidence", week, f"{bot}.json")) as f:
                     r = json.load(f)
@@ -294,6 +320,13 @@ def notices(week, envs_dir, bots, envs=("stable", "mvp")):
 # both setups ran live, the minimum span, the book days a week may miss and
 # still count, the kill rule's streak and the review date.
 TRIAL_START = "2026-W43"
+# The trial's end (#1026): decided 2026-11-29 (#574), sma on both environments.
+# After TRIAL_LAST_WEEK no scorecard is built, no block posted and no ticket
+# filed: the comment carries TRIAL_DECISION alone. The same two values as
+# internal/evidence's DirectionTrialLastWeek / DirectionTrialDecision
+# (pinned equal by tests/evidence_settings_test.go).
+TRIAL_LAST_WEEK = "2026-W48"
+TRIAL_DECISION = "Direction trial: decided 2026-11-29 (#574)"
 TRIAL_WEEKS = 6
 TRIAL_MAX_MISSING_BOOK_DAYS = 2
 TRIAL_STREAK = 3
@@ -313,9 +346,14 @@ def week_monday(label):
     return dt.date.fromisocalendar(int(y), int(w), 1)
 
 
+def trial_ended(week):
+    """True for a week after TRIAL_LAST_WEEK: the trial was decided."""
+    return week_monday(week) > week_monday(TRIAL_LAST_WEEK)
+
+
 def trial_weeks(week):
-    """TRIAL_START … week, oldest first; [] before the trial."""
-    out, d, last = [], week_monday(TRIAL_START), week_monday(week)
+    """TRIAL_START … week (at most TRIAL_LAST_WEEK), oldest first; [] before the trial."""
+    out, d, last = [], week_monday(TRIAL_START), min(week_monday(week), week_monday(TRIAL_LAST_WEEK))
     while d <= last:
         y, w, _ = d.isocalendar()
         out.append(f"{y}-W{w:02d}")
@@ -337,7 +375,10 @@ def load_scorecard(stable_root, week):
 
 def direction_weeks(week, stable_root):
     """The weeks evidence.sh runs -compare-direction for: <week> itself and
-    every trial week before it without a scorecard (the back-fill)."""
+    every trial week before it without a scorecard (the back-fill); none
+    after the trial's last week (#1026)."""
+    if trial_ended(week):
+        return []
     return [w for w in trial_weeks(week) if w == week or not os.path.exists(scorecard_path(stable_root, w))]
 
 
@@ -420,7 +461,11 @@ def verdict_line(card):
 
 def direction_block(stable_root, week):
     """The comment's "Direction trial" block: percentages and counts only
-    (the scorecard holds nothing else). [] before the trial."""
+    (the scorecard holds nothing else). [] before the trial; the one
+    'decided' line after it (#1026)."""
+    if trial_ended(week):
+        return ["", f"**{TRIAL_DECISION}** (`{TRIAL_RULE}`; last trial week {TRIAL_LAST_WEEK}). "
+                    "`cmd/evidence -compare-direction` still runs by hand."]
     if not trial_weeks(week):
         return []
     s = trial_state(stable_root, week)
@@ -475,7 +520,10 @@ def trial_table(s):
 
 def trial_tickets(week, stable_root, issues):
     """The decision tickets due at <week> that no issue (any state) carries
-    yet: [(kind, title, body)]. Each kind is filed once, ever."""
+    yet: [(kind, title, body)]. Each kind is filed once, ever; none after
+    the trial was decided (#1026)."""
+    if trial_ended(week):
+        return []
     titles = [i.get("title", "") for i in issues]
     s = trial_state(stable_root, week)
     due = []
@@ -532,6 +580,22 @@ def write_tickets(week, stable_root, issues_path, out_dir):
         print(f"{kind}: {title}")
 
 
+def settings_line(r):
+    """The report's settings status (#1026) in one line: each change's day,
+    keys with their catalogue titles and version — keys only, never a value,
+    so it is the same for a live env. A report built before #1026 has none."""
+    s = r.get("settings")
+    if not s or not s.get("status"):
+        return "not in the report (built before #1026)"
+    if s["status"] != "changed":
+        return s["status"]
+    parts = []
+    for c in s.get("changes") or []:
+        keys = ", ".join(f"`{k['key']}`" + (f" ({k['title']})" if k.get("title") else "") for k in c.get("keys") or [])
+        parts.append(f"{c.get('day', '?')} {keys}" + (f", version {c['version']}" if c.get("version") else ""))
+    return f"**settings changed: {len(parts)}** — " + "; ".join(parts)
+
+
 def load_failures(path):
     out = []
     try:
@@ -549,7 +613,7 @@ def comment(week, envs_dir, failures_path, bots, envs=("stable", "mvp")):
     failures = load_failures(failures_path)
     stable_root = os.path.join(envs_dir, "stable")
     first = f"{HEADER} — week {week} (`scripts/agents/evidence.sh`, #244)"
-    if "stable" in envs and trial_weeks(week) and trial_state(stable_root, week)["first_shed"] == week:
+    if "stable" in envs and not trial_ended(week) and trial_weeks(week) and trial_state(stable_root, week)["first_shed"] == week:
         first += " · 🚩 **first GEX shed of the direction trial: review bias vs sma**"
     out = [first, "",
            "One row per environment × bot, from `cmd/evidence` (README \"Evidence report\"). "
@@ -562,13 +626,13 @@ def comment(week, envs_dir, failures_path, bots, envs=("stable", "mvp")):
            "| env | bot | net P&L | return on margin | equity not explained by the bot | account vs booked P&L | excess vs holding the coin | worst 7 days | replay gap | stress | E1 reliability | missing days | report |",
            "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     live_envs = set()
-    splits, trends = [], []
+    splits, trends, settings = [], [], []
     for env in envs:
         root = os.path.join(envs_dir, env)
         live = is_live(root)
         if live:
             live_envs.add(env)
-        for bot in bots:
+        for bot in env_bot_list(bots, root):
             rel = f"data/evidence/{week}/{bot}.json"
             path = os.path.join(root, rel)
             label = env + (" (live)" if live else "")
@@ -578,18 +642,22 @@ def comment(week, envs_dir, failures_path, bots, envs=("stable", "mvp")):
             except (OSError, ValueError):
                 out.append(f"| {label} | {bot} | no report | | | | | | | | | | — |")
                 continue
-            cur = bot.upper()
+            cur = unit_of(r, bot)
             out.append("| " + " | ".join([
                 label, bot, net_cell(r, live, cur), rom_cell(r), bridge_cell(r), recon_cell(r), excess_cell(r), worst_week_cell(r, live, cur),
                 gap_cell(r, live, cur), stress_cell(r), e1_cell(r, live), missing_cell(r), f"`{env}/{rel[:-5]}.md`"]) + " |")
             splits.append(f"- **{label} {bot}**: {split_line(r, live)}")  # bold: not a failed step's "- env bot:"
             trends.append(f"- **{label} {bot}**: {trend_line(r)}")
+            settings.append(f"- **{label} {bot}**: {settings_line(r)}")
     if splits:
         out += ["", "**Gap split** (replay − live by cause, #802: pp of the starting equity and % of the gap; a live env shows the % of the gap only; "
                 "the report's \"Gap split\" lists every one-sided leg):", ""] + splits
     if trends:
         out += ["", "**Gap over time** (the last 12 weekly reports, #820: the report's verdict as written — stable, drifting or too few to conclude; "
                 "the report's \"Replay-vs-live gap over time\" lists every week and its split):", ""] + trends
+    if settings:
+        out += ["", "**Settings** (the journal's `config_loaded` lines, #1026: a first record or a plain restart is no change; "
+                "\"not recorded\" = no line at or before the week; figures across a change are not one strategy's record):", ""] + settings
     if "stable" in envs:
         out += direction_block(stable_root, week)
     gaps = notices(week, envs_dir, bots, envs)
@@ -625,6 +693,8 @@ def main(argv):
     elif len(argv) == 4 and argv[1] == "direction-weeks":
         for w in direction_weeks(argv[2], argv[3]):
             print(w)
+    elif len(argv) == 3 and argv[1] == "trial-open":
+        raise SystemExit(1 if trial_ended(argv[2]) else 0)
     elif len(argv) == 6 and argv[1] == "tickets":
         write_tickets(argv[2], argv[3], argv[4], argv[5])
     else:

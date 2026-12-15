@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchBotIncome } from "@/lib/api/bots";
+import { pollWhileVisible } from "@/lib/poll";
 
 const REFRESH_MS = 60_000; // months move slowly; the history gains a line a minute
 
@@ -12,7 +13,6 @@ export function useIncome(bot, from = null) {
 
   useEffect(() => {
     if (!bot) return undefined;
-    let timer;
     const controller = new AbortController();
     const load = async () => {
       try {
@@ -21,12 +21,11 @@ export function useIncome(bot, from = null) {
       } catch (e) {
         if (!controller.signal.aborted) setState((s) => ({ key, income: s.key === key ? s.income : null, error: e.message }));
       }
-      if (!controller.signal.aborted) timer = setTimeout(load, REFRESH_MS);
     };
-    load();
+    const stop = pollWhileVisible(load, REFRESH_MS);
     return () => {
       controller.abort();
-      clearTimeout(timer);
+      stop();
     };
   }, [bot, from, key]);
 
