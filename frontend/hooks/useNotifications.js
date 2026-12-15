@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { fetchNotifications, sendNotificationAction } from "@/lib/api/notifications";
+import { pollWhileVisible } from "@/lib/poll";
 
 const REFRESH_MS = 60_000; // nothing here is urgent: no "act now", no push
 
@@ -16,7 +17,6 @@ export function useNotifications(bot) {
   const [state, setState] = useState({ view: null, error: null, loading: true });
 
   useEffect(() => {
-    let timer;
     const controller = new AbortController();
     const load = async () => {
       try {
@@ -25,12 +25,11 @@ export function useNotifications(bot) {
       } catch (e) {
         if (!controller.signal.aborted) setState((s) => ({ view: s.view, error: e.message, loading: false }));
       }
-      if (!controller.signal.aborted) timer = setTimeout(load, REFRESH_MS);
     };
-    load();
+    const stop = pollWhileVisible(load, REFRESH_MS);
     return () => {
       controller.abort();
-      clearTimeout(timer);
+      stop();
     };
   }, [bot]);
 

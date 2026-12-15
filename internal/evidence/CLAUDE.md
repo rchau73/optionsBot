@@ -8,6 +8,7 @@ go run ./cmd/evidence -compare-direction -week 2026-W43   # direction trial scor
 go run ./cmd/evidence -env stable -track-record -trend   # the whole P&L history + one row per ISO week from data/evidence/<week>/<bot>.json → data/evidence/track-record/<bot>.md|json (#279); the weeks side by side, % only → data/evidence/trend/<bot>.md|json (#323) (README "Track record and trend")
 go run ./cmd/evidence -env stable -track-record -trend -pack   # refresh both, then one document joining them and the latest weekly report's scoreboard, replay vs live and hedge trial → data/evidence/pack/<bot>.md|json, internal until counsel approves (#700, README "Evidence pack")
 go run ./cmd/idlemargin -journal data/btc/orders.log -history data/btc/pnl_history.jsonl -days 7   # why approved margin went unused: per slot (occupied, skip reason, frozen, not measured) and book state (README "Idle-margin attribution")
+go run ./cmd/resends -journal data/eth/orders.log -days 7   # sells re-sent -min (5) times or more after their fill timeout, per ISO week: filled or not, minutes to fill (#1002, README "Re-sent sells"; measures only)
 go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.log -config config_btc.mvp.yaml -deploys ~/dev/go/optionsBot-env/history/deploys.tsv -days 3   # what each startup sent in its first 30 min, by trigger: neutral | expected | restart-made, counts and lots only (#219, docs/operations.md "Soak check: deploy effect")
 ```
 
@@ -15,6 +16,12 @@ go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.l
   - pure `Build(Inputs)` over the journal's trades (`Trade.Fees` = a close's fees), the P&L history (`perf`, `history.Utilisation`), `replay.Run` on the week's recorded books from the journal's book at the week start, the gap to `replay.ActualPnL`,
     `cmd/stress`'s standard shocks run as a subprocess on `data/stress/<bot>/` (`StressArgs` from the config; its `RESULT` line parsed by `ParseStressResult` — a change of that line's fields needs it too) and hold-the-coin;
   - every section names its source and missing days are listed, never filled;
+  - the futures hedge (`futures.go`, #1045, `Report.Futures`): the perpetual rebuilt from the journal's `PerpFills` with `orders.PerpFlows` (the walk `/api/income` uses, never a second one), marked at each history point's spot (`PointsWithHedge`, in memory);
+    - `Live.Perf` (so hold, scoreboard, ROM, bridge, track record, trend and pack) is options + hedge when `counted`, `Live.OptionsPerf` the options alone; the rows: options, futures hedge (realised, fees, funding, unrealised), together;
+    - `none` (no fill) leaves every figure as before; `not rebuilt` (journal not read, a fill without a price, a USDC bot, an open perpetual without a spot) says why and the headline is options only, never 0;
+    - the fills' open size must equal the mode file's `Ledger.Real.SizeUSD` within `PerpFlatUSD` (`PerpLedgerGap`; `adoptPerpDrift` books changes no fill line records), else `not rebuilt`; `Load`/`LoadTrack` read both again once on a gap (`recheckPerp`);
+    - the pricing note is by account (`FuturesPricing`: testnet names its ~3.5 % perpetual-to-index gap, also a reconciliation cause; live the exchange's fills);
+    - the reconciliation books the perpetual (`Recon.Hedge`); `live` → % only; `WeekRow.FuturesHedge` is `not measured` for a report written before it, listed under the track/trend table (`Counts.HedgeBefore`).
   - the E1 reliability section (`reliability.go`, #361) adds `history.Utilisation` against the 60 % target, `idlemargin.Attribute`'s idle time by cause and `deployeffect.Analyze`'s startups (journal + `<envs>/history/deploys.tsv`), counts/hours/lots only;
   - the recorded-history coverage section (`coverage.go`, #362) runs `internal/coverage` over the week per dataset (`Inputs.Recorded`, read by `Load`; absent folder → `not recorded`),
     labels the replay and gap `partial` under `ReplayFullCoveragePct` (90) of market hours and lists gaps over `LongGapHours` (3) in `coverage.long_gaps`, which `evidence.sh` posts and notifies;
@@ -52,6 +59,9 @@ go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.l
     - `live` → days and counts only; the days stand next to every figure, a negative advantage as bold as a positive one;
     - the verdict (`hedgeverdict.go`, #780, `HedgeTrial.Verdict`): pure `hedgeVerdict` applies `docs/hedge-trial.md` to the section's figures plus the journal's `hedge_unavailable`/`hedge_rate_limited` lines since the ledger began (`ReadHedgeEvents`, read by `Load`);
       under 7 days `needs more days` with the days missing, none when not started, not read, without a spot or live; a proposal needs `HedgeProposeMinDays` (= `SampleMinDays`); it changes nothing.
+    - `HedgeTrial.Method` names the method (#1045); under `breakout` the shed keeps working: the real perpetual's result, fees, trades and days, no advantage, paper, legs or worst day, no verdict (`HedgeBreakoutNoVerdict`);
+      the sample table's cell is `HedgeBreakoutNoComparison`, the pack adds the method and why-no-verdict rows;
+      `MethodsMixed` (`HedgeEvents.MethodSwitches`/`BreakoutSignals`, `orders.MethodSwitchDetailPrefix`): another method ran since the ledger began → no verdict (`HedgeMixedNoVerdict`).
   - the direction trial's verdict (`directionverdict.go`, #788, `DirectionReport.Verdict`): pure `BuildDirectionVerdict` applies `docs/direction-trial.md` to the weekly scorecards from 2026-W43
     (`WithDirectionVerdict` reads the earlier weeks' JSON, `ReadDirectionWeeks`; `cmd/evidence -compare-direction` sets it);
     - a week missing over 2 book days is excluded, one without both replays counts toward neither d nor noise; kill rule first (either half), then the span of 6, sma better (d, then the tail guard alone), no difference (|d| ≤ noise), bias better;
@@ -59,6 +69,14 @@ go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.l
     - the live figures are `Live.Perf.MaxDrawdownPct` of each clone's weekly report (`ReadDirectionWeeks` → `DirectionWeekCard.Live`, `LiveMaxDrawdownPct`), % only, never recomputed;
     - a week without both, or with mvp's at 0, is `not checked` with its reason; `NotChecked` names those weeks and is empty when every week had both; the half carries a `Sample` (#772);
     - the span check flags a sign of bias − sma changing on half the steps or more; `evidence_week.py` posts `verdict.line` and files the early-stop ticket from `verdict.live_drawdown`, never recomputing either.
+  - the trial's end (#1026): `DirectionTrialLastWeek` (2026-W48) and `DirectionTrialDecision`, equal to `evidence_week.py`'s `TRIAL_LAST_WEEK`/`TRIAL_DECISION` (`tests/evidence_settings_test.go`);
+    a scorecard after it says it was decided; a live row's source is the `gex_direction` the journal's `config_loaded` lines say ran that week (`DirectionEnv.Ran`, `SettingValueIn`), never today's config.
+  - settings changes (`settings.go`, #1026, `Report.Settings`): pure `BuildSettingsWeek` over the journal's `config_loaded` lines (`ReadConfigRecords`, `LoadSettings`) — `changed` (day, keys with `SettingTitle` from the catalogue, version), `no change`, `not recorded`;
+    - a first record or an unchanged restart is no change; no line at or before the week's end (or a journal not read) is `not recorded`; keys only, never a value;
+    - the track record and the trend (`WithSettings`, `WithTrendSettings`) read the journal themselves, so every week has a status; `Counts.SettingsKnown`/`SettingsChangedWeeks`, the `Settings` column and `SettingsCaveat` under the table; the pack's "Settings changes" section copies them.
+  - a linear bot (SOL, XRP, #1004, `unit.go`): amounts in `AmountUnit` = `perf.Summary.Unit` (USDC), else the settlement currency — `Report.Unit`, `TrackRecord.Unit`, `Pack.Unit` (`omitempty`: empty = the bot's coin, so BTC/ETH output is unchanged);
+    the Markdown names the amounts with it and the coin only for the hold benchmark; a USDC amount's USD = the amount (`attrRate`, the replay vs live rate), never × spot;
+    `RunStress` leaves it `LinearStressNote` (not validated for the coin), equity = account.json's USDC asset; `evidence_week.py` labels its comment row with the JSON's `unit`.
   Reads files only; writes under the clone's `data/evidence/`.
   Pure `BuildTrackRecord` (`track.go`, #279:
   - `perf.Summarize`/`ReturnOnMargin`/`Utilisation` from the history's first to last point, equity = the earliest weekly report carrying one,

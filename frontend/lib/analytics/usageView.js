@@ -237,3 +237,30 @@ export const total = (m) => Object.values(m ?? {}).reduce((a, b) => a + b, 0);
 export function countRows(m) {
   return Object.entries(m ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
+
+/** What the Q3 card says when the report has no `bell` block (#1005). */
+export const BELL_ABSENT = "This report has no notification bell figures (written before #1005).";
+
+/**
+ * The report's notification bell (#1005, usage.Bell) as one line per week,
+ * oldest first, from the report's own counts and shares — nothing computed
+ * here. A week with no events reads "no events", never 0; under the small
+ * base (`min_users`) the report gives no share, so none is shown. Null for a
+ * report written before #1005.
+ */
+export function bellView(report) {
+  const b = report?.bell;
+  if (!b) return null;
+  const share = (p) => (typeof p === "number" ? ` (${pctText(p)})` : "");
+  const weeks = (b.weeks ?? []).map((w) => {
+    if (w.no_events) return { week: w.week, text: "no events", tooFew: false };
+    const kinds = countRows(w.follows).filter(([, n]) => n > 0);
+    const follows = kinds.length ? kinds.map(([k, n]) => `${k} ${n}`).join(", ") : "none";
+    return {
+      week: w.week,
+      text: `opened by ${w.opened} of ${w.active} active people${share(w.opened_pct)} · followed by ${w.followed}${share(w.followed_pct)} · follows: ${follows}`,
+      tooFew: Boolean(w.note),
+    };
+  });
+  return { weeks, minUsers: b.min_users ?? SMALL_SAMPLE, needsYou: b.needs_you_acted ?? "" };
+}

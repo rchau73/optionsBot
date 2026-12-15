@@ -127,6 +127,15 @@ func Markdown(w io.Writer, r Report) error {
 		countTable(&b, "Drill level", p.Drill)
 		countTable(&b, "Filter changed", p.Filters)
 		countTable(&b, "Screen viewed", p.Screens)
+		countTable(&b, "Panel closed", p.Collapsed)
+		countTable(&b, "Details section jump", p.Sections)
+		countTable(&b, "Overview chart layer toggled", p.Layers)
+		countTable(&b, "Overview P&L unit switched", p.Units)
+	}
+
+	if bell := r.Bell; bell != nil {
+		section("Notification bell", "Q3, Q5")
+		bellMarkdown(&b, bell)
 	}
 
 	if f := r.FirstAnswers; f != nil {
@@ -176,6 +185,8 @@ func Markdown(w io.Writer, r Report) error {
 		section("Trust", "Q7")
 		countTable(&b, "Stale data shown (source)", t.Stale)
 		countTable(&b, "Signed out (reason)", t.SignedOut)
+		countTable(&b, "Download my data (outcome)", t.MyData)
+		countTable(&b, "Sign-in summary seen (wrong passwords since the last sign-in; unset = first sign-in)", t.SecuritySummary)
 	}
 
 	section("Why they stay or leave", "Q8")

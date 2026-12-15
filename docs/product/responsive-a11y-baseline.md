@@ -5,6 +5,8 @@ It measures only: no component or colour changes with it.
 The fixes come with the E12 UI stories, once the prototype (#654) is approved.
 For each failing contrast pair, the nearest passing colours and what each does to the same token's other pairs are in [`responsive-a11y-contrast-candidates.md`](responsive-a11y-contrast-candidates.md) (#878), the designer's decision sheet.
 
+Parity, what desktop shows and does that a phone does not, is measured apart: [`responsive-phone-parity.md`](responsive-phone-parity.md) (#996), generated from `frontend/test/phoneParity.js`.
+
 ## The bar
 
 - **Contrast:** WCAG 2.x AA — 4.5:1 for body text, 3:1 for large text (24 px, or 18.66 px bold).
@@ -86,8 +88,27 @@ Not measured, with the reason:
 - the overview's band chart (estimated about 5 px labels at 330 px): not on a phone at all, so that estimate does not apply.
   It is in the desktop overview (`hidden sm:block` in `Monitor.jsx`); the phone overview has none, and its menu's Details (pro) opens `/details`, which has none either.
   From 640 px up its drawn label size is not measured yet (`small_text` is taken at 360 px only; a follow-up);
-- How it works' pictures: on demo data the page asks to choose a bot first, so no picture is on screen when it is measured;
+- How it works' pictures: on demo data the menu page asks to choose a bot first, so no picture is on screen when it is measured; since #1018 the content state `how-it-works-bot` measures the page with BTC chosen (below);
 - the Users page's confirmation dialog (`UserActionDialog`) and Delete my account's final screen: outside this story's list, and the final screen is one click from deleting the account.
+
+### Content states and the WebKit pass (#1018)
+
+The pages above are measured as the demo leaves them, so some screens a person sees were measured only empty.
+Since #1018 the same run measures ten content states at 360 × 800 and 390 × 844, report-only, under `content_states` of `frontend/docs/responsive-measured.json` (`frontend/docs/testing.md` "Content states"):
+the assistant panel with an answer and its source chips, a report's request check, a draft request card, My requests and the NPS card (replies answered in the browser, no model call);
+How it works with the BTC bot chosen; and a USDC-settled bot (`cmd/monitor-demo -underlying SOL`) on the phone overview, Positions, Income and Worst case.
+Each is checked for page overflow, controls under 44 px, form fields under 16 px (iOS zooms on focus) and clipped text; screen-reader-only text, clipped on purpose, is not counted.
+First reviewed run: 2026-12-07, demo data, Chromium; all ten rendered (none in `not_rendered`), the baseline's pages and dialogs unchanged.
+
+| # | Finding | Measured (360 and 390 px) | States affected | What the fix needs | Owner |
+|---|---|---|---|---|---|
+| 1 | The question box ("Your question") is 14 px: iOS zooms the page when it gets focus | `small_fields`, 14 px | 4: assistant-answer, assistant-draft, assistant-request-check, assistant-survey (the box is under My requests too, not shown on that tab) | 16 px text in the question box, as sign-in's inputs (pattern 5) | designer, then developer |
+
+No state overflows the page, has a control under 44 px or clips text, at either width; How it works' pictures and the four USDC screens have no finding.
+Small text (`small_text`, chart labels at their drawn size) is not one of the four findings, so How it works' in-picture labels (9–10 px in the source) are still not measured at their drawn size: a follow-up.
+
+**The WebKit pass** (`npm run test:phone:webkit`, a local run, not in CI) measures every page and these states in WebKit, iPhone Safari's engine, into `frontend/e2e/webkit-report.json`, apart from Chromium's figures.
+It has not had a reviewed run yet: the WebKit browser is not installed where this story was built, so its time and findings are to be added here by the first person who runs it.
 
 ## Screen-reader structure
 
@@ -169,6 +190,26 @@ Ranked by pages affected, with what each fix needs:
 | 4 | Details has 80 or more Tab stops before its end (each row's controls) | Tab stops | 1: Details | whether rows need a skip link or fewer stops per row | designer |
 
 No page has a control without a visible focus, and no page's Tab order departs from its reading order; Sign in passes every check.
+
+## Data use per page
+
+**Data use (#1029), report-only.** `npm run test:phone` opens each menu page at 360 px with a bot chosen (`?bot=btc`, as the menu's links do), counts every response for a minute while visible and for 15 s while hidden, and writes `frontend/e2e/data-use-report.json` (`frontend/docs/testing.md` "Data use per page").
+Measured on 2026-12-09, locally, on `cmd/monitor-demo` (BTC and ETH, simulated data; the monitor's default 1 s refresh), heaviest first:
+
+| Page | Requests/min visible | KB/min visible | Requests/min hidden | Bot requests hidden |
+| --- | --- | --- | --- | --- |
+| overview | 949 | 15510.0 | 0 | 0 |
+| account | 967 | 14589.0 | 0 | 0 |
+| details | 955 | 14582.2 | 0 | 0 |
+| positions | 25 | 690.7 | 0 | 0 |
+| how-it-works | 25 | 74.8 | 0 | 0 |
+| worst-case | 13 | 68.1 | 0 | 0 |
+| activity | 5 | 21.8 | 0 | 0 |
+| income | 2 | 8.6 | 0 | 0 |
+
+A hidden page asks for nothing (the metric: 0 requests per minute while hidden).
+The three pages on the every-second poll (`useMonitor`: Overview, Account, Details) read about 15 MB a minute each while visible, about 0.9 GB an hour; every other page reads under 1 MB a minute.
+Changing the visible refresh interval is a later decision from these figures; this change leaves it as it is.
 
 ## What passes
 

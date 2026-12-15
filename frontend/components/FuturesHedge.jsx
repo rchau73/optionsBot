@@ -7,6 +7,7 @@ import { fetchBotHedge } from "@/lib/api/bots";
 import { setFuturesHedge } from "@/lib/api/actions";
 import { useBlockingDialog } from "@/lib/dialogs";
 import { formatCoin, formatDateTime, formatPct, formatUSD } from "@/lib/format";
+import { pollWhileVisible } from "@/lib/poll";
 
 /** The card polls no faster than this: the hedge moves once per 40 s cycle. */
 export const HEDGE_POLL_MS = 10000;
@@ -26,7 +27,6 @@ export default function FuturesHedge({ bot }) {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    let timer;
     const controller = new AbortController();
     const load = async () => {
       try {
@@ -35,12 +35,11 @@ export default function FuturesHedge({ bot }) {
       } catch (e) {
         if (!controller.signal.aborted) setState((s) => ({ ...s, error: e.message }));
       }
-      if (!controller.signal.aborted) timer = setTimeout(load, HEDGE_POLL_MS);
     };
-    load();
+    const stop = pollWhileVisible(load, HEDGE_POLL_MS);
     return () => {
       controller.abort();
-      clearTimeout(timer);
+      stop();
     };
   }, [bot, tick]);
 

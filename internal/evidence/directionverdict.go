@@ -27,6 +27,28 @@ const (
 	DirectionFlipMinWeeks        = 3          // weeks with a sign the flip check needs
 )
 
+// The trial's end (#1026): decided on 2026-11-29 (#574, sma on both
+// environments). The weekly job builds no scorecard, posts no block and
+// files no ticket for a later week; it posts DirectionTrialDecision instead.
+// scripts/agents/evidence_week.py carries the same two values
+// (TRIAL_LAST_WEEK, TRIAL_DECISION), pinned equal by
+// tests/evidence_settings_test.go.
+const (
+	DirectionTrialLastWeek = "2026-W48"
+	DirectionTrialDecision = "Direction trial: decided 2026-11-29 (#574)"
+)
+
+// DirectionTrialEnded is true for an ISO week after DirectionTrialLastWeek
+// (false for anything that is not an ISO week).
+func DirectionTrialEnded(week string) bool {
+	w, err := ParseWeek(week)
+	last, err2 := ParseWeek(DirectionTrialLastWeek)
+	if err != nil || err2 != nil || w.Label != week {
+		return false
+	}
+	return w.From.After(last.From)
+}
+
 // The verdict's statuses.
 const (
 	DirectionVerdictMoreWeeks = "needs more weeks"

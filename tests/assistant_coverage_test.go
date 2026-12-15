@@ -48,6 +48,7 @@ type notificationTerm struct{ term, section string }
 var notificationTerms = []notificationTerm{
 	{"analytics", "analytics-and-your-consent"},
 	{"bell", "notifications"},
+	{"changes to your account", "notifications"},
 	{"needs you", "notifications"},
 	{"question before you go", "deleting-your-account"},
 	{"survey", "the-monthly-survey"},

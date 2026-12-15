@@ -16,6 +16,8 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   The startup history seed is not gated.
   The DVOL feed is the trading connection's, so on testnet it is testnet's own index (the 2026-11-14/15 swings).
   Readers get copies.
+  The chain is read again every `ChainRefreshEvery` (15 min) or after a `ChainRefreshMove` (3 %) index move (`ChainRefreshDue`, pure; `RefreshChain`, #1001):
+  new instruments are added (a known one keeps its entry and quotes), every instrument of a tradable expiry without a ticker is subscribed (so an expiry entering the window is too), and a failed read keeps the chain; `options chain refreshed` logs the counts.
   `Track(ctx, names)` subscribes to the tickers of held instruments outside those expiries (positions loaded at startup); the strategy calls it every cycle.
   `Instrument.HasQuote()` is false until the first ticker: never use such an instrument's zero prices as a mark.
   `Instrument.Settlement` (the coin, or USDC) and `ContractSize` (1 BTC/ETH, 10 SOL, 1,000 XRP) come from `public/get_instruments` (#838); `InstrumentFromName` splits `SOL_USDC` into SOL settled in USDC, while `ParseOptionName` keeps the part whole for the research tools.

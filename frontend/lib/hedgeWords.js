@@ -61,6 +61,7 @@ function tradeWords(d, coin, why) {
 
 function modeWords(d) {
   const who = d.actor?.user ?? "A person";
+  if ((d.detail ?? "").startsWith("futures hedge method")) return `${who} changed how the futures hedge sizes the perpetual (${d.detail.replace(/^futures hedge method /, "").replace(/ by .*$/, "")}).`;
   if (d.enabled === true) return `${who} switched the futures hedge experiment on from the monitor: the GEX shed keeps its legs and the perpetual offsets their direction.`;
   if (d.enabled === false) return `${who} switched the futures hedge experiment off from the monitor: the GEX shed buys the threatened side back again.`;
   return `${who} switched the futures hedge experiment from the monitor.`;
@@ -68,6 +69,9 @@ function modeWords(d) {
 
 // Why the hedge trades the perpetual, by change.
 const FILL_WHY = "to bring the book's coin delta back inside its band";
+// Neutral (#1051 review): a breakout fill may open, flip or close the perpetual (a stop sets the target to nothing).
+const BREAKOUT_WHY = "to follow the daily breakout signal: a side or nothing";
+const BREAKOUT_PREFIX = "breakout signal: ";
 const CLOSE_WHY = {
   kill: "to close the hedge: the kill switch closes what the bot holds",
   off: "to close the hedge: the experiment was switched off",
@@ -78,13 +82,15 @@ const CLOSE_WHY = {
 const WORDS = {
   hedge_closed: (d, coin) => tradeWords(d, coin, (d.detail ?? "").startsWith("kill switch") ? CLOSE_WHY.kill : CLOSE_WHY.off),
   hedge_failed: (d) => `${orderWords(d)} did not go through: the next cycle reads the position from the exchange before trying again.`,
-  hedge_fill: (d, coin) => tradeWords(d, coin, FILL_WHY),
+  hedge_fill: (d, coin) => tradeWords(d, coin, (d.detail ?? "").startsWith(BREAKOUT_PREFIX) ? BREAKOUT_WHY : FILL_WHY),
   hedge_halted: () =>
     "The futures hedge paused: the exchange will not take its orders for a reason a retry cannot cure, such as maintenance. The GEX shed protects the book meanwhile; the bot looks again every 10 minutes and resumes by itself.",
   hedge_mode_changed: modeWords,
   hedge_price_away: (d, coin) => `${orderWords(d)} waits: its price is too far from the index, so the trade would be at a poor price${deltaFacts(d, coin)}.`,
   hedge_rate_limited: (d, coin) => `${orderWords(d)} waits: the hourly limit of hedge orders was reached${deltaFacts(d, coin)}. It is tried again next cycle.`,
   hedge_back: () => "The book holds calls and puts again, so the futures hedge holds the book's coin delta again: the GEX shed keeps its legs.",
+  hedge_signal: (d) =>
+    `The futures hedge's daily breakout signal changed: ${(d.detail ?? "").replace(BREAKOUT_PREFIX, "") || "see the journal"}. The perpetual follows it; the option legs are not touched.`,
   hedge_resumed: () => "The futures hedge can trade again and holds the book's coin delta: the GEX shed keeps its legs.",
   hedge_stood_down: () =>
     "The book holds one side only, so the futures hedge stands down: its perpetual is closed and the book keeps its direction. The GEX shed protects it as with the hedge off, until the book holds both sides again.",
@@ -140,9 +146,11 @@ export const HEDGE_ORDER_CHANGES = ["hedge_closed", "hedge_fill"];
  * assistant's passage holds no amount) and without whether it filled (a
  * journal item does not say); null for a change that sends no order.
  */
-export function hedgeOrderSentence(change, side) {
+export function hedgeOrderSentence(change, side, method = "delta") {
   if (!HEDGE_ORDER_CHANGES.includes(change)) return null;
-  const why = change === "hedge_fill" ? FILL_WHY : CLOSE_WHY.either;
+  // #1051: under the breakout method a fill follows the signal, not the delta band.
+  const fillWhy = method === "breakout" ? BREAKOUT_WHY : FILL_WHY;
+  const why = change === "hedge_fill" ? fillWhy : CLOSE_WHY.either;
   return `${ORDER[side] ?? "An order"} of the perpetual ${why}.`;
 }
 

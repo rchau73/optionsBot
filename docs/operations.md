@@ -376,6 +376,7 @@ go run ./cmd/labpr -id 20261104T230000Z -compare data/compare            # branc
 
 - It acts only on a `ready` candidate whose `config.candidate.yaml` still matches the shipped config on `origin/main`; anything else exits 2 with the reasons and starts no git command (run `cmd/labapply` again after the shipped config moved).
 - The branch changes only the recorded values, in the config named by the candidate and in its twin (`config_btc.yaml` ↔ `config_btc.mvp.yaml`, except `gex_direction`); the twin must still hold the value the run started from.
+- The candidates are `compare.CandidateConfigs`: `config_btc.yaml`, `config_btc.mvp.yaml`, `config_eth.yaml`, and mvp's `config_sol.yaml` and `config_xrp.yaml` (#949), these three without a twin.
   `scripts/regen.sh` then rewrites the generated files (the effective-config goldens); any other changed file stops it before the commit.
 - The draft PR's body has the run id, each setting with its old and new value, the headline numbers in percentages ("backtested, not a forecast"), the fragility flags, the risks, the requester as the 8-character hash `cmd/labstats` uses and a line that the merge is the approval.
   It has no name, account or amount (checked: a body naming the person or holding an amount is refused), and the AI analysis stays out while L10 is open.
@@ -412,9 +413,10 @@ The runner's rules do not change: one run at a time, a run applies nothing, one 
 ```bash
 go run ./cmd/labfollow -id 20261104T230000Z -live-from 2026-11-10 -record-live-from -root .   # once a person knows the day the change reached the bot: prints the follow-up, keeps the day in data/compare/applied/<id>.live
 go run ./cmd/labfollow -all -compare data/compare -root .                                     # every record with a .live day
+go run ./cmd/labfollow -all -detect-live -compare data/compare -root .                        # the same, each record's live day read from its bot's journal first (#1050)
 ```
 
-The weekly usage report appends `-all` as the "Lab follow-up" section of each environment's `<week>.md` when one of its records has a `.live` day (`lib.sh lab_follow_section`).
+The weekly usage report appends `-all -detect-live` as the "Lab follow-up" section of each environment's `<week>.md` when it has a recorded change (`lib.sh lab_follow_section`): the live day is read from the journal's `config_loaded` lines and kept in `.live`, never over a day already on file.
 "Too early to judge" and "no data" are printed in words, never as a zero; a bad id or day exits 1 and writes nothing.
 
 ## Agents (SME review, PM, Dev agent, mvp deploy)
@@ -475,7 +477,10 @@ When the monitor is not running the script reads the clone's `data/monitor/` ins
 Only these files are copied, as they are: the users (`auth.db`: accounts, sign-in lockouts, survey answers; passwords and tokens only as hashes), the analytics events (`events.jsonl`), the request queue (`requests.jsonl`, `requests_status.jsonl`, #409), the assistant's review log, `assistant.jsonl` (#438), and the audit trail, `audit.jsonl` with every archive `audit.<UTC time>.jsonl` (#619).
 Any other file of the volume stays there.
 Every copied `.jsonl` must parse (`go run ./cmd/backupcheck -lines <copy>`) and the audit trail's hash chain must hold on the copy (`go run ./cmd/backupcheck -audit <copy folder>`, the Audit page's "chain intact" check), so a damaged or altered copy fails the backup.
-Damage the newest copy before today (good or `.failed`) already held at the same place is the live file's past, not a new failure (#942): the log line counts it as `known=` and the backup passes (`docs/agents/backup.md`).
+Damage the newest copy before today (good or `.failed`) that holds the same file already held at the same place is the live file's past, not a new failure (#942): the log line counts it as `known=` and the backup passes (`docs/agents/backup.md`).
+The users database is opened, not only copied (#1047): `python3 scripts/agents/authdb_check.py <copy>/auth.db` opens the copy read-only as SQLite, runs its integrity check, needs the tables the monitor's sign-in reads and at least one admin, and the log says `users database (auth.db) intact — users=… admin=… manager=… user=…` (counts only, never a name, email or hash).
+Compared with the newest earlier copy whose `auth.db` passes the check on its own, users falling to zero or an admin gone (deleted, no longer admin, or re-created as another account) fails the night; other changes are logged as counts (`vs_previous=users+1,…`).
+A torn, empty or wrong `auth.db` fails the backup naming it, even on a night another check failed; an environment with no `auth.db` (the monitor never set up) passes and the log says so, but a running monitor whose volume lost the `auth.db` an earlier copy has fails.
 No `.env` or secret is copied.
 Each copy passes a restore check, `go run ./cmd/backupcheck`: the journal must replay with `orders.ReplayFile` and hold no fewer events than the night before (each copy keeps its result in `check.json`).
 The newest 14 days are kept.
@@ -502,6 +507,7 @@ At startup the bot replays the restored journal (realised P&L, trades, stop and 
 
 ```bash
 b=~/dev/go/optionsBot-env/history/backups/2026-10-24/stable/monitor   # the newest good one
+python3 scripts/agents/authdb_check.py "$b/auth.db"                   # first: the users database opens, is intact and holds an admin (#1047)
 go run ./cmd/backupcheck -audit "$b"                                  # the copied audit chain still holds
 # a known break (#942): add -previous <the day before>/stable/monitor; known=1 is the break the backup let through
 scripts/envctl.sh stable stop monitor
@@ -512,6 +518,8 @@ scripts/envctl.sh stable run --rm --no-deps --user root --entrypoint sh monitor 
 scripts/envctl.sh stable start monitor
 ```
 
+If the first command fails, restore an older copy's `auth.db` instead: a restored file without an admin would leave nobody able to manage the users.
+The restore drill (`frontend/__tests__/auth-restore-drill.test.js`) restores a fixture backup into an empty folder, runs that check and signs in with the fixture user through the monitor's own store.
 The monitor goes on from the restored files: the audit trail's next line links to the restored last line, so the Audit page shows the chain intact.
 Sign-ins, audit lines and requests made after the backup are only in `before-restore/`; nothing there is deleted.
 

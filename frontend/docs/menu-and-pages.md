@@ -177,6 +177,8 @@ Any signed-in role
 Top to bottom (`components/Monitor.jsx`): **1.
 Status line** (`components/OverviewStatus.jsx`): a dot and "Both trading · updated 14:02" (or each bot's state, e.g. "BTC trading · ETH new trades paused"); below it one amber line per bot that holds something back, in plain words from its `held_legs` and a freeze (e.g. "ETH sells no new puts: negative gamma regime in a bear trend"; `heldBackLines`).
 **2.
+Your balance, in coin** (`components/BalanceBand.jsx`, below; #1082).
+**3.
 Five tiles** (`components/OverviewTiles.jsx` on `StatTile`, one row from `lg`, 2 columns below):
 - *Coins earned this month* (realised, net of fees).
 - *Open now* (unrealised).
@@ -192,6 +194,13 @@ Each tile has one line per bot in its coin.
 The footer is the ≈ USD sum, and a bot without a figure is named: "· without ETH".
 The margin footer is the room left per bot.
 Tiles are skeletons while loading, and a missing figure reads "unknown: <reason>", never 0.
+Under the tiles, **how old the figures are** (`components/DataAge.jsx` `DataAgeLines`, helpers in `lib/dataAge.js`, #961):
+- one line with each fresh bot's time, "BTC as of 14:32 BRT · ETH as of 14:32 BRT", from `/api/summary`'s `as_of`;
+- past `STALE_AFTER_SEC` (10 minutes), one amber line per old bot: "These figures are 25 minutes old, from 14:07 BRT. The BTC bot may not be reachable. Do not use them to decide anything.", and that bot's tile lines are dimmed, never hidden;
+- a summary with no `as_of` reads "Time unknown: the BTC bot did not say when these figures are from." and counts as old;
+- a bot that is not answering: "The BTC bot is not answering: <reason>. Its figures are not shown."; the other bots' lines stay as they are.
+The age is counted to the last poll (`useMonitor`'s `polledAt`), so it keeps growing while a bot is silent.
+`lib/monitor.js`'s own `STALE_AFTER_SEC` (5 s, the header's STALE chip) is a different limit: a late poll, not an old figure.
 **3.
 P&L chart** (`components/OverviewPnl.jsx`, not a folding panel) has two switches:
 - **Coin | USD**: Coin is the default, one small chart per bot; USD is one chart for all bots.
@@ -204,19 +213,18 @@ Each chart's header reads "now … · realised …".
 One band per bot** (`components/BotDashboard.jsx`, `aria-label` "<coin> dashboard").
 - The header has the coin, spot, regime chip, trend chip with its ⓘ, "GEX n s ago" and DVOL.
   The margin bar "x % of limit" is on the right.
-- The **price chart** (`components/BandChart.jsx`, an SVG, helpers in `lib/band.js`) is on the left, about 60 % wide and stacked above the list on a phone.
-  - It draws 60 daily candles: up green, down neutral grey (`#64748b`), so red always means a loss.
-  - The y-range covers the candles and every sold strike.
-  - The corridor between the lowest and the highest sold strike is shaded (green 6 %).
-  - It draws the flip with its shed band, SMA9 and SMA21 (dashed, action colour).
-  - It draws the swing high/low walls (`sma.swing_high`/`swing_low`, labelled with their dates, in the y-range).
-  - It draws the dashed sold strikes from `/api/strangles/payoff`.
-    Each is labelled on the right edge ("put 74,000 · 25 d", days left), with the labels nudged apart so they never overlap.
-  - It has a spot label.
-  - The pills are SMA9 · SMA21 · Swing walls · Flip band · Sold strikes (`aria-pressed`, all on).
-    SMA21 and the swing walls came back at the product owner's request (#415).
+- The **price chart** (`components/PriceChart.jsx`, TradingView's Lightweight Charts on a canvas, helpers in `lib/priceChart.js`) takes the band's whole width, above the strangle rows (the product owner, 2026-12-11: bigger, less crowded).
+  The phone overview shows the same component.
+  - It draws daily candles: up green, down neutral grey (`#64748b`), so red always means a loss.
+    A year of completed days comes from `GET /api/chart` (read when the chart opens and every 5 minutes), the mainnet perpetual's (the breakout signal's market), which wins a day both have; `/api/status` adds today's live candle and any day the chart has not read yet.
+  - It opens on the last 3 months; 1M · 3M · 6M · 1Y · All pick a range, *Reset view* goes back to it, *Expand* fills the window (Esc or *Close* ends it).
+  - The wheel or a pinch zooms, a drag pans the days, a drag on the price axis stretches it up or down, a double-click on an axis fits it again, as on TradingView.
+  - Days run along the bottom, prices on the right, with a faint grid and a crosshair; the corner reads the candle under it (open, high, low, close) or, at rest, the last day and the spot.
+  - SMA9 is solid green (`#4ade80`, lighter than the up candles), SMA21 solid yellow (`#facc15`).
+  - The swing walls, the flip and its shed band, the median flip (bias only) and the sold strikes ("put 74,000 · 25 d") are price lines named on the price axis, never over the candles.
+  - The pills are SMA9 · SMA21 · Swing walls (options) · Flip ± shed band · Median flip (bias) · Sold strikes · Breakout levels (hedge) · Hedge position · Signals (`aria-pressed`, all on); a pill shows only when its layer has something to draw.
 
-On the right is one **strangle row** per strangle (`components/StrangleRow.jsx`, a button).
+Under the chart is one **strangle row** per strangle (`components/StrangleRow.jsx`, a button).
 - It shows the slot, expiry, days left, and P&L in coin with ≈ USD below.
 - It has a range bar: the break-even corridor, a purple put tick, a blue call tick, the spot dot, and a hatched amber stub on a side with no leg.
 - It says "spot x % from a break-even" ("past" outside it, red).
@@ -229,6 +237,8 @@ Under the rows, **why it is not trading** (`components/IdleNote.jsx`, #781), fro
 - Blocked reads "Not opening new positions." in amber, text-base semibold like the holdings line; otherwise "Waiting.".
 - A one-click *Why?* (44 px) opens the journal line's own sentence, its numbers and its time; *All actions, explained →* opens Activity.
 - The phone overview's *What it holds* card and the investor summary show the same note; `__tests__/idle-words.test.jsx` fails on a Go skip reason without a sentence.
+- Each sentence a bot can show while idle says the pause is on purpose, and none says "error", implies a loss or states a return (#975; `NOT_ON_PURPOSE` in `lib/idleWords.js` lists the exceptions, each with its reason).
+- The first-screen guards render the demo's `frozen` scenario idle for each reason `/api/summary` can give (`test/idleScenarios.js`, read from `internal/api/idle.go`): the four answers still hold, the note beside them ("The four answers on the demo scenarios" in `testing.md`).
 - The header's held-back line (frozen, held legs) is unchanged; this line answers the positions question in place.
 **5. Since you last looked** (`components/SinceLastVisit.jsx`, helpers in `lib/sincevisit.js`, #618), under the four answers (`overview-four-answers.test.jsx` pins the order).
 - The last visit is a time kept only in this browser (`localStorage`, `monitor.lastVisit.<bot>`, with that moment's worst case and header warnings; `hooks/useLastVisit.js`).
@@ -250,6 +260,18 @@ Under the rows, **why it is not trading** (`components/IdleNote.jsx`, #781), fro
 **6.** A "Details (pro) →" link to `/details` (#405: the detail panels are that page now), then the footer.
 Analytics: `overview_unit_toggle` (`unit`) and `overview_layer_toggle` (`layer`)
 
+### Balance in coin (#1082)
+
+The overview's answer to "is my account growing in coins?" (prototype "Overview — account balance in coin" approved on #1082): `components/BalanceBand.jsx` under the status line, one `components/BalanceCard.jsx` per bot (2 columns from `xl`), and the same card, compact, first in the phone overview's figures.
+Each card reads its bot's `/api/balance` every `BALANCE_POLL_MS` (`hooks/useBotBalance.js`, through `pollWhileVisible`); the model is `lib/balance.js` `balanceCard`.
+- The balance now, large, in the settlement currency with fixed decimals (BTC 4, ETH 3, USDC 2; `digitsOf`), then "≈ $… at $… · the dollar value moves with the price"; a SOL or XRP card shows USDC and says it grows in USDC, not in its coin.
+- Four chips: *Today*, *Last 7 days*, *This month*, *Since <first balance>*, each signed in the unit with ▲/▼ and its %; a change that rounds to 0 is plain.
+  A chip names a deposit or withdrawal it left out ("+0.2000 BTC deposited, not counted") and a period the history does not cover ("since 2026-12-02, when the history starts").
+- The line since the first balance (one point per UTC day, the start as a dashed line, month starts marked) and the coins gained per month (the last 6; a loss hangs under the zero line, a month not over is paler and starred).
+- *Cash in the account*, *Open positions at market* and *Still to collect if the options held expire worthless* (the premium left in the short options; "nothing held" without one).
+- *How is this counted?* (`details`, `min-h-11`) explains the three in plain words and lists the transfers.
+States: loading (a skeleton), not answering ("The balance could not be read: …", amber), no balance yet (the bot's reason), stale past `STALE_AFTER_SEC` (an amber line first, "Balance from 25 minutes ago (…)", the figures dimmed), transfers unreadable (an amber line: the changes may include them).
+
 ### Overview dashboard (first block, one section per bot; #394 — superseded by #404 above: the tiles moved to the top row, the strangle cards became rows, the regime chart became the band's price chart)
 
 charts first, few words (`components/BotDashboard.jsx`, helpers in `lib/regime.js`).
@@ -264,18 +286,17 @@ Per bot, top to bottom, **the header line** has:
 
 The warning chips stay in the page header.
 
-**The regime chart** (`components/RegimeChart.jsx`, Recharts) draws:
-- Daily candles from `sma.candles`: the last 60 UTC days and today's live one.
-  A falling day is hollow, not colour alone.
-- **SMA9** and **SMA21** as lines.
-  Each is the day's mean of the 9/21 completed closes before it, so today's equal the bot's.
-- The last confirmed **swing high and swing low** as horizontal walls labelled with their day.
-- The **GEX flip** as a line, with its **shed band** flip × (1 ± `flip_buffer_pct`) shaded.
-- The **median flip** of the bias window (dashed, `median_flip`, only under `gex_direction: bias`).
-- The held strikes as faint lines labelled "floor"/"ceiling" with their DTE slot (`/api/positions`).
-- A marker at the last price.
+**The price chart** on this dashboard was the Recharts regime chart (#394); since 2026-12-11 it is `components/PriceChart.jsx`, described under the bot band above. Besides the lines there:
 
-Every line kind toggles from the legend (`aria-pressed`, 44 px, wraps on a phone).
+- The **breakout hedge** (#1036, `lib/breakout.js` `breakoutView` over `/api/hedge`), only while the hedge is on with `method: "breakout"`, in three layers:
+  - *Breakout levels*: the active swing high and low of the breakout rules (`breakout.resistance` / `support`), teal dashed, named "breakout high/low (hedge)" (never the walls' slate); the walls' lines end "(options)": closes, newest pivot broken or not, against the hedge's highs/lows, newest unbroken.
+  - *Hedge position*: the bot's own perpetual — its entry at the perpetual's average price (`perp_avg_price`, the same as Futures positions), its own stop, the swing stop (ETH) or the emergency flip (BTC), orange — and a small white square on each day the bot traded the perpetual ("Bot sold 11.6k", from `/api/chart`'s `hedge_trades`, the journal's fills netted per day).
+  - *Signals*: the breakout signals as bright arrows (size 1.6), Long ▲ under the candle, Short ▼ over it, Stop and Exit as dots; an arrow names its starting stop (`signals[].stop`: BTC's emergency flip, ETH's capped swing stop, "Short · stop 94.7k") and draws it as a light dotted line over its first 4 candles, cut before the next signal and kept out of the price scale's fit (`stopSegments`).
+  A signal and the bot's trade can be days apart: a late join trades when the bot starts or switches, and keeps its own stop.
+  `components/BreakoutNote.jsx` under the chart gives the side and the close that would flip it, with its distance from spot.
+  The bot stale, `breakout_read_at` older than an hour, or no candles → the note says why and no line or marker is drawn; the delta method or the hedge off → nothing.
+
+Every layer toggles from its pill (`aria-pressed`, 44 px, wraps on a phone).
 The chart's `aria-label` (and a `figcaption`) is its text alternative.
 It gives regime, trend and reason, spot vs the flip and its band, spot vs SMA9 / SMA21, and the swings.
 No candles → "Candles unknown: …", never a flat chart.
@@ -308,12 +329,13 @@ The holder's four answers come from `/api/summary` (`components/InvestorSummary.
   The API's model label sits beside it in the same type size.
 - The **last action** in the journal's plain words, with its time, size, instrument and, for a close, its net result.
 Losses and gains share size and weight; only the colour and the sign differ.
-Empty states: nothing held, no closes yet (says what appears and when), no trade yet; a failed `/api/summary` or a bot that stopped answering → "Summary unavailable: …", no numbers.
+Empty states: nothing held, no closes yet (says what appears and when), no trade yet; a failed `/api/summary` or a bot that stopped answering → "Summary unavailable: …. The BTC bot is not answering.", no numbers.
+Under the four answers, "as of 14:32 BRT" (#961, `components/DataAge.jsx`); past 10 minutes, or with no `as_of`, the warning of the overview's tiles takes its place above the answers and the answers are dimmed, still shown.
 Everything below is the detail on demand
 
 ### Phone overview (under 640 px only; #320)
 
-`components/PhoneOverview.jsx`, helpers in `lib/overview.js`: **one bot at a time** (`?bot=<name>`, the first bot without it) instead of the header, dashboards and panels; under the headline, that bot's **regime chart** (#394, the same `components/RegimeChart.jsx`, scaled to the screen, its legend wrapping).
+`components/PhoneOverview.jsx`, helpers in `lib/overview.js`: **one bot at a time** (`?bot=<name>`, the first bot without it) instead of the header, dashboards and panels; under the headline, that bot's **price chart** (the same `components/PriceChart.jsx`, at the screen's width, its pills wrapping).
 Compact header: "optionsBot", the TESTNET / LIVE chip, a **BTC | ETH** switch (`aria-pressed`, 44 px; it rewrites `?bot=`), a menu (Income, month by month · Worst case right now · **Details (pro)**, a link to `/details?bot=<name>`, #405) and the header's warnings as text badges (HALTED, OFFLINE / STALE, LOOP STALLED, IM over limit).
 **Headline (h1)**: "This month: <±coin> after fees" (or "not yet: no close this month"), under it "About <±USD> · 1–19 Oct · running normally" (or the warning in words).
 There are four stacked cards:
@@ -331,6 +353,8 @@ There are four stacked cards:
 - **Last action · HH:MM** shows the plain-words sentence, the coin's move since (from `last_action.spot`) and a close's result in coin.
   A hedge trade (#794, `kind: "hedge"`) adds "sold/bought <USD> of the perpetual" and, for a hedge close, its result.
   "All actions, explained" opens the Activity page, `/activity?bot=<name>`, #385.
+Under the cards, "as of 14:32 BRT" (#961); past 10 minutes, or with no `as_of`, the same warning as the overview's tiles sits above the headline and the headline and cards are dimmed, still shown.
+A bot that is not answering reads "Summary unavailable: …. The BTC bot is not answering.".
 Footer: "From the bot's journal, after fees.
 Worst case is an estimate.
 Not investment advice." The desktop (640 px and up) is unchanged and shows every bot
@@ -485,7 +509,8 @@ Header: **← Overview** back link, the bot, its TESTNET / LIVE badge.
 - **No row says how often such a day happens**, because a normal model understates crypto's tails and there is no measured figure.
 **What the bot does on a bad day** (the stop multiple from `stop_loss_multiple`: "twice" for 2) and **What this estimate can't promise**, side by side from `md`, stacked on a phone; **How it's worked out** folded (`<details>`).
 A loss carries a "▼ loss" mark beside its colour; gains and losses share size and weight.
-Nothing held, DVOL or spot unknown, or an older bot without `scenarios` → the reason in words, no table and no zeros; loading → "Not yet"; a failed poll keeps the last figures under "Not updating: …".
+Nothing held, DVOL or spot unknown, or an older bot without `scenarios` → the reason in words, no table and no zeros; loading → "Not yet"; a failed poll keeps the last figures under "Not updating: …. The BTC bot is not answering.".
+The headline's "Estimated at HH:MM" is the figures' time; past 10 minutes since `as_of` (counted to the last poll, `useBotSummary`'s `polledAt`), or with no `as_of`, the overview's warning sits above the report and the report is dimmed, still shown (#961).
 No `?bot=` → links to each bot's page.
 Any signed-in role
 
@@ -518,6 +543,9 @@ The header's warnings (STALE, OFFLINE, LOOP STALLED, HALTED, IM over limit) are 
 `/income?bot=<name>` (#319, prototype screen 3 of E3; `app/income/page.jsx`, `components/IncomePage.jsx`, helpers in `lib/income.js`, data from `/api/income` refreshed every minute by `hooks/useIncome.js`), reached from the investor summary's "Income, month by month →" link.
 Header: "← Overview", "Income · <coin>", the TESTNET / LIVE badge and a **<coin> | USD** toggle (`aria-pressed`, remembered per browser under `income.unit`).
 Four tiles: **Last 6 months, after fees** (with "% more <coin> than holding", or why it is unknown), **Average month** ("n months up, m down"), **Worst month** (with the coin's recorded move that month, omitted when not recorded) and **Worst week** (dates and % of the account; in coin in both units: the P&L history is in coin).
+The card "Each month, the bot beside holding the coin" (#923, `components/IncomeVsHold.jsx`, pure `holdComparisonRows`), in the coin and USD views: newest first, **Bot, net of fees** and **Holding the coin**, both a signed % of the month's own start balance (`/api/income`'s `start.months` `result_pct` and `hold_pct`, no new field); percentages only, no amounts.
+It says "Testnet: past months, realised on a practice account." (or "realised on this account" when live) and that past results say nothing about later months.
+A month holding won has the same size and weight as one the bot won; a loss month is tinted and labelled "· loss"; a missing % says "not enough data" ("no closes" for the bot in a month it closed nothing), never 0.
 The card "Each month, where the money came from": newest first — month ("(so far)" for the current one), paid to you, paid to buy back and exchange fees (negative), result, holding alone; a loss month is tinted and labelled "· loss"; a month without closes says "no closes"; holding alone is 0 in coin, the USD change in USD, "unknown: <reason>" when not recorded.
 Then "How the income works" and the footnotes (UTC months, closes only, testnet is practice, not investment advice).
 The worst week's % is left out, with the reason, when the week began before the first recorded balance (#629: stable's 8–15 Oct was divided by the 28 Oct balance).

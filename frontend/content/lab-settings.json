@@ -494,6 +494,156 @@
           "rule": "must be below every slot's days to expiry: the lowest is 30"
         }
       }
+    },
+    "SOL": {
+      "file": "config_sol.yaml",
+      "current": {
+        "backtest.commission_per_contract": 0.0003,
+        "backtest.fill_model": "mid",
+        "backtest.limit_fill_rule": "next_tick",
+        "backtest.margin_call_liquidation": true,
+        "backtest.slippage_pct": 0.001,
+        "delta_drift_threshold": 0.1,
+        "delta_exit_threshold": 0.3,
+        "dte_delta_matrix[].deltas[]": [
+          0.16,
+          0.16
+        ],
+        "dte_delta_matrix[].dte": [
+          30,
+          50
+        ],
+        "gamma_flip_buffer_sd": 1.5,
+        "gex_direction": "sma",
+        "iv_margin_bands[].max_im_pct": [
+          50,
+          35,
+          20
+        ],
+        "iv_margin_bands[].min_iv_pct": [
+          70,
+          30,
+          0
+        ],
+        "max_leg_size_multiple": 2,
+        "max_mm_pct": 35,
+        "min_premium": 0.07,
+        "repair_cooldown_hours": 72,
+        "roi_take_profit": 0.5,
+        "rollout_dte": 15,
+        "stop_loss_multiplier": 2,
+        "strategy_id": "",
+        "underlying": "SOL"
+      },
+      "above": {
+        "delta_exit_threshold": {
+          "value": 0.16,
+          "inclusive": false,
+          "rule": "must be above every entry delta: the highest is 0.16"
+        },
+        "dte_delta_matrix[].deltas[]": {
+          "value": 0.133333333,
+          "inclusive": true,
+          "rule": "must keep delta_drift_threshold (0.1) at most 75 % of it, so at least 0.1333"
+        },
+        "dte_delta_matrix[].dte": {
+          "value": 15,
+          "inclusive": false,
+          "rule": "must be above rollout_dte (15), or a new strangle would be rolled at once"
+        }
+      },
+      "below": {
+        "delta_drift_threshold": {
+          "value": 0.12,
+          "inclusive": true,
+          "rule": "must be at most 75 % of every entry delta: the lowest is 0.16, so at most 0.12"
+        },
+        "dte_delta_matrix[].deltas[]": {
+          "value": 0.3,
+          "inclusive": false,
+          "rule": "must be below delta_exit_threshold (0.3), or a new leg would be exited at once"
+        },
+        "rollout_dte": {
+          "value": 30,
+          "inclusive": false,
+          "rule": "must be below every slot's days to expiry: the lowest is 30"
+        }
+      }
+    },
+    "XRP": {
+      "file": "config_xrp.yaml",
+      "current": {
+        "backtest.commission_per_contract": 0.0003,
+        "backtest.fill_model": "mid",
+        "backtest.limit_fill_rule": "next_tick",
+        "backtest.margin_call_liquidation": true,
+        "backtest.slippage_pct": 0.001,
+        "delta_drift_threshold": 0.1,
+        "delta_exit_threshold": 0.3,
+        "dte_delta_matrix[].deltas[]": [
+          0.16,
+          0.16
+        ],
+        "dte_delta_matrix[].dte": [
+          30,
+          50
+        ],
+        "gamma_flip_buffer_sd": 1.5,
+        "gex_direction": "sma",
+        "iv_margin_bands[].max_im_pct": [
+          50,
+          35,
+          20
+        ],
+        "iv_margin_bands[].min_iv_pct": [
+          70,
+          30,
+          0
+        ],
+        "max_leg_size_multiple": 2,
+        "max_mm_pct": 35,
+        "min_premium": 0.001,
+        "repair_cooldown_hours": 72,
+        "roi_take_profit": 0.5,
+        "rollout_dte": 15,
+        "stop_loss_multiplier": 2,
+        "strategy_id": "",
+        "underlying": "XRP"
+      },
+      "above": {
+        "delta_exit_threshold": {
+          "value": 0.16,
+          "inclusive": false,
+          "rule": "must be above every entry delta: the highest is 0.16"
+        },
+        "dte_delta_matrix[].deltas[]": {
+          "value": 0.133333333,
+          "inclusive": true,
+          "rule": "must keep delta_drift_threshold (0.1) at most 75 % of it, so at least 0.1333"
+        },
+        "dte_delta_matrix[].dte": {
+          "value": 15,
+          "inclusive": false,
+          "rule": "must be above rollout_dte (15), or a new strangle would be rolled at once"
+        }
+      },
+      "below": {
+        "delta_drift_threshold": {
+          "value": 0.12,
+          "inclusive": true,
+          "rule": "must be at most 75 % of every entry delta: the lowest is 0.16, so at most 0.12"
+        },
+        "dte_delta_matrix[].deltas[]": {
+          "value": 0.3,
+          "inclusive": false,
+          "rule": "must be below delta_exit_threshold (0.3), or a new leg would be exited at once"
+        },
+        "rollout_dte": {
+          "value": 30,
+          "inclusive": false,
+          "rule": "must be below every slot's days to expiry: the lowest is 30"
+        }
+      }
     }
   }
 }

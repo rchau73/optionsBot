@@ -25,7 +25,9 @@ import (
 // realised over the days after it (perf.Summarize over the P&L history, the
 // journal's close fees), and the gap in percentage points. The day the change
 // reached the bot is given by a person (-live-from) and may be kept in
-// applied/<run id>.live. Percentages and counts only: no setting value,
+// applied/<run id>.live, or read from the journal's config_loaded lines
+// (#1050, lablive.go); a change the journal shows reverted ends the window
+// then. Percentages and counts only: no setting value,
 // amount, name or account detail. Read-only, except the .live file the
 // person asks for; nothing here writes a config, edits a record or calls a
 // bot or the exchange.
@@ -63,6 +65,7 @@ type LabFollowInput struct {
 	Trades       []orders.Trade  // the journal's opens and closes
 	Equity       float64         // coin, the basis of the realised percentages (≤ 0: unknown)
 	EquitySource string          // where Equity came from, never the amount
+	EndedAt      time.Time       // when the journal shows the change reverted (#1050, LabRevertAt); zero = not reverted
 }
 
 // LabFollowSetting is one changed setting, without its values.
@@ -94,7 +97,8 @@ type LabFollow struct {
 	LiveFrom     string             `json:"live_from"` // YYYY-MM-DD
 	Days         int                `json:"days"`
 	From         time.Time          `json:"from"`
-	To           time.Time          `json:"to"` // excluded
+	To           time.Time          `json:"to"`                 // excluded
+	EndedOn      string             `json:"ended_on,omitempty"` // YYYY-MM-DD: the change was reverted, the window ends then (#1050)
 	DaysPassed   int                `json:"days_passed"`
 	State        string             `json:"state"`
 	StateText    string             `json:"state_text"`
@@ -153,6 +157,13 @@ func BuildLabFollow(in LabFollowInput) LabFollow {
 		EquitySource: in.EquitySource, EquityKnown: in.Equity > 0, Figures: []LabFollowFigure{}, Flags: []string{}, NotEvidence: LabFollowNotEvidence}
 	for _, c := range in.Record.Changes {
 		f.Settings = append(f.Settings, LabFollowSetting{Key: c.Key, Title: c.Title})
+	}
+	if !in.EndedAt.IsZero() && in.EndedAt.Before(f.To) && !in.EndedAt.Before(from) {
+		// Reverted inside the window (#1050): it ends then, and the backtest
+		// is scaled to the days the change ran.
+		f.To, f.EndedOn = in.EndedAt.UTC(), dayText(in.EndedAt)
+		days = max(1, int(math.Ceil(f.To.Sub(from).Hours()/24)))
+		f.Days = days
 	}
 	if passed := in.Now.Sub(from); passed > 0 {
 		f.DaysPassed = int(passed / (24 * time.Hour))
@@ -283,8 +294,13 @@ func LabFollowMarkdown(f LabFollow) string {
 		keys[i] = fmt.Sprintf("`%s` (%s)", s.Key, dashed(s.Title))
 	}
 	fmt.Fprintf(&b, "%s (%s). Settings changed: %s.\n\n", f.Underlying, f.Config, strings.Join(keys, ", "))
-	fmt.Fprintf(&b, "Live from %s; window %s – %s UTC (%d days).\n\n", f.LiveFrom, f.From.Format("2006-01-02"),
-		f.To.AddDate(0, 0, -1).Format("2006-01-02"), f.Days)
+	if f.EndedOn != "" {
+		fmt.Fprintf(&b, "Live from %s; window %s – %s UTC (%d days): the change was reverted on %s, so the window ends then.\n\n",
+			f.LiveFrom, f.From.Format("2006-01-02"), f.To.Format("2006-01-02 15:04"), f.Days, f.EndedOn)
+	} else {
+		fmt.Fprintf(&b, "Live from %s; window %s – %s UTC (%d days).\n\n", f.LiveFrom, f.From.Format("2006-01-02"),
+			f.To.AddDate(0, 0, -1).Format("2006-01-02"), f.Days)
+	}
 	fmt.Fprintf(&b, "State: %s.\n\n", f.StateText)
 	b.WriteString("| Figure (% of equity) | Backtested, not a forecast | Realised, one short window | Gap (points) |\n|---|---|---|---|\n")
 	for _, fig := range f.Figures {
@@ -322,8 +338,17 @@ const LabNoFollowUps = "no recorded change has a live-from day on file"
 // LabFollowSectionMarkdown is the "Lab follow-up" section: each follow-up,
 // then the records that could not be followed with their reason.
 func LabFollowSectionMarkdown(fs []LabFollow, refused map[string]string) string {
+	return LabFollowSectionWithLive(fs, refused, nil)
+}
+
+// LabFollowSectionWithLive is the section with, first, the live days read
+// from the journals (#1050, DetectLabLive).
+func LabFollowSectionWithLive(fs []LabFollow, refused map[string]string, lives []LabLive) string {
 	var b strings.Builder
 	b.WriteString("## Lab follow-up\n\n")
+	if live := LabLiveMarkdown(lives); live != "" {
+		b.WriteString(live + "\n")
+	}
 	if len(fs) == 0 && len(refused) == 0 {
 		b.WriteString(LabNoFollowUps + ".\n")
 		return b.String()
@@ -404,6 +429,11 @@ func ReadLabFollow(o LabFollowOptions, id string, liveFrom time.Time, days int, 
 	}
 	if rp, err := orders.ReplayFile(p.Journal, 0); err == nil {
 		in.Trades = rp.Trades
+	}
+	if recs, _, err := evidence.ReadConfigRecords(p.Journal); err == nil {
+		if at, ok := LabRevertAt(rec, recs, liveFrom); ok {
+			in.EndedAt = at
+		}
 	}
 	if pts, _, err := idlemargin.ReadHistoryFile(p.History); err == nil {
 		in.Points = pts

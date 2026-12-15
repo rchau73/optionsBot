@@ -267,7 +267,7 @@ const deribitPriceTooLowCode = 10005
 // market-data and entry traffic.
 func submitPriority(reason string) int {
 	switch reason {
-	case TriggerStopLoss200Pct, TriggerKillSwitch, TriggerGammaClose, TriggerFuturesHedgeClose:
+	case TriggerStopLoss200Pct, TriggerKillSwitch, TriggerGammaClose, TriggerFuturesHedgeClose, TriggerHedgeOnly:
 		return gateway.PriorityHigh
 	default:
 		return gateway.PriorityLow

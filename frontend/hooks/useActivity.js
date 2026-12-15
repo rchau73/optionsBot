@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchBotEvents, fetchBotTrades } from "@/lib/api/bots";
+import { pollWhileVisible } from "@/lib/poll";
 import { mergeTrades } from "@/lib/trades";
 
 const REFRESH_MS = 30_000; // a holder's page: the bot acts every few minutes at most
@@ -20,7 +21,6 @@ export function useActivity(bot) {
 
   useEffect(() => {
     if (!bot) return undefined;
-    let timer;
     let trades = [];
     const controller = new AbortController();
     const load = async () => {
@@ -39,12 +39,11 @@ export function useActivity(bot) {
       } catch (e) {
         if (!controller.signal.aborted) setState((s) => (s.bot === bot ? { ...s, error: e.message } : { bot, events: [], trades: [], error: e.message }));
       }
-      if (!controller.signal.aborted) timer = setTimeout(load, REFRESH_MS);
     };
-    load();
+    const stop = pollWhileVisible(load, REFRESH_MS);
     return () => {
       controller.abort();
-      clearTimeout(timer);
+      stop();
     };
   }, [bot]);
 

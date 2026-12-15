@@ -22,6 +22,7 @@ import { AI_NOTICE, DONT_KNOW, FALLBACK_REPLY, REFUSAL } from "./phrases";
 import { REQUEST_ANSWERED, REQUEST_DRAFT, REQUEST_NONE, checkRequest, emptyChecklist, looksLikeReport } from "./request";
 import { HelpIndex, noAnswer } from "./search";
 import { DRAFT_TEXT, NEEDS_INFO_TEXT } from "@/lib/assistantRequests";
+import { CHAIN_IV_SOURCE, DVOL_SOURCE, settlementUnit, volSourceOf } from "@/lib/details";
 import { formatAge, formatCoin, formatDateTime, formatPct, formatPrice } from "@/lib/format";
 import { L10_ANALYSIS_GATE_OPEN } from "@/lib/lab";
 import { plainFreeze } from "@/lib/overview";
@@ -81,16 +82,46 @@ const fig = (v, f) => (isNum(v) ? f(v) : UNKNOWN);
 const grouped = (digits) => (v) => v.toLocaleString("en-US", { maximumFractionDigits: digits });
 
 /**
+ * A price in an assistant passage (spot, strike, flip, stop level, exit line;
+ * #1027), its decimals by its size so an XRP strike of 2.2 never reads "2":
+ * 1,000 and above none ("84,498"), from 10 up to 2 ("187.25"), under 10 up
+ * to 4 ("2.1834").
+ */
+export function assistantPrice(v) {
+  const a = Math.abs(v);
+  if (a >= 1000) return grouped(0)(v);
+  return grouped(a >= 10 ? 2 : 4)(v);
+}
+
+// The volatility reading's name lives in lib/details.js beside settlementUnit
+// (worstCaseNow.js reads it too); re-exported for the assistant's callers.
+export { CHAIN_IV_SOURCE, DVOL_SOURCE, volSourceOf };
+
+/** "XRP" for "XRP_USDC-27DEC26-2d2-C" or "BTC-27NOV26-75000-P"; "" for no name. */
+function coinOfInstrument(name) {
+  return typeof name === "string" ? name.split(/[-_]/)[0] : "";
+}
+
+/**
+ * The volatility name of a journal fact (#1027), derived as the bot does:
+ * from its instrument's coin, else the bot's name (a skip has no instrument).
+ */
+function journalVolSource(bot, instrument) {
+  return volSourceOf(coinOfInstrument(instrument) || coinOfInstrument(bot));
+}
+
+/**
  * "Market recorded at 21 Oct 14:30 UTC: spot 84,498, DVOL 37.2, IV percentile
  * 15 %, regime POSITIVE/PINNING." — the market a fill or a close's journal
  * line holds (/api/journal item.market, #427), as words; "" without one.
+ * vol names the volatility reading (DVOL, or chain ATM IV 30d for SOL/XRP).
  */
-function recordedMarket(e) {
+function recordedMarket(e, vol) {
   const m = e.market;
   if (!m) return "";
   const regime = m.gex_regime || UNKNOWN;
   return (
-    `Market recorded at ${shortTime(e.at)} UTC: spot ${fig(m.spot, grouped(0))}, DVOL ${fig(m.dvol, grouped(1))}, ` +
+    `Market recorded at ${shortTime(e.at)} UTC: spot ${fig(m.spot, assistantPrice)}, ${vol} ${fig(m.dvol, grouped(1))}, ` +
     `IV percentile ${fig(m.iv_percentile, grouped(1))} %, regime ${regime}.`
   );
 }
@@ -110,8 +141,8 @@ export function journalPassages(bot, items, held = []) {
     .filter((e) => e && typeof e.plain === "string" && e.plain && e.seq != null)
     .map((e) => {
       const said = e.count > 1 ? `×${e.count}, ${shortTime(e.first)} → ${shortTime(e.last)}: ${e.plain}` : e.plain;
-      const market = recordedMarket(e);
       const instrument = typeof e.instrument === "string" ? e.instrument : "";
+      const market = recordedMarket(e, journalVolSource(bot, instrument));
       // The instrument by name (#534): an answer naming it is grounded in the passage it cites.
       const text = [said, instrument ? `Instrument ${instrument}.` : "", market].filter(Boolean).join(" ");
       return {
@@ -162,14 +193,16 @@ function marketPassage(bot, status) {
   const trend = status.trend ? `${status.trend}${status.direction ? ` (from ${status.direction})` : ""}` : UNKNOWN;
   const band = fig(status.flip_buffer_pct, (v) => (v > 0 ? `±${grouped(2)(v)} % of spot` : UNKNOWN));
   const frozen = policy?.frozen ? ` New risk is frozen: ${policy.freeze_reason || UNKNOWN}.` : "";
+  // The route's own name (#1027), else derived as the bot does (an older bot).
+  const vol = status.vol_source || volSourceOf(status.underlying || coinOfInstrument(bot));
   return {
     id: `live:${bot}/market`,
     source: `live:${bot}`,
     title: `${bot} market now${status.as_of ? ` at ${status.as_of}` : ""}`,
     text:
-      `Market now (${status.as_of ? `${shortTime(status.as_of)} UTC` : "time unknown"}): spot ${fig(m.spot, grouped(0))}, ` +
-      `DVOL ${fig(m.dvol, grouped(1))}, IV percentile ${fig(m.iv_percentile, grouped(1))} %, ` +
-      `gamma regime ${m.gex_regime || UNKNOWN} (${confirmed}), trend ${trend}, gamma flip ${fig(m.gamma_flip, grouped(0))}, ` +
+      `Market now (${status.as_of ? `${shortTime(status.as_of)} UTC` : "time unknown"}): spot ${fig(m.spot, assistantPrice)}, ` +
+      `${vol} ${fig(m.dvol, grouped(1))}, IV percentile ${fig(m.iv_percentile, grouped(1))} %, ` +
+      `gamma regime ${m.gex_regime || UNKNOWN} (${confirmed}), trend ${trend}, gamma flip ${fig(m.gamma_flip, assistantPrice)}, ` +
       `shed band ${band} around the flip. IM ${fig(risk.im_pct, grouped(1))} % of margin balance, ` +
       `limit ${fig(policy?.limit_im_pct, grouped(1))} %.${frozen}`,
     live: true,
@@ -191,19 +224,19 @@ function legPassage(bot, strangle, leg, chart, holds, unit) {
     source: `live:${bot}`,
     title: `${bot} open leg ${leg.instrument}`,
     text:
-      `${leg.instrument}: ${side} ${type}, strike ${fig(leg.strike, grouped(0))}, slot ${slot}, expiry ${day(leg.expiry)}, ` +
+      `${leg.instrument}: ${side} ${type}, strike ${fig(leg.strike, assistantPrice)}, slot ${slot}, expiry ${day(leg.expiry)}, ` +
       `${fig(leg.dte, (v) => v.toFixed(1))} days left. Qty ${fig(leg.qty, String)}, entry price ${fig(leg.entry_price, formatPrice)}, ` +
       `mark ${fig(leg.mark, formatPrice)}, P&L ${pnl}, ${roi} of its premium. ` +
       `Delta ${fig(leg.greeks?.delta, (v) => v.toFixed(2))}, ${otm}. ` +
-      `Stop-loss at mark ${fig(leg.stop_loss_mark, formatPrice)} (spot ${fig(drawn?.stop_level, grouped(0))} on the model); ` +
-      `delta-exit line at spot ${fig(drawn?.exit_line, grouped(0))}.${missing}`,
+      `Stop-loss at mark ${fig(leg.stop_loss_mark, formatPrice)} (spot ${fig(drawn?.stop_level, assistantPrice)} on the model); ` +
+      `delta-exit line at spot ${fig(drawn?.exit_line, assistantPrice)}.${missing}`,
     live: true,
   };
 }
 
 /**
  * The bot's live page data as citable passages (#427): "live:<bot>/market"
- * (spot, DVOL, IV percentile, gamma regime and its confirmation, trend, flip
+ * (spot, DVOL — chain ATM IV 30d for SOL and XRP, #1027 —, IV percentile, gamma regime and its confirmation, trend, flip
  * and shed band, IM against its limit) and one "live:<bot>/leg/<instrument>"
  * per open leg (side, strike, slot, expiry and days left, qty, entry price,
  * mark, P&L in coin and % of premium, delta, OTM %, the stop and the
@@ -215,7 +248,7 @@ function legPassage(bot, strangle, leg, chart, holds, unit) {
 export function livePassages(bot, { status = null, positions = null, payoff = null } = {}) {
   if (!status && !positions) return [];
   const out = status ? [marketPassage(bot, status)] : [];
-  const unit = status?.unit || status?.underlying || positions?.underlying || ""; // USDC for SOL/XRP (#837)
+  const unit = status?.unit || settlementUnit(status?.underlying || positions?.underlying || ""); // USDC for SOL/XRP (#837), also from an older bot (#1016)
   const charts = new Map((payoff?.strangles ?? []).map((s) => [s.strangle_id, s]));
   for (const st of positions?.strangles ?? []) {
     const chart = charts.get(st.id);
@@ -457,12 +490,15 @@ export function selectJournal(question, passages, { maxPassages = JOURNAL_PASSAG
   return picked.sort((a, b) => a.seq - b.seq);
 }
 
-/** "spot 67,000, DVOL 52.1, regime negative" — the market an explanation recorded, as words. */
-function marketWords(m) {
+/**
+ * "spot 67000, DVOL 52.1, regime negative" — the market an explanation
+ * recorded, as words; vol names the volatility reading (#1027).
+ */
+function marketWords(m, vol) {
   if (!m) return "";
   const parts = [
     ["spot", m.spot],
-    ["DVOL", m.dvol],
+    [vol, m.dvol],
     ["IV percentile", m.iv_percentile],
     ["GEX regime", m.gex_regime],
     ["gamma flip", m.gamma_flip],
@@ -505,7 +541,7 @@ function eventTime(iso) {
 export function explainPassages(bot, explanation) {
   const e = explanation?.event;
   if (!e || e.seq == null) return [];
-  const market = marketWords(explanation.market);
+  const market = marketWords(explanation.market, journalVolSource(bot, e.instrument));
   const text = [
     e.plain,
     typeof e.instrument === "string" && e.instrument ? `Instrument ${e.instrument}.` : "",
@@ -601,36 +637,47 @@ const PERF_WINDOWS = { "7d": "Last 7 days", "30d": "Last 30 days" };
 /** "−1.3%", "+2.0%": a % as the monitor signs it; "unknown" when it is not a number. */
 const signedPct = (v) => fig(v, (x) => formatSignedPct(x));
 
-/** Net P&L after fees, in coin and in USD at the window's last spot. */
+/** An amount in its unit: USDC in cents (as the monitor's formatMoney), a coin with 5 decimals. */
+const perfAmount = (v, unit) => formatCoin(v, unit, unit === "USDC" ? 2 : 5);
+
+/**
+ * Net P&L after fees, in coin and in USD at the window's last spot; a USDC
+ * bot's is already in dollars, so no conversion is added (#1016).
+ */
 function perfNet(p, unit) {
   if (!p.net_pnl_known) return "Net P&L after fees: unknown: no P&L history point in the window.";
+  if (unit === "USDC") return `Net P&L after fees: ${perfAmount(p.net_pnl, unit)}.`;
   const usd = isNum(p.net_pnl_usd) ? `${formatSignedUSD(p.net_pnl_usd)} at the window's last spot` : "USD unknown: no spot recorded in the window";
-  return `Net P&L after fees: ${formatCoin(p.net_pnl, unit, 5)} (${usd}).`;
+  return `Net P&L after fees: ${perfAmount(p.net_pnl, unit)} (${usd}).`;
 }
 
 /** Return on equity, or why it is unknown (the route's equity_reason). */
 function perfReturn(p, unit) {
   if (!p.equity_known || !isNum(p.return_pct)) return `Return on equity: unknown: ${p.equity_reason || "no equity recorded"}.`;
-  return `Return on equity: ${signedPct(p.return_pct)} (equity ${fig(p.equity, (v) => v.toFixed(5))} ${unit} at the start).`;
+  return `Return on equity: ${signedPct(p.return_pct)} (equity ${fig(p.equity, (v) => v.toFixed(unit === "USDC" ? 2 : 5))} ${unit} at the start).`;
 }
 
-/** The return of holding the coin over the same window, and the bot's against it. */
+/**
+ * The return of holding the coin over the same window, and the bot's against
+ * it. "0 % in coin" only for a coin bot: a USDC result is not counted in coins (#1016).
+ */
 function perfHold(p, unit) {
   if (!p.hold_known) return "Holding the coin over the same window: unknown: no spot recorded at the window's start and end.";
   const bot = isNum(p.return_usd_pct)
     ? ` The bot's return in USD: ${signedPct(p.return_usd_pct)}, ${fig(p.excess_return_pct, (v) => formatSignedPct(v).replace("%", " percentage points"))} against holding.`
     : ` The bot's return in USD: unknown: ${p.equity_reason || "no equity recorded"}.`;
-  return `Holding the coin over the same window: ${signedPct(p.hold_return_usd_pct)} in USD, ${formatPct(p.hold_return_coin_pct ?? 0)} in ${unit} (a held coin stays one coin).${bot}`;
+  const inCoin = unit === "USDC" ? "" : `, ${formatPct(p.hold_return_coin_pct ?? 0)} in ${unit} (a held coin stays one coin)`;
+  return `Holding the coin over the same window: ${signedPct(p.hold_return_usd_pct)} in USD${inCoin}.${bot}`;
 }
 
 /** Max drawdown and the worst week, each with its % of equity or why that is unknown. */
 function perfRisk(p, unit) {
   const ofEquity = (pct, note) => (isNum(pct) ? `${signedPct(pct)} of equity` : `% of equity unknown: ${note || p.equity_reason || "no equity recorded"}`);
   const dd = p.max_drawdown ?? {};
-  const drawdown = p.net_pnl_known ? `Max drawdown: ${fig(dd.coin, (v) => formatCoin(v, unit, 5))} (${ofEquity(dd.pct)}).` : "Max drawdown: unknown: no P&L history point in the window.";
+  const drawdown = p.net_pnl_known ? `Max drawdown: ${fig(dd.coin, (v) => perfAmount(v, unit))} (${ofEquity(dd.pct)}).` : "Max drawdown: unknown: no P&L history point in the window.";
   const ww = p.worst_week ?? {};
   const week = ww.known
-    ? `Worst week: ${day(ww.start)} to ${day(ww.end)}, ${fig(ww.coin, (v) => formatCoin(v, unit, 5))} (${ofEquity(ww.pct, ww.pct_note)}).`
+    ? `Worst week: ${day(ww.start)} to ${day(ww.end)}, ${fig(ww.coin, (v) => perfAmount(v, unit))} (${ofEquity(ww.pct, ww.pct_note)}).`
     : "Worst week: unknown: the window does not hold 7 days of P&L history yet.";
   return `${drawdown} ${week}`;
 }
@@ -641,6 +688,15 @@ function perfMissing(p) {
   const of = isNum(p.days) ? ` of ${p.days}` : "";
   if (!missing.length) return `Days with no P&L history: none${of}.`;
   return `Days with no P&L history: ${missing.length}${of} (${missing.join(", ")}), not filled in.`;
+}
+
+/**
+ * The unit of a bot's /api/performance amounts (#1016): the route's `unit`
+ * (the coin for BTC and ETH, USDC for SOL and XRP), else, for an older bot,
+ * the settlement unit of the bot's name in capitals.
+ */
+export function perfUnit(bot, perf7, perf30) {
+  return perf7?.unit || perf30?.unit || settlementUnit(String(bot ?? "").toUpperCase());
 }
 
 /** One window's /api/performance answer as a citable passage. */
@@ -666,9 +722,9 @@ function perfPassage(bot, range, p, unit) {
  * with no history. The route's own figures, signed and with their unit as
  * the monitor shows them, nothing recomputed; an unknown figure reads
  * "unknown" with the route's reason. A window not read (null) is left out.
- * unit: the coin, the bot's name in capitals unless given.
+ * unit: the amounts' unit, perfUnit's unless given.
  */
-export function perfPassages(bot, perf7, perf30, unit = String(bot ?? "").toUpperCase()) {
+export function perfPassages(bot, perf7, perf30, unit = perfUnit(bot, perf7, perf30)) {
   return [
     ["7d", perf7],
     ["30d", perf30],
@@ -728,6 +784,13 @@ function labWindows(w) {
   return parts.length ? `The proposed settings did better in ${parts.join(" and ")}.` : "";
 }
 
+/** The settings the fragility check did not cover, with the reason (#1017), or "" when none: never "no sharp change". */
+function labNotChecked(f) {
+  const list = Array.isArray(f?.not_checked) ? f.not_checked : [];
+  if (!list.length) return "";
+  return `Not checked for fragile spots, so unknown: ${list.map((n) => `${n.key} (${n.reason})`).join(", ")}.`;
+}
+
 /** One run of the list (lib/lab.js runRow) as a citable passage. */
 function labRunPassage(r, newest, analysisOpen) {
   const changed = (r.changed ?? []).map((d) => `${d.key} from ${labValue(d.base)} to ${labValue(d.proposed)}`);
@@ -740,6 +803,7 @@ function labRunPassage(r, newest, analysisOpen) {
     `Stress test: ${r.stress_ran ? "ran" : "did not run"}.`,
     labWindows(r.windows),
     isNum(r.cliffs) ? `Fragile spots found near the proposed values: ${r.cliffs}.` : "",
+    labNotChecked(r.fragility),
     "The worst week and the max drawdown are the risk beside each return.",
     analysisOpen ? "A written analysis may exist for this run; the assistant does not quote it." : "The written analysis is not available yet.",
   ];

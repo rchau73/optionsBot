@@ -120,11 +120,15 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
   - agent health (#755, pure `health`/`health_issues`): an agent with 4 runs or more whose failed % or limit % reached 25 % gets one `bug` `[E6] Agent health: <agent> <metric> <week>` in Triage
     (counts, run ids, the report's link; more than 3 crossings → one combined issue; dedup by title, open or closed); the Runs section names them, else "no agent crossed a threshold".
 - Weekly evidence (#244, docs/agents/evidence.md "Weekly evidence report"):
+  - the bots of an env are `env_lib.sh env_bots` (#1004, from `env_registry.py`): `btc eth`, plus `sol xrp` with `BOT_LINEAR=1`; `evidence.sh`, `backup_data.sh`, `recording_check.sh` and `evidence_week.py` use it, `EVIDENCE_BOTS`/`BACKUP_BOTS`/`RECORDING_BOTS` override it;
+    a SOL/XRP report's amounts are USDC (the JSON's `unit`), its stress `Not run` with the reason;
   - `evidence.sh` (from the tick, first tick of a Monday UTC, `data/agents/evidence/<week>.done`, retried once) runs `stress_inputs.sh` + `cmd/evidence` for each env × bot (mvp with stable's books)
     and posts `evidence_week.py`'s summary on the E2 epic — percentages only for an env whose `.env` is `DERIBIT_ENV=live`;
   - it also runs the direction trial's scorecard (`cmd/evidence -compare-direction`, #440: last week plus every week since 2026-W43 without one)
     and adds a "Direction trial" block (% and counts: replay net/drawdown/sheds, live sheds, live − replay, the brief's counters), naming the first week with a GEX shed on the comment's first line;
-  - `agent:needs-human` decision tickets (first shed, early stop, review due — each kind once ever, by title) go to Triage, never a config change.
+  - `agent:needs-human` decision tickets (first shed, early stop, review due — each kind once ever, by title) go to Triage, never a config change;
+  - the trial was decided 2026-11-29 (#574): after `TRIAL_LAST_WEEK` (2026-W48) no scorecard, block or ticket — one "Direction trial: decided" line (#1026, `evidence_week.py trial-open`);
+  - each report's settings changes (the journal's `config_loaded` lines, keys only) are one **Settings** line per env × bot (#1026).
 - Daily recording check (#716, docs/agents/evidence.md "Daily recording check"):
   - `recording_check.sh` (from the tick, first tick of a UTC day, `data/agents/recording/<yesterday>.done`, no Claude) runs `cmd/datacoverage -yesterday -json` for each env that records the market (`BOT_RECORD_MARKET`, stable) × bot;
   - a market recording under `evidence.ReplayFullCoveragePct` (90) of yesterday's hours or with a gap over `LongGapHours` (3) → one notify and one comment on the E2 epic (pure `recording_day.py`, hours and % only); all at the floor → silent;
@@ -132,7 +136,7 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
 - Lab runner on the tick (#876, docs/operations.md "Lab runner on the tick"):
   - `lab.sh` (from the tick, in the background; no Claude of its own; rules in pure `lab_queue.py`) works on the mvp clone's lab queue (`LAB_ENV`, `<clone>/data/compare/requests/`); no such folder → exits silently;
   - a queued request with the runner's lock (`.runner.lock`, under a day old) free → one `scripts/lab_runner.sh` pass from that clone (cmd/labrun's rules unchanged: one at a time, the analysis one call per done run, no key → a note);
-    the lock held → a "skipped" log line; nothing queued → nothing starts; each request it took is a line of `data/agents/lab/started.jsonl`, counted in the usage report's "Lab usage" (`lib.sh lab_section`);
+    a done run left with its history running or analysis pending (#1030) starts one too; the lock held → a "skipped" log line; nothing queued → nothing starts; each request it took is a line of `data/agents/lab/started.jsonl`, counted in the usage report's "Lab usage" (`lib.sh lab_section`);
   - a request queued over 2 h, or `running` with the lock free (the runner died), files one `bug` `E9` `[E9] Lab queue stalled: <id> <status> <age>` in Triage (ids and ages only), none while one is open;
   - ledger agent `lab`.
 - Weekly go / no-go reading (#738, docs/product/go-no-go.md §6):
@@ -155,7 +159,8 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
     (`internal/usage/drops.go`: active users or help used ≥ 30 % under the 3 weeks' mean, a funnel ≥ 20 points under, a base under 10 = too few to judge, a week without events left out)
     finds one (dedup by week as `flaky.py`),
   - appends each env's lab usage (`cmd/labstats`, #824, counts only) to its report as "Lab usage" when the clone has `data/compare/requests/` (`lib.sh lab_section`; a failure is logged, never stops the report),
-    and the lab follow-up (`cmd/labfollow -all`, #855, percentages only) as "Lab follow-up" when a record has an `applied/<id>.live` day (`lib.sh lab_follow_section`, the same way),
+    and the lab follow-up (`cmd/labfollow -all -detect-live`, #855, percentages only) as "Lab follow-up" when the clone has a recorded change (`lib.sh lab_follow_section`, the same way),
+    its live days read from the clone's journals first and kept in `applied/<id>.live`, never over a day on file (#1050),
   - and posts `usage_week.py`'s summary on the E13 epic — named figures only, so no user, session or amount field; percentages only for a live env.
   - after the assistant quality review (`assistant_review.sh`, #438) it runs `assistant_golden.sh` (#536): in `ASSISTANT_GOLDEN_ENV` (mvp) when its `.env` has `ANTHROPIC_API_KEY`,
     `scripts/product/assistant_run.sh` asks the real assistant every golden question (a test run: its own log, `test_run`), grades it against `golden_baseline.json`
@@ -179,7 +184,11 @@ go run ./cmd/dora -main main.tsv -tags tags.tsv -prs prs.json -issues issues.jso
     and checks each copy with `cmd/backupcheck` (`internal/backup.Check`: `orders.ReplayFile` decodes it, no fewer events than the previous good copy's `check.json`);
   - each env's monitor files → `<date>/<env>/monitor/` (#650): an allow-list (`MONITOR_FILES`: users `auth.db`, events, assistant log, request queue, audit trail and archives) read from the running monitor's volume (`envctl.sh … cp`, read-only),
     else from the clone's `data/monitor/` (logged), plus the clone's `assistant_reviews/closures.jsonl` (#704); every `.jsonl` must parse (`-lines`) and the audit chain hold (`-audit`, `CheckAuditChain` = the Audit page's `verifyChain`);
-  - damage the newest copy before today (good or failed) already held at the same place is logged `known=` and passes (#942: two old defects failed every night for weeks); new damage fails;
+  - damage the newest copy before today (good or failed) holding that file of that env (the audit trail: the env's trail) already held at the same place is logged `known=` and passes
+    (#942: two old defects failed every night for weeks; #1044: per file, so a night without monitor files does not make old damage new); new damage fails;
+    an env whose monitor files an earlier copy has and tonight's has none is logged, not failed;
+  - `auth.db` is opened read-only and checked every night (#1047, `authdb_check.py`, stdlib `sqlite3`): integrity, the monitor's tables, an admin; vs the newest earlier copy whose `auth.db` is sound, zero users or an admin gone (id, username, created_at) fails;
+    counts per role logged, never a name; no `auth.db` passes, said (fails when the running monitor's volume lost it); restore drill `frontend/__tests__/auth-restore-drill.test.js` on `tests/testdata/backup_auth/auth.db`;
   - a failure notifies, files one `bug` `[E6] Backup failed: <date>` in Triage (none while one is open, names only), keeps `<date>.failed` and prunes nothing; ledger agent `backup`.
 - Assistant requests (#410, docs/agents/requests.md "Assistant requests"):
   - `requests.sh` (each tick; exits at once unless a request in some env's `data/monitor/requests.jsonl` has no status line, or a filed one is open

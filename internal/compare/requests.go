@@ -9,19 +9,18 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
-
-	"optionsbot/internal/config"
 )
 
 // The lab's run requests (#641, epic E9): the monitor's POST /api/lab/requests
 // writes one small file per request into a private queue folder
 // (data/compare/requests/<id>.json, frontend/lib/labrequests.js); the runner
 // (cmd/labrun, scripts/lab_runner.sh) takes one queued request at a time and
-// runs cmd/compare with -set for each proposed value and -neighbours for the
-// changed number, then writes the status back: running, then done (with the
+// runs cmd/compare with -set for each proposed value and -neighbours for each
+// (#1017: the numbers are checked, the others listed as not checked), then writes the status back: running, then done (with the
 // report's id) or failed (with a short reason). A request still queued a day
 // after it was made is expired. After a run is done the runner asks for its
 // AI analysis (#792, an injected AnalyzeFunc: cmd/analyze's code), best
@@ -81,6 +80,20 @@ type LabRequest struct {
 	// history ran in (nil: not run), and why it was not run, when it failed.
 	HistoryWeeks *int   `json:"history_weeks,omitempty"`
 	HistoryNote  string `json:"history_note,omitempty"`
+	// AnalysisPending: the run is done and its AI analysis not yet attempted
+	// (#1030: it runs after the history pass). A runner that stopped before
+	// it leaves the mark; the next runner pass makes the call.
+	AnalysisPending bool `json:"analysis_pending,omitempty"`
+	// How many standard shocks ran for each config (#998), copied from the
+	// report (ReportStressShocks): counts only; nil for a report without a
+	// stress section.
+	StressShocksBase     *int `json:"stress_shocks_base,omitempty"`
+	StressShocksProposed *int `json:"stress_shocks_proposed,omitempty"`
+	// The fragility check (#1017), copied from the report (FragilityCounts):
+	// the number settings checked and those not checked; nil for a report
+	// without a check, or written before the count.
+	FragilityChecked *int `json:"fragility_checked,omitempty"`
+	FragilityMissed  *int `json:"fragility_missed,omitempty"`
 }
 
 // ReportCoverage reads replay_days and window_days from a report.json; nil
@@ -121,6 +134,9 @@ type LabRunOptions struct {
 	History bool
 	// HistoryTimeout bounds the history pass; ≤ 0 = LabHistoryTimeout.
 	HistoryTimeout time.Duration
+	// NeighboursTimeout bounds the fragility checks (#1017); ≤ 0 =
+	// LabNeighboursTimeout.
+	NeighboursTimeout time.Duration
 }
 
 // CompareFunc runs cmd/compare with args and returns its standard output;
@@ -193,19 +209,47 @@ func ExpireDue(r LabRequest, now time.Time) bool {
 	return r.Status == StatusQueued && now.Sub(r.RequestedAt) > RequestMaxAge
 }
 
-// NeighbourKey is the setting -neighbours studies: the first proposed value
-// that is a number of a number setting at one place (no "[]": a neighbour
-// moves one value). "" when there is none.
-func NeighbourKey(settings []LabSetting) string {
+// NeighbourKeys are the settings -neighbours is asked to check (#1017): every
+// proposed setting, in the request's order, each once. cmd/compare checks
+// the number ones ("[]" moves every element together) and lists the others
+// as not checked, with the reason, so the preview can name them.
+func NeighbourKeys(settings []LabSetting) []string {
+	var out []string
 	for _, s := range settings {
-		if _, ok := s.Value.(float64); !ok || strings.Contains(s.Key, "[]") {
-			continue
-		}
-		if t, ok := TunableFor(s.Key); ok && (t.Kind == config.KindNumber || t.Kind == config.KindInteger) {
-			return s.Key
+		if !slices.Contains(out, s.Key) {
+			out = append(out, s.Key)
 		}
 	}
-	return ""
+	return out
+}
+
+// LabNeighboursTimeout bounds a run's fragility checks together (#1017): up
+// to 5 settings of 4 neighbours each, every one a backtest and a replay. 20
+// minutes keeps a run with its checks near the 30-minute median target
+// (LabTargetMedianMinutes); an assumption to revisit with cmd/labstats. A
+// setting not finished by then is listed as not checked; the run stays done.
+const LabNeighboursTimeout = 20 * time.Minute
+
+// FragilityCounts reads, from a report.json, how many number settings its
+// fragility check covered and how many it left unchecked (#1017, for
+// cmd/labstats); nil for both when the file cannot be read, and for a report
+// without a check.
+func FragilityCounts(reportPath string) (checked, missed *int) {
+	raw, err := os.ReadFile(reportPath)
+	if err != nil {
+		return nil, nil
+	}
+	var r Report
+	if json.Unmarshal(raw, &r) != nil || !r.FragilityAsked() {
+		return nil, nil
+	}
+	c, m := len(r.FragilityChecks()), 0
+	for _, nc := range r.NeighboursNotChecked {
+		if nc.Number {
+			m++
+		}
+	}
+	return &c, &m
 }
 
 // LabWindow is the run's window: the last days whole UTC days, ending yesterday.
@@ -244,9 +288,14 @@ func CompareArgs(r LabRequest, o LabRunOptions, now time.Time, exists func(strin
 		}
 		args = append(args, "-set", s.Key+"="+string(v))
 	}
-	if k := NeighbourKey(r.Settings); k != "" {
+	for _, k := range NeighbourKeys(r.Settings) {
 		args = append(args, "-neighbours", k)
 	}
+	timeout := o.NeighboursTimeout
+	if timeout <= 0 {
+		timeout = LabNeighboursTimeout
+	}
+	args = append(args, "-neighbours-timeout", timeout.String())
 	if o.CSV != "" {
 		args = append(args, "-csv", o.CSV)
 	}
@@ -271,7 +320,7 @@ func HistoryArgs(r LabRequest, o LabRunOptions, now time.Time, exists func(strin
 	var out []string
 	for i := 0; i < len(args); i += 2 {
 		switch flag, val := args[i], args[i+1]; flag {
-		case "-neighbours", "-out":
+		case "-neighbours", "-neighbours-timeout", "-out":
 		case "-from":
 			out = append(out, flag, from.Format(time.DateOnly))
 		case "-to":
@@ -313,10 +362,11 @@ func ShortReason(err error) string {
 // failed (and a history it left running as not run), expires the requests
 // that waited too long, then runs the queued ones oldest first, one at a
 // time, until none is left. A failed run is marked failed and the queue moves
-// on. A done run gets one analyze call (nil = none), whose failure only
-// writes the run's Note, then, with o.History, its history pass (#982): the
-// run is published done with the history marked running, then saved again
-// with its outcome.
+// on. A done run is published done (history marked running with o.History,
+// analysis pending with analyze), then gets its history pass (#982), then one
+// analyze call on the report as the pass left it (#1030), whose failure only
+// writes the run's Note. A run a stopped runner left with its history running
+// or its analysis pending gets both settled by the next pass.
 func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run CompareFunc, analyze AnalyzeFunc) (LabRunSummary, error) {
 	var sum LabRunSummary
 	unlock, err := lockQueue(o.QueueDir, now())
@@ -339,8 +389,14 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 				if err := finish(o.QueueDir, r, now(), StatusFailed, "", "the runner stopped before the run finished"); err != nil {
 					return sum, err
 				}
-			case r.Status == StatusDone && r.HistoryNote == HistoryRunning: // the lock is ours: a runner stopped mid-history
-				if err := stopHistory(o, r, now()); err != nil {
+			case r.Status == StatusDone && (r.HistoryNote == HistoryRunning || r.AnalysisPending): // the lock is ours: a runner stopped mid-history or before the analysis
+				if r.HistoryNote == HistoryRunning {
+					if err := stopHistory(o, r, now()); err != nil {
+						return sum, err
+					}
+				}
+				log := slog.With("component", "lab", "request_id", r.ID, "run_id", r.RunID)
+				if err := analyzeRun(ctx, o, r, analyze, log); err != nil {
 					return sum, err
 				}
 			case ExpireDue(*r, now()):
@@ -376,6 +432,8 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 		}
 		sum.Done++
 		next.ReplayDays, next.WindowDays = ReportCoverage(filepath.Join(o.OutDir, id, "report.json"))
+		next.StressShocksBase, next.StressShocksProposed = ReportStressShocks(filepath.Join(o.OutDir, id, "report.json"))
+		next.FragilityChecked, next.FragilityMissed = FragilityCounts(filepath.Join(o.OutDir, id, "report.json"))
 		log := slog.With("component", "lab", "request_id", next.ID, "run_id", id)
 		reportDir := filepath.Join(o.OutDir, id)
 		if o.History {
@@ -386,21 +444,12 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 				log.Warn("lab history not marked running", "reason", err)
 			}
 		}
+		// Published done (confirmable) with its analysis pending: a runner
+		// that dies before the analysis leaves the mark, and the next pass
+		// writes the analysis or its note (#1030).
+		next.AnalysisPending = analyze != nil
 		if err := finish(o.QueueDir, next, now(), StatusDone, id, ""); err != nil {
 			return sum, err
-		}
-		// The analysis reads the 7-day report before the history is added
-		// (#982): its prompt and grounding check stay those of the headline.
-		if analyze != nil {
-			if err := analyze(ctx, filepath.Join(reportDir, "report.json")); err != nil {
-				log.Warn("lab analysis not written", "reason", err)
-				next.Note = AnalysisNotWritten + ShortReason(err)
-				if err := SaveLabRequest(o.QueueDir, *next); err != nil {
-					return sum, err
-				}
-			} else {
-				log.Info("lab analysis written")
-			}
 		}
 		if o.History {
 			runHistory(ctx, o, next, now, exists, run, log)
@@ -410,7 +459,39 @@ func RunLabQueue(ctx context.Context, o LabRunOptions, now func() time.Time, run
 				return sum, err
 			}
 		}
+		// The analysis reads the report after the history pass (#1030): with
+		// the history when it was written, else with history_status not_run,
+		// which the analysis must name. Still one call per run.
+		if err := analyzeRun(ctx, o, next, analyze, log); err != nil {
+			return sum, err
+		}
 	}
+}
+
+// NoAnalysisStep is a pending run's note when the runner that finds it has no
+// analysis step.
+const NoAnalysisStep = "the runner that finished the run had no analysis step"
+
+// analyzeRun is a done run's one analysis call, when it is pending: its
+// failure only writes the run's Note, and the run is saved without the
+// pending mark either way.
+func analyzeRun(ctx context.Context, o LabRunOptions, r *LabRequest, analyze AnalyzeFunc, log *slog.Logger) error {
+	if !r.AnalysisPending {
+		return nil
+	}
+	r.AnalysisPending = false
+	if analyze == nil {
+		r.Note = AnalysisNotWritten + NoAnalysisStep
+		log.Warn("lab analysis not written", "reason", NoAnalysisStep)
+		return SaveLabRequest(o.QueueDir, *r)
+	}
+	if err := analyze(ctx, filepath.Join(o.OutDir, r.RunID, "report.json")); err != nil {
+		log.Warn("lab analysis not written", "reason", err)
+		r.Note = AnalysisNotWritten + ShortReason(err)
+	} else {
+		log.Info("lab analysis written")
+	}
+	return SaveLabRequest(o.QueueDir, *r)
 }
 
 // stopHistory records the history pass a stopped runner left running on a

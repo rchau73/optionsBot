@@ -371,7 +371,7 @@ func classify(o Line, st *startup, lines []Line, rules Rules) (class, why string
 		return RestartMade, "GEX shed of a position held at the restart (its anchor is not in the journal: check the close's detail)"
 	case orders.TriggerMarginMM:
 		return Expected, "MM cut: Deribit's maintenance margin over the limit"
-	case orders.TriggerManualClose, orders.TriggerKillSwitch:
+	case orders.TriggerManualClose, orders.TriggerKillSwitch, orders.TriggerHedgeOnly:
 		return Expected, o.Trigger + ": a person's action"
 	}
 	return RestartMade, fmt.Sprintf("trigger %q not known to the report", o.Trigger)

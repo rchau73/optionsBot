@@ -64,6 +64,17 @@ class Rules(unittest.TestCase):
         self.assertEqual(lab_queue.action(reqs, False, NOW), "none")
         self.assertEqual(lab_queue.action([], False, NOW), "none")
 
+    def test_a_done_run_left_unsettled_starts_the_runner_unless_the_lock_is_held(self):
+        """#1030: a runner that died before the analysis must not leave a run that never gets its note."""
+        pending = dict(request(ID1, "done"), analysis_pending=True)
+        history = dict(request(ID2, "done"), history_note="history running")
+        for r in (pending, history):
+            self.assertEqual(lab_queue.action([r], False, NOW), "run", r)
+            self.assertEqual(lab_queue.action([r], True, NOW), "busy", r)
+        settled = dict(request(ID1, "done"), analysis_pending=False, history_note="history failed: timeout")
+        self.assertEqual(lab_queue.action([settled], False, NOW), "none")
+        self.assertEqual(lab_queue.action([dict(request(ID1, "failed"), analysis_pending=True)], False, NOW), "none")
+
     def test_a_queued_request_runs_unless_the_lock_is_held(self):
         reqs = [request(ID1)]
         self.assertEqual(lab_queue.action(reqs, False, NOW), "run")
@@ -286,6 +297,19 @@ class Script(unittest.TestCase):
         got = self.status(ID1)
         self.assertEqual(got["status"], "failed", self.output)
         self.assertEqual(self.lines("compare"), [])
+
+    def test_a_done_run_left_with_its_analysis_pending_gets_its_note(self):
+        """#1030: a runner that died before the analysis → the next tick's runner pass writes the analysis or its note."""
+        r = dict(request(ID1, "done"), run_id="20261122T000000Z", analysis_pending=True)
+        self.add(r)
+        self.assertEqual(self.run_lab("real_runner"), 0, self.output)
+        got = self.status(ID1)
+        self.assertEqual(got["status"], "done", self.output)
+        self.assertNotIn("analysis_pending", got)
+        self.assertIn("analysis not written", got.get("note", ""))  # no key in the test: a note, no model call
+        self.assertEqual(self.lines("compare"), [])  # nothing re-run
+        self.assertEqual(self.run_lab("real_runner"), 0, self.output)  # settled: the next tick starts nothing
+        self.assertEqual(len([l for l in self.ledger_lines() if l["event"] == "start"]), 1)
 
     def test_a_failing_runner_ends_the_run_failed(self):
         self.add(request(ID1, requested=datetime.datetime.now(datetime.timezone.utc)))

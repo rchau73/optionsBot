@@ -65,6 +65,8 @@ var closeWords = map[string]string{
 	orders.TriggerMarginMM: "Bought back part of the %[1]s: maintenance margin reached its safety limit (margin cut). " +
 		"Nothing new is sold until it is lower",
 	orders.TriggerRebalanceLegs: "Bought back the extra %[1]s so the call and the put are the same size (leg balance)",
+	orders.TriggerHedgeOnly: "Bought back the %[1]s: the bot switched to hedge only, so it holds the perpetual future and no options. " +
+		"Nothing is sold until options are switched on again",
 }
 
 // orderPurpose says why an order was sent, by its trigger: it ends the
@@ -91,6 +93,7 @@ var orderPurpose = map[string]string{
 	orders.TriggerRegimeSide:        "while that side is not sold: market makers amplify moves and the trend runs toward it",
 	orders.TriggerFuturesHedge:      "to hold the book's direction near zero with the perpetual future (futures hedge experiment)",
 	orders.TriggerFuturesHedgeClose: "to close the perpetual future hedge: the experiment was switched off",
+	orders.TriggerHedgeOnly:         "because the bot switched to hedge only: the perpetual future without options",
 }
 
 // cancelWhy says why the bot cancelled a working sell order, by the trigger
@@ -101,6 +104,7 @@ var cancelWhy = map[string]string{
 	orders.TriggerGammaClose: "market makers' positioning turned against that side",
 	orders.TriggerKillSwitch: "the kill switch stopped all trading",
 	orders.TriggerRegimeSide: "market makers amplify moves now and the trend turned toward that side, so it is not sold",
+	orders.TriggerHedgeOnly:  "the bot switched to hedge only: it sells no options",
 }
 
 // hedgeWords explains a futures hedge record (#657), by its change.
@@ -120,6 +124,8 @@ var hedgeWords = map[string]string{
 	orders.HedgeStoodDown: "The book holds one side only (calls or puts), so the futures hedge stands down: its perpetual is closed, the book keeps its direction, " +
 		"and the GEX shed protects it as with the hedge off. The hedge holds the delta again once the book holds both sides.",
 	orders.HedgeBack: "The book holds calls and puts again, so the futures hedge holds the book's direction again: the GEX shed keeps its legs.",
+	orders.HedgeSignal: "The futures hedge's breakout signal changed: from the daily candles, the perpetual is now held long or short by a fixed share of the balance, " +
+		"flipped when the price closes past the opposite swing line or moves 25 % against the hedge. The option legs are not touched by it.",
 	orders.HedgeLeftOpen: "The kill switch left a perpetual future open: it was beyond what the bot itself held, such as one held by hand. " +
 		"It stays on the account until a person closes it.",
 }
@@ -155,6 +161,8 @@ var skipWords = map[string]string{
 		"so the bot sells only the other side for now.",
 	strategy.SkipGEXWait: "No new risk yet: the market makers' positioning data (GEX) is missing or out of date, " +
 		"so the bot waits for a fresh reading.",
+	strategy.SkipOptionsOff: "No options are sold: the bot runs hedge only, holding the perpetual future alone, " +
+		"until an admin switches options on again.",
 	strategy.SkipShedHedged: "The GEX shed would have bought this option back; the futures hedge experiment keeps it " +
 		"and offsets the book's direction with the perpetual future instead. The stop-loss and the other exits still apply.",
 	strategy.SkipBiasWarmup: "A close of one side was held back: that signal is trusted only once a full hour of data supports it " +
@@ -348,6 +356,14 @@ func ExplainEvent(e orders.RecentEvent) (plain, unknown string) {
 	case orders.EventClosed:
 		return ExplainTrade(orders.Trade{Kind: "close", OptionType: l.OptionType, Reason: l.CloseReason, Detail: l.Detail})
 	case orders.EventReconciled:
+		if strings.HasPrefix(l.Detail, strategy.PositionCheckPrefix) {
+			if l.Qty <= 0 {
+				return fmt.Sprintf("The exchange no longer holds this %s, so the bot took it out of its book; "+
+					"no buy-back price was recorded for it, so its result is missing from the realised profit and loss.", legName(l)), ""
+			}
+			return fmt.Sprintf("The exchange holds a different size of this %s than the bot's book, "+
+				"so the bot set its book to the exchange's size; the detail gives both sizes.", legName(l)), ""
+		}
 		return fmt.Sprintf("Found a short %s on the exchange at startup and took it into the book; "+
 			"the bot manages it like a position it sold itself.", legName(l)), ""
 	case orders.EventSkipped:

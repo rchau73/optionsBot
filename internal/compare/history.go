@@ -239,8 +239,12 @@ func AddHistory(dir string, h History) error {
 	if err != nil {
 		return err
 	}
-	var underlying string
+	var underlying, unit string
 	_ = json.Unmarshal(fields["underlying"], &underlying)
+	_ = json.Unmarshal(fields["unit"], &unit) // the replay's money (#949); an older report has none
+	if unit == "" {
+		unit = underlying
+	}
 	hj, err := json.Marshal(h)
 	if err != nil {
 		return err
@@ -256,7 +260,7 @@ func AddHistory(dir string, h History) error {
 	if i := strings.Index(body, historyHeading); i >= 0 {
 		body = body[:i] // a second pass replaces the first
 	}
-	body += HistoryMarkdown(h, strings.ToUpper(underlying))
+	body += HistoryMarkdown(h, strings.ToUpper(unit))
 	if err := writeAtomic(md, []byte(body)); err != nil {
 		return err
 	}
