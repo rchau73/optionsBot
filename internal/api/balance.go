@@ -174,10 +174,7 @@ func BuildBalance(in BalanceInput, now time.Time) Balance {
 		c := BalanceChange{Key: p.key, From: base.T, Base: base.Balance, Partial: partial && p.key != "start"}
 		c.Transfers = transfersIn(b.Transfers, base.T, cur.T)
 		c.Change = cur.Balance - base.Balance - c.Transfers
-		if base.Balance > 0 {
-			pct := round2(c.Change / base.Balance * 100)
-			c.Pct = &pct
-		}
+		c.Pct = growthPct(c.Change, base, cur.T, b.Transfers)
 		b.Changes = append(b.Changes, c)
 	}
 
@@ -194,6 +191,33 @@ func BuildBalance(in BalanceInput, now time.Time) Balance {
 			Partial: partial || !next.Before(now)})
 	}
 	return b
+}
+
+// growthPct is change as a percentage of the money in the account over the
+// period from base to end (Modified Dietz, #1087): the starting balance plus
+// each transfer weighted by the share of the period it was in the account, so
+// a deposit counts only for the time it could earn. Nil when that capital is
+// under 1 % of the money put in (base plus deposits) — everything withdrawn,
+// where any figure would be noise — or the period has no length with
+// transfers in it.
+func growthPct(change float64, base BalancePoint, end time.Time, list []account.Transfer) *float64 {
+	capital, putIn := base.Balance, base.Balance
+	span := end.Sub(base.T)
+	for _, t := range list {
+		if !t.At.After(base.T) || t.At.After(end) {
+			continue
+		}
+		if span <= 0 {
+			return nil
+		}
+		capital += t.Amount * float64(end.Sub(t.At)) / float64(span)
+		putIn += math.Max(t.Amount, 0)
+	}
+	if capital <= 0 || capital < putIn/100 {
+		return nil
+	}
+	pct := round2(change / capital * 100)
+	return &pct
 }
 
 // balanceAt is the last reading at or before t; when the history starts after

@@ -163,7 +163,7 @@ export function BalanceCardView({ card, compact = false }) {
         <summary className="inline-flex min-h-11 cursor-pointer items-center text-testnet">How is this counted?</summary>
         <div className="space-y-1 pb-1 text-xs text-muted">
           <p>The balance is Deribit&apos;s equity for {card.unit}: the cash in the account plus what the open options and the hedge are worth at today&apos;s market.</p>
-          <p>Each change compares it with the balance at the start of the day, the week or the month (00:00 UTC). Deposits and withdrawals are taken out.</p>
+          <p>Each change compares it with the balance at the start of the day, the week or the month (00:00 UTC). Deposits and withdrawals are taken out. The percentage is measured on the money that was in the account, a deposit counted only for the time it has been there.</p>
           <p>&quot;Still to collect&quot; is the premium left in the options you hold. You get it only if they expire worthless, so it is not a forecast.</p>
           {card.transfers.length ? <p>Transfers: {card.transfers.join(" · ")}.</p> : null}
         </div>

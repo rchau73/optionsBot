@@ -59,9 +59,11 @@ func TestBalance_ChangesNetOfTransfers(t *testing.T) {
 	if !balNear(today.Base, 0.938) || !balNear(today.Change, 0.002) || today.Transfers != 0 || today.Partial {
 		t.Errorf("today = %+v", today)
 	}
-	// The month: from Nov 30's 0.73 to 0.94, of which 0.2 deposited → +0.01.
+	// The month: from Nov 30's 0.73 to 0.94, of which 0.2 deposited → +0.01;
+	// the deposit counts for 306 of the period's 355 hours (#1087):
+	// 0.01 ÷ (0.73 + 0.2 × 306/355) = 1.11 %.
 	month := changeOf(t, b, "month")
-	if !balNear(month.Change, 0.01) || !balNear(month.Transfers, 0.2) || month.Pct == nil || *month.Pct != 1.37 {
+	if !balNear(month.Change, 0.01) || !balNear(month.Transfers, 0.2) || month.Pct == nil || *month.Pct != 1.11 {
 		t.Errorf("month = %+v", month)
 	}
 	start := changeOf(t, b, "start")
@@ -90,6 +92,47 @@ func TestBalance_ChangesNetOfTransfers(t *testing.T) {
 	last := b.Series[len(b.Series)-1]
 	if len(b.Series) != 6 || !balNear(last.Balance, 0.94) || !last.T.Equal(now) {
 		t.Errorf("series = %+v", b.Series)
+	}
+}
+
+// A deposit after the start must not inflate the percentage (#1087): the gain
+// is divided by the money that was in the account, each transfer weighted by
+// the share of the period it was there (Modified Dietz).
+func TestBalance_PercentWeightsDepositsByTimeInTheAccount(t *testing.T) {
+	start := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := start.Add(28 * 24 * time.Hour)
+	pts := []history.Point{balPoint(start, 0.10), balPoint(start.Add(20*24*time.Hour), 1.00)}
+	asset := &account.Asset{Currency: "BTC", Balance: 1.01, Equity: 1.01}
+	at := func(days int, amount float64) account.TransferStatus {
+		return account.TransferStatus{Known: true, Transfers: []account.Transfer{{At: start.Add(time.Duration(days) * 24 * time.Hour), Amount: amount, Kind: "deposit"}}}
+	}
+	pctOf := func(tr account.TransferStatus, equity float64) *float64 {
+		a := *asset
+		a.Equity, a.Balance = equity, equity
+		b := api.BuildBalance(api.BalanceInput{Unit: "BTC", Points: pts, Asset: &a, AssetAt: now, Transfers: tr}, now)
+		return changeOf(t, b, "start").Pct
+	}
+	// 0.10 BTC, 0.90 deposited half-way, 0.01 earned: 0.01 ÷ (0.10 + 0.90 × ½) = 1.82 %, not 10 %.
+	if p := pctOf(at(14, 0.90), 1.01); p == nil || *p != 1.82 {
+		t.Errorf("deposit half-way: pct %v, want 1.82", p)
+	}
+	// A deposit on the last day barely counts: 0.01 ÷ (0.10 + 0.90 × 1/28) = 7.57 %.
+	if p := pctOf(at(27, 0.90), 1.01); p == nil || *p != 7.57 {
+		t.Errorf("deposit on the last day: pct %v, want 7.57", *p)
+	}
+	// One just after the first reading counts almost fully: 0.01 ÷ ~1.00 ≈ 1 %.
+	early := account.TransferStatus{Known: true, Transfers: []account.Transfer{{At: start.Add(time.Minute), Amount: 0.90, Kind: "deposit"}}}
+	if p := pctOf(early, 1.01); p == nil || *p != 1.0 {
+		t.Errorf("deposit at the start: pct %v, want 1", p)
+	}
+	// Everything withdrawn just after the start: no capital to measure on, so no percentage.
+	gone := account.TransferStatus{Known: true, Transfers: []account.Transfer{{At: start.Add(time.Minute), Amount: -0.10, Kind: "withdrawal"}}}
+	if p := pctOf(gone, 0.0001); p != nil {
+		t.Errorf("all withdrawn: pct %v, want none", *p)
+	}
+	// No transfers: the plain change over the starting balance, as before.
+	if p := pctOf(account.TransferStatus{Known: true}, 0.11); p == nil || *p != 10 {
+		t.Errorf("no transfers: pct %v, want 10", p)
 	}
 }
 
