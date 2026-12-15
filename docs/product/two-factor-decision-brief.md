@@ -1,7 +1,7 @@
 # Two-factor sign-in: decision brief (#934)
 
-**Status:** waiting for the product owner. Nothing here is built; the decision goes on #934.
-**The ask:** choose option (a), (b), (c) or (d) below. The PRD (E7) defers 2FA "until the basics ship"; they have shipped.
+**Status:** decided 2026-12-15 on #934: **option (d), not now.** The monitor is local and the product owner is its only user. This brief stays as the record; revisit it before any external user signs in. Nothing here is built.
+**The ask (answered):** choose option (a), (b), (c) or (d) below. The PRD (E7) defers 2FA "until the basics ship"; they have shipped.
 **Recommendation in one line:** option (a) first, an authenticator-app code (TOTP) required for admins, then widen to managers (b) once admins have used it for a month.
 
 ## 1. Threat model
@@ -149,4 +149,4 @@ Out of the first story: managers (b), users (c), passkeys, SSO (still out of sco
 
 ## 5. After the decision
 
-On the person's answer on #934 the PM agent records it in `docs/product/decisions/` (one file, dated, with the option letter and the preconditions) and updates the PRD E7 out-of-scope line by a PRD pull request. Until then the PRD line "SSO and 2FA (later)" stays as it is.
+The decision (d) is recorded in `docs/product/decisions/2026-12-15-two-factor-not-now.md`. Option (d) changes nothing in the product, so the PRD line "SSO and 2FA (later)" stays as it is. Revisit before any external user signs in (the signals under option (d) above).
