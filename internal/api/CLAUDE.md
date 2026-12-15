@@ -39,7 +39,7 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   `/api/account` serves `internal/account` (cached `private/get_account_summaries` plus `private/get_positions` for each held currency, all kinds
   - — so positions no bot manages, which still use margin, are visible; polled every `BOT_ACCOUNT_POLL_SEC`; margin figures are Deribit's, never recomputed).
   The strategy itself reads only short options.
-  `/api/pnl/history?range=` serves `internal/history` (append-only `data/pnl_history.jsonl`, written by `strategy/pnl.go` each report interval; trading never reads it).
+  `/api/pnl/history?range=` serves `internal/history` (append-only `data/pnl_history.jsonl`, written by `strategy/pnl.go` each report interval; trading never reads it; trimmed on start to 366 days, older days one line each, #1084).
   Each line also carries the margin view the policy used
   - (`im_pct`, `im_limit_pct`, `mm_pct`, `entries_allowed` — false while frozen, MM-blocked, GEX-stale, stop-deferred or margin unknown; `strategy.HistoryMargin` from `RiskView`, `marginState.entriesAllowed`;
   - and, #277, the account's `margin_balance`, `equity` and `unit` from `AccountSummary.MarginUsage` — Deribit's figures, USD under cross collateral, absent while margin is unknown —
