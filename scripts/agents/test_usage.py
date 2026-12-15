@@ -654,17 +654,17 @@ class UsageScript(unittest.TestCase):
         self.assertEqual(len(self.files("comment-")), 1)
         self.assertTrue(self.done())
 
-    def test_the_lab_follow_up_is_the_reports_section_when_a_live_day_is_on_file(self):
-        """#855: an env with an applied/<id>.live gets cmd/labfollow -all appended once; one without none."""
+    def test_the_lab_follow_up_is_the_reports_section_when_a_change_is_recorded(self):
+        """#855, #1050: an env with a recorded change gets cmd/labfollow -all -detect-live appended once
+        (its live day read from the journal, none needed on file); one without a record none."""
         self.events("mvp")
         self.events("stable")
         compare = self.t("envs", "mvp", "data", "compare")
-        write(os.path.join(compare, "applied", "20261104T230000Z.json"), "{}\n")
-        write(os.path.join(compare, "applied", "20261104T230000Z.live"), "2026-11-10\n")
-        write(self.t("envs", "stable", "data", "compare", "applied", "20261101T000000Z.json"), "{}\n")  # no .live
+        write(os.path.join(compare, "applied", "20261104T230000Z.json"), "{}\n")  # no .live: detected
+        write(self.t("envs", "stable", "data", "compare", "requests", "x.json"), "{}\n")  # a lab, no record
         self.run_script()
         calls = self.read("labfollow.log").splitlines()
-        self.assertEqual(calls, ["run ./cmd/labfollow -all -compare " + compare + " -root " + self.t("envs", "mvp")], self.output)
+        self.assertEqual(calls, ["run ./cmd/labfollow -all -detect-live -compare " + compare + " -root " + self.t("envs", "mvp")], self.output)
         md = self.read("envs", "mvp", "data", "monitor", "reports", self.week + ".md")
         self.assertEqual(md.count("## Lab follow-up"), 1, md)
         self.assertIn("### Run 20261104T230000Z", md)
@@ -673,7 +673,7 @@ class UsageScript(unittest.TestCase):
 
     def test_a_failed_lab_follow_up_never_stops_the_usage_report(self):
         self.events("mvp")
-        write(self.t("envs", "mvp", "data", "compare", "applied", "20261104T230000Z.live"), "2026-11-10\n")
+        write(self.t("envs", "mvp", "data", "compare", "applied", "20261104T230000Z.json"), "{}\n")
         write(self.t("labfollow_fail"), "")
         self.run_script()
         self.assertIn("lab follow-up failed", self.output)
