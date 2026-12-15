@@ -1,14 +1,18 @@
 # Two-factor sign-in: decision brief (#934)
 
-**Status:** decided 2026-12-15 on #934: **option (d), not now.** The monitor is local and the product owner is its only user. This brief stays as the record; revisit it before any external user signs in. Nothing here is built.
-**The ask (answered):** choose option (a), (b), (c) or (d) below. The PRD (E7) defers 2FA "until the basics ship"; they have shipped.
+**Status:** decided 2026-12-15 on #934: **option (d), not now.** The monitor is local and the product owner is its only user.
+This brief stays as the record; revisit it before any external user signs in.
+Nothing here is built.
+**The ask (answered):** choose option (a), (b), (c) or (d) below.
+The PRD (E7) defers 2FA "until the basics ship"; they have shipped.
 **Recommendation in one line:** option (a) first, an authenticator-app code (TOTP) required for admins, then widen to managers (b) once admins have used it for a month.
 
 ## 1. Threat model
 
 ### Who can move money-side settings today
 
-Sign-in is a username and password. The roles are enforced on the server (`frontend/lib/auth/routeRoles.js`, the role matrix).
+Sign-in is a username and password.
+The roles are enforced on the server (`frontend/lib/auth/routeRoles.js`, the role matrix).
 
 | Role | Can do that matters | Audit action |
 |---|---|---|
@@ -16,7 +20,9 @@ Sign-in is a username and password. The roles are enforced on the server (`front
 | manager | manual close of a position, manual rebalance, parameter change from the lab (for accounts they manage) | `manual_close`, `manual_rebalance`, `parameter_change_recorded` |
 | user | read-only | none |
 
-The platform never handles deposits, transfers or withdrawals (decision 2026-10-18). The worst a taken-over account can do is close or resize positions, change strategy parameters, or (admin) take over other accounts. That is real financial harm, not a data leak only.
+The platform never handles deposits, transfers or withdrawals (decision 2026-10-18).
+The worst a taken-over account can do is close or resize positions, change strategy parameters, or (admin) take over other accounts.
+That is real financial harm, not a data leak only.
 
 ### How an account is taken over
 
@@ -45,7 +51,8 @@ Reading guide: lockouts on *known* usernames from many addresses point to guessi
 
 ## 2. Options
 
-All four assume TOTP (RFC 6238, any authenticator app). Passkeys / WebAuthn are a later step, not an option here: more effort, and they need a device-loss story first.
+All four assume TOTP (RFC 6238, any authenticator app).
+Passkeys / WebAuthn are a later step, not an option here: more effort, and they need a device-loss story first.
 
 | | (a) TOTP required for admins | (b) required for admins and managers, optional for users | (c) optional for everyone | (d) not now |
 |---|---|---|---|---|
@@ -68,24 +75,33 @@ Pick (d) only with these as the tripwires, to be reviewed in the monthly securit
 
 ## 3. Recovery
 
-- **Recovery codes:** 10 single-use codes shown once at enrolment, stored only as hashes (like passwords). Using one signs in and tells the person to enrol again. A "codes left" count shows on the Account page; at 2 left, a notice in the bell.
+- **Recovery codes:** 10 single-use codes shown once at enrolment, stored only as hashes (like passwords).
+  Using one signs in and tells the person to enrol again.
+  A "codes left" count shows on the Account page; at 2 left, a notice in the bell.
 - **Who may reset a second factor:**
   - a manager or user: any admin, after the confirmation dialog that says what follows;
-  - an admin: never alone. A second admin must approve it (two different people, both audited), and the first admin cannot approve their own;
-  - the only admin (or none available): the operator step, a documented command run on the server by whoever holds the host, never a web route. It is audited when the monitor next starts.
+  - an admin: never alone.
+    A second admin must approve it (two different people, both audited), and the first admin cannot approve their own;
+  - the only admin (or none available): the operator step, a documented command run on the server by whoever holds the host, never a web route.
+    It is audited when the monitor next starts.
 - **Reset effects:** removing a second factor ends every session of that person, like a password reset; they enrol again at next sign-in.
 - **A password reset link does not remove 2FA.** Otherwise a stolen link would defeat the purpose.
 - **Lockout:** wrong codes count with wrong passwords toward the same 5-in-15-minutes lock; a code can be used once per 30-second window.
 - **Audit lines (new, with `by` and `target`, never a code, seed or recovery code):** `two_factor_enrolled`, `two_factor_sign_in_failed`, `two_factor_recovery_used`, `two_factor_reset_requested`, `two_factor_reset_approved`, `two_factor_reset_done`.
 - **Plain-words messages (draft):**
   - sign-in step: "Enter the 6-digit code from your authenticator app.";
-  - wrong code: "That code did not work. Check your phone's clock and try the next one." (the same text for a wrong code and a used one, no hint which);
-  - enrolment: "Keep these 10 codes somewhere safe. Each works once. If you lose your phone and these, an admin has to reset you.";
+  - wrong code: "That code did not work.
+    Check your phone's clock and try the next one." (the same text for a wrong code and a used one, no hint which);
+  - enrolment: "Keep these 10 codes somewhere safe.
+    Each works once.
+    If you lose your phone and these, an admin has to reset you.";
   - admin reset: "They will be signed out everywhere and set up their code again at next sign-in.".
 
 ### The read-only `MONITOR_API_TOKEN`
 
-Unaffected. It is a service token for scripts (the agents, the health check, stress inputs), not a person: it signs in nowhere, holds no role, and reaches only read-only routes. 2FA belongs to the person's sign-in at `/login` and to nothing under `/api` that the token uses. The role matrix test already calls every route with that token; it stays as it is and gains the new routes.
+Unaffected.
+It is a service token for scripts (the agents, the health check, stress inputs), not a person: it signs in nowhere, holds no role, and reaches only read-only routes. 2FA belongs to the person's sign-in at `/login` and to nothing under `/api` that the token uses.
+The role matrix test already calls every route with that token; it stays as it is and gains the new routes.
 
 ## 4. Recommendation
 
@@ -97,7 +113,9 @@ Unaffected. It is a service token for scripts (the agents, the health check, str
 
 Preconditions the person should confirm: there are at least two admins before it is switched on (else the break-glass step is the only recovery), and each admin has an authenticator app.
 
-**Legal review:** **not needed**, on the present design. A TOTP seed and hashed recovery codes are authentication secrets of a person already registered; no new category of personal data (no phone number, no SMS, no device identifier) is stored. It would become **needs legal review** if an SMS or phone number, a device fingerprint or biometric data were added, or if 2FA were required of a customer who is a third party (PRD section 11).
+**Legal review:** **not needed**, on the present design.
+A TOTP seed and hashed recovery codes are authentication secrets of a person already registered; no new category of personal data (no phone number, no SMS, no device identifier) is stored.
+It would become **needs legal review** if an SMS or phone number, a device fingerprint or biometric data were added, or if 2FA were required of a customer who is a third party (PRD section 11).
 
 ### First buildable story: "Admins sign in with an authenticator code"
 
@@ -149,4 +167,6 @@ Out of the first story: managers (b), users (c), passkeys, SSO (still out of sco
 
 ## 5. After the decision
 
-The decision (d) is recorded in `docs/product/decisions/2026-12-15-two-factor-not-now.md`. Option (d) changes nothing in the product, so the PRD line "SSO and 2FA (later)" stays as it is. Revisit before any external user signs in (the signals under option (d) above).
+The decision (d) is recorded in `docs/product/decisions/2026-12-15-two-factor-not-now.md`.
+Option (d) changes nothing in the product, so the PRD line "SSO and 2FA (later)" stays as it is.
+Revisit before any external user signs in (the signals under option (d) above).
