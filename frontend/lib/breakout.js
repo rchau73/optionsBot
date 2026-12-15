@@ -8,9 +8,6 @@ import { ageSeconds, formatAge, formatPct, formatUSD, isNumber } from "./format"
 /** The candles are read every 15 min: older than this, the lines are not shown as current. */
 export const BREAKOUT_STALE_SEC = 60 * 60;
 
-/** Breakout lines stay within this distance of spot to stretch the chart's price axis (%). */
-export const BREAKOUT_AXIS_PCT = 15;
-
 /** The lines' colour (Tailwind teal-300): apart from the swing walls (slate) and every other layer. */
 export const BREAKOUT_COLOR = "#5eead4";
 
@@ -35,7 +32,7 @@ function away(spot, price) {
  * Otherwise: { side: "long" | "short" | null, entry, emergency, resistance,
  * support, confirmHigh, stop, lines: [{ key, price, label }] (key: resistance, support,
  * entry, joinstop, emergency, stop), stopped, signals: [{ date,
- * side, event, price, label }], sentences: [..], text }.
+ * side, event, price, stop (the stop the side started with, or null), label }], sentences: [..], text }.
  * hedge: /api/hedge's `hedge`; spot: the coin's price; stale: the bot's own
  * answer is old (bot.stale).
  */
@@ -143,14 +140,8 @@ export function breakoutView(hedge, spot, { now = Date.now(), stale = false } = 
     .filter((s) => day(s?.date))
     .map((s) => {
       const word = sideWord(s.side);
-      return { date: day(s.date), side: word, event: s.event, price: s.price, label: `${word ? `${word} ` : ""}${EVENT[s.event] ?? s.event} ${formatUSD(s.price)}` };
+      return { date: day(s.date), side: word, event: s.event, price: s.price, stop: isNumber(s.stop) && s.stop > 0 ? s.stop : null, label: `${word ? `${word} ` : ""}${EVENT[s.event] ?? s.event} ${formatUSD(s.price)}` };
     });
 
   return { side, entry, emergency, resistance, support, confirmHigh, stop, stopped, lines, signals, sentences, text: sentences.join(" ") };
-}
-
-/** The lines' prices that may stretch the price axis: those within BREAKOUT_AXIS_PCT of spot. */
-export function breakoutAxisPrices(view, spot) {
-  if (!view?.lines || !positive(spot)) return [];
-  return view.lines.map((l) => l.price).filter((p) => Math.abs(p - spot) / spot <= BREAKOUT_AXIS_PCT / 100);
 }

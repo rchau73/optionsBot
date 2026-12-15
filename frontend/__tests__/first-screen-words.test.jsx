@@ -13,7 +13,7 @@ import { longSentences, undefinedJargon } from "@/test/plainWords";
 // glossary entry. Numbers, coin and instrument names are not words to check.
 // A failure names the scenario, the layout, the section and the sentence or term.
 
-jest.mock("@/components/RegimeChart", () => () => null);
+jest.mock("@/components/PriceChart", () => () => null);
 
 // The kit's scenario names → the fixture's (as in scenario-answers.test.jsx).
 const SCENARIOS = { baseline: "default", mixed: "mixed", drawdown: "drawdown", hedged: "hedged", frozen: "frozen" };

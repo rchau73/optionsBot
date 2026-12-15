@@ -4,13 +4,14 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useId, useState } from "react";
 import Badge from "./Badge";
+import BalanceCard from "./BalanceCard";
 import DataAge from "./DataAge";
 import FirstDayPanel from "./FirstDayPanel";
 import HedgeLine from "./HedgeLine";
 import IdleNote from "./IdleNote";
 import { Signed } from "./InvestorSummary";
 import MonthBars from "./MonthBars";
-import RegimeChart from "./RegimeChart";
+import PriceChart from "./PriceChart";
 import { dataAge } from "@/lib/dataAge";
 import { summaryUnit, formatMoney, worstValue } from "@/lib/details";
 import { formatDate, formatUSD, isNumber } from "@/lib/format";
@@ -44,6 +45,8 @@ export default function PhoneOverview({ bots, selected, onSelect, now, children 
       <PhoneHeader bots={bots} bot={bot} onSelect={onSelect} />
       <main className="space-y-3">
         <div className="space-y-3 px-3">
+          {/* The balance in coin (#1082) reads its own route, so it shows on the first day and while the summary is down. */}
+          <BalanceCard bot={bot.name} coin={coinOf(bot)} compact now={at} />
           {isFirstDay(bot) ? (
             <FirstDayPanel bot={bot} headingLevel={1} />
           ) : failure ? (
@@ -60,7 +63,7 @@ export default function PhoneOverview({ bots, selected, onSelect, now, children 
                 <Headline bot={bot} />
                 <HedgeLine bot={bot} now={now} net />
                 <Card title={`${coinOf(bot)} market regime`}>
-                  <RegimeChart status={bot.status} positions={bot.positions} coin={coinOf(bot)} hedge={bot.hedge} stale={bot.stale} />
+                  <PriceChart bot={bot.name} status={bot.status} payoff={bot.payoff} positions={bot.positions} coin={coinOf(bot)} hedge={bot.hedge} stale={bot.stale} />
                 </Card>
                 <HoldsCard summary={s} bot={bot} />
                 <MakingCard summary={s} bot={bot.name} />

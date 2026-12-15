@@ -97,3 +97,8 @@ export async function fetchBotPerformance(name, range, signal) {
 export async function fetchPnlHistory(name, range, signal) {
   return getJSON(botUrl(name, `/pnl/history?range=${encodeURIComponent(range)}`), signal);
 }
+
+/** The account balance in its settlement currency, its changes, line and months (/api/balance, #1082). */
+export async function fetchBotBalance(name, signal) {
+  return getJSON(botUrl(name, "/balance"), signal);
+}

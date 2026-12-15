@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import Badge from "./Badge";
-import BandChart from "./BandChart";
+import PriceChart from "./PriceChart";
 import FirstDayPanel from "./FirstDayPanel";
 import IdleNote from "./IdleNote";
 import InfoTip from "./InfoTip";
@@ -50,16 +50,15 @@ export function BotDashboard({ bot, onOpen }) {
           {coin} bot is down: {bot.error}. Nothing is shown until it answers again.
         </p>
       ) : isFirstDay(bot) ? (
-        <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
-          <BandChart status={bot.status} payoff={bot.payoff} coin={coin} hedge={bot.hedge} stale={bot.stale} />
+        <>
+          <PriceChart bot={bot.name} status={bot.status} payoff={bot.payoff} positions={bot.positions} coin={coin} hedge={bot.hedge} stale={bot.stale} />
           <FirstDayPanel bot={bot} />
-        </div>
+        </>
       ) : (
         <>
-          <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
-            <BandChart status={bot.status} payoff={bot.payoff} coin={coin} hedge={bot.hedge} stale={bot.stale} />
-            <StrangleList bot={bot} coin={coin} unit={unit} onOpen={onOpen} />
-          </div>
+          {/* The chart takes the band's whole width (the product owner, 2026-12-11: bigger, less crowded). */}
+          <PriceChart bot={bot.name} status={bot.status} payoff={bot.payoff} positions={bot.positions} coin={coin} hedge={bot.hedge} stale={bot.stale} />
+          <StrangleList bot={bot} coin={coin} unit={unit} onOpen={onOpen} />
           <LastTrade bot={bot} coin={coin} unit={unit} />
         </>
       )}

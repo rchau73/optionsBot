@@ -44,6 +44,9 @@ func TestBreakout_DownsideBreakoutOpensShort(t *testing.T) {
 	if st.EmergencyPx != 93.75 {
 		t.Errorf("emergency stop 25 %% above 75 = 93.75, got %v", st.EmergencyPx)
 	}
+	if n := len(st.Signals); n == 0 || st.Signals[n-1].Stop != 93.75 {
+		t.Errorf("the open's signal carries its stop 93.75 (the chart's dotted line), got %+v", st.Signals)
+	}
 }
 
 func TestBreakout_NoBreakoutNoSide(t *testing.T) {
@@ -389,7 +392,14 @@ func TestBreakout_ETHRuleSet(t *testing.T) {
 	if st.Side != 0 || st.Event != strategy.BreakoutTarget || !st.Since.Equal(day(39)) {
 		t.Fatalf("want flat on day 39 after the 2nd swing in favour, got %+v", st)
 	}
-	want := []strategy.BreakoutSignal{{Date: day(22), Side: -1, Event: strategy.BreakoutOpen, Price: 73}, {Date: day(39), Event: strategy.BreakoutTarget, Price: 67}}
+	// The open carries the stop it started with (the chart's dotted line): the opposite swing capped 15 % over 73.
+	if len(st.Signals) == 2 && math.Abs(st.Signals[0].Stop-83.95) > 1e-9 {
+		t.Errorf("the open's stop: want 83.95, got %v", st.Signals[0].Stop)
+	}
+	want := []strategy.BreakoutSignal{{Date: day(22), Side: -1, Event: strategy.BreakoutOpen, Price: 73, Stop: 73 * 1.15}, {Date: day(39), Event: strategy.BreakoutTarget, Price: 67}}
+	if len(st.Signals) == 2 {
+		want[0].Stop = st.Signals[0].Stop // checked above within 1e-9
+	}
 	if len(st.Signals) != 2 || st.Signals[0] != want[0] || st.Signals[1] != want[1] {
 		t.Errorf("want signals %+v, got %+v", want, st.Signals)
 	}

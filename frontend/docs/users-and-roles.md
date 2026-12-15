@@ -193,6 +193,8 @@ Any role; the session is re-read like a state-changing route (`requireRole`), an
 
 **Does:** `{"previous_sign_in", "first_sign_in", "failed_since", "notice_id", "locked_until"?, "access"}`: the signed-in person's previous sign-in (ISO, `null` = none recorded) and the wrong passwords typed for their username since (`AuthService.signInSummary`, [Sign-in](sign-in.md#sign-in-summary)); `locked_until` only while the username is locked.
 `access` (#968): `{"role", "accounts": [{"account_id", "name"}]}`, the accounts the person may act on, for the Account page's card (`ownAccess`, `lib/auth/accountLinks.js`); `null` when their links cannot be read (a WARN), so the card shows an error instead of a guess.
+`account_changes` (#1077): the changes someone else made to the person's account since their previous sign-in (a password reset by an admin or by a reset link, a role change, every session signed out), read from the audit trail, at most 5, newest first, each `{id, kind, change, ts, title, text, read}`; `null` when the trail cannot be read (a WARN) ([Sign-in](sign-in.md#changes-to-your-account)).
+Active sessions shows them and marks them read; the bell lists them under Needs you until then, so a demoted manager learns it from the bell, not from a refused action.
 Their own row only: never an IP, a browser, a token or another person's data.
 Any role; read-only and self-only, the session re-read like a state-changing route (`requireRole`), in the read matrix (`READ_ROUTES`) and called as every caller (`ROLE_GUARDED_READS`)
 

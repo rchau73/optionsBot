@@ -20,6 +20,13 @@
 #   audit trail: the env's trail) already held at the same place is logged as
 #   known and passes (#942, #1044); new damage fails. An env whose monitor
 #   files an earlier copy has and tonight's has none is logged (#1044).
+#   The users database auth.db is opened read-only and checked
+#   (authdb_check.py, #1047), even on a night another check failed: SQLite
+#   integrity, the monitor's tables, an admin, and against the newest earlier
+#   copy whose auth.db is sound no fall to zero users and no admin gone (an
+#   admin = id, username and creation time); counts per role logged, never a
+#   name. No auth.db passes, said — unless the running monitor's volume lost
+#   the one an earlier copy has: that fails.
 # The copy is built in <backups>/.<date>.partial and becomes <date> only when
 # every check passes; then the newest BACKUP_KEEP_DAYS (14) are kept. A failed
 # check keeps the copy as <date>.failed, notifies the person, files one bug
@@ -91,6 +98,20 @@ seen_monitor() {
   local c
   for c in ${copies[@]+"${copies[@]}"}; do
     if [[ -d "$c/$1/monitor" ]]; then echo "$c"; return 0; fi
+  done
+}
+# good_authdb <env> — the newest earlier copy whose <env> auth.db passes
+# authdb_check.py on its own (#1047 review): a torn or admin-less copy kept in a
+# .failed night is never the baseline, so an admin gone since the last good
+# users database is still found. A copy that failed for another reason but
+# whose auth.db is sound is one (its auth.db was checked that night too).
+AUTHDB_CHECK="$AGENT_REPO_DIR/scripts/agents/authdb_check.py"
+good_authdb() {
+  local c
+  for c in ${copies[@]+"${copies[@]}"}; do
+    if [[ -f "$c/$1/monitor/auth.db" ]] && python3 "$AUTHDB_CHECK" "$c/$1/monitor/auth.db" > /dev/null 2>&1; then
+      echo "$c"; return 0
+    fi
   done
 }
 
@@ -196,8 +217,9 @@ monitor_volume() {
 for env in $ENV_NAMES; do
   vol="$state/.volume-$env"
   rm -rf "$vol"; mkdir -p "$vol"
+  from_volume=""
   if monitor_volume "$env" "$vol"; then
-    msrc="$vol"; log "backup: $env monitor files from the monitor-auth volume"
+    msrc="$vol"; from_volume=1; log "backup: $env monitor files from the monitor-auth volume"
   else
     msrc="$(env_dir "$env")/data/monitor"
     log "backup: $env monitor not running, monitor files from the clone's $msrc"
@@ -218,6 +240,36 @@ for env in $ENV_NAMES; do
   if [[ -f "$closures" && ! -L "$closures" ]]; then
     mkdir -p "$mdst"
     cp -p "$closures" "$mdst/"
+  fi
+  # The users database (#1047), checked for every environment that has it, even
+  # when an earlier check failed tonight (#1057 review: an unchecked copy kept in
+  # a .failed night hid an admin removed that day). The copy opens read-only as
+  # SQLite, passes the integrity check, has the monitor's tables and an admin;
+  # compared with the newest earlier copy whose auth.db is sound (good_authdb),
+  # users falling to zero or an admin gone fails. Counts only, never a name,
+  # email or hash (authdb_check.py).
+  if [[ -f "$mdst/auth.db" ]]; then
+    dprev=(); dseen="$(good_authdb "$env")"
+    [[ -z "$dseen" ]] || dprev=(--previous "$dseen/$env/monitor/auth.db")
+    if out="$(python3 "$AUTHDB_CHECK" "$mdst/auth.db" ${dprev[@]+"${dprev[@]}"} 2>&1)"; then
+      log "backup: $env users database (auth.db) intact — ${out#RESULT }${dseen:+ (compared with ${dseen##*/})}"
+    else
+      fail "$env" monitor "auth.db check: $(printf '%s' "$out" | grep -v '^[[:space:]]*$' | tail -1)"
+    fi
+  else
+    dhad="$(seen_file "$env" auth.db)"
+    if [[ -n "$dhad" && -n "$from_volume" ]]; then
+      # The running monitor's volume holds no users database an earlier copy
+      # had: everyone is locked out of a restore (#1057 review), it fails.
+      fail "$env" monitor "auth.db check: the running monitor's volume holds no auth.db (the ${dhad##*/} copy has one)"
+    elif [[ -n "$dhad" ]]; then
+      # Not copied while an earlier copy has one (the monitor down, read from
+      # the clone, #1044): said, not failed.
+      printf '%s monitor: no auth.db backed up (none in %s; the %s copy has one)\n' "$env" "$msrc" "${dhad##*/}" >> "$state/$day.log"
+      log "backup: $env no users database (auth.db) backed up — none in $msrc, the ${dhad##*/} copy has one"
+    else
+      log "backup: $env no users database (auth.db) — the monitor was never set up, nothing to check"
+    fi
   fi
   if [[ ! -d "$mdst" ]]; then
     # Not a failure (the monitor may be down, #650), but said: a night without

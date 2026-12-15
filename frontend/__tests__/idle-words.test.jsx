@@ -11,7 +11,7 @@ import { longSentences, undefinedJargon } from "@/test/plainWords";
 // /api/summary's idle note. The reasons are read from the Go source: every
 // strategy.Skip* constant and api.IdleHalted.
 
-jest.mock("@/components/RegimeChart", () => () => null);
+jest.mock("@/components/PriceChart", () => () => null);
 
 const goDir = (...parts) => path.join(process.cwd(), "..", ...parts);
 function goReasons() {

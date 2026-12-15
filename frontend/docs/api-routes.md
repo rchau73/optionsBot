@@ -18,7 +18,10 @@ browser ──1 s polls──▶ Next.js server ──read-only proxy──▶ b
 - Every item of `/api/events` and `/api/trades` carries `plain` (#201): one sentence in everyday words — what happened, why, what follows — from the bot's catalogue (`internal/api/explain.go`; the same words as `last_action.reason`).
   A journal value the catalogue does not know yet gets a generic sentence beginning "The bot recorded a step that has no plain-words explanation yet".
   The Activity feed and the trade history lead with it (#287, "What you see"); every other field is unchanged.
-- `GET /api/status` carries, for the overview's regime chart (#394):
+- `GET /api/chart` (allow-listed in `lib/bots.js`) is what the Overview's price chart reads beyond the status, when it opens and every 5 minutes, never every second:
+  `candles`, the perpetual's last 365 completed daily candles from the breakout signal's source (on testnet the **mainnet** perpetual: the market the hedge's levels and signals come from; read once per UTC day; `candles_error` when it cannot, the hedge trades still served),
+  and `hedge_trades`, the breakout method's perpetual fills and closes from the journal (`at`, `side`, `filled_usd`, `price`, `change`; the delta method's re-hedges left out, by each line's `method`, `orders.PerpMethod`).
+- `GET /api/status` carries, for the overview's price chart (#394):
   - `sma.candles` is `[{date (UTC day, YYYY-MM-DD), open, high, low, close}]`, oldest first.
     It holds the last 60 completed days of the perpetual and today's live candle.
     The live candle's high and low follow the prices the bot pushes, and the day roll commits it.
@@ -93,6 +96,11 @@ browser ──1 s polls──▶ Next.js server ──read-only proxy──▶ b
   - Hold the coin: `hold_known`, `spot_start`, `spot_end`, `hold_return_usd_pct` (spot end ÷ start − 1), `hold_return_coin_pct` (0: a held coin stays one coin); `return_usd_pct` (the strategy in USD) and `excess_return_pct` (= `return_usd_pct` − `hold_return_usd_pct`) need both equity and spot.
   - `max_drawdown` `{coin (≤ 0), pct}`; `worst_week` `{known (false until the window holds 7 days), start, end, coin, pct}`.
   - Coverage: `days`, `days_covered`, `missing_days` (UTC dates `YYYY-MM-DD` with no point — listed, never filled in).
+- `GET /api/balance` (#1082; in the proxy allow-list, any signed-in role; the Overview's [balance in coin](menu-and-pages.md#balance-in-coin-1082)) is the account's balance in its settlement currency (`internal/api/balance.go`, pure `BuildBalance`):
+  - `now` = Deribit's equity from the account poll (`source: account`, with `cash` = its balance and `open` = equity − balance), else the history's last balance (`source: history`, `cash`/`open` null); `known: false` with a `reason` when neither exists;
+  - `changes`: `today`, `week`, `month`, `start`, each from the last balance at or before the period's start (`partial` when the history starts later, `from` says when), `change` net of the `transfers` in between, `pct` of the money in the account (the base plus each transfer weighted by the share of the period it was there, Modified Dietz, #1087; null under 1 % of the money put in);
+  - `series` (each UTC day's last balance, then now), `months` (each UTC month net of its transfers; `partial` when it starts late or is not over), `to_collect` (mark × size of the short options held), `now_usd`, `spot`;
+  - `transfers` (deposits, withdrawals and transfers since the first balance, from `private/get_transaction_log` every 10 minutes, `account.TransferLog`) and `transfers_known` (false until the first read: the changes may then include them).
 - `GET /api/income` (#319; in the proxy allow-list, any signed-in role; shown on the [income page](menu-and-pages.md#income-page)) is `/api/summary`'s `income` completed with the P&L history (`data/pnl_history.jsonl` over the months shown; its own route because it reads months of raw points, while the summary is polled every second):
   - each month's `spot_start`, `spot_end` (the coin's first and last recorded spot in the month), `spot_days` (days between them) and `hold_usd` — the account's equity at the month's start (Deribit's margin balance, coin) × (`spot_end` − `spot_start`): what holding the coin alone did in USD; null with `hold_reason` when the month has no spot or no balance recorded.
     In coin, holding alone is 0 by definition.

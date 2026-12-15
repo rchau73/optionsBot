@@ -14,7 +14,7 @@ import { longSentences, undefinedJargon } from "@/test/plainWords";
 // STALE_AFTER_SEC, or with no as_of, a plain-words warning naming the bot, the
 // figures still shown but dimmed. Demo scenario data only (no live amounts).
 
-jest.mock("@/components/RegimeChart", () => () => null);
+jest.mock("@/components/PriceChart", () => () => null);
 
 // 2026-11-10 01:00 BRT: the demo scenarios' day.
 const NOW = Date.parse("2026-11-10T04:00:00Z");

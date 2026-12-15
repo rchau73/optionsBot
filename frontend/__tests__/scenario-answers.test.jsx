@@ -19,7 +19,7 @@ import { assertNotFolded, sizeAndWeight } from "@/test/lossVisibility";
 // the kit's answer keys (and rewrites it with -update-scenarios). A failure
 // names the scenario, the layout and the question.
 
-jest.mock("@/components/RegimeChart", () => () => null);
+jest.mock("@/components/PriceChart", () => () => null);
 
 // The kit's scenario names → the fixture's (the no-flag demo is "default").
 const SCENARIOS = { baseline: "default", mixed: "mixed", drawdown: "drawdown", hedged: "hedged", frozen: "frozen" };

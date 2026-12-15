@@ -9,7 +9,9 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   - `flip_buffer_pct` is the live shed buffer, `GammaMonitor.FlipBuffer`, so the monitor's flip ±1σ band is the one the shed uses;
   - `sma` is the SMA trend's levels, `GammaMonitor.SMALevels` — SMA9, SMA21, swings with their days, the trend and the `SMATrendOf` reason —
     plus `candles` (#394, `candles.go`: the last 60 daily OHLC candles and today's live one, built from the startup history fetch and the pushed prices, no new Deribit call; only `Close` drives the trend),
-    with `median_flip` and `gex_as_of` beside it for the monitor's regime chart;
+    with `median_flip` and `gex_as_of` beside it for the monitor's price chart;
+  - `GET /api/chart` (`routes_chart.go`, `WithChart`): a year of daily candles (`Strategy.ChartCandles`, mainnet, once a day) and the breakout method's perpetual trades (`PerpFills` with `Method` breakout), read by the chart every few minutes, never in the status every second;
+    each hedge line records the method in force; older lines are read by `orders.PerpMethod` (the delta method's re-hedges stay off the chart);
   - a change of the SMA trend is journaled once as `trend_changed` (`trend.go`, #118); loop-published snapshots, never calls Deribit) and the journal's in-memory recent events;
   - `loop_age_sec` (wall-clock age of `loop_at`) and `loop_stale` (over 2 eval intervals, not halted; `strategy.LoopLate`, #593) in `/api/status`; the SME collection names a stale loop in its MANIFEST.
   - `connections.<gateway>` in `/api/status` is each gateway's `ConnStats` (drops, reconnects, timeouts today; last drop time and error — `api.WithConnection`, #87; `counting_since`, the window the counts cover, #966).
@@ -62,6 +64,9 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   - a USDC bot (SOL, XRP: the history's `pnl_unit`) takes a USD or USDC balance as it is, never ÷ the coin's spot (`EquityInPnLUnit`, #1016); `unit` names the amounts' unit (`PerformanceUnit`: `pnl_unit`, else `config.SettlementCurrency`);
     `/api/income` still reads `firstBalance`, the coin-equity path;
   - `missing_days` listed, never filled; `label` live|testnet from `DERIBIT_ENV`.
+  `/api/balance` (`balance.go`, pure `BuildBalance`, #1082) is the account's balance in its settlement currency, now and since each period's start, net of transfers:
+  - now from the account poll (`AccountSource`, its asset for `config.SettlementCurrency`; skipped under cross collateral), else the history's last `equity`/`margin_balance` in that unit;
+  - transfers from `WithTransfers` (`account.TransferLog`: `private/get_transaction_log` deposit, withdrawal and transfer, every 10 minutes, the last 366 days; `transfers_known` false until it reads).
   `/api/income` (`income.go`, pure `IncomeWithHistory`, #319) is the summary's income completed for the income page:
   - each month's `premium_coin`/`buyback_coin`/`fees_coin` (from the journal's closes, `CloseParts`: buy-back = premium − fees − P&L, so `premium − buyback − fees = realised` always;
     USD at each close's spot, `CloseSpot`; these are in `/api/summary`'s months too),

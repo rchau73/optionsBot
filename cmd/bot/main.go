@@ -329,7 +329,11 @@ func runLive(cfg *config.Config, cfgFile string) error {
 		// call every BOT_ACCOUNT_POLL_SEC, never one per page refresh.
 		acct := account.NewPoller(deribit.NewAccountSource(gw))
 		acct.Start(ctx, time.Duration(cfg.AccountPollSec)*time.Second)
-		opts := []api.Option{api.WithPnLHistory(pnlHistory), api.WithAccount(acct), api.WithConnection("trading", gw),
+		// Deposits, withdrawals and transfers (#1082), so the balance in coin
+		// never counts money moved in as growth: one read every 10 minutes.
+		transfers := account.NewTransferLog(deribit.NewAccountSource(gw), config.SettlementCurrency(cfg.Underlying))
+		transfers.Start(ctx, 10*time.Minute)
+		opts := []api.Option{api.WithPnLHistory(pnlHistory), api.WithAccount(acct), api.WithTransfers(transfers), api.WithConnection("trading", gw),
 			api.WithDeployment(cfg.Deployment, cfg.Version), api.WithConfig(settings.Fingerprint, settings.Since),
 			api.WithKeyScope(gw)}
 		if marketGW != gw {
@@ -357,6 +361,8 @@ func runLive(cfg *config.Config, cfgFile string) error {
 		opts = append(opts, api.WithFuturesHedge(strat, cfg.AdminToken, cfg.IsLive()))
 		// Every held missing leg, for the full-strangle study (#676).
 		opts = append(opts, api.WithShadowLegs(shadowLegsPath))
+		// A year of daily candles and the hedge's trades for the Overview chart.
+		opts = append(opts, api.WithChart(strat))
 		mon := api.New(strat, orderLog, opts...)
 		go func() {
 			if err := mon.ListenAndServe(ctx, cfg.APIAddr); err != nil {

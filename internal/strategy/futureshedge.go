@@ -211,6 +211,12 @@ func (s *Strategy) hedgeJournal(r orders.HedgeRecord) {
 	if s.fh.kind.Linear {
 		r.AmountUnit, r.Unit = s.cfg.Underlying, config.LinearSettlement
 	}
+	if r.Method == "" {
+		r.Method = hedge.MethodDelta
+		if s.fh.mode.Method == hedge.MethodBreakout {
+			r.Method = hedge.MethodBreakout
+		}
+	}
 	if hj, ok := s.journal.(HedgeJournal); ok {
 		hj.LogHedge(r)
 		return

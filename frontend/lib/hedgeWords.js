@@ -69,7 +69,8 @@ function modeWords(d) {
 
 // Why the hedge trades the perpetual, by change.
 const FILL_WHY = "to bring the book's coin delta back inside its band";
-const BREAKOUT_WHY = "to hold the side the daily breakout signal gives: half of the margin balance long or short";
+// Neutral (#1051 review): a breakout fill may open, flip or close the perpetual (a stop sets the target to nothing).
+const BREAKOUT_WHY = "to follow the daily breakout signal: a side or nothing";
 const BREAKOUT_PREFIX = "breakout signal: ";
 const CLOSE_WHY = {
   kill: "to close the hedge: the kill switch closes what the bot holds",
@@ -145,9 +146,11 @@ export const HEDGE_ORDER_CHANGES = ["hedge_closed", "hedge_fill"];
  * assistant's passage holds no amount) and without whether it filled (a
  * journal item does not say); null for a change that sends no order.
  */
-export function hedgeOrderSentence(change, side) {
+export function hedgeOrderSentence(change, side, method = "delta") {
   if (!HEDGE_ORDER_CHANGES.includes(change)) return null;
-  const why = change === "hedge_fill" ? FILL_WHY : CLOSE_WHY.either;
+  // #1051: under the breakout method a fill follows the signal, not the delta band.
+  const fillWhy = method === "breakout" ? BREAKOUT_WHY : FILL_WHY;
+  const why = change === "hedge_fill" ? fillWhy : CLOSE_WHY.either;
   return `${ORDER[side] ?? "An order"} of the perpetual ${why}.`;
 }
 

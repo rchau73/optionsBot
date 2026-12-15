@@ -7,7 +7,7 @@ This sheet decides nothing: it is for the designer, and each fix waits for the a
 
 ## The metric
 
-- Desktop items: 59 (25 on the phone overview, 24 elsewhere, 10 missing).
+- Desktop items: 61 (27 on the phone overview, 24 elsewhere, 10 missing).
 - **Missing on a phone: 10**, of which **risk items: 2** (target after the prototype's stories: 0).
 - A risk item is one about a halt, something held back, margin, the worst case, direction, or stale or unread data.
 - Source: the inventory; owner: PM.
@@ -78,12 +78,14 @@ On another page; taps are counted from the phone overview, through its links or 
 | The bot is down: nothing is shown until it answers (`bot-down`) | yes | Bot band alert and the tiles |
 | The monitor's name (`title`) | no | Header, top left |
 | The coin's price now (`spot`) | no | Header chip and each bot band |
+| What the account is worth now in coin, and whether it is growing (today, 7 days, month, since the start) (`balance-coin`) | no | Your balance, in coin: one card per bot, above the tiles |
 | Coins earned this month, net of fees (`month-coin`) | no | Tile: Coins earned this month |
 | This month's result in dollars (`month-usd`) | no | Footer of Coins earned this month |
 | Open positions' result now (not realised) (`open-coin`) | no | Tile: Open now |
 | Which coin each block is about (`band`) | no | Bot band heading |
-| Price chart: 60 daily candles (`chart`) | no | Bot band chart |
-| Show or hide the chart's levels (SMA9, SMA21, swing walls, flip band, sold strikes) (`chart-levels`) | no | Pills under the chart |
+| Price chart: daily candles, a year to scroll back through (`chart`) | no | Bot band chart |
+| Show or hide the chart's layers (SMA9, SMA21, swing walls, flip band, sold strikes, breakout levels, hedge position, signals) (`chart-levels`) | no | Pills under the chart |
+| Pick the chart's range (1M to All), reset the view or expand it to the whole window (`chart-view`) | no | Buttons above the chart |
 | The last trade: when and why (`last-trade`) | no | Last trade line and its Why? |
 | The last trade's result, net of fees (`last-trade-result`) | no | Inside Why? |
 | Go to every action, explained (`all-actions`) | no | Link under the band |

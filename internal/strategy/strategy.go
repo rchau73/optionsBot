@@ -31,6 +31,7 @@ var ErrKillSwitch = errors.New("kill switch activated")
 // reads. Everything that places orders runs on the Run goroutine, so trading
 // decisions never race each other.
 type Strategy struct {
+	chart   chartCache // GET /api/chart's daily candles (chartcandles.go)
 	cfg     *config.Config
 	md      MarketData
 	exch    Exchange  // wrapped in orderWatch: every order action drops sims
