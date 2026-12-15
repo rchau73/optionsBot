@@ -37,6 +37,8 @@ export const PROPERTIES = {
   // The kind of the assistant's reply, never its text (#424).
   answer: enumOf("answered", "dont_know", "refused", "fallback"),
   came_for: enumOf(...FOUR_ANSWERS),
+  // The kind of a change to the person's account seen in Active sessions (#1077, lib/accountChanges.js), never who or when.
+  change: enumOf("password_reset", "password_reset_by_link", "role_changed", "signed_out_everywhere"),
   // The person's analytics answer (#577); only a yes can be sent.
   consent: enumOf("yes", "no"),
   elapsed_ms: duration(HOUR_MS),
@@ -80,6 +82,7 @@ export const PROPERTIES = {
 
 /** §2: event → the properties it may carry (each optional). */
 export const EVENTS = {
+  account_change_notice_seen: ["change"],
   assistant_answered: ["answer"],
   assistant_ask: ["entry"],
   assistant_flag: [],

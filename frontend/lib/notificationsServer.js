@@ -1,9 +1,12 @@
 // Server-side only: the notification bell's list for one signed-in person
 // and the page's bot (#447). Reads what already exists — the NPS due rule on
 // the user's row (#446), the person's requests and their review status
-// (#409), the sign-in summary (#803), the bot's recent journal events (/api/events, with their plain
+// (#409), the sign-in summary (#803), the changes to the person's account
+// in the audit trail (#1077), the bot's recent journal events (/api/events, with their plain
 // sentence) and the release notes — and the person's read marks and
 // settings in auth.db. Stores no item: the list is rebuilt on every read.
+import { accountChangeItems } from "@/lib/accountChangesServer";
+import { auditPath } from "@/lib/auth/audit";
 import { authDbPath } from "@/lib/auth/server";
 import { authLog } from "@/lib/auth/log";
 import { losingWeek, npsNotDueReason } from "@/lib/analytics/nps";
@@ -52,13 +55,22 @@ async function botItems(botName, getJson) {
  * Every item of the person's list before their read marks and settings
  * apply → { items, errors }. bot: the page's bot (null: no bot updates).
  * auth: the AuthService, for the sign-in summary's item (null: none).
+ * auditFile: the audit trail the account changes are read from (null: none).
  */
-export async function collectItems({ store, auth = null, user, bot = null, nowMs, getJson = botJson }) {
+export async function collectItems({ store, auth = null, user, bot = null, nowMs, getJson = botJson, auditFile = auditPath(authDbPath()) }) {
   const errors = {};
   const items = [];
 
   // Wrong passwords since the previous sign-in (#803): one item until Active sessions is opened.
   if (auth) items.push(securityItem(auth.signInSummary(user), nowMs));
+
+  // Changes to the account made by someone else (#1077): one item each until Active sessions is opened.
+  try {
+    items.push(...(await accountChangeItems({ file: auditFile, user, state: store.signInState(user.id) })));
+  } catch (e) {
+    authLog("WARN", "notifications: account changes unreadable", { component: "notifications", username: user.username, error: e.message });
+    errors.account_changes = "the changes to your account could not be read";
+  }
 
   const state = store.npsState(user.id);
   if (await surveyDue(state, nowMs, getJson)) items.push(surveyItem(state.lastShownSec, nowMs));
@@ -78,8 +90,8 @@ export async function collectItems({ store, auth = null, user, bot = null, nowMs
  * The person's view: { items, needs_you, settings, errors } — read marks and
  * settings from auth.db, so every device of theirs shows the same.
  */
-export async function notificationsView({ store, auth = null, user, bot = null, nowMs, getJson = botJson }) {
-  const { items, errors } = await collectItems({ store, auth, user, bot, nowMs, getJson });
+export async function notificationsView({ store, auth = null, user, bot = null, nowMs, getJson = botJson, auditFile = auditPath(authDbPath()) }) {
+  const { items, errors } = await collectItems({ store, auth, user, bot, nowMs, getJson, auditFile });
   const stored = store.notificationSettings(user.id);
   const view = buildNotifications(items, { readIds: store.notificationReads(user.id), settings: stored }, nowMs);
   return { ...view, settings: settingsOf(stored), errors };

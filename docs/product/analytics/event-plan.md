@@ -28,6 +28,7 @@ Every event carries the envelope (§3) plus its own properties. Property names a
 
 | Event | Trigger | Properties | Answers |
 |---|---|---|---|
+| `account_change_notice_seen` | the Active sessions dialog shows a change to the person's account they had not seen (#1077): an admin reset their password, a reset link set it, their role changed or all their sessions were signed out; one per change, its kind only, never a name, a role or the time | `change` | Q3, Q7 |
 | `assistant_answered` | the panel shows the monitor's reply to a question (status 200; a limit, an error or the assistant being off is no reply) — its kind only, never the question, the answer or their ids (#424) | `answer` | Q5 |
 | `assistant_ask` | a question is sent from the panel; never its text | `entry` | Q5 |
 | `assistant_flag` | the person flags an answer as wrong; never the answer or its id | — | Q5, Q7 |
@@ -91,6 +92,7 @@ The only properties an event may carry. Every one is an enumeration, a flag, a c
 | `allowed` | bool | whether the rule allowed the close when the dialog opened |
 | `answer` | enum | `answered`, `dont_know`, `refused`, `fallback` (the kind of the assistant's reply: a cited answer, "I don't know", the refusal, the safe fallback) |
 | `came_for` | enum | `holding`, `income`, `worst_case`, `last_action`, `none` (E3's four answers) |
+| `change` | enum | `password_reset`, `password_reset_by_link`, `role_changed`, `signed_out_everywhere` (the kind of a change to the person's account made by someone else, #1077, `frontend/lib/accountChanges.js`) |
 | `consent` | enum | `yes`, `no` (the person's analytics answer, #577; only a yes can be sent) |
 | `elapsed_ms` | duration | milliseconds since `session_started`, capped at 1 h |
 | `entry` | enum | `menu`, `why` (the assistant panel's opener: the menu bar's Ask, or Why? on a trade) |
@@ -225,6 +227,8 @@ Do people open the bell and follow what it lists (#447)? `cmd/usage` answers it 
 - **Weeks:** the report's week and the 3 before it (`usage.BellWeeksShown`), oldest first.
 - **Opened:** people with at least one `notifications_opened` in the week, as a count and a share of the week's active people (any accepted event).
 - **Followed:** `notification_followed` per `kind` (the kinds followed only), and the people who followed at least one item, as a count and a share of the active people.
+- **Account changes seen** (#1077): `account_change_notice_seen` per `change`, added to the week's line when there are some.
+  The issue's metric (the share of admin-made changes seen within 7 days) divides these by the audit trail's `password_reset`, `password_reset_by_link`, `role_changed` and `signed_out_everywhere` lines, which `cmd/security` counts; the usage report reads events only.
 - **Small base:** under 10 active people (`usage.BellMinUsers`) a week is `too few to judge`: counts, no share.
 - **Missing weeks:** a week with no event at all reads `no events`, never 0.
 - **Needs you acted on within 7 days:** not measured.
