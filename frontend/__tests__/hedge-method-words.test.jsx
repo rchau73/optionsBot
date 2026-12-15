@@ -260,6 +260,18 @@ describe("Scenario: delta on", () => {
     expect(list).toHaveTextContent("From the next cycle the GEX shed no longer buys a side back");
     expect(list).toHaveTextContent("beyond ±+0.0578 BTC, to bring it back to zero: at most 12 orders an hour");
   });
+
+  // Deliberate change (#1046 review 4): a perpetual never read since a restart
+  // said $0 under the delta method too; it now says unknown, never 0.
+  test("a never-read perpetual says unknown under the delta method too, never $0", () => {
+    const unread = hedge({ perp_as_of: "0001-01-01T00:00:00Z", perp_usd: 0, perp_delta_coin: 0, unrealised_coin: 0 });
+    expect(perpLine(unread, "BTC")).toBe("perpetual unknown: not read yet");
+    const { container } = render(<HedgeFigures h={unread} unit="BTC" />);
+    expect(container).toHaveTextContent("Positionunknown: not read yet");
+    expect(container).not.toHaveTextContent(/\$0 /);
+    const [l] = openLines([bot({ hedge: unread })], NOW);
+    expect(l.total).toMatchObject({ text: "unknown", value: null });
+  });
 });
 
 describe("Scenario: open perpetual", () => {

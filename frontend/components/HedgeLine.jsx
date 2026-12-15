@@ -25,7 +25,7 @@ export default function HedgeLine({ bot, now, net = false }) {
   const paused = state === "paused" ? pausedWords(h) : null;
   const facts = [
     isBreakout(h) ? `breakout ${methodWords(h, coin).side ?? "flat"}` : null,
-    net ?`net delta ${formatCoin(h.net_delta_coin, coin, 4)}` : null,
+    net ? `net delta ${formatCoin(h.net_delta_coin, coin, 4)}` : null,
     perpLine(h, coin),
     unit === "USDC" ? `P&L ${hedgeAmount(h, pnl.coin, coin, unit)} net of fees` : `P&L ${formatCoin(pnl.coin, coin, 4)} (${formatSignedUSD(pnl.usd)}) net of fees`,
     pricedAtIndex(h) ? "priced at the index (testnet)" : null,

@@ -64,6 +64,9 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   - a USDC bot (SOL, XRP: the history's `pnl_unit`) takes a USD or USDC balance as it is, never ÷ the coin's spot (`EquityInPnLUnit`, #1016); `unit` names the amounts' unit (`PerformanceUnit`: `pnl_unit`, else `config.SettlementCurrency`);
     `/api/income` still reads `firstBalance`, the coin-equity path;
   - `missing_days` listed, never filled; `label` live|testnet from `DERIBIT_ENV`.
+  `/api/balance` (`balance.go`, pure `BuildBalance`, #1082) is the account's balance in its settlement currency, now and since each period's start, net of transfers:
+  - now from the account poll (`AccountSource`, its asset for `config.SettlementCurrency`; skipped under cross collateral), else the history's last `equity`/`margin_balance` in that unit;
+  - transfers from `WithTransfers` (`account.TransferLog`: `private/get_transaction_log` deposit, withdrawal and transfer, every 10 minutes, the last 366 days; `transfers_known` false until it reads).
   `/api/income` (`income.go`, pure `IncomeWithHistory`, #319) is the summary's income completed for the income page:
   - each month's `premium_coin`/`buyback_coin`/`fees_coin` (from the journal's closes, `CloseParts`: buy-back = premium − fees − P&L, so `premium − buyback − fees = realised` always;
     USD at each close's spot, `CloseSpot`; these are in `/api/summary`'s months too),

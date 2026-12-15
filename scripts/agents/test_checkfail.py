@@ -511,7 +511,7 @@ class RepoWide(unittest.TestCase):
     def test_the_agent_prompt_lists_the_checks_and_the_last_merge(self):
         with open(os.path.join(HERE, "dev_agent.sh"), encoding="utf-8") as f:
             src = f.read()
-        prompt = src[src.index('PROMPT="'):src.index('End your answer with the exact RESULT')]
+        prompt = src[src.index('PROMPT="'):src.index('End your answer with the block it defines')]
         for t in checkfail.REPO_WIDE_JEST:
             self.assertIn(t, prompt)
         self.assertIn("go run ./cmd/helpindex", prompt)
@@ -613,7 +613,7 @@ class DevScript(unittest.TestCase):
         # (Claude Code's "Bash(<prefix>:*)" rules match the prefix as whole words:
         # "bash scripts/:*" does not match "bash scripts/x.sh"), so dontAsk does not refuse it.
         src = self.src()
-        prompt = src[src.index('PROMPT="'):src.index('End your answer with the exact RESULT')]
+        prompt = src[src.index('PROMPT="'):src.index('End your answer with the block it defines')]
         allowed = src[src.index("allowed=("):src.index("denied=(")]
         prefixes = re.findall(r'"Bash\(([^)]*?):\*\)"', allowed)
         for cmd in ("npm --prefix frontend test -- --ci __tests__/", "npm --prefix frontend run test:phone",

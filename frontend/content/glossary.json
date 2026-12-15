@@ -126,6 +126,13 @@
     "source": "frontend/docs/menu-and-pages.md#what-you-see",
     "labels": ["Balance"]
   },
+  "balance in coin": {
+    "short": "What the account is worth now in its own coin: cash plus the open options and the hedge at market.",
+    "long": "Overview, first section, one card per bot. It is Deribit's equity for the coin. Cash in the account is the settled balance; open positions at market is the rest. Each change (today, the last week, this month, since the start) compares it with the balance at that time, with deposits and withdrawals taken out. Still to collect is the premium left in the options held: you get it only if they expire worthless.",
+    "risk_income": "A fall shows in red with a minus sign, as large as a rise. It is counted in coins, so a lower dollar price does not lower it, though each coin is then worth fewer dollars.",
+    "source": "frontend/docs/menu-and-pages.md#balance-in-coin-1082",
+    "labels": ["Your balance, in coin", "Cash in the account", "Open positions at market", "Still to collect if the options held expire worthless"]
+  },
   "balance legs": {
     "short": "Buying back the extra size of the larger leg so the call and put match.",
     "long": "A strangle is balanced only when its call and put are the same size. If one leg is larger, for example after a partial fill, the bot buys back the difference on the larger side. It does this even during a freeze, because it lowers risk.",

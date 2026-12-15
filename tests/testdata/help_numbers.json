@@ -437,7 +437,8 @@
     ],
     "Notifications": [
       ["Above 9 it shows 9+", "match:frontend/lib/notifications.js#count\\s>\\s(\\d+)\\s\\?", "match:frontend/lib/notifications.js#\\?\\s\"(\\d+)\\+\""],
-      ["kept 90 days", "code:frontend/lib/notifications.js#RETENTION_DAYS"]
+      ["kept 90 days", "code:frontend/lib/notifications.js#RETENTION_DAYS"],
+      ["The bell lists up to 5", "code:frontend/lib/accountChanges.js#MAX_ACCOUNT_CHANGES"]
     ],
     "Overview": [
       ["updated 14:02", "example:a sample status line", "example:a sample status line"],

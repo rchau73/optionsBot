@@ -413,9 +413,10 @@ The runner's rules do not change: one run at a time, a run applies nothing, one 
 ```bash
 go run ./cmd/labfollow -id 20261104T230000Z -live-from 2026-11-10 -record-live-from -root .   # once a person knows the day the change reached the bot: prints the follow-up, keeps the day in data/compare/applied/<id>.live
 go run ./cmd/labfollow -all -compare data/compare -root .                                     # every record with a .live day
+go run ./cmd/labfollow -all -detect-live -compare data/compare -root .                        # the same, each record's live day read from its bot's journal first (#1050)
 ```
 
-The weekly usage report appends `-all` as the "Lab follow-up" section of each environment's `<week>.md` when one of its records has a `.live` day (`lib.sh lab_follow_section`).
+The weekly usage report appends `-all -detect-live` as the "Lab follow-up" section of each environment's `<week>.md` when it has a recorded change (`lib.sh lab_follow_section`): the live day is read from the journal's `config_loaded` lines and kept in `.live`, never over a day already on file.
 "Too early to judge" and "no data" are printed in words, never as a zero; a bad id or day exits 1 and writes nothing.
 
 ## Agents (SME review, PM, Dev agent, mvp deploy)

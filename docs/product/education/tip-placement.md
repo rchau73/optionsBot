@@ -22,6 +22,7 @@ Roles: user, manager, admin.
 | spot | kind | key | video |
 | --- | --- | --- | --- |
 | "as of" line under the tiles, stale warning | term | as of | - |
+| "Your balance, in coin" card, its figures | term | balance in coin | - |
 | tile "Net delta", value | term | delta | video.read_summary |
 | strangle row, days left | term | dte | - |
 | band header, DVOL chip | term | dvol | video.read_summary |

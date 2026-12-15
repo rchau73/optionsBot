@@ -59,6 +59,18 @@ On a phone the line sits under the headline and also gives the net delta.
   No band, net-delta target or hedge-versus-shed comparison is shown, and the overview's hedge line starts with "breakout short" or "breakout long".
 The switch on Account names the method that will run and its risk before the *Switch on* button, and How it works tells that method's story.
 
+**Your balance, in coin** sits above the tiles, one card per bot.
+It answers: is my account growing in coins?
+The big number is what the account is worth now in its own coin: the cash plus the open options and the hedge at today's market, as Deribit counts it.
+Under it, the change today, over the last week, this month and since the first balance, each in coin and in percent.
+A balance that is higher in coin tomorrow than tonight is a gain, whatever the dollar price did.
+Deposits and withdrawals are taken out of these changes, and the card names them.
+The percentage counts a deposit only for the time it has been in the account, so new money does not make the growth look bigger.
+The line shows the balance since the start, with a dashed line where you started; the bars show the coins gained each month.
+*Still to collect* is the premium left in the options held: you get it only if they expire worthless, so it is not a forecast.
+A SOL or XRP bot settles in USDC, so its card shows USDC.
+An old balance is dimmed under an amber line that says how old it is.
+
 **The profit and loss chart** has two switches: Coin or USD, and 1 day, 1 week or 1 month.
 The solid line is total profit and loss, including open positions.
 The dashed grey line is realised only.
@@ -692,6 +704,10 @@ If your username is locked after too many wrong passwords, it says until when.
 **Not you?** If that sign-in or those attempts were not you, choose Change your password in the same window, then sign out the browsers you don't recognise.
 Only you see this line; it never shows an address.
 
+**Changes to your account**: below that line, Active sessions lists what someone else changed on your account since your previous sign-in.
+That is a password reset by an admin or with a reset link, a role change, or all your sessions signed out.
+Opening the window marks these items read in the bell.
+
 **How to sign out another device**: choose Sign out on its row. From that moment the browser can no longer change anything, and it goes to the sign-in page within 15 minutes, when its sign-in renews and fails. Until then it can still read pages.
 
 **Signing out this browser**: use Sign out in the account menu. Active sessions does not sign out the browser you are using.
@@ -1042,6 +1058,15 @@ On a phone it opens the Notifications page.
 **Needs you** (counted on the bell): a short question from the team is waiting, a request you sent needs more from you, or wrong passwords were typed for your username since your previous sign-in.
 Their buttons open the question or My requests in the assistant.
 The wrong-password item stays until you open Active sessions in the account menu, where you see when you last signed in.
+
+**Changes to your account** (under Needs you): when someone else changes your account, the bell tells you.
+That is when an admin resets your password, a reset link sets it, your role changes, or all your sessions are signed out.
+Each item says what changed, who did it with their role, and when.
+For example: "An admin (ana) reset your password on" a date and time, then "If you did not expect this, tell an admin."
+The bell lists up to 5, newest first, made since your previous sign-in.
+Changes you make yourself, such as changing your own password, are not listed.
+These items stay until you open Active sessions in the account menu, which shows them too.
+You only ever see changes to your own account.
 
 **The number on the bell**: how many items under Needs you you have not read yet.
 Above 9 it shows 9+; with nothing unread there is no number.
