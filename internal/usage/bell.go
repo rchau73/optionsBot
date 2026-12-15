@@ -8,7 +8,9 @@ import (
 
 // Notification bell (#1005, event-plan.md §11): do people open the bell and
 // follow what it lists? From the two events the plan already collects for it
-// (#447): notifications_opened and notification_followed (by kind). Counts of
+// (#447): notifications_opened and notification_followed (by kind), plus the
+// account changes seen in Active sessions (account_change_notice_seen by
+// change, #1077). Counts of
 // people and follows, shares of the week's active people; never a user id, an
 // item's text or an amount.
 
@@ -45,6 +47,9 @@ type BellWeek struct {
 	Follows     map[string]int `json:"follows"`  // notification_followed per kind followed (a kind absent: none)
 	Followed    int            `json:"followed"` // people who followed at least one item
 	FollowedPct *float64       `json:"followed_pct,omitempty"`
+	// ChangesSeen is account_change_notice_seen per change (#1077): changes to a
+	// person's account made by someone else, seen in Active sessions. Empty: none.
+	ChangesSeen map[string]int `json:"changes_seen,omitempty"`
 	Note        string         `json:"note,omitempty"` // TooFew under BellMinUsers active people: no share
 }
 
@@ -62,7 +67,7 @@ func buildBell(past []Event, from time.Time) *Bell {
 
 func bellWeek(past []Event, from, to time.Time) BellWeek {
 	// Follows holds the kinds followed only: a kind absent was not followed.
-	w := BellWeek{Week: weekLabel(from), Follows: map[string]int{}}
+	w := BellWeek{Week: weekLabel(from), Follows: map[string]int{}, ChangesSeen: map[string]int{}}
 	active, opened, followed := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, e := range past {
 		if e.TS.Before(from) || !e.TS.Before(to) {
@@ -75,6 +80,8 @@ func bellWeek(past []Event, from, to time.Time) BellWeek {
 		case "notification_followed":
 			followed[e.UserID] = true
 			inc(w.Follows, e.Props["kind"])
+		case "account_change_notice_seen":
+			inc(w.ChangesSeen, e.Props["change"])
 		}
 	}
 	if len(active) == 0 {
@@ -108,6 +115,9 @@ func (b *Bell) Lines() []string {
 		}
 		line := fmt.Sprintf("%s: %d of %d active people opened the bell%s; %d followed at least one item%s; follows by kind: %s",
 			w.Week, w.Opened, w.Active, share(w.OpenedPct), w.Followed, share(w.FollowedPct), followsText(w.Follows))
+		if seen := followsText(w.ChangesSeen); seen != "none" {
+			line += "; account changes seen in Active sessions: " + seen
+		}
 		if w.Note != "" {
 			line += fmt.Sprintf(" (%s: under %d active people, counts only, no shares)", w.Note, b.MinUsers)
 		}
@@ -133,6 +143,7 @@ func followsText(m map[string]int) string {
 // bellMarkdown is the section in the report.
 func bellMarkdown(b *strings.Builder, bell *Bell) {
 	fmt.Fprintf(b, "People who opened the bell (`notifications_opened`) and who followed an item (`notification_followed`, by `kind`), "+
+		"and the account changes seen in Active sessions (`account_change_notice_seen`, by `change`, listed when there are some), "+
 		"the report's week and the %d before it. Shares of the week's active people from %d of them; a week without events is \"no events\", never 0.\n\n",
 		BellWeeksShown-1, bell.MinUsers)
 	for _, l := range bell.Lines() {
