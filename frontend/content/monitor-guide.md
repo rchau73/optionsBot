@@ -46,6 +46,17 @@ It also pauses while the book holds one side only (calls or puts): the hedge sta
 With the hedge off and flat, nothing is shown.
 On a phone the line sits under the headline and also gives the net delta.
 
+**Your balance, in coin** sits above the tiles, one card per bot.
+It answers: is my account growing in coins?
+The big number is what the account is worth now in its own coin: the cash plus the open options and the hedge at today's market, as Deribit counts it.
+Under it, the change today, over the last week, this month and since the first balance, each in coin and in percent.
+A balance that is higher in coin tomorrow than tonight is a gain, whatever the dollar price did.
+Deposits and withdrawals are taken out of these changes, and the card names them.
+The line shows the balance since the start, with a dashed line where you started; the bars show the coins gained each month.
+*Still to collect* is the premium left in the options held: you get it only if they expire worthless, so it is not a forecast.
+A SOL or XRP bot settles in USDC, so its card shows USDC.
+An old balance is dimmed under an amber line that says how old it is.
+
 **The profit and loss chart** has two switches: Coin or USD, and 1 day, 1 week or 1 month.
 The solid line is total profit and loss, including open positions.
 The dashed grey line is realised only.

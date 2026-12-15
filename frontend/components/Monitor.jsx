@@ -6,6 +6,7 @@ import { DataAgeLines } from "./DataAge";
 import Header from "./Header";
 import { HedgeLines } from "./HedgeLine";
 import PhoneOverview from "./PhoneOverview";
+import BalanceBand from "./BalanceBand";
 import BotDashboards from "./BotDashboard";
 import OverviewPnl from "./OverviewPnl";
 import OverviewStatus from "./OverviewStatus";
@@ -20,7 +21,7 @@ import { pickBot } from "@/lib/overview";
 import { DISPLAY_TZ_LABEL } from "@/lib/time";
 
 /**
- * The overview, answer first (#404): the status line and the amber "held back" lines, the tiles (coin first,
+ * The overview, answer first (#404): the status line and the amber "held back" lines, the balance in coin per bot (#1082), the tiles (coin first,
  * ≈ USD on the footer), one futures hedge line per bot while a hedge is shown (#666), the P&L chart (Coin per bot | USD all bots), then one band per bot — price chart
  * with the sold-strike corridor and its strangle rows, a row opening the payoff modal, then "Since you last
  * looked" (#618: this browser's last visit vs now, under the four answers). The detail panels —
@@ -66,6 +67,7 @@ export default function Monitor({ bot = null }) {
             </div>
           ) : null}
           <OverviewStatus bots={bots} />
+          <BalanceBand bots={bots} now={polledAt || undefined} />
           <OverviewTiles bots={bots} loading={!bots.length && !error} now={polledAt || undefined} />
           <DataAgeLines bots={bots} now={polledAt || undefined} />
           <HedgeLines bots={bots} now={polledAt} />

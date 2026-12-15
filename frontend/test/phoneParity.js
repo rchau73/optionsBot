@@ -158,6 +158,14 @@ export const ITEMS = [
   },
 
   // --- the tiles ---
+  {
+    id: "balance-coin",
+    name: "What the account is worth now in coin, and whether it is growing (today, 7 days, month, since the start)",
+    where: "Your balance, in coin: one card per bot, above the tiles",
+    covers: [["region", /^Your balance, in coin$/], ["heading", /^Your balance, in coin$/]],
+    desktop: (d) => d.region(/^Your balance, in coin$/),
+    phone: onScreen((d) => d.one("[data-testid^='balance-card-']") != null),
+  },
   { id: "month-coin", name: "Coins earned this month, net of fees", where: "Tile: Coins earned this month", covers: [["region", /^Coins earned this month$/]], desktop: (d, c) => d.region(/^Coins earned this month$/) && closedThisMonth(c), phone: onScreen((d, c) => d.has(formatMoney(inc(c).this_month.realised_coin, summaryUnit(c.bot.summary)))) },
   { id: "month-usd", name: "This month's result in dollars", where: "Footer of Coins earned this month", desktop: (d, c) => d.region(/^Coins earned this month$/) && closedThisMonth(c), states: ["profit", "loss"], phone: onScreen((d, c) => d.has(`About ${formatSignedUSD(inc(c).this_month.realised_usd)}`)) },
   { id: "month-closes", name: "How many positions closed this month", where: "Note under the month's figure", states: ["profit", "loss"], desktop: (d) => d.has("2 closes"), phone: missing((d) => /Making or losing.{0,200}\d+ closes?\b/.test(d.text), "accept", "A count beside a result the phone shows; Details lists every close but does not total the month's.") },

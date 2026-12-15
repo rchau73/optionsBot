@@ -4,6 +4,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useId, useState } from "react";
 import Badge from "./Badge";
+import BalanceCard from "./BalanceCard";
 import DataAge from "./DataAge";
 import FirstDayPanel from "./FirstDayPanel";
 import HedgeLine from "./HedgeLine";
@@ -44,6 +45,8 @@ export default function PhoneOverview({ bots, selected, onSelect, now, children 
       <PhoneHeader bots={bots} bot={bot} onSelect={onSelect} />
       <main className="space-y-3">
         <div className="space-y-3 px-3">
+          {/* The balance in coin (#1082) reads its own route, so it shows on the first day and while the summary is down. */}
+          <BalanceCard bot={bot.name} coin={coinOf(bot)} compact now={at} />
           {isFirstDay(bot) ? (
             <FirstDayPanel bot={bot} headingLevel={1} />
           ) : failure ? (
