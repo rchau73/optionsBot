@@ -136,6 +136,24 @@ describe("Scenario: A manager confirms an allowed change", () => {
     expect(logs.join("\n")).toContain("lab change recorded");
   });
 
+  test("#1017: the risks count cliffs across every checked setting and name each setting not checked (compare.CandidateRisks' lines)", async () => {
+    const reason = "a choice setting has no neighbours, only numbers do";
+    const id = newRun({
+      neighbours: { key: FILLS, cliffs: [{ detail: "a" }] },
+      neighbours_more: [{ key: "gamma_flip_buffer_sd", cliffs: [{ detail: "b" }] }],
+      neighbours_not_checked: [{ key: "gex_direction", number: false, reason }],
+    });
+    const { cookie } = await manager();
+    const preview = await (await PREVIEW(new Request(`${ORIGIN}/api/lab/runs/${id}/preview`, { headers: { cookie } }), { params: Promise.resolve({ id }) })).json();
+    const body = await (await post(cookie, id, { confirm_token: preview.confirm_token })).json();
+    expect(body.risks).toEqual([
+      "backtest: worst week -0.80 %, largest drawdown 1.50 %, fees 0.40 % of the starting equity",
+      "2 fragile spot(s) near the proposed value: a small change around it moved the result sharply",
+      `gex_direction not checked for fragility: ${reason}`,
+      "past data only: the market can move in ways these days did not show",
+    ]);
+  });
+
   test("an admin may confirm too", async () => {
     const id = newRun();
     const { cookie } = await manager("boss", "admin");

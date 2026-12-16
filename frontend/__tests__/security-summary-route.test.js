@@ -60,7 +60,7 @@ describe("Scenario: no failed attempts", () => {
     const res = await summary({ cookie: cookieOf(today) });
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.json()).toEqual({ previous_sign_in: new Date(START).toISOString(), first_sign_in: false, failed_since: 0, notice_id: null, access: { role: "user", accounts: [] } });
+    expect(await res.json()).toEqual({ previous_sign_in: new Date(START).toISOString(), first_sign_in: false, failed_since: 0, notice_id: null, access: { role: "user", accounts: [] }, account_changes: [] });
     const view = await bell(today);
     expect(securityItems(view)).toEqual([]);
     expect(view.needs_you).toBe(0);
@@ -151,7 +151,7 @@ describe("Scenario: nothing leaks", () => {
     await signIn("not the password", "alice");
     const bob = await signIn();
     const text = JSON.stringify(await summaryOf(bob));
-    expect(Object.keys(JSON.parse(text)).sort()).toEqual(["access", "failed_since", "first_sign_in", "notice_id", "previous_sign_in"]);
+    expect(Object.keys(JSON.parse(text)).sort()).toEqual(["access", "account_changes", "failed_since", "first_sign_in", "notice_id", "previous_sign_in"]);
     expect(text).not.toContain(IP);
     expect(text).not.toMatch(/curl|alice|bob|token/i);
     expect(text).not.toContain(bob.access);
@@ -188,7 +188,7 @@ test("an auth.db from before #803 gets the columns, counts from 0 and no previou
   old.recordSignIn(user.id, START);
   for (const c of ["previous_sign_in_at", "failed_sign_ins", "failed_sign_ins_before"]) old.db.exec(`ALTER TABLE users DROP COLUMN ${c}`);
   expect(old.migrate()).toBe(true);
-  expect(old.signInState(user.id)).toEqual({ lastSignInSec: START / 1000, previousSignInSec: null, signIns: 1, failedSince: 0 });
+  expect(old.signInState(user.id)).toEqual(expect.objectContaining({ lastSignInSec: START / 1000, previousSignInSec: null, signIns: 1, failedSince: 0 }));
   expect(old.migrate()).toBe(false);
 });
 

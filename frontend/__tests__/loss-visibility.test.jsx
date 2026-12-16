@@ -6,6 +6,9 @@ import PhoneOverview from "@/components/PhoneOverview";
 import { PositionsScreen } from "@/components/PositionsPage";
 import { WorstCaseScreen } from "@/components/WorstCaseView";
 import { useMonitor } from "@/hooks/useMonitor";
+import { formatCoin } from "@/lib/format";
+import { monthLabel } from "@/lib/summary";
+import DEMO from "@/test/demoScenarios.json";
 import { shownResult, sizeAndWeight } from "@/test/lossVisibility";
 import { botFor, hedgeCloseFor, incomeFor, payoffFor, summaryFor, tradesFor, withLastAction } from "@/test/resultFixtures";
 
@@ -20,6 +23,7 @@ jest.mock("@/lib/track", () => ({ track: jest.fn(() => true) }));
 jest.mock("@/components/PnlChart", () => () => null);
 
 const incomeRow = (c, month) => within(within(c).getByRole("region", { name: "Each month, where the money came from" })).getByText(month).closest("tr");
+const holdRow = (c, month) => within(within(c).getByRole("region", { name: "Each month, the bot beside holding the coin" })).getByText(month).closest("tr");
 const exact = (s) => (_, el) => el?.textContent === s && [...el.children].every((c) => c.textContent !== s);
 const containing = (re) => (_, el) => re.test(el?.textContent ?? "") && [...el.children].every((c) => !re.test(c.textContent));
 
@@ -40,6 +44,7 @@ const PAGES = [
     results: (kind, s) => [
       ["coin", (c) => within(incomeRow(c, "Oct 2026")).getByText(`${s}0.00400 BTC`)],
       ["usd", (c) => within(incomeRow(c, "Oct 2026")).getByText(`${s}$410`)],
+      ["bot beside holding (#923)", (c) => within(holdRow(c, "Oct 2026")).getByText(`${s}0.40 %`)],
     ],
   },
   {
@@ -85,7 +90,7 @@ describe("Scenario: a losing month on each page", () => {
           shownResult(page, container, exact(el.textContent));
           if (kind === "loss") {
             expect(el.textContent).toMatch(/−/); // the sign: colour is never the only cue
-            expect(el.textContent).toMatch(/BTC|\$/); // the unit
+            expect(el.textContent).toMatch(/BTC|\$|%/); // the unit
           }
           (styles[label] ??= {})[kind] = sizeAndWeight(el);
           document.body.innerHTML = "";
@@ -100,6 +105,27 @@ describe("Scenario: a losing month on each page", () => {
   test("Income names the losing month in words, not colour alone", () => {
     render(<IncomeView bot="btc" income={incomeFor("loss")} />);
     expect(incomeRow(document.body, "Oct 2026")).toHaveTextContent("· loss");
+  });
+
+  // #923: the loss fixture is also the month holding the coin beat the bot.
+  test("Income: a month holding won is as visible as a month the bot won", () => {
+    const shown = (kind) => {
+      const container = render(<IncomeView bot="btc" income={incomeFor(kind)} />).container;
+      const row = holdRow(container, "Oct 2026");
+      const [bot, hold] = within(row).getAllByText(/^[+−]\d+\.\d\d %$/);
+      shownResult("Income", container, exact(hold.textContent));
+      const out = { bot: bot.textContent, hold: hold.textContent, botStyle: sizeAndWeight(bot), holdStyle: sizeAndWeight(hold) };
+      document.body.innerHTML = "";
+      return out;
+    };
+    const botWon = shown("profit");
+    const holdWon = shown("loss");
+    expect([botWon.bot, botWon.hold]).toEqual(["+0.40 %", "−1.50 %"]);
+    expect([holdWon.bot, holdWon.hold]).toEqual(["−0.40 %", "+1.50 %"]);
+    // same size and weight whichever side won, and for both figures of a month
+    expect(holdWon.holdStyle).toEqual(botWon.holdStyle);
+    expect(holdWon.botStyle).toEqual(botWon.botStyle);
+    expect(holdWon.botStyle).toEqual(holdWon.holdStyle);
   });
 
   test("Worst case marks a losing day with the word loss", () => {
@@ -149,6 +175,17 @@ describe("Scenario: nothing held", () => {
     expect([page, container.textContent.match(ZERO)?.[0] ?? null]).toEqual([page, null]);
   });
 
+  // #923: no spot recorded and nothing closed: words in both cells, never 0 %.
+  test("Income's bot beside holding says not enough data, never 0", () => {
+    for (const unit of ["coin", "usd"]) {
+      const { container } = render(<IncomeView bot="btc" income={incomeFor("none")} unit={unit} />);
+      const row = holdRow(container, "Oct 2026");
+      expect([unit, row.cells[1].textContent, row.cells[2].textContent]).toEqual([unit, "no closes", "not enough data"]);
+      expect([unit, row.textContent.match(/\d+\.\d+ %/)?.[0] ?? null]).toEqual([unit, null]);
+      document.body.innerHTML = "";
+    }
+  });
+
   test("the phone overview's cards say nothing open instead of a zero", () => {
     render(<PhoneOverview bots={[botFor("none")]} selected="btc" />);
     expect(screen.getByRole("region", { name: "Making or losing" })).toHaveTextContent("Open nownothing open");
@@ -166,6 +203,69 @@ describe("Scenario: nothing held", () => {
     shownResult("Phone overview", container, sentence.textContent);
     const held = within(card).getByText(/^Nothing open right now/);
     expect(sizeAndWeight(sentence).filter((c) => c.startsWith("text-"))).toEqual(sizeAndWeight(held).filter((c) => c.startsWith("text-")));
+  });
+});
+
+// #975: the frozen demo (test/demoScenarios.json) — a bot that opens nothing
+// new, with an idle note on its first screen, a losing month and a losing
+// month so far. Each loss keeps its minus sign and unit, is not folded away,
+// and is as large and bold as the same figure's gain on the baseline demo.
+describe("Scenario: a loss is still as visible as a gain while idle", () => {
+  const demoBot = (name) => {
+    const served = DEMO[name];
+    return { name: "btc", stale: false, status: served["/api/status"], summary: served["/api/summary"], positions: served["/api/positions"] };
+  };
+  const frozen = demoBot("frozen").summary;
+  // Months by their place in the table: the fixtures were recorded in different months.
+  const lossMonths = frozen.income.months.flatMap((m, i) => (m.closes > 0 && m.realised_coin < 0 ? [i] : []));
+  const monthRow = (c, month) =>
+    within(within(c).getByRole("region", { name: "BTC · investor summary" }))
+      .getAllByRole("row")
+      .find((r) => r.querySelector("th")?.textContent.startsWith(monthLabel(month)));
+  // Where each figure sits on a layout: the same place on the frozen and the baseline demo.
+  const FIGURES = {
+    "Overview (desktop)": {
+      render: (bot) => render(<InvestorSummary bots={[bot]} />).container,
+      figures: (s) =>
+        lossMonths.map((i) => ({
+          what: `month ${i + 1} of ${s.income.months.length} in coin`,
+          value: s.income.months[i].realised_coin,
+          find: (c, x) => within(monthRow(c, x.income.months[i].month)).getByText(formatCoin(x.income.months[i].realised_coin, "BTC")),
+        })),
+    },
+    "Phone overview": {
+      render: (bot) => render(<PhoneOverview bots={[bot]} selected="btc" />).container,
+      figures: (s) => [
+        { what: "the headline month", value: s.income.this_month.realised_coin, find: (c, x) => within(within(c).getByRole("heading", { level: 1 })).getByText(formatCoin(x.income.this_month.realised_coin, "BTC")) },
+      ],
+    },
+  };
+
+  test("the frozen demo is idle and holds a loss to show", () => {
+    expect(frozen.idle).toMatchObject({ reason: "risk_frozen", blocked: true });
+    expect(lossMonths.length).toBeGreaterThan(0);
+    expect(frozen.income.this_month.realised_coin).toBeLessThan(0);
+  });
+
+  test.each(Object.keys(FIGURES))("%s: each loss has its minus sign and unit, shown, and is not smaller than a gain", (page) => {
+    const { render: show, figures } = FIGURES[page];
+    const losses = figures(frozen).filter((f) => f.value < 0);
+    expect(losses.length).toBeGreaterThan(0);
+    for (const f of losses) {
+      const where = `frozen · ${page} · ${f.what}`;
+      const lossPage = show(demoBot("frozen"));
+      expect([where, within(lossPage).getByTestId("idle-note-btc").textContent]).toEqual([where, expect.stringMatching(/^Not opening new positions\./)]);
+      const loss = f.find(lossPage, frozen);
+      shownResult(where, lossPage, exact(loss.textContent));
+      expect([where, loss.textContent]).toEqual([where, expect.stringMatching(/^−[\d.]+ BTC$/)]);
+      const lossSize = sizeAndWeight(loss);
+      document.body.innerHTML = "";
+
+      const baseline = demoBot("default");
+      const gain = f.find(show(baseline), baseline.summary);
+      expect([where, lossSize]).toEqual([where, sizeAndWeight(gain)]);
+      document.body.innerHTML = "";
+    }
   });
 });
 

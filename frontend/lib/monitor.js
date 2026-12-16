@@ -334,6 +334,7 @@ const CLOSE_LABELS = {
   roi_target: "Take-profit",
   gamma_regime: "GEX shed",
   kill_switch: "Kill switch",
+  hedge_only: "Hedge only",
   manual_close: "Manual close",
   rebalance_downsize: "Rebalance",
   margin_mm_limit: "MM limit",

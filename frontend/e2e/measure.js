@@ -99,10 +99,27 @@ export function measurePage() {
   });
 
   // Text and its size (#763): every visible element holding text of its own.
+  // SVG text (#990) is drawn at its font size × the SVG's scale on screen (a
+  // viewBox wider than the box shrinks it): the vertical scale of its
+  // transform to the screen, the glyphs' height. Named by its chart: the outer
+  // <svg>'s aria-label, its <title>, else the panel it is in.
   const ownText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+  const svgText = (el, fontPx) => {
+    const svg = typeof SVGElement !== "undefined" && el instanceof SVGElement ? el.closest("svg") : null;
+    if (!svg) return {};
+    let outer = svg;
+    for (let s = svg.parentElement?.closest("svg"); s; s = s.parentElement?.closest("svg")) outer = s;
+    const chart = outer.getAttribute("aria-label") || text(outer.querySelector(":scope > title")) || panelOf(outer);
+    const m = typeof el.getScreenCTM === "function" ? el.getScreenCTM() : null;
+    if (!m) return { chart };
+    return { chart, drawnPx: Math.round(fontPx * Math.hypot(m.c, m.d) * 10) / 10 };
+  };
   const texts = [...document.querySelectorAll("body *")]
     .filter((el) => ownText(el) && visible(el))
-    .map((el) => ({ panel: panelOf(el), tag: el.tagName.toLowerCase(), text: text(el), fontPx: parseFloat(getComputedStyle(el).fontSize) || 0, selector: selectorOf(el) }));
+    .map((el) => {
+      const fontPx = parseFloat(getComputedStyle(el).fontSize) || 0;
+      return { panel: panelOf(el), tag: el.tagName.toLowerCase(), text: text(el), fontPx, selector: selectorOf(el), ...svgText(el, fontPx) };
+    });
 
   // A title whose words are not on screen and not otherwise described: hover-only.
   const titleOnly = [...document.querySelectorAll("[title]")]
@@ -159,7 +176,11 @@ export function measureResize() {
       if (!hides(s.overflowX) && !hides(s.overflowY)) return false;
       return (hides(s.overflowX) && el.scrollWidth > el.clientWidth + 1) || (hides(s.overflowY) && el.scrollHeight > el.clientHeight + 1);
     })
-    .map((el) => ({ tag: el.tagName.toLowerCase(), text: text(el), selector: selectorOf(el) }));
+    .map((el) => {
+      // Screen-reader-only text (`sr-only`: a 1 × 1 px box that hides its text on purpose) is marked, #1018.
+      const r = el.getBoundingClientRect();
+      return { tag: el.tagName.toLowerCase(), text: text(el), selector: selectorOf(el), srOnly: r.width <= 1 && r.height <= 1 };
+    });
 
   const CONTROLS = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=menuitem], [tabindex]:not([tabindex='-1'])";
   const scrollsSideways = (el) => {
@@ -298,10 +319,117 @@ export function dialogFocus(selector) {
   };
 }
 
-/** The open dialog's box (the card inside the overlay: a div or a form), or null. */
-export function measureDialog() {
-  const box = document.querySelector("[role=dialog]")?.firstElementChild;
+/**
+ * The open dialog's box, or null: the card inside the overlay (a div or a
+ * form); with `self` (#990), the element with role=dialog itself, for a
+ * dialog that is its own box (the payoff modal, the bell's dropdown).
+ */
+export function measureDialog(self = false) {
+  const dialog = document.querySelector("[role=dialog]");
+  const box = self ? dialog : dialog?.firstElementChild;
   if (!box) return null;
   const r = box.getBoundingClientRect();
   return { width: r.width, height: r.height, top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+}
+
+/**
+ * The Overview's price chart (#1072), the <figure> at `selector`: its box
+ * against the viewport, its frame's own overflow, the canvas pane (the widest
+ * canvas the chart library drew: the candles' area, without the price axis),
+ * the device scale, every visible button and link of the figure with its box
+ * and group, the corner readout's text (the frame's aria-hidden child), and
+ * how wide each of `labels` is drawn at `fontPx` in the library's default font
+ * (a canvas text cannot be read back from the page). null when no such figure.
+ */
+export function measureChart({ selector, labels = [], fontPx = 11 }) {
+  const fig = document.querySelector(selector);
+  if (!fig) return null;
+  const text = (el) => (el?.innerText ?? el?.textContent ?? "").replace(/\s+/g, " ").trim();
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, width: r.width, height: r.height };
+  };
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return false;
+    const s = getComputedStyle(el);
+    return s.visibility !== "hidden" && s.display !== "none";
+  };
+  const frame = fig.querySelector('[data-testid="price-chart-frame"]');
+  const canvases = frame ? [...frame.querySelectorAll("canvas")].filter(visible).map(box) : [];
+  const pane = canvases.reduce((best, c) => (!best || c.width > best.width ? c : best), null);
+  const readout = frame ? [...frame.children].find((c) => c.getAttribute("aria-hidden") === "true") : null;
+  let ctx = null;
+  try {
+    ctx = document.createElement("canvas").getContext("2d");
+  } catch {
+    ctx = null; // a page without canvas text (jsdom): widths unknown, 0
+  }
+  if (ctx) ctx.font = `${fontPx}px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif`;
+  return {
+    viewport: document.documentElement.clientWidth,
+    candles: Number(fig.getAttribute("data-candles")) || 0,
+    figure: box(fig),
+    frame: frame ? { ...box(frame), overflow_px: frame.scrollWidth - frame.clientWidth } : null,
+    pane,
+    dpr: window.devicePixelRatio || 1,
+    controls: [...fig.querySelectorAll("button, a[href]")].filter(visible).map((el) => ({
+      group: el.closest("[role=group]")?.getAttribute("aria-label") ?? "",
+      label: el.getAttribute("aria-label") || text(el),
+      pressed: el.getAttribute("aria-pressed") === "true",
+      width: el.getBoundingClientRect().width,
+      height: el.getBoundingClientRect().height,
+    })),
+    readout: readout ? text(readout) : "",
+    label_widths: labels.map((l) => (ctx ? ctx.measureText(l).width : 0)),
+  };
+}
+
+/**
+ * The form fields a person types or picks in (#1018): every visible text
+ * input, select and textarea with its computed font size — iOS Safari zooms
+ * the page when one under 16 px gets focus. Checkboxes, radios, buttons and
+ * ranges hold no text, so they are left out. Labels are raw: e2e/phoneStates.js
+ * normalises them.
+ */
+export function measureFields() {
+  const text = (el) => (el?.innerText ?? el?.textContent ?? "").replace(/\s+/g, " ").trim();
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return false;
+    const s = getComputedStyle(el);
+    return s.visibility !== "hidden" && s.display !== "none";
+  };
+  const panelOf = (el) => {
+    const aside = el.closest("aside[aria-label]");
+    if (aside) return `Panel: ${aside.getAttribute("aria-label")}`;
+    const dialog = el.closest("[role=dialog]");
+    if (dialog) return `Dialog: ${text(dialog.querySelector("h2")) || "untitled"}`;
+    const section = el.closest("section");
+    if (section) return text(section.querySelector("h2")) || section.getAttribute("aria-label") || "untitled panel";
+    if (el.closest("header")) return "Header";
+    return "Page";
+  };
+  const selectorOf = (el) => {
+    const steps = [];
+    for (let e = el; e && e !== document.body && steps.length < 4; e = e.parentElement) {
+      const tag = e.tagName.toLowerCase();
+      if (e.id) {
+        steps.unshift(`${tag}#${e.id}`);
+        break;
+      }
+      const same = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e.tagName) : [];
+      steps.unshift(same.length > 1 ? `${tag}:nth-of-type(${same.indexOf(e) + 1})` : tag);
+    }
+    return steps.join(" > ");
+  };
+  const NO_TEXT = ["checkbox", "radio", "button", "submit", "reset", "range", "color", "file", "image", "hidden"];
+  return [...document.querySelectorAll("input, select, textarea")]
+    .filter((el) => visible(el) && !(el.tagName === "INPUT" && NO_TEXT.includes((el.type || "text").toLowerCase())))
+    .map((el) => {
+      const own = el.labels?.[0]?.cloneNode(true);
+      own?.querySelectorAll("select, input, textarea, button").forEach((c) => c.remove());
+      const label = el.getAttribute("aria-label") || (own?.textContent ?? "").replace(/\s+/g, " ").trim() || el.getAttribute("placeholder") || el.name || el.tagName.toLowerCase();
+      return { panel: panelOf(el), kind: el.tagName.toLowerCase(), label, fontPx: parseFloat(getComputedStyle(el).fontSize) || 0, selector: selectorOf(el) };
+    });
 }

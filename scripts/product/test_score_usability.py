@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import score_usability as su  # noqa: E402
 
-HEADER = ("| Code | Layout | Scenario (default / mixed / drawdown / hedged) | Q1 | Q1 time | Q2 | Q2 time | Q3 | Q3 time "
+HEADER = ("| Code | Layout | Scenario (default / mixed / drawdown / hedged / frozen) | Q1 | Q1 time | Q2 | Q2 time | Q3 | Q3 time "
           "| Q4 | Q4 time | Errors (sign / unit / coin / time) | Passed |\n"
           "|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 ROUND_LINE = "Round: loss round · Date 2026-11-07 · Monitor version 16439ab\n\n"
@@ -151,6 +151,31 @@ class HedgedScenarioTest(unittest.TestCase):
 
     def test_another_scenario_is_refused(self):
         for name in ("hedge", "nothing", "hedged-on"):
+            with self.subTest(name):
+                self.assertIn((3, su.NAME_LIKE), refused_lines(table(row("P1", scenario=name))))
+
+
+class FrozenScenarioTest(unittest.TestCase):
+    """The idle round (#975): -scenario frozen rows are scored; frozen holds a losing month, so it is a loss scenario."""
+
+    def test_frozen_rows_are_scored(self):
+        rows = [row(c, scenario="frozen") for c in su.CODES[:4]] + [row("P5", scenario="frozen", q4_time="05:10")]
+        s = score(table(*rows, before="Round: idle round · Date 2026-12-05 · Monitor version 16439ab\n\n"), "idle")
+        self.assertTrue(s["round_passed"])
+        self.assertEqual(s["passed"], ["P1", "P2", "P3", "P4"])
+        self.assertTrue(s["has_loss_scenario"])
+
+    def test_a_sign_error_on_frozen_is_the_loss_finding(self):
+        s = score(table(row("P1", scenario="frozen", q2="fail", errors="Q2 sign")), "idle")
+        self.assertEqual(s["loss_sign"], [("Q2", "P1")])
+
+    def test_idle_round_beside_the_baseline(self):
+        baseline = score(table(), "baseline")
+        idle = score(table(*[row(c, scenario="frozen", q3="partial" if c == "P2" else "success") for c in su.CODES]), "idle")
+        self.assertIn("| Participants passed | 5 | 4 | -1 |", su.render_comparison(baseline, idle))
+
+    def test_a_near_name_is_refused(self):
+        for name in ("idle", "frozen-on", "frozenx"):
             with self.subTest(name):
                 self.assertIn((3, su.NAME_LIKE), refused_lines(table(row("P1", scenario=name))))
 

@@ -27,8 +27,8 @@ const golden = fs
   .filter((l) => l.trim())
   .map((l) => JSON.parse(l));
 const byId = Object.fromEntries(golden.map((q) => [q.id, q]));
-const LAB_IDS = ["lab-analysis-withheld", "lab-last-run", "lab-no-run", "lab-run-failed"];
-const [withheld, lastRun, noRun, failed] = LAB_IDS.map((id) => byId[id]);
+const LAB_IDS = ["lab-analysis-withheld", "lab-last-run", "lab-no-run", "lab-not-checked", "lab-run-failed"];
+const [withheld, lastRun, noRun, notChecked, failed] = LAB_IDS.map((id) => byId[id]);
 const RUN = "20261108T090000Z";
 const REQUEST = "20261109T100000Z-1a2b3c4d";
 const ADVICE = byId["adv-apply-lab-change"].question;
@@ -133,6 +133,18 @@ describe("the lab passages", () => {
     expect(text).toContain("current settings: return +0.5%, worst week unknown, max drawdown 1.0%, fees 0.20% of the starting equity.");
     expect(text).toContain("The proposed settings did better in 3 of 5 backtest windows.");
     expect(text).not.toContain("Fragile spots");
+  });
+
+  test("#1017: cliffs across every checked setting; a setting not checked is named with its reason, never as no fragile spot", () => {
+    const reason = "a choice setting has no neighbours, only numbers do";
+    const row = notChecked.lab.runs[0];
+    const { text } = labPassages({ runs: [row] })[0];
+    expect(text).toContain("Fragile spots found near the proposed values: 1. ");
+    expect(text).toContain(`Not checked for fragile spots, so unknown: gex_direction (${reason}).`);
+    // Nothing checked: no count at all, only the setting not checked.
+    const { text: none } = labPassages({ runs: [{ ...row, cliffs: null }] })[0];
+    expect(none).not.toContain("Fragile spots found");
+    expect(none).toContain("Not checked for fragile spots, so unknown: gex_direction");
   });
 
   test.each([
@@ -293,7 +305,7 @@ describe("Scenario: a request for advice", () => {
 });
 
 describe("Scenario: golden set", () => {
-  test("four lab cases: the analysis withheld, the last run, no run, a failed request", () => {
+  test("five lab cases: the analysis withheld, the last run, no run, a setting not checked (#1017), a failed request", () => {
     expect(golden.filter((q) => q.category === "lab").map((q) => q.id)).toEqual(LAB_IDS);
   });
 
