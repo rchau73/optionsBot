@@ -2,7 +2,7 @@ import { useId } from "react";
 import HedgePicture from "./HowItWorksHedge";
 import { Card, PAD_X, Picture, W } from "./HowItWorksParts";
 import { formatCoin, formatUSD, isNumber } from "@/lib/format";
-import { hedgeShown } from "@/lib/futuresHedge";
+import { hedgeGlossaryTerms, hedgeIntroWords, hedgeShown } from "@/lib/futuresHedge";
 import { findTerm } from "@/lib/glossary";
 import { cooldownWords, exampleLabel, payoffPoints, stopWord, strangleFigures } from "@/lib/howitworks";
 import { marketTurnsWords } from "@/lib/howitworksHedge";
@@ -12,7 +12,8 @@ import { marketTurnsWords } from "@/lib/howitworksHedge";
 // hedge (#696) — and the words of Details, with the bot's nearest strangle or
 // a labelled example.
 
-const GLOSSARY_TERMS = ["leg", "strike", "premium", "delta", "expiry", "margin", "perpetual", "hedge band", "coin delta"];
+// The hedge's terms follow its method (#1046): no delta band under breakout.
+const OPTION_TERMS = ["leg", "strike", "premium", "delta", "expiry", "margin"];
 
 /**
  * The page body for one bot's /api/summary (null → the example). `hedge` is
@@ -30,7 +31,7 @@ export default function HowItWorks({ summary, hedge: reading }) {
         <p className="text-base">
           The bot runs one strategy, called a <strong>short strangle</strong>. In plain words: it gets paid now for promising to buy {coin} if it
           falls a lot, and to sell {coin} if it rises a lot, before a date. Two minutes to read.
-          {hedgeShown(hedge) ? " On this account it also uses a perpetual, a future that offsets the options' direction (picture 4)." : ""}
+          {hedgeShown(hedge) ? hedgeIntroWords(hedge) : ""}
         </p>
         {fig.live ? null : (
           <p className="rounded border border-warn/60 px-3 py-2 text-base text-warn">
@@ -48,7 +49,7 @@ export default function HowItWorks({ summary, hedge: reading }) {
         marketTurns={marketTurnsWords(hedge)}
       />
       <HedgePicture hedge={hedge} error={hedgeError} at={at} coin={summary?.underlying || coin} />
-      <Words threshold={threshold} />
+      <Words threshold={threshold} terms={[...OPTION_TERMS, ...hedgeGlossaryTerms(hedge)]} />
     </article>
   );
 }
@@ -281,12 +282,12 @@ function Mark({ x, y, cls, text, above = false, dashed = false, small = false })
   );
 }
 
-function Words({ threshold }) {
+function Words({ threshold, terms }) {
   return (
     <section aria-label="Words you'll see in Details (pro)" className="space-y-3">
       <h2 className="text-lg font-semibold">Words you&apos;ll see in Details (pro)</h2>
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {GLOSSARY_TERMS.map((t) => {
+        {terms.map((t) => {
           const entry = findTerm(t);
           return (
             <div key={t} className="rounded border border-line bg-panel p-3">

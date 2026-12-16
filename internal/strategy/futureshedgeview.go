@@ -56,6 +56,25 @@ type HedgeView struct {
 	// type only (#813); "" while it hedges.
 	StoodDown string        `json:"stood_down,omitempty"`
 	Benchmark hedge.Summary `json:"benchmark"`
+	// Method is how the perpetual is sized: "delta" (holds the book's delta,
+	// replaces the shed) or "breakout" (a fixed share long or short by the
+	// daily swing breakouts, the shed keeps working). Breakout is that
+	// method's signal and target (nil under the delta method or before the
+	// first candles).
+	Method            string         `json:"method"`
+	Breakout          *BreakoutState `json:"breakout,omitempty"`
+	BreakoutTargetUSD float64        `json:"breakout_target_usd,omitempty"`
+	BreakoutSharePct  float64        `json:"breakout_share_pct,omitempty"`
+	// BreakoutReadAt: when the daily candles behind Breakout were last read
+	// (a failed read keeps the last ones): the monitor hides old lines (#1036).
+	BreakoutReadAt *time.Time `json:"breakout_read_at,omitempty"`
+	// OptionsOff: hedge only (#1059) — the bot sells no options, the
+	// perpetual runs alone; OptionsOffSince is when that began.
+	OptionsOff      bool       `json:"options_off"`
+	OptionsOffSince *time.Time `json:"options_off_since,omitempty"`
+	// BreakoutJoin: the bot's trade on the signal — where it joined and,
+	// when it joined late, its own stop and whether that was hit.
+	BreakoutJoin *hedge.BreakoutJoin `json:"breakout_join,omitempty"`
 	// Testnet: the hedge is only ever on a test account's prices.
 	Testnet bool `json:"testnet"`
 	// The real perpetual's closed result and fees (coin, from the ledger).
@@ -105,9 +124,25 @@ func (s *Strategy) hedgeView(now time.Time) HedgeView {
 		OrdersLastHour: len(pruneHour(append([]time.Time(nil), s.fh.sent...), now)), MaxPerHour: config.FixedFuturesHedgeMaxPerHour,
 		ShedNow:   shedSideWord(s.fh.shedSide),
 		StoodDown: standDownWords(s.fh.stoodDown, s.fh.mode.Enabled),
+		Method:    s.fh.mode.MethodOf(),
 		Benchmark: s.hedgePricing().Summarise(s.fh.mode.Ledger, p.RealizedFunding, mark, spot),
 		Halted:    s.fh.health.Halted(), HaltReason: s.fh.health.HaltReason, HaltedAt: s.fh.health.HaltedAt, RecheckAt: s.fh.health.RecheckAt,
 		NotHolding: s.fh.health.NotHolding(config.FixedFuturesHedgeUnfilledCycles),
+	}
+	if s.fh.mode.Enabled && s.fh.mode.OptionsOff {
+		since := s.fh.mode.OptionsOffSince
+		v.OptionsOff, v.OptionsOffSince = true, &since
+	}
+	if v.Method == hedge.MethodBreakout && s.fh.bo.state.Days > 0 {
+		st := s.fh.bo.state
+		v.Breakout, v.BreakoutTargetUSD, v.BreakoutSharePct = &st, s.fh.bo.target, config.FixedBreakoutHedgeSharePct
+		if at := s.fh.bo.readAt; !at.IsZero() {
+			v.BreakoutReadAt = &at
+		}
+		if j := s.fh.mode.BreakoutJoin; j != nil {
+			c := *j // a copy: the loop changes its own
+			v.BreakoutJoin = &c
+		}
 	}
 	// The real perpetual is only read while the mode is on; what a failed
 	// close left open still counts.
@@ -247,9 +282,11 @@ func (s *Strategy) HedgePreview(ctx context.Context) (HedgePreview, error) {
 	}
 	s.pub.mu.RLock()
 	out.ShedNext = s.pub.hedge.ShedNow
+	breakout := s.pub.hedge.Method == hedge.MethodBreakout
 	s.pub.mu.RUnlock()
 	unit := s.cfg.Underlying
-	if out.ShedNext != "" {
+	// Under breakout the shed already acts with the hedge on (#1046 review): switching off changes nothing for it.
+	if out.ShedNext != "" && !breakout {
 		out.Warnings = append(out.Warnings, fmt.Sprintf("The GEX shed is active on %s: once the hedge is off, the next cycle buys those legs back at market.", out.ShedNext))
 	}
 	if math.Abs(out.DeltaAfter) > 0 {

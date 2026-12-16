@@ -48,6 +48,7 @@ var deribitMethods = map[string][]string{
 	"private/get_user_trades_by_order":    {"orders"},
 	"private/get_positions":               {"orders", "exchange/deribit"},
 	"private/get_account_summary":         {"orders", "exchange/deribit"},
+	"private/get_transaction_log":         {"exchange/deribit"},
 	"private/get_account_summaries":       {"exchange/deribit"},
 	"private/simulate_portfolio":          {"orders"},
 	"private/get_margins":                 {"orders"},

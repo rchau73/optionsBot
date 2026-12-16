@@ -337,6 +337,7 @@ func TestUsage_SurveyNoAnswersYetLeavesTheRestUnchanged(t *testing.T) {
 	}
 	strip := func(r usage.Report) string {
 		r.Survey, r.Source, r.EventsInWeek = nil, usage.Source{}, 0
+		r.RepeatedPains = nil // survey answers too (#1031)
 		b, err := json.Marshal(r)
 		if err != nil {
 			t.Fatal(err)

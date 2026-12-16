@@ -3,7 +3,7 @@
 // of GET /api/bots/<bot>/hedge, null while it is unknown. Every number comes
 // from it: the band and the order cap are fixed.go's, through the hedge view.
 import { formatCoin, isNumber } from "./format";
-import { PERP_FLAT_USD, hedgeState } from "./futuresHedge";
+import { PERP_FLAT_USD, hedgeState, isBreakout } from "./futuresHedge";
 
 /**
  * "on", "paused", "not_holding" (on, but it cannot hold the book: the shed is
@@ -31,6 +31,10 @@ const SHED = "the bot buys back the side the market moves towards";
 
 /** Picture 3's "Market turns" card, following the hedge; `h` null keeps it general. */
 export function marketTurnsWords(h) {
+  // Under breakout the shed keeps working whatever the hedge does (#1046).
+  if (isBreakout(h) && ["on", "paused", "not_holding"].includes(hedgeStory(h))) {
+    return `The GEX shed: in a negative regime ${SHED}. The breakout hedge does not replace it: its perpetual holds its own side, long or short, by the daily breakouts.`;
+  }
   switch (hedgeStory(h)) {
     case "on":
       return "In a negative regime the bot keeps both legs: the perpetual cancels the lean, so the GEX shed buys nothing back.";
@@ -41,7 +45,14 @@ export function marketTurnsWords(h) {
       return `The book holds one side only, so the hedge stands down and the book keeps its direction; the GEX shed protects it: ${SHED}.`;
     case "off":
     case "off_open":
-      return `The GEX shed: in a negative regime ${SHED}. ${h.available && h.testnet ? "You can turn the futures hedge on in Account instead." : "The futures hedge is a testnet experiment, so it cannot be turned on for this bot."}`;
+      // The breakout method adds to the shed, it does not replace it (#1046 review): no "instead".
+      return `The GEX shed: in a negative regime ${SHED}. ${
+        !(h.available && h.testnet)
+          ? "The futures hedge is a testnet experiment, so it cannot be turned on for this bot."
+          : isBreakout(h)
+            ? "The breakout hedge can be turned on in Account; the shed keeps working with it."
+            : "You can turn the futures hedge on in Account instead."
+      }`;
     case "idle":
       return "The kill switch has fired: the bot is idle, so neither the hedge nor the GEX shed acts.";
     default:

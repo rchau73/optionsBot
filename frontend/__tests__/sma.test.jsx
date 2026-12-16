@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describeEvent, smaLevels } from "@/lib/monitor";
-import RegimeChart from "@/components/RegimeChart";
+import PriceChart from "@/components/PriceChart";
 
 const status = {
   market: { spot: 82500 },
@@ -36,7 +36,7 @@ describe("smaLevels (#118)", () => {
 // #394: the levels moved from the header chip onto the regime chart; its text alternative states them.
 describe("the regime chart states the SMA levels", () => {
   test("spot against SMA9, SMA21 and the swings with their days, and the trend's reason", () => {
-    render(<RegimeChart status={{ ...status, trend: "bear" }} coin="BTC" />);
+    render(<PriceChart status={{ ...status, trend: "bear" }} coin="BTC" />);
     const text = screen.getByRole("figure").querySelector("figcaption").textContent;
     expect(text).toContain("trend bear: price < swing low");
     expect(text).toContain("below SMA9 $82,756");

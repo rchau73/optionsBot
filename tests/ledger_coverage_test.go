@@ -24,6 +24,7 @@ var ledgerExempt = map[string]string{
 	"install.sh":        "a person runs it once to schedule the jobs",
 	"lib.sh":            "the library that defines run_begin and run_end, sourced by every agent",
 	"limit_lib.sh":      "a library (budget and limits), sourced by the tick and the agents",
+	"release_notes.sh":  "a tick step that only mirrors main's What's new notes into a folder, like the tick's other file steps",
 	"rescue_commits.sh": "a helper dev_agent.sh runs inside its own dev run",
 	"setup_github.sh":   "a person runs it once to set up the labels and the board",
 	"sweep_runs.sh":     "it closes the ledger's dead runs itself, under the agent-runs mutex",

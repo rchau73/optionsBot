@@ -13,17 +13,20 @@ import (
 // each saying where its figures come from.
 func WriteMarkdown(w io.Writer, r Report) error {
 	b := &strings.Builder{}
-	u := strings.ToUpper(r.Bot)
+	coin := strings.ToUpper(r.Bot) // the coin held in the benchmark
+	u := AmountUnit(r.Bot, r.Unit) // the amounts' unit: the coin, USDC for SOL/XRP (#1004)
 	p := func(format string, a ...any) { fmt.Fprintf(b, format, a...) }
 	last := r.To.Add(-time.Nanosecond)
 
-	p("# Evidence report — %s %s, %s (%s → %s UTC)\n\n", r.Env, u, r.Week, r.From.Format(time.DateOnly), last.Format(time.DateOnly))
+	p("# Evidence report — %s %s, %s (%s → %s UTC)\n\n", r.Env, coin, r.Week, r.From.Format(time.DateOnly), last.Format(time.DateOnly))
 	p("Amounts in %s unless marked USD. Live figures are net of fees. ", u)
 	if r.Equity > 0 {
 		p("Equity at the start: %.4f %s (%s).\n\n", r.Equity, u, r.EquitySrc)
 	} else {
 		p("Equity at the start: **unknown** (%s) — percentages of equity and the replay are not available.\n\n", r.EquitySrc)
 	}
+
+	writeHedgeOnly(p, r.HedgeOnly) // a week without strangles is read apart (#1061)
 
 	// Missing inputs first: a reader must know what the numbers stand on.
 	p("## Missing inputs\n\n")
@@ -38,6 +41,7 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	missing("recorded books", r.Missing.BookDays)
 	missing("minute GEX records", r.Missing.GEXDays)
 	p("\n")
+	writeSettings(p, r.Settings) // which strategy the figures come from (#1026)
 	writeCoverage(p, r.Coverage) // the hours behind those days (#362)
 	writeSamples(p, r.Samples)   // and how much data stands behind each headline figure (#772)
 
@@ -58,10 +62,14 @@ func WriteMarkdown(w io.Writer, r Report) error {
 		p("\n")
 	}
 	s := l.Perf
+	what := "P&L history"
+	if l.OptionsPerf != nil {
+		what = "P&L history, options + futures hedge"
+	}
 	if s.Points == 0 {
 		p("- P&L history: no point in the week\n")
 	} else {
-		p("- P&L history (%d points, %d of %d days): net **%+.4f** ($%+.0f at the last spot)", s.Points, s.DaysCovered, s.Days, s.NetPnL, s.NetPnLUSD)
+		p("- %s (%d points, %d of %d days): net **%+.4f** ($%+.0f at the last spot)", what, s.Points, s.DaysCovered, s.Days, s.NetPnL, s.NetPnLUSD)
 		if s.EquityKnown {
 			p(" = %+.2f %% of equity", s.ReturnPct)
 		}
@@ -76,6 +84,7 @@ func WriteMarkdown(w io.Writer, r Report) error {
 		}
 		p("\n")
 	}
+	writeFutures(p, r.Futures, l, u)
 	p("\n")
 
 	writeBridge(p, r.Bridge)
@@ -103,9 +112,12 @@ func WriteMarkdown(w io.Writer, r Report) error {
 
 	g := r.Gap
 	p("## Gap (replay − live)\n\n")
-	if !g.Known {
+	switch {
+	case !g.Known && g.Note != "":
+		p("**Not comparable**: %s. No gap computed.\n\n", g.Note)
+	case !g.Known:
 		p("Not available: the replay did not run.\n\n")
-	} else {
+	default:
 		if g.Partial != "" {
 			p("**%s** (see Recorded-history coverage).\n\n", g.Partial)
 		}
@@ -132,7 +144,7 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	if len(st.Outcomes) == 0 {
 		p("Not run: %s.\n\n", st.Note)
 	} else {
-		p("| Shock | vs holding %s | vs holding USD | Equity change %% | Realised | Stops | Delta exits | Rolls | Worst MM %% | Worst equity %% |\n", u)
+		p("| Shock | vs holding %s | vs holding USD | Equity change %% | Realised | Stops | Delta exits | Rolls | Worst MM %% | Worst equity %% |\n", coin)
 		p("|---|---|---|---|---|---|---|---|---|---|\n")
 		for _, o := range st.Outcomes {
 			if o.Error != "" {
@@ -168,7 +180,7 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	if !h.Known {
 		p("Not available: no P&L history point with a spot in the week.\n\n")
 	} else {
-		p("- %s %.0f → %.0f: holding **%+.2f %%** in USD (0 %% in coin)\n", u, h.SpotStart, h.SpotEnd, h.HoldReturnUSDPct)
+		p("- %s %.0f → %.0f: holding **%+.2f %%** in USD (0 %% in coin)\n", coin, h.SpotStart, h.SpotEnd, h.HoldReturnUSDPct)
 		if h.StrategyKnown {
 			p("- the strategy in USD: %+.2f %% · **excess over holding %+.2f pp**\n\n", h.ReturnUSDPct, h.ExcessReturnPct)
 		} else {

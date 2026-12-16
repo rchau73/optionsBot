@@ -14,6 +14,8 @@ A figure the monitor does not have says "unknown" or "not yet" and gives the rea
 Every figure is a fact from the bot's journal or from Deribit, or a labelled estimate.
 Nothing here is a forecast or advice.
 
+A page you are not looking at (another tab, or the phone's browser in the background) asks the bots for nothing, so it uses no data; when you come back it reads at once, and until then the old figures keep their age and their STALE mark.
+
 ## Overview
 
 The first page.
@@ -29,6 +31,10 @@ Amber means the bot is waiting on purpose, not that it is broken.
   It counts only positions already closed.
 - *Open now*: the profit or loss of positions still open.
   It is not realised until they close and can change every minute.
+  While the bot holds a perpetual, a second line gives the hedge's own open result and the total, a loss with its minus sign, as large as a gain; the footer counts the total.
+  If the hedge cannot be read, or its reading is old, the hedge and the total say "unknown", never 0, and the footer names the hedge it left out.
+  With no options held, the options' line says "no options open" beside the hedge, never "nothing open".
+  On a phone the *Making or losing* card adds *Hedge, open now* and *Total open* the same way.
 - *Worst case*: the loss of one very bad day, as an estimate.
   The Worst case page explains it.
 - *Margin used*: how much of the margin limit the bot has used.
@@ -39,10 +45,31 @@ Amber means the bot is waiting on purpose, not that it is broken.
 
 **The futures hedge line** appears under the tiles, one per bot, while a hedge is on or a position is left open.
 It shows the perpetual's size and delta and its profit and loss net of fees, and links to Details (pro).
-"Futures hedge paused" is amber and gives the reason; the GEX shed protects the book meanwhile.
-It also pauses while the book holds one side only (calls or puts): the hedge stands down so the book keeps its direction, and comes back once both sides are held.
+With the breakout method it also names the side, such as "breakout short"; a perpetual not read yet shows as unknown, never as an empty position.
+"Futures hedge paused" is amber and gives the reason.
+With the delta method the GEX shed protects the book meanwhile, and the hedge also pauses while the book holds one side only (calls or puts): it stands down so the book keeps its direction, and comes back once both sides are held.
+With the breakout method the GEX shed acts as always and the perpetual waits for its side; it never stands down for a one-sided book.
 With the hedge off and flat, nothing is shown.
 On a phone the line sits under the headline and also gives the net delta.
+
+**Which hedge method runs.** The futures hedge has two methods, and every hedge text describes the one running.
+- *Delta*: the GEX shed keeps its options and the perpetual holds the book's delta near zero, within a band; the Account card compares the hedge with the shed.
+- *Breakout*: the perpetual holds half the margin balance long or short, set by the daily swing breakouts, and the GEX shed still buys back the threatened side as usual.
+  The texts then say which side it holds, since when, what flips or closes it (BTC: an opposite breakout, or 25 % against its entry at once; ETH: its stop or its 2nd new swing in favour), and its risk: a large one-way position that loses if the price turns.
+  No band, net-delta target or hedge-versus-shed comparison is shown, and the overview's hedge line starts with "breakout short" or "breakout long".
+The switch on Account names the method that will run and its risk before the *Switch on* button, and How it works tells that method's story.
+
+**Your balance, in coin** sits above the tiles, one card per bot.
+It answers: is my account growing in coins?
+The big number is what the account is worth now in its own coin: the cash plus the open options and the hedge at today's market, as Deribit counts it.
+Under it, the change today, over the last week, this month and since the first balance, each in coin and in percent.
+A balance that is higher in coin tomorrow than tonight is a gain, whatever the dollar price did.
+Deposits and withdrawals are taken out of these changes, and the card names them.
+The percentage counts a deposit only for the time it has been in the account, so new money does not make the growth look bigger.
+The line shows the balance since the start, with a dashed line where you started; the bars show the coins gained each month.
+*Still to collect* is the premium left in the options held: you get it only if they expire worthless, so it is not a forecast.
+A SOL or XRP bot settles in USDC, so its card shows USDC.
+An old balance is dimmed under an amber line that says how old it is.
 
 **The profit and loss chart** has two switches: Coin or USD, and 1 day, 1 week or 1 month.
 The solid line is total profit and loss, including open positions.
@@ -50,13 +77,32 @@ The dashed grey line is realised only.
 A loss is shown in red and with a minus sign.
 
 **One band per bot** shows a header with the coin, the price, the gamma regime (positive or negative), the trend (bull, bear or neutral), how old the last GEX reading is, and the margin bar.
-Below it, a price chart with 60 daily candles: green for up days, grey for down days.
+Below it, the price chart, as wide as the band: daily candles, green for up days, grey for down days.
 Red is kept for losses only.
-The shaded corridor lies between the lowest and the highest strike the bot has sold.
-The dashed lines are the sold strikes, SMA9 and SMA21, the swing high and low, and the gamma flip with its shed band.
-Each can be switched off with its button.
-On the right, one row for each strangle: its slot, expiry, days left, profit and loss in coin, and how much of the premium has been kept.
+It works like a TradingView chart: scroll or pinch to zoom, drag to move through the days (a year back), drag the price scale to stretch it, double-click it to fit.
+The buttons above it pick 1 month to all days, *Reset view* goes back, and *Expand* fills the window (Esc closes it).
+The top-left corner reads the candle under the pointer: open, high, low and close.
+SMA9 is the green line and SMA21 the yellow one.
+The other lines are the sold strikes, the swing high and low, and the gamma flip with its shed band; each is named on the price scale on the right.
+Each layer can be switched off with its button under the chart.
+Under the chart, one row for each strangle: its slot, expiry, days left, profit and loss in coin, and how much of the premium has been kept.
 A click opens its payoff chart.
+
+**The breakout hedge on the price chart** shows only while the futures hedge is on with the breakout method, in three layers with their own buttons.
+- *Breakout levels (hedge)* (teal, dashed): the breakout high and low the hedge watches — the newest swing high and low of the daily highs and lows (wicks) not yet broken, 5 days each side. They differ from the grey *Swing walls (options)*: the newest turning points of the daily closes, which the options' trend rule reads, broken or not.
+- *Hedge position* (orange): the bot's own perpetual — the price it holds it at, the same as on Futures positions, and the price that closes it.
+  On BTC that is the *emergency flip*, 25 % against the signal's entry; on ETH the *hedge stop*, the last swing against the trade, at most 15 % from the entry, moved with each new swing in its favour (ETH's hedge also closes at the 2nd new swing in its favour).
+  When the bot took its side days after the breakout, it keeps its own stop 25 % (ETH: 15 %) against the price it joined at.
+  A small white square marks each day the bot traded the perpetual for the breakout hedge, for example "Bot sold 11.6k" (the earlier delta hedge's small re-hedges are not shown).
+- *Signals*: bright arrows where the hedge's rule changed side, Long ▲ under the candle and Short ▼ over it, and a dot for Stop or Exit. Each arrow names the stop that side started with, for example "Short · stop 94.7k", and a light dotted line draws it over the signal's first 4 days.
+  A signal and the bot's trade can be days apart when the bot joined late.
+
+Under the chart, one line says the side and what would flip it, for example "A daily close under $94,500 flips it short — 4.3 % away".
+A short hedge flips long on a daily close above the breakout high, and only if the next day also closes above that day's high.
+While that second close is awaited, the line says "An upside breakout is waiting" and names the high to beat.
+If the bot's data is old or the candles were not read in the last hour, the lines are hidden and the line says why.
+With the delta method or the hedge off, nothing is added.
+On a phone the same chart is on the market regime card.
 
 **The last trade** sits under each band: when it happened and what the bot sold or bought back.
 One click on *Why?* opens the reason the bot recorded in its journal when it traded.
@@ -86,6 +132,8 @@ On your first visit there is no card, only a line saying what it will show next 
 One sentence, from the bot's latest decision in its journal, says what it is waiting for, such as a free expiry date or fresh market-maker data.
 "Not opening new positions" in amber means new risk is paused, for example while a change in volatility waits to be confirmed; "Waiting" means the bot looks again each cycle.
 It also says whether you must do anything: usually nothing; after the kill switch a person must restart the bot.
+When a rule holds the bot back, its sentence says the pause is on purpose, and not trading is not a loss: what the bot holds, the month's result and the worst case still show beside it.
+A sale that could not be sent, for example one the exchange refused, says so instead, and the bot tries again each cycle.
 *Why?* opens the journal line itself, its numbers and when it was recorded; *All actions, explained* opens the Activity page.
 When no journal line says why, it reads "The bot is waiting. Details in Activity."
 It says what holds the bot back now, not when trading starts again.
@@ -96,6 +144,12 @@ In the investor summary's *Income per month*, a month that lost money says "· l
 **The investor summary's worst case** says in plain words that it is a model, not a quote: a move of 3 typical daily swings in one day, from DVOL.
 With a futures hedge it adds that the figure counts the perpetual as well as the options.
 *How it is computed* opens the bot's own model line, with its formula.
+
+**How old the figures are**: under the tiles, under the investor summary's cards and under the phone's cards, "as of" and a time (Brasília time, BRT) say when the bot sent the figures.
+When they are more than 10 minutes old, an amber warning says how many minutes old they are and names the bot that may not be reachable: "Do not use them to decide anything."
+The figures stay on screen, dimmed, so you can still see them.
+A bot that sends no time reads "time unknown" and gets the same warning.
+A bot that does not answer is named; the other bots' figures stay as they are.
 
 **Colours and marks**:
 - A dimmed band means the bot's data is stale; the age of the last answer is shown.
@@ -119,6 +173,14 @@ It reads the journal's closes, after fees.
 
 **Four tiles**: *Last 6 months, after fees*; *Average month* (with how many months were up and down); *Worst month*; *Worst week* (as a share of the account).
 A switch changes the amounts between the coin and USD.
+
+**Each month, the bot beside holding the coin**: one row per month, newest first, to answer "is this better than holding?".
+- *Bot, net of fees*: the month's closes after fees.
+- *Holding the coin*: what you would have if you had just kept the coin and done nothing: the coin's price change in the month.
+Both are a % of the account's balance when the month began, so there are no amounts here.
+A month where holding did better looks the same as a month where the bot did, with its minus sign.
+"Not enough data" means the price or the balance was not recorded; "no closes" means the bot closed nothing that month.
+These are past months, realised on this account (practice money on testnet); they say nothing about later months.
 
 **The table** has one row per UTC month, newest first:
 - *Paid to you*: the premium received when the options were sold.
@@ -148,7 +210,7 @@ The worst week needs 7 days after the start balance; before that it says "not ye
 "Unknown" in *holding alone* means the price for that month was not recorded.
 Testnet income is practice money, not real income.
 
-Learn more: glossary terms *income over months*, *worst month*, *worst week*, *start balance*, *% of start*, *premium*, *exchange fees*; OptionStrategy.md section 4.
+Learn more: glossary terms *income over months*, *holding the coin*, *worst month*, *worst week*, *start balance*, *% of start*, *premium*, *exchange fees*; OptionStrategy.md section 4.
 
 ## Worst case
 
@@ -171,7 +233,8 @@ The model understates how large crypto moves can be, and there is no measured fi
 A stop is a trigger, and a fast move can fill it at a worse price than the stop level.
 
 **When something looks wrong**: "unknown" means the model could not run, for example no position is held or DVOL is missing; the reason is written next to it.
-A stale page keeps the last figures and says "Not updating".
+A stale page keeps the last figures and says "Not updating", naming the bot.
+The headline's "Estimated at" is the figures' time; once they are more than 10 minutes old, a warning above them says how old they are and not to decide anything from them, and the figures are dimmed.
 
 Learn more: glossary terms *worst case*, *stop-loss*, *DVOL*, *delta exit*; OptionStrategy.md sections 6 and 8.
 
@@ -199,7 +262,8 @@ A negative delta means the position gains if the price falls.
 **With a futures hedge**, two more blocks come first, for that bot only:
 - *The whole book, for a one-day move*: a chart and a table of the book's result at −10, −5, +5 and +10 %, with the hedge (solid) and the options alone (dashed), coin first.
   It is a model, not a quote.
-  The hedge takes out the slope (delta), not the curve (gamma): the book still loses on a big move either way.
+  With the delta method the hedge takes out the slope (delta), not the curve (gamma): the book still loses on a big move either way.
+  With the breakout method the hedge does not offset the options: it is a one-way position that adds to the book's gain or loss on a move.
 - *The hedge card*: the perpetual's size, delta and net delta, average and mark, unrealised and realised results, and funding.
 
 **Each strangle's hedge share**: while the bot holds a perpetual, every payoff chart includes that strangle's part of it, here, on the overview cards and in the window that opens from a leg.
@@ -210,9 +274,10 @@ A strangle's share is the perpetual × its part of the options' net delta, so th
 - A table gives the result at −20, −10, −5, +5, +10 and +20 %, options only and with its hedge share, coin first, USD at the moved price.
 - Break-evens, exit lines and stop levels stay the options' own, because they are option rules; the legend lists where the hedged curve at expiry crosses zero.
 The hedge is drawn as held now.
-The bot re-hedges each time the book's delta leaves its band, so a real move lands near the solid blue curve, minus fees.
+With the delta method the bot re-hedges each time the book's delta leaves its band, so a real move lands near the solid blue curve, minus fees.
+With the breakout method the hedge keeps its size until its signal flips or closes it, and the note under the table says so.
 
-When the options' net delta is inside the hedge band, the shares would blow up, so the hedge is not split.
+When the options' net delta is inside the hedge band (with the breakout method: too small to share the perpetual out), the shares would blow up, so the hedge is not split.
 Each card then shows the options alone with the line "Hedge counted on the whole book" and a link to the whole-book block.
 With the hedge off and no perpetual, the card is the same as without a hedge.
 
@@ -228,7 +293,8 @@ Learn more: glossary terms *strangle*, *break-even*, *exit line*, *delta*, *stop
 
 The bot's method in four pictures, using the strangle you hold.
 If none is held, an example is shown and is labelled as an example.
-While a futures hedge is on or holds a position, the introduction says so in one sentence.
+While a futures hedge is on or holds a position, the introduction says so in one sentence, by its method.
+With the delta method the perpetual offsets the options' direction; with the breakout method it is held long or short by the daily price breakouts, not against the options.
 
 **1. One position, two legs**: the put (the floor) and the call (the ceiling), each with its strike, what it commits to on the expiry date and the premium paid now, in coin.
 
@@ -244,21 +310,26 @@ The dashed line is today's price.
 - *Stop-loss*: buy back at market when the price of the option reaches the stop multiple.
 - *Wait, then repair*: after a stop, the bot waits the repair cooldown before it sells that side again.
 - *Market turns*: this card follows the futures hedge.
-  On, the bot keeps both legs and the perpetual cancels the lean.
+  With the delta method on, the bot keeps both legs and the perpetual cancels the lean.
   Paused or not holding, the GEX shed protects the book until the hedge can trade.
+  With the breakout method, on or off, it is the GEX shed: the breakout hedge adds to it and does not replace it.
   Off, it is the GEX shed, and the hedge can be turned on in Account.
 
 **4. The safety net: a futures hedge**: a testnet experiment, with its state beside the title: ON, PAUSED, NOT HOLDING or OFF.
-A picture shows the options' delta and the perpetual's delta as bars, the net as a dot and the hedge band shaded, from the bot's live figures, with the same numbers in words under it.
+With the delta method, a picture shows the options' delta and the perpetual's delta as bars, the net as a dot and the hedge band shaded, from the bot's live figures, with the same numbers in words under it.
 With the hedge off and flat there is no perpetual bar.
 Four cards say what it does, what it replaces, what it does not do and where you see it.
-The hedge removes the lean, not the curve: a big move still costs money.
+The hedge removes the lean, not the curve, with the delta method: a big move still costs money.
+With the breakout method there is no delta picture and no band.
+A line says what the perpetual holds now and why: a daily close past a swing, or the emergency stop after a move against the previous side's entry.
+Cards say that the GEX shed still acts, what flips or closes the hedge, and its risk: a large one-way position that loses if the price turns.
+The page says the perpetual "holds" a side only when it really does; before its first trade, with the hedge off, or after a late join's own stop, it names the signal and what the perpetual holds apart.
 If the hedge cannot be read, the page says the live figures are unavailable and keeps the explanation without numbers.
 
 **When something looks wrong**: "exit lines move with the market (unknown …)" means the model has no volatility figure at the moment.
 The explanations are the same words as the glossary.
 
-Learn more: glossary terms *premium*, *delta*, *strike*, *expiry*, *margin*, *perpetual*, *hedge band*, *coin delta*; OptionStrategy.md sections 1 to 4.
+Learn more: glossary terms *premium*, *delta*, *strike*, *expiry*, *margin*, *perpetual*, *hedge band*, *coin delta* (with the breakout method, *breakout hedge* in place of the last two); OptionStrategy.md sections 1 to 4.
 
 ## Activity
 
@@ -279,19 +350,26 @@ A clock is waiting.
 A person is an action by a person, with their name and role.
 Opens show *Paid to you*; closes show *Result*, both in coin, signed.
 
-**The futures hedge's lines** say what the hedge did and why, with their numbers.
-A trade names its side and size in USD of the perpetual, and the book's coin delta before and after against its band: "Sold 30,000 USD of the perpetual to bring the book's coin delta back inside its band (it was +0.4200 BTC, about +0.0200 BTC after; the band is ±0.3000 BTC)."
+**The futures hedge's lines** say what the hedge did and why, with their numbers, in the words of the method that ran when the line was written.
+With the delta method a trade names its side and size in USD of the perpetual, and the book's coin delta before and after against its band: "Sold 30,000 USD of the perpetual to bring the book's coin delta back inside its band (it was +0.4200 BTC, about +0.0200 BTC after; the band is ±0.3000 BTC)."
 The delta after is an estimate from the fill's size and price.
+With the breakout method a trade names its side and size and the signal's reason, with no band or delta: "Sold 30,000 USD of the perpetual to follow the daily breakout signal: a side or nothing."
 An order that filled in part or not at all says so.
 Closing the hedge shows its *Result* net of its fee, a loss with its minus sign.
-When the hedge cannot trade, the line says so and that the GEX shed is back on.
-A leg the shed would have bought back and the hedge kept has its own line.
+When the hedge cannot trade, the line says so; with the delta method it adds that the GEX shed is back on, with the breakout method that the perpetual may miss its side while the GEX shed acts as always.
+Switching the hedge on or off, a pause and its end are worded by the method the same way.
+A leg the shed would have bought back and the delta hedge kept has its own line.
 
 **An ignored volatility reading** has its own line: the bot ignores a DVOL reading that disagrees with the option prices by more than 1.5 times, or that jumps more than 25 % while the price moves less than 1 %.
 The line gives the reading and the value kept, which stays in use for the margin band and the GEX buffer.
 A long episode is written again every 30 minutes; without option prices to compare with, a new level is taken after 30 minutes.
 When DVOL still disagrees with the option prices after 2 hours, the bot stops keeping the old value and uses the options' own at-the-money volatility instead, until DVOL agrees with them again.
 That switch is written once, in the same line, with DVOL, the options' volatility and the value it replaces.
+
+**A position the exchange no longer holds** has its own line: the bot checks its book against the exchange every cycle, and a short the exchange no longer holds on two checks in a row is taken out of the book.
+The line names the option, the size on the exchange and in the book, and the contracts removed.
+No buy-back price was recorded for them, so their result is missing from the realised profit and loss; the line says so.
+A stop-loss whose market order goes on filling after the exchange's first answer is not such a line: the bot reads the order back and books every part with its own price.
 
 **When something looks wrong**: a long run of Waiting entries means a rule is holding the bot back; the sentence names it.
 "Show earlier days" adds three more days.
@@ -323,9 +401,21 @@ When IM is over the limit by 1.5 points or less and the limit has not changed, t
 Further over, it buys back toward the limit as before.
 <!-- guide: route:POST /api/bots/[bot]/rebalance -->
 
+**Accounts you can act on** says which exchange accounts you may close or rebalance on, so a refusal is no surprise.
+- An admin sees "All accounts."
+- A manager an admin has linked to some accounts sees those accounts, then "Actions on any other account are refused. An admin changes this on the Users page."
+- A manager with no link sees "All accounts (no links set)."
+- A user sees "You can look, not change. Ask a manager or an admin."
+If your accounts cannot be read, the card says "We could not read your accounts. Try again." and lists none; the Try again button reads them once more.
+The card shows account names and ids only, never a key or a password.
+
 **Futures hedge (experiment, testnet)**: one card per bot.
-Off by default; while it is on, the GEX shed keeps its legs and the bot trades the coin's perpetual future to hold the book's direction (delta) near zero.
-The card shows the options' delta, the perpetual and the net delta, how many hedge orders went out in the last hour, and the comparison with the shed since the experiment started: positive when the hedge did better, negative (in red, with its minus sign) when the shed did.
+Off by default; it runs one of two methods, and the card, its tip and the switch window describe the one that runs.
+With the delta method on, the GEX shed keeps its legs and the bot trades the coin's perpetual future to hold the book's direction (delta) near zero.
+The delta card shows the options' delta, the perpetual and the net delta, how many hedge orders went out in the last hour, and the comparison with the shed since the experiment started: positive when the hedge did better, negative (in red, with its minus sign) when the shed did.
+With the breakout method on, the GEX shed still buys back the threatened side and the perpetual holds half the margin balance long or short by the daily swing breakouts.
+The breakout card shows a *Breakout side* line: what the perpetual holds now and why, what flips or closes it, and its risk, a large one-way position that loses if the price turns; it has no net-delta target, band or comparison with the shed.
+The switch window names the method that will run and its risk above the confirm button; with the breakout method, switching off gives no shed warning, because the shed already acts.
 The comparison is an estimate: the side that is not trading is followed on paper.
 On testnet the comparison is priced at the index: fills and marks at the index price, funding left out, because the testnet perpetual trades about 3.5 % from the index; the card says "benchmark priced at the index (testnet)".
 If the hedge cannot trade, the GEX shed works as usual until it can, so the book is never left with neither; the card shows "Not holding" with the reason.
@@ -374,8 +464,9 @@ The **section bar** jumps to Positions, Missing legs, Trades, Working orders and
 A section is amber when it needs attention.
 
 **Futures hedge**, under Open positions, while a hedge is on or a position is left open: one row per bot with the perpetual's position, its delta and the net delta, average and mark, unrealised, realised less fees, and funding ("left out on testnet" when the benchmark is priced at the index).
-The row says how close the hedge holds the delta and how many orders went out in the last hour, and links to the switch on Account.
-A row whose perpetual was not read for two cycles is dimmed with its age.
+With the delta method the row says how close the hedge holds the delta; with the breakout method it says "breakout short" or "breakout long", the target as a share of the margin balance, and that the GEX shed still acts, with no band.
+It also says how many orders went out in the last hour, and links to the switch on Account.
+A row whose perpetual was not read for two cycles is dimmed with its age; a perpetual not read since the bot started reads "side unknown", never flat.
 
 **Open positions**: one line per leg, grouped by strangle.
 Columns include quantity, entry and mark prices, *premium kept*, profit and loss, *Position Δ*, *|Δ| per contract → exit* (amber from 80 % of the threshold), distance out of the money, the stop level and the greeks.
@@ -384,7 +475,8 @@ The legs add up to the strangle, the strangles to the book; the foot rows add th
 Example: a put at Δ −0.227, 0.2 sold, is +0.045 BTC; with a call at Δ +0.088, 0.2 sold (−0.018 BTC), the strangle's net is +0.028 BTC.
 *|Δ| per contract → exit* is one contract's delta, the number the delta exit checks — don't add it up.
 Under the last strangle of each bot, *All options* sums its position Δ, and while a futures hedge is shown, *Futures hedge* gives the perpetual's delta and *Book* the two together.
-The Book row's note gives the coin delta the hedge holds flat, which also counts the options' own value moving with the price, and whether it is inside the hedge band.
+With the delta method the Book row's note gives the coin delta the hedge holds flat, which also counts the options' own value moving with the price, and whether it is inside the hedge band.
+With the breakout method the note says the hedge is a breakout hedge, not held flat: the Book's delta includes a one-way position by design.
 *Close…* appears only where the manual-close rule allows it: a leg on the side the confirmed regime blocks.
 
 *Opened* is when the bot sold the leg, with its age.
@@ -416,6 +508,11 @@ Check the source: answers can be wrong.
 The line under the answer says whether it came from the help, from your journal, or was refused.
 Ask what a setting does, such as "what does the repair cooldown do?", and the answer uses the words of that setting's tip, with a chip named "Tip: repair cooldown".
 
+**Short follow-ups**: after an answer you can ask a short follow-up in your own words, such as "and why 72 hours?" after "what does the repair cooldown do?", or "and for the whole month?" after "how did I do this week?".
+The assistant uses the words of your previous question in this tab to find the sources, never its earlier answer, and the follow-up counts as a question in your hourly limit.
+A follow-up with no question before it, such as "and for ETH?" as the first question, gets "I don't know": ask the whole question instead.
+Advice is still refused, so "so should I turn it on?" after an answer gets the refusal.
+
 **What it will not do**: it gives no advice and no forecasts.
 It says "I don't know" when the sources do not cover the question.
 A question about money or timing, such as "should I close this?" or "where will the price go?", is refused.
@@ -426,6 +523,7 @@ It answers in English, whatever language you write in: its checks for advice and
 **How did I do this week or this month?**: ask about your results, such as "how did I do this month?", "what was my worst week?" or "did I beat just holding my coin?", and the answer reads the bot's figures for the last 7 and 30 days.
 They are net P&L after fees in coin and in USD, the return on the account, what holding the coin did over the same days, the largest fall and the worst week with its dates.
 Its chip names the window, and the answer says whether the figures are testnet or live.
+For a SOL or XRP bot every amount is in USDC, not in SOL or XRP, and the answer compares the bot with holding the coin in USD only.
 A loss is shown with its minus sign, in the same words as a gain.
 A figure the bot could not measure, such as the return when no balance was recorded, is called unknown with the reason; days with no records are named, never filled in.
 These are past results: a question about future results, such as "will I make money next month?", is refused.
@@ -438,9 +536,22 @@ When the bot does not answer, the reason is called unknown, never guessed.
 
 **What is the futures hedge doing, and why did it trade the perpetual?**: ask, such as "what is the hedge doing?" or "why did it sell the perpetual?", and the answer reads the bot's hedge as it is now.
 It says whether the hedge is on, off or cannot trade, and why: no futures connection, the exchange refusing its orders, a book holding one side only, or the kill switch.
-It gives the perpetual's side and size as a percentage of the margin balance, the book's coin delta against its band, and the newest hedge order with its reason, such as a sale of the perpetual to bring the delta back inside its band.
+It gives the perpetual's side and size as a percentage of the margin balance and the newest hedge order with its reason, in the words of the method that sent it.
+With the delta method it adds the book's coin delta against its band, and an order's reason is such as a sale of the perpetual to bring the delta back inside its band.
+With the breakout method there is no band, and an order's reason is to follow the daily breakout signal (a side or nothing); the rest of that answer is below.
 It also says how many days the trial has run and whether it needs more days or has not started, with its risks; whether to switch the hedge on is your decision, and the assistant does not advise it or predict its result.
+With the breakout method on, the answer is different: it gives the daily breakout signal and the side the perpetual holds (or that it holds nothing until the next breakout, or that it is not holding the signal's side and why), and its size as a percentage of the margin balance.
+It names the market price levels the rule watches, the swing lines that flip or open it, its stops and a breakout waiting for confirmation, as what would change it, never as a forecast of the price.
+It says the GEX shed still buys back a threatened side of the options, and gives no coin delta, band or trial verdict, which belong to the delta method only.
 Percentages only, never an amount; when the bot does not answer, the hedge is called unknown.
+
+**What could I lose right now?**: ask, such as "what is the worst case now?" or "what happens on a bad day?", and the answer gives the bot's own modelled one-day moves, the same as its page.
+For each move (a fall or a rise of 2 or 3 times a typical day's swing, and no move) it gives the move of the coin's price and the book's result as a percentage of equity, with the DVOL the model used.
+It says this is a model of one day, not a limit and not a forecast: a larger move can lose more.
+With a perpetual open it gives the figures with it and the options alone.
+For a SOL or XRP bot it gives the moves but not yet the result as a share of the account; the page shows the results in USDC.
+When the bot holds nothing it says there is no open position, never a 0 % loss; when the model cannot be computed it says why; when the bot does not answer, the figures are called unknown.
+Percentages only, never an amount; its source link opens that page, and whether a loss will happen, or what to do about it, is still refused.
 
 **Why?** buttons on trade rows (Details and Activity) ask for the reason behind one trade, using the facts the journal recorded for it: the rule, its numbers, the instrument, the time and the market then.
 
@@ -598,6 +709,10 @@ If your username is locked after too many wrong passwords, it says until when.
 **Not you?** If that sign-in or those attempts were not you, choose Change your password in the same window, then sign out the browsers you don't recognise.
 Only you see this line; it never shows an address.
 
+**Changes to your account**: below that line, Active sessions lists what someone else changed on your account since your previous sign-in.
+That is a password reset by an admin or with a reset link, a role change, or all your sessions signed out.
+Opening the window marks these items read in the bell.
+
 **How to sign out another device**: choose Sign out on its row. From that moment the browser can no longer change anything, and it goes to the sign-in page within 15 minutes, when its sign-in renews and fails. Until then it can still read pages.
 
 **Signing out this browser**: use Sign out in the account menu. Active sessions does not sign out the browser you are using.
@@ -677,11 +792,17 @@ No screen shows it yet.
 You send one or more proposed values, and each one is checked first in the same way.
 If a value breaks a rule, the monitor gives the reason and nothing is queued.
 A valid request waits in a queue with the status queued, and the audit trail records your username.
-A runner takes one request at a time and compares the bot's current settings with yours on the last seven days of past data, and also tries your number a little higher and a little lower.
+A runner takes one request at a time and compares the bot's current settings with yours on the last seven days of past data, and also tries each number you changed a little higher and a little lower.
 The status then goes to running, and then to done, or to failed with a short reason.
 A request that has not run within a day is marked expired.
 You may have three requests waiting or running at a time.
 A finished run appears in the list of runs, in percentages only, labelled "backtested, not a forecast".
+After the seven days, the runner also looks back over the last 12 whole weeks, one week at a time, so one calm week does not decide a change.
+This 12-week history says in how many weeks your setting did better, worse or the same, and the worst week and largest drop of each setting.
+A week with no data is named and never counted as a tie or a zero: with recorded market data for only 2 of the 12 weeks, the replay says 2 of 12.
+While the history is being computed, which can take up to an hour, the run is already done and the preview says the history is still being computed.
+If the history could not run, the run is still done and the preview says the 12-week history was not run, with the reason.
+The history is shown beside the seven-day numbers and does not change what may be confirmed.
 The request changes nothing: no config file or bot setting is touched, and a change takes effect only after a manager confirms it.
 No screen shows it yet.
 
@@ -695,6 +816,16 @@ In both cases, or when the run has no numbers for the proposed value, it cannot 
 The preview also shows how many of the run's 7 days the replay on recorded market data covered.
 A run whose replay covered fewer than 4 of the 7 days cannot be confirmed either: the preview says the replay covered too few days and gives no confirm token.
 A run made before the lab counted those days says "coverage unknown" and gives no confirm token; ask for a new comparison run to confirm the change.
+The run and its preview also show the stress test: five standard shocks, such as a crash or a rally of about 30 % in two weeks, played on the account's captured order book.
+For each shock they show the return, the lowest equity and the highest maintenance margin of the current and of the proposed settings, in percent, and the time the book was captured.
+Some settings, such as the repair cool-down, are not part of the stress test: the preview names them and says the stress figures cannot show their change, so two equal rows do not mean no extra risk.
+If no captured order book was found, the stress test says it did not run and shows no figure; a shock that failed for one setting shows only the other.
+The stress figures are shown beside the others and do not change what may be confirmed.
+The fragile spots are counted across every setting that was checked, and each one is named.
+A setting that was not checked is named with the reason: a choice or an on/off setting has no "a little higher" to try, a check that ran out of its 20-minute time limit is not checked, and neither is a number with no value 10 % or 20 % away to try (a proposed 0, for example).
+Nor is a number whose runs gave no backtest or replay figures for two values to compare (no data for the week, or every run failed).
+Not checked never means no fragile spot: nothing is known about that setting either way.
+The fragility check is shown beside the other figures and does not change what may be confirmed.
 The preview also says whether you may confirm it for this account, before you click: a manager linked only to other accounts sees why not, and gets no confirm token.
 The audit trail records one line with your username, the account, the run and both values.
 The preview changes nothing: no config file or bot setting is touched.
@@ -706,9 +837,9 @@ The monitor checks everything again when you confirm: your role, the value's ran
 A manager linked to some accounts is refused on a run for a bot of another account.
 A core policy is refused: a new default needs the product owner, not a manager's confirm.
 A confirmed change is recorded, and the audit trail records one line with your username, the account, the run, the old and the new value.
-The answer repeats that the result was backtested, not a forecast, and shows the risks next to it: the worst week, the largest drawdown and the fees in percent, and any fragile spots.
+The answer repeats that the result was backtested, not a forecast, and shows the risks next to it: the worst week, the largest drawdown and the fees in percent, any fragile spots, and each setting that was not checked for them.
 Confirming records the change only: nothing is applied to a running bot, no config file is written and no order is placed.
-How a recorded change will reach the bot is not decided yet.
+A recorded change reaches the bot only through a reviewed pull request: the lab never applies it by itself.
 No screen shows it yet.
 
 <!-- guide: route:POST /api/lab/runs/[id]/apply -->
@@ -740,6 +871,33 @@ A vague message such as "it does not work" gets a question back about what you t
 Each environment has its own people and roles.
 
 Learn more: "Sign-in and password" and "For admins" in this guide.
+
+## The lab follow-up
+
+**What is the lab follow-up?** After a change confirmed from a comparison run reaches the bot, the lab follow-up puts the run's backtested numbers beside what the bot realised in the days after.
+It shows the return, the worst week, the largest drawdown and the fees in percent of equity, labelled "backtested, not a forecast" and "realised, one short window", and the gap between them in percentage points.
+It names the settings that changed, never their values or an amount.
+The window is 7 days from the day the change reached the bot.
+It is read-only: it changes no setting and places no order.
+No screen shows it yet.
+The assistant explains how to read a follow-up; it does not read your follow-up's numbers, which belong to the Lab page.
+
+**Why did my applied change do worse than its backtest?** A backtest replays recorded market history: it is not a forecast.
+The realised window is short, so luck matters: one week of live trading can differ from the backtest by chance alone.
+Fees, fills and the market of that week differ from the replay.
+A gap between the two is a comparison, not a verdict on the change.
+A realised worst week or drawdown deeper than the backtest's is flagged in words.
+Every follow-up ends with the line that a single week is not evidence; the lab is judged after several recorded changes.
+
+**What does "too early to judge" mean?** The window is not over: fewer than 7 whole UTC days have passed since the change reached the bot.
+No gap is shown until it is over.
+
+**What does "no data" mean?** No P&L point exists in the window, so there is nothing to compare.
+No gap is shown either.
+
+**How does a confirmed change reach the bot?** The lab never applies a change by itself.
+A recorded change reaches the bot only through a reviewed pull request that changes the setting in the config files.
+A person's merge is the approval, and the usual deploy restarts the bot with the new setting.
 
 ## Analytics and your consent
 
@@ -792,6 +950,7 @@ The worst case of a SOL or XRP bot shows its loss in USDC but not yet its share 
 Each order is whole contracts: 10 SOL or 1,000 XRP.
 They sell a strangle about 30 and about 50 days out, and their futures hedge is on from the first start (Positions shows the perpetual).
 For their first 90 days the margin limit stays at the lowest band, because these coins have no volatility index and the bot needs 90 days of their own implied volatility to rank it.
+The assistant reads their prices as the bot has them: an XRP strike of 2.2 and a spot of 2.1834 keep their decimals, and their volatility is called "chain ATM IV 30d", the coin's own 30-day at-the-money implied volatility, never DVOL.
 
 Learn more: OptionStrategy.md section 3, "SOL and XRP bots".
 
@@ -886,6 +1045,12 @@ Under 10 new people, in the week or in those 3 weeks, it says **too few to judge
 A week with no events is named under the table, never counted as zero.
 Only people who said yes to analytics are counted.
 
+**Notification bell** (in Q3 on Analytics): for this week and the 3 before, how many of the week's active people opened the bell, how many followed an item, and the follows by kind (survey, request, bot event, what's new).
+Under 10 active people a week shows counts and no share.
+A week with no events reads "no events", never 0.
+Whether Needs you items are acted on within 7 days is not measured yet: no event says when an item appeared.
+A report written before this was added says it has no bell figures.
+
 Learn more: "Roles" and "Analytics and your consent" in this guide.
 
 ## Notifications
@@ -898,6 +1063,15 @@ On a phone it opens the Notifications page.
 **Needs you** (counted on the bell): a short question from the team is waiting, a request you sent needs more from you, or wrong passwords were typed for your username since your previous sign-in.
 Their buttons open the question or My requests in the assistant.
 The wrong-password item stays until you open Active sessions in the account menu, where you see when you last signed in.
+
+**Changes to your account** (under Needs you): when someone else changes your account, the bell tells you.
+That is when an admin resets your password, a reset link sets it, your role changes, or all your sessions are signed out.
+Each item says what changed, who did it with their role, and when.
+For example: "An admin (ana) reset your password on" a date and time, then "If you did not expect this, tell an admin."
+The bell lists up to 5, newest first, made since your previous sign-in.
+Changes you make yourself, such as changing your own password, are not listed.
+These items stay until you open Active sessions in the account menu, which shows them too.
+You only ever see changes to your own account.
 
 **The number on the bell**: how many items under Needs you you have not read yet.
 Above 9 it shows 9+; with nothing unread there is no number.

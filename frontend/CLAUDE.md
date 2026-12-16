@@ -17,6 +17,10 @@ Folder notes for `CLAUDE.md`; UI/UX documentation lives in `frontend/README.md` 
 - **Manager–account links** (#760, epic E7): `lib/auth/accountLinks.js` (the registry's status file, the bot → account rule and the refusal in words), `account_links` in `auth.db`, `components/AccountLinksDialog.jsx` on the Users page;
   a new route that targets a bot calls `refuseOtherAccount` after its role check and is `linked: true` in `STATE_CHANGING_ROUTES`, or the role matrix fails (`frontend/docs/users-and-roles.md`).
 
+- **Changes to your account** (#1077, epic E7): `lib/accountChanges.js` (pure: which audit lines are a change to a person's account made by someone else, and their words) and `lib/accountChangesServer.js` (reads the audit trail since the previous sign-in);
+  the bell lists them under Needs you and Active sessions shows and acknowledges them (`frontend/docs/sign-in.md` "Changes to your account").
+  A new audit action that changes someone else's account goes in `ACCOUNT_CHANGE_ACTIONS`, its words and the `change` property of the event plan.
+
 - **The read matrix** (#782): a new `GET` route under `app/api` needs its row in `READ_ROUTES` (`lib/auth/routeRoles.js`: roles, `token`, why), or `__tests__/read-matrix.test.js` fails naming it.
 
 - **The team's cards in the Ask panel** (#446, #498): `NpsCard.jsx` and `AnswersCard.jsx`, one at a time (NPS first, never both in one tab);
@@ -38,11 +42,29 @@ Folder notes for `CLAUDE.md`; UI/UX documentation lives in `frontend/README.md` 
   a new text colour needs its pair, a new failing pair fails, and a fixed one leaves `KNOWN_FINDINGS`. `npm run test:phone` writes `e2e/a11y-report.json` (small text, small tap targets at 360 px), report-only.
   The pairs and `KNOWN_FINDINGS` live in `test/contrastPairs.js`; `__tests__/contrast-candidates.test.js` (#878) writes the designer's sheet of the nearest passing colours, `docs/product/responsive-a11y-contrast-candidates.md` (`UPDATE_CONTRAST_SHEET=1` regenerates it).
   `__tests__/a11y-pages.test.jsx` (#840) pins each menu page's and the phone overview's screen-reader structure (axe, `PAGE_RULES`) in `a11y-pages-baseline.json`, ranked in `docs/product/responsive-a11y-baseline.md`; a new menu page gets its row in `PAGES`.
+- **Phone parity** (#996, epic E12): `__tests__/phone-parity.test.jsx` checks the inventory of `test/phoneParity.js` (every fact and action of the desktop overview: `on_screen`, `elsewhere` with its page and taps, or `missing`).
+  A new region, heading, button, link or alert on the desktop overview, and new width-dependent code under `app/` or `components/`, fail until listed (`ITEMS`, `WIDTH_BRANCHES`).
+  The sheet `docs/product/responsive-phone-parity.md` is generated (`UPDATE_PARITY_SHEET=1 npm test -- phone-parity`).
 - **Text resize and reflow** (#887, epic E12): the same phone run repeats each page at 200 % root font size and at 320 px (`measureResize`, `RESIZE_PASSES`)
   and writes overflow, clipped text and off-screen controls under `resize` in `e2e/a11y-report.json`, report-only; ranked in `docs/product/responsive-a11y-baseline.md`.
-- **The four answers on the demo scenarios** (#743, epic E3): `__tests__/scenario-answers.test.jsx` renders the investor summary and the phone overview on `test/demoScenarios.json` (the demo's data for baseline, mixed, drawdown, hedged)
+- **Keyboard and focus** (#963, epic E12): the same run Tabs through each page at 360 px and opens Close, Rebalance and the assistant by keyboard (`walkKeyboard`, `dialogKeyboard`; pure `summariseKeyboard`, `summariseDialogFocus`)
+  and writes visible focus, focus contrast, tab order and dialog focus steps under `keyboard` in `e2e/a11y-report.json` (counts in `e2e/phone-baseline.json`, never compared), report-only.
+- **Chart labels, off-menu pages and dialogs** (#990, epic E12): `small_text` in `e2e/a11y-report.json` reports SVG text at its drawn size (font size × the SVG's scale, `drawnPx`), with its chart named.
+  The run also measures `notifications` and `reset` (signed out), the overview with the consent notice it waits for, and every dialog of `DIALOG_NAMES` for fit; what each needs is answered in the browser (`DIALOGS` in `e2e/dialogs.js`, shared with the headers check), nothing reaches a bot.
+  Any other write to `/api` while the dialogs are open is refused and fails the run (`isApiWrite`).
+  A dialog that cannot open at a viewport goes in `DIALOGS_NOT_MEASURED` with its reason; a new dialog gets its `DIALOGS` entry and a locally recorded baseline line (`frontend/docs/testing.md`).
+- **Content states and the WebKit pass** (#1018, epic E12), report-only: the same run measures `CONTENT_STATES` (`e2e/phoneStates.js`, alphabetical; setup in `e2e/contentStates.js` `STATE_SETUP`) at 360 and 390 px into `content_states` of `docs/responsive-measured.json`, never compared.
+  The assistant's replies are `e2e/assistantFixture.js`, the USDC bot is a third demo (`cmd/monitor-demo -underlying SOL`) answered in the browser only (`BOT_APIS` stays BTC and ETH); a state that does not show is listed in `not_rendered` with its reason.
+  A new state gets its `CONTENT_STATES` row and `STATE_SETUP` entry (`__tests__/phone-states.test.js` fails otherwise).
+  `overview-price-chart` (#1072) answers a breakout hedge in the browser (`e2e/chartFixture.js`) and adds `chart`: drawn text size from `lib/chartSizes.js`, fit, controls, signal label overlaps, the readout by touch.
+  `npm run test:phone:webkit` (`PHONE_WEBKIT=1`, local only) runs every page and state in WebKit into `e2e/webkit-report.json`; only an unanswered `/api` write fails it.
+  Both passes open a page with `openPage` (`e2e/pageTargets.js`); every action of a state is bounded by `ACTION_TIMEOUT`, so a missing control lands in `not_rendered`.
+- **Polling pauses while hidden** (#1029, epic E12): every poller goes through `pollWhileVisible` (`lib/poll.js`): nothing is read while the page is hidden, a read at once on return; a new poller uses it, never its own `setTimeout` loop.
+  `e2e/datause.spec.js` (in `npm run test:phone`) writes each menu page's requests and bytes, visible and hidden, to `e2e/data-use-report.json`, ranked in `docs/product/responsive-a11y-baseline.md` "Data use per page"; it fails only on a bot read while hidden.
+- **The four answers on the demo scenarios** (#743, epic E3): `__tests__/scenario-answers.test.jsx` renders the investor summary and the phone overview on `test/demoScenarios.json` (the demo's data for baseline, mixed, drawdown, hedged, frozen)
   and fails, naming the scenario, the layout and the question, when the first screen stops answering a question of the usability kit's key (docs/usability/e3-investor-monitor-test.md).
   On hedged (#827, the kit's section 6c) it also fails when the Last action is not the hedge trade or the worst case shown is not the one with the perpetual.
+  On frozen (#975, section 6d) it also fails when the idle note is missing, folded away or in place of the holdings; the three guards (and `loss-visibility.test.jsx`) also run it idle for every reason `/api/summary` can give (`test/idleScenarios.js`).
 - **The first screen in plain words** (#844, epic E3): `__tests__/first-screen-words.test.jsx` reads the four sections of the investor summary and the phone overview on every demo scenario with `longSentences` and `undefinedJargon` (`test/plainWords.js`)
   and fails naming the scenario, the layout, the section and the sentence or term; fix the wording in the component or its word map, or put a term that must stay in its `ALLOW` with a one-line reason.
   A long sentence the bot writes itself (Go) sits in `KNOWN_LONG` until fixed there; a fixed one must leave it.

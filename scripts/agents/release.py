@@ -95,9 +95,10 @@ def decide(deploys, stable, tags, not_fixed, weekly, hotfixes, now, contains, so
     deploys: mvp_deploys(); stable: stable_release(); tags: every tag;
     not_fixed: the open sme:not-fixed issues ("#n title"); weekly: the weekly
     check is due; hotfixes: hotfix_prs(); contains(a, b): commit b contains a.
-    → {"action": "release" | "none", "trigger", "commit", "tag", "ref", "note"}.
+    → {"action": "release" | "none", "trigger", "commit", "tag", "ref", "note",
+       "since" (stable's commit before this release: the What's new draft's start, #979)}.
     """
-    none = lambda note: {"action": "none", "trigger": "", "commit": "", "tag": "", "ref": "", "note": note}
+    none = lambda note: {"action": "none", "trigger": "", "commit": "", "tag": "", "ref": "", "note": note, "since": ""}
     if stable is None:
         return none("no stable release yet: the first promotion is a person's (promote.sh --first)")
     stable_tag, stable_commit = stable
@@ -128,11 +129,13 @@ def decide(deploys, stable, tags, not_fixed, weekly, hotfixes, now, contains, so
     if hot and (not soaked or hot[0] > soaked[-1][0]):
         refs = sorted(pr for t, c, pr in ready if t <= hot[0])
         return {"action": "release", "trigger": "hotfix", "commit": hot[1], "tag": tag,
-                "ref": ", ".join(f"#{n}" for n in refs), "note": f"hotfix {', '.join(f'#{n}' for n in refs)}"}
+                "ref": ", ".join(f"#{n}" for n in refs), "note": f"hotfix {', '.join(f'#{n}' for n in refs)}",
+                "since": stable_commit}
     if soaked:
         t, c = soaked[-1]
         return {"action": "release", "trigger": "weekly", "commit": c, "tag": tag, "ref": "",
-                "note": f"newest mvp build soaked {soak_days:g} days: {c[:7]}, deployed {_at(t)}"}
+                "note": f"newest mvp build soaked {soak_days:g} days: {c[:7]}, deployed {_at(t)}",
+                "since": stable_commit}
     if not new:
         why = f"nothing new on mvp since {stable_tag}"
     else:

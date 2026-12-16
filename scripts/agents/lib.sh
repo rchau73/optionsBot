@@ -389,13 +389,15 @@ lab_section() {
 # lab_follow_section <usage report.md> <COMPARE_DIR> <clone> <work file> —
 # appends the lab follow-up (#855, cmd/labfollow -all: each recorded change's
 # backtested figures beside the realised ones, percentages only) as the
-# report's "Lab follow-up" section, once, when at least one record has a
-# live-from day on file (applied/<id>.live). A failed run is logged and never
-# stops the report. Run from the repository.
+# report's "Lab follow-up" section, once, when the clone has a recorded change
+# (applied/<id>.json). -detect-live (#1050) first reads each record's live day
+# from the clone's journals and keeps it in applied/<id>.live (never over a
+# day on file). A failed run is logged and never stops the report. Run from
+# the repository.
 lab_follow_section() {
-  [[ -f "$1" ]] && compgen -G "$2/applied/*.live" > /dev/null || return 0
+  [[ -f "$1" ]] && compgen -G "$2/applied/*.json" > /dev/null || return 0
   grep -q '^## Lab follow-up$' "$1" && return 0
-  if go run ./cmd/labfollow -all -compare "$2" -root "$3" > "$4" 2> "$4.log"; then
+  if go run ./cmd/labfollow -all -detect-live -compare "$2" -root "$3" > "$4" 2> "$4.log"; then
     { printf '\n'; cat "$4"; } >> "$1"
   else
     log "lab follow-up failed for $2 (log $4.log)"

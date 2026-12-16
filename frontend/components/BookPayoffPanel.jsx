@@ -2,7 +2,7 @@
 
 import { Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatCoin, formatUSD } from "@/lib/format";
-import { bookChartLabel, bookChartPoints, formatBookMove } from "@/lib/futuresHedge";
+import { bookChartLabel, bookChartPoints, bookHedgeWords, formatBookMove } from "@/lib/futuresHedge";
 import { formatSignedUSD } from "@/lib/summary";
 
 // Two series, one axis: the hedge solid, the options alone dashed, each named
@@ -87,7 +87,7 @@ export default function BookPayoffPanel({ h, coin }) {
       ) : (
         <p className="text-sm text-muted">Not yet: a leg has no greeks or the price is missing, so the book cannot be priced.</p>
       )}
-      <p className="text-sm">The hedge takes out the slope (delta), not the curve (gamma): the book still loses on a big move either way.</p>
+      <p className="text-sm">{bookHedgeWords(h)}</p>
       <p className="text-xs text-muted">A model, not a quote: delta and gamma of the options plus the perpetual&apos;s inverse P&amp;L, from today&apos;s price.</p>
     </section>
   );

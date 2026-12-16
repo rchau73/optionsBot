@@ -26,6 +26,7 @@ type scoreCase struct {
 	Status       string          `json:"status"`
 	WeeksToGo    int             `json:"weeks_to_go"`
 	MissingWeeks []string        `json:"missing_weeks"`
+	Excluded     []string        `json:"excluded_weeks"` // hedge-only weeks (#1061)
 	EngineRatio  *float64        `json:"engine_ratio"`
 	HoldRatio    *float64        `json:"hold_ratio"`
 }
@@ -50,6 +51,19 @@ func (c scoreCase) returns() []evidence.WeekReturns {
 	out := make([]evidence.WeekReturns, len(c.Weeks))
 	for i, w := range c.Weeks {
 		out[i] = evidence.WeekReturns{Week: w[0].(string), Engine: w[1].(float64), Hold: w[2].(float64)}
+		if len(w) > 3 { // the report's hedge_only.status (#1061)
+			if h := (evidence.HedgeOnlyWeek{Status: w[3].(string)}); h.Any() {
+				out[i].Excluded = "hedge only (" + h.Text() + ")"
+			}
+		}
+	}
+	return out
+}
+
+func excludedWeeks(s evidence.Scoreboard) []string {
+	out := []string{}
+	for _, e := range s.ExcludedWeeks {
+		out = append(out, e.Week)
 	}
 	return out
 }
@@ -77,6 +91,13 @@ func TestScoreboard_SharedFixture(t *testing.T) {
 			!sameRatio(s.EngineRatio, c.EngineRatio) || !sameRatio(s.HoldRatio, c.HoldRatio) {
 			t.Errorf("%s: %+v (engine %v hold %v); want %s, %d to go, missing %v, engine %v hold %v", c.Name, s,
 				ratio(s.EngineRatio), ratio(s.HoldRatio), c.Status, c.WeeksToGo, c.MissingWeeks, ratio(c.EngineRatio), ratio(c.HoldRatio))
+		}
+		want := c.Excluded
+		if want == nil {
+			want = []string{}
+		}
+		if got := excludedWeeks(s); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: excluded weeks %v, want %v", c.Name, got, want)
 		}
 		if s.Status == evidence.ScoreNoSpread && (s.EngineRatio != nil && s.HoldRatio != nil) {
 			t.Errorf("%s: no spread with both ratios", c.Name)

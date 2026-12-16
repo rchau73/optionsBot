@@ -18,6 +18,10 @@ func WriteDirectionMarkdown(w io.Writer, r DirectionReport) error {
 
 	p("# Direction trial scorecard — %s, %s (%s → %s UTC)\n\n", u, r.Week, r.From.Format(time.DateOnly), last.Format(time.DateOnly))
 	p("The GEX direction sources side by side: `bias` and `sma`. Units: %s. Facts only; a person decides the trial.\n\n", r.Units)
+	if DirectionTrialEnded(r.Week) {
+		p("**%s** — this week is after the trial's last week (%s), built by hand: no counter or ticket reads it.\n\n", DirectionTrialDecision, DirectionTrialLastWeek)
+	}
+	p("Each live row is named by the `gex_direction` its journal's `config_loaded` lines say the bot ran that week (\"%s\" without one).\n\n", SettingsNotRecorded)
 
 	if r.Verdict != nil {
 		writeDirectionVerdict(p, *r.Verdict)

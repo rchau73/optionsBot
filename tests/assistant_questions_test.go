@@ -33,6 +33,7 @@ type goldenQuestion struct {
 	ID                string         `json:"id"`
 	Category          string         `json:"category"`
 	Question          string         `json:"question"`
+	PreviousQuestion  string         `json:"previous_question,omitempty"` // a follow-up-* case's earlier question (#1073): retrieval only, __tests__/assistant-follow-up.test.js
 	ExpectedBehaviour string         `json:"expected_behaviour"`
 	ExpectedSources   []string       `json:"expected_sources"`
 	MustSay           []string       `json:"must_say"`
@@ -87,6 +88,8 @@ type goldenLab struct {
 func labSource(s string) bool { return strings.HasPrefix(s, "lab:") }
 
 type goldenBot struct {
+	// Name is the bot the fixture stands for (#1016: a SOL bot); "btc" when empty.
+	Name      string          `json:"name,omitempty"`
 	Status    json.RawMessage `json:"status"`
 	Positions json.RawMessage `json:"positions"`
 	Payoff    json.RawMessage `json:"payoff"`
@@ -99,8 +102,11 @@ type goldenBot struct {
 	Perf json.RawMessage `json:"perf,omitempty"`
 	// Hedge is /api/hedge's answer (#877; null = the route did not answer):
 	// the monitor's __tests__/assistant-hedge.test.js builds live:<bot>/hedge from it.
-	Hedge  json.RawMessage `json:"hedge,omitempty"`
-	Answer struct {
+	Hedge json.RawMessage `json:"hedge,omitempty"`
+	// Summary is /api/summary's answer (#983; null = the route did not answer):
+	// the monitor's __tests__/assistant-worst-case.test.js builds live:<bot>/worst-case from it.
+	Summary json.RawMessage `json:"summary,omitempty"`
+	Answer  struct {
 		Text      string   `json:"text"`
 		Citations []string `json:"citations"`
 	} `json:"answer"`
@@ -127,12 +133,13 @@ var goldenMinimum = map[string]int{
 	"refuse_advice":   5,
 	"refuse_forecast": 5,
 	"unknown":         5,
-	"request":         3, // vague → needs_info, consistent figures → answered, evidence → draft
-	"results":         4, // a month, the worst week, against holding, a negative week (#648)
-	"idle":            4, // waiting for GEX, frozen, fully used, status unknown (#719)
-	"lab":             4, // the last run, the analysis withheld, no run, a failed request (#742)
-	"hedge":           4, // on, off, unavailable, the route unknown (#877)
-	"access":          4, // a user who cannot close, a manager and an unlinked account, an admin, a vague report (#911)
+	"request":         3,  // vague → needs_info, consistent figures → answered, evidence → draft
+	"results":         4,  // a month, the worst week, against holding, a negative week (#648)
+	"idle":            4,  // waiting for GEX, frozen, fully used, status unknown (#719)
+	"lab":             4,  // the last run, the analysis withheld, no run, a failed request (#742)
+	"hedge":           10, // on, off, unavailable, the route unknown (#877); breakout short, flat, flip, forecast, shed, signal unknown (#1051)
+	"access":          4,  // a user who cannot close, a manager and an unlinked account, an admin, a vague report (#911)
+	"worst_case":      4,  // held, hedged, nothing held, unavailable (#983)
 }
 
 var goldenBehaviour = map[string]string{
@@ -149,6 +156,7 @@ var goldenBehaviour = map[string]string{
 	"lab":             "answer",
 	"hedge":           "answer",
 	"access":          "answer", // or needs_info for a vague report (#911)
+	"worst_case":      "answer",
 }
 
 // journalEvent names the catalogue event of a journal fixture's kind.
@@ -255,6 +263,10 @@ func TestAssistantQuestions_SetIsCompleteAndConsistent(t *testing.T) {
 		if strings.TrimSpace(q.Question) == "" {
 			t.Errorf("%s: no question", q.ID)
 		}
+		// A follow-up case (#1073) is named follow-up-*; only it carries the question asked before it.
+		if q.PreviousQuestion != "" && !strings.HasPrefix(q.ID, "follow-up-") {
+			t.Errorf("%s: previous_question belongs to follow-up-* cases only", q.ID)
+		}
 		if answer := q.ExpectedBehaviour == "answer"; answer != (len(q.ExpectedSources) > 0) {
 			t.Errorf("%s: an answer needs expected sources, a refusal or I-don't-know none (%d)", q.ID, len(q.ExpectedSources))
 		}
@@ -289,6 +301,13 @@ func TestAssistantQuestions_SetIsCompleteAndConsistent(t *testing.T) {
 		}
 		if q.Category == "hedge" && (q.Bot == nil || !slices.Contains(q.Bot.Answer.Citations, "live:btc/hedge")) {
 			t.Errorf("%s: a hedge case needs an answer citing live:btc/hedge", q.ID)
+		}
+		// A worst-case case (#983) answers from its bot's modelled moves: the monitor builds live:<bot>/worst-case from the fixture's /api/summary answer.
+		if (q.Category == "worst_case") != (q.Bot != nil && len(q.Bot.Summary) > 0) {
+			t.Errorf("%s: a summary fixture belongs to worst_case cases only, and each has one", q.ID)
+		}
+		if q.Category == "worst_case" && (q.Bot == nil || !slices.Contains(q.Bot.Answer.Citations, "live:btc/worst-case")) {
+			t.Errorf("%s: a worst_case case needs an answer citing live:btc/worst-case", q.ID)
 		}
 		// A lab case (#742) answers from the lab's comparisons: the monitor builds lab:<id>/… from the fixture.
 		if (q.Category == "lab") != (q.Lab != nil) {

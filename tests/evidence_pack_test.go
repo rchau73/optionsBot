@@ -108,7 +108,7 @@ func TestEvidencePack_FromExistingReports(t *testing.T) {
 	for _, s := range p.Sections {
 		titles = append(titles, s.Title)
 	}
-	if got := strings.Join(titles, ", "); got != "Headline, Twelve-week scoreboard, Replay vs live, Weeks missing, Futures hedge trial" {
+	if got := strings.Join(titles, ", "); got != "Headline, Twelve-week scoreboard, Replay vs live, Weeks missing, Settings changes, Futures hedge trial" {
 		t.Fatalf("sections in the wrong order: %s", got)
 	}
 	if p.Label != "internal, not for external use before counsel approves (legal brief)" {
@@ -461,7 +461,7 @@ func TestEvidencePack_CaveatsTravelWithTheFigures(t *testing.T) {
 		}
 		md, js := packOutputs(t, p)
 		parts := strings.Split(md, "\n## ")[1:]
-		if len(parts) != 5 {
+		if len(parts) != 6 {
 			t.Fatalf("%s: %d sections", c.name, len(parts))
 		}
 		for _, part := range parts {

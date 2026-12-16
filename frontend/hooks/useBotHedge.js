@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchHedgeState } from "@/lib/api/bots";
+import { pollWhileVisible } from "@/lib/poll";
 import { SUMMARY_MIN_POLL_MS } from "./useBotSummary";
 
 /**
@@ -15,20 +16,18 @@ export function useBotHedge(bot) {
 
   useEffect(() => {
     if (!bot) return undefined;
-    let timer;
     let stopped = false;
     const controller = new AbortController();
     const tick = async () => {
       const { hedge, error } = await fetchHedgeState(bot, controller.signal);
       if (stopped) return;
       setState({ hedge, error, at: Date.now() });
-      timer = setTimeout(tick, SUMMARY_MIN_POLL_MS);
     };
-    tick();
+    const stop = pollWhileVisible(tick, SUMMARY_MIN_POLL_MS);
     return () => {
       stopped = true;
       controller.abort();
-      clearTimeout(timer);
+      stop();
     };
   }, [bot]);
 
