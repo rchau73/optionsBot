@@ -37,14 +37,18 @@ func RunWithRunning(eventsPath string, from, to time.Time, label, outDir string,
 	if running != nil {
 		r.NorthStar = BuildNorthStar(lg.Events, running, to)
 	}
+	var exitCounts map[string]map[string]int // nil: the counter is off, unread or not given
 	if exitsPath != "" {
 		// An unreadable counter is named in the block; it never stops the report.
 		counts, missing, err := LoadExitCounts(exitsPath)
 		r.ExitsLeft = BuildExitsLeft(counts, exitsPath, missing, from, ExitWeeksShown)
 		if err != nil {
 			r.ExitsLeft = &ExitsLeft{File: exitsPath, Error: err.Error()}
+		} else if !missing {
+			exitCounts = counts
 		}
 	}
+	r.RepeatedPains = BuildRepeatedPains(lg.Events, exitCounts, to)
 	r.SetCohortRules(flat)
 	a := Drops(r, BuildWeeks(lg.Events, from, baseWeeks), rules)
 	r.Drops = &a
