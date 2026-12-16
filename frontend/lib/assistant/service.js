@@ -16,6 +16,8 @@ export { ACCESS_ACTIONS, accessPassages, asksAboutAccess } from "./access";
 export { asksAboutHedge, hedgePassage } from "./hedgeNow";
 import { asksAboutWorstCase } from "./worstCaseNow";
 export { asksAboutWorstCase, worstCasePassage } from "./worstCaseNow";
+import { asksAboutBalance } from "./balanceNow";
+export { asksAboutBalance, balancePassage } from "./balanceNow";
 import { REASON_LANGUAGE, REASON_NO_CITATION, REASON_POINTS_TO_DOCUMENT, REASON_UNGROUNDED_NUMBER, REASON_UNKNOWN_CITATION, check, isCanonical, isEnglish } from "./guard";
 import { appendLine, newAnswerId } from "./log";
 import { AI_NOTICE, DONT_KNOW, FALLBACK_REPLY, REFUSAL } from "./phrases";
@@ -1030,7 +1032,10 @@ function applyRequestCheck(entry, verdict, passages) {
  * only (labRuns); hedge: the bot's futures hedge now from hedgePassage, sent
  * only when the question asks about the hedge (asksAboutHedge, #877);
  * worstCase: the bot's modelled one-day moves from worstCasePassage, sent only
- * when the question asks what could be lost now (asksAboutWorstCase, #983); access:
+ * when the question asks what could be lost now (asksAboutWorstCase, #983);
+ * balance: the bot's account balance now and its changes net of transfers from
+ * balancePassage, sent only when the question asks about the balance
+ * (asksAboutBalance, #1097); access:
  * the asking person's own role and links from accessPassages, sent only when
  * the question asks what the role may see or do (asksAboutAccess, #911); reportPassages:
  * async () → more passages for a report (the bot's P&L history, #409);
@@ -1059,6 +1064,7 @@ export async function answerQuestion({
   lab = [],
   hedge = [],
   worstCase = [],
+  balance = [],
   access = [],
   reportPassages = async () => [],
   takeRetry = () => true,
@@ -1083,9 +1089,11 @@ export async function answerQuestion({
   const hedgeNow = asksAboutHedge(about) ? hedge : [];
   // The modelled one-day moves go only with a question about what could be lost now (#983).
   const worst = asksAboutWorstCase(about) ? worstCase : [];
+  // The account balance and its growth go only with a question about the balance (#1097).
+  const bal = asksAboutBalance(about) ? balance : [];
   // The person's own role and what it may do go only with a question about access (#911).
   const mine = asksAboutAccess(about) ? access : [];
-  let passages = [...hits.map((h) => h.passage), ...mine, ...live, ...present, ...hedgeNow, ...worst, ...results, ...comparisons, ...facts];
+  let passages = [...hits.map((h) => h.passage), ...mine, ...live, ...present, ...hedgeNow, ...worst, ...bal, ...results, ...comparisons, ...facts];
   const canCheck = typeof model.checkRequest === "function";
   let report = canCheck && looksLikeReport(question);
   const entry = {
@@ -1116,7 +1124,7 @@ export async function answerQuestion({
   // the refusal, not "I don't know"; the guard checks the answer as any other.
   const closeEnough = !noAnswer(hits) || (hits.length > 0 && !isEnglish(question));
   // An orphan follow-up ("and for ETH?" as a tab's first question, #1073) has nothing it continues.
-  const nothing = !closeEnough && facts.length === 0 && live.length === 0 && present.length === 0 && hedgeNow.length === 0 && worst.length === 0 && results.length === 0 && comparisons.length === 0 && mine.length === 0;
+  const nothing = !closeEnough && facts.length === 0 && live.length === 0 && present.length === 0 && hedgeNow.length === 0 && worst.length === 0 && bal.length === 0 && results.length === 0 && comparisons.length === 0 && mine.length === 0;
   if (orphan || nothing) {
     // Nothing to answer from: no model call. A report gets the checklist
     // (nothing to check it against), any other question the contract's reply.

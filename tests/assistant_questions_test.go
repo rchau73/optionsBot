@@ -106,6 +106,9 @@ type goldenBot struct {
 	// Summary is /api/summary's answer (#983; null = the route did not answer):
 	// the monitor's __tests__/assistant-worst-case.test.js builds live:<bot>/worst-case from it.
 	Summary json.RawMessage `json:"summary,omitempty"`
+	// Balance is /api/balance's answer (#1097; null = the route did not answer):
+	// the monitor's __tests__/assistant-balance.test.js builds live:<bot>/balance from it.
+	Balance json.RawMessage `json:"balance,omitempty"`
 	Answer  struct {
 		Text      string   `json:"text"`
 		Citations []string `json:"citations"`
@@ -140,6 +143,7 @@ var goldenMinimum = map[string]int{
 	"hedge":           10, // on, off, unavailable, the route unknown (#877); breakout short, flat, flip, forecast, shed, signal unknown (#1051)
 	"access":          4,  // a user who cannot close, a manager and an unlinked account, an admin, a vague report (#911)
 	"worst_case":      4,  // held, hedged, nothing held, unavailable (#983)
+	"balance":         6,  // growing, since start, this month, a deposit, transfers unknown, USDC (#1097)
 }
 
 var goldenBehaviour = map[string]string{
@@ -157,6 +161,7 @@ var goldenBehaviour = map[string]string{
 	"hedge":           "answer",
 	"access":          "answer", // or needs_info for a vague report (#911)
 	"worst_case":      "answer",
+	"balance":         "answer",
 }
 
 // journalEvent names the catalogue event of a journal fixture's kind.
@@ -308,6 +313,19 @@ func TestAssistantQuestions_SetIsCompleteAndConsistent(t *testing.T) {
 		}
 		if q.Category == "worst_case" && (q.Bot == nil || !slices.Contains(q.Bot.Answer.Citations, "live:btc/worst-case")) {
 			t.Errorf("%s: a worst_case case needs an answer citing live:btc/worst-case", q.ID)
+		}
+		// A balance case (#1097) answers from its bot's balance card: the monitor builds live:<bot>/balance from the fixture's /api/balance answer.
+		if (q.Category == "balance") != (q.Bot != nil && len(q.Bot.Balance) > 0) {
+			t.Errorf("%s: a balance fixture belongs to balance cases only, and each has one", q.ID)
+		}
+		if q.Category == "balance" && q.Bot != nil {
+			name := q.Bot.Name
+			if name == "" {
+				name = "btc"
+			}
+			if !slices.Contains(q.Bot.Answer.Citations, "live:"+name+"/balance") {
+				t.Errorf("%s: a balance case needs an answer citing live:%s/balance", q.ID, name)
+			}
 		}
 		// A lab case (#742) answers from the lab's comparisons: the monitor builds lab:<id>/… from the fixture.
 		if (q.Category == "lab") != (q.Lab != nil) {
