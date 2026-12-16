@@ -58,6 +58,11 @@ describe("Scenario: allow-list", () => {
     ["an extra top-level field", { event: "screen_viewed", session_id: SESSION, props: {}, user_id: "me" }],
     ["a malformed session id", { event: "screen_viewed", session_id: "user-admin-42", props: {} }],
     ["props that are not an object", { event: "screen_viewed", session_id: SESSION, props: ["monitor"] }],
+    // #1099: needs_you_listed carries its kind only.
+    ["needs_you_listed with an item id", { event: "needs_you_listed", session_id: SESSION, props: { kind: "survey", id: "survey:nps:never" } }],
+    ["needs_you_listed with a time", { event: "needs_you_listed", session_id: SESSION, props: { kind: "survey", ts: "2026-12-16T10:00:00Z" } }],
+    ["needs_you_listed with a title", { event: "needs_you_listed", session_id: SESSION, props: { kind: "request_needs_info", title: "Chart gap" } }],
+    ["needs_you_listed with a free-text kind", { event: "needs_you_listed", session_id: SESSION, props: { kind: "R-0001" } }],
   ])("%s is refused (400) and not stored", async (_name, body) => {
     const res = await post(body);
     expect(res.status).toBe(400);
@@ -93,6 +98,13 @@ describe("Scenario: allow-list", () => {
     });
     expect(line.user_id).toMatch(/^[0-9a-f]{16}$/);
     expect(JSON.stringify(line)).not.toContain("viewer");
+  });
+
+  test("needs_you_listed with its kind is stored with the envelope and the kind only (#1099)", async () => {
+    expect((await post({ event: "needs_you_listed", session_id: SESSION, props: { kind: "survey" } })).status).toBe(204);
+    const [line] = stored();
+    expect(Object.keys(line).sort()).toEqual(["app_version", "environment", "event", "kind", "role", "session_id", "ts", "user_id"]);
+    expect(line.kind).toBe("survey");
   });
 
   test("events append one line each", async () => {

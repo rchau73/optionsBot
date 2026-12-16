@@ -60,6 +60,9 @@ func runDigest(dir, week, out string) error {
 		return err
 	}
 	d := security.Build(t, security.ChainOf(backup.CheckAuditChain(dir)), w)
+	if d.Retention, err = security.BuildRetention(dir, t, security.ParseAuditMaxBytes(os.Getenv("AUDIT_MAX_BYTES")), time.Now().UTC()); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(out, 0o700); err != nil {
 		return fmt.Errorf("create %s: %w", out, err)
 	}

@@ -46,7 +46,8 @@ The Q3 card ends with **Notification bell**, read from the report's `bell` block
 - One line per week, the report's week and the 3 before, oldest first: "opened by N of active people (share) · followed by N (share) · follows: kind n, …".
 - Under 10 active people (`min_users`) the report gives no share, so none is shown, with a `too few to judge` text badge.
 - A week with no events reads "no events", never 0.
-- Under the lines, the report's "Needs you items acted on within 7 days" sentence (`not measured` and why).
+- Under the lines, the report's "Needs you items acted on within 7 days" sentence (#1099): per week and kind, people listed an item and how many followed the same kind within 7 days, its share from 10 people listed, `not yet` while the 7 days run, `not measured` for a report with no `needs_you_listed` event.
+- The bell's list sends `needs_you_listed` (`kind` only) once per Needs you item per browser (`reportListed` in `components/NotificationList.jsx`; the ids reported stay in local storage `monitor.notifications.listed`, never sent), only after the person's yes.
 - A report written before #1005 has no `bell`: the card says it has no notification bell figures (`BELL_ABSENT`).
 Counts and shares only, as the report wrote them; no new page, so the menu does not change.
 

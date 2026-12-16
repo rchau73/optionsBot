@@ -1,4 +1,9 @@
 {
+  "docs/product/education/captions/video.read_usdc_bot.vtt": {
+    "captions": [
+      ["about 30 and 50 days", "match:config_sol.yaml#-\\sdte:\\s+(\\d+)\\s+deltas", "match:config_sol.yaml#dte:\\s+30\\s+deltas:\\s+\\[[\\d.]+\\]\\s+-\\sdte:\\s+(\\d+)"]
+    ]
+  },
   "docs/product/education/tips.json": {
     "max_mm_pct.raise_risk": [
       ["liquidates at 100", "example:Deribit liquidates at 100 % of the margin balance, the exchange's rule"]
@@ -413,7 +418,8 @@
       ["for this week and the 3 before", "code:internal/usage/bell.go#BellWeeksShown -1"],
       ["Under 10 active people a week", "code:internal/usage/bell.go#BellMinUsers"],
       ["reads \"no events\", never 0", "example:zero is a definition, not a rule value"],
-      ["acted on within 7 days is not measured", "match:internal/usage/bell.go#acted\\son\\swithin\\s(\\d+)\\sdays\\shas\\sno\\sbase"]
+      ["acted on within 7 days, by kind", "match:internal/usage/bell.go#NeedsYouWindow\\s=\\s(\\d+)\\s\\*\\s24"],
+      ["Under 10 people listed", "code:internal/usage/bell.go#BellMinUsers"]
     ],
     "How it works": [
       ["**1. One", "example:the number of a step"],
