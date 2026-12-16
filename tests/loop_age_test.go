@@ -139,7 +139,7 @@ func TestLoopAge_LoopAdvancesWhileEveryCallTimesOut(t *testing.T) {
 	f.startRun()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	go strategy.WatchLoopAge(ctx, f.strat.Progress, time.Duration(f.cfg.EvalIntervalMS)*time.Millisecond, 5*time.Millisecond)
+	go strategy.WatchLoopAge(ctx, f.strat.Progress, time.Duration(f.cfg.EvalIntervalMS)*time.Millisecond, 5*time.Millisecond, nil)
 
 	seen := map[time.Time]bool{}
 	eventually(t, 3*time.Second, "loop_at advances over several cycles", func() bool {
@@ -175,7 +175,7 @@ func TestLoopAge_WatchdogLogsOnceAndRecovers(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	go strategy.WatchLoopAge(ctx, progress, 40*time.Second, 2*time.Millisecond)
+	go strategy.WatchLoopAge(ctx, progress, 40*time.Second, 2*time.Millisecond, nil)
 
 	lateMsg := `"msg":"decision loop late: no cycle completed, exits are not being checked"`
 	eventually(t, 2*time.Second, "late logged", func() bool { return strings.Contains(logs(), lateMsg) })

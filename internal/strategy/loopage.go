@@ -59,7 +59,10 @@ func SuspendedFor(wallElapsed, monoElapsed time.Duration) time.Duration {
 //
 // The restart backstop stays WatchProgress; this one only makes a late loop
 // visible early, in the log and (LoopLate) in /api/status.
-func WatchLoopAge(ctx context.Context, progress func() (last time.Time, halted bool), evalInterval, every time.Duration) {
+//
+// onSuspend, when not nil, is told each suspension's wall-clock span, so the
+// gateways count the drops it caused apart (#966).
+func WatchLoopAge(ctx context.Context, progress func() (last time.Time, halted bool), evalInterval, every time.Duration, onSuspend func(from, to time.Time)) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	prev := time.Now()
@@ -72,6 +75,9 @@ func WatchLoopAge(ctx context.Context, progress func() (last time.Time, halted b
 			if gap := SuspendedFor(now.Round(0).Sub(prev.Round(0)), now.Sub(prev)); gap > 0 {
 				slog.Error("host was suspended: the bot did not run and no exit was checked",
 					"suspended", gap.Round(time.Second), "from", prev.Round(0), "to", now.Round(0))
+				if onSuspend != nil {
+					onSuspend(prev.Round(0), now.Round(0))
+				}
 			}
 			prev = now
 			last, halted := progress()
