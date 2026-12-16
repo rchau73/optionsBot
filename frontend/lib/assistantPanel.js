@@ -54,6 +54,16 @@ export function whyQuestion({ bot, kind, instrument, at }) {
   return `Why did ${String(bot ?? "the bot").toUpperCase()} ${verb} ${what} on ${formatDateTime(at)}?`.slice(0, MAX_QUESTION);
 }
 
+/**
+ * The previous_question sent with a question (#1073): the person's
+ * immediately preceding question in this tab, cut to MAX_QUESTION, or null
+ * for a tab's first question. Never an answer, never an older turn.
+ */
+export function previousOf(lastQuestion) {
+  const t = String(lastQuestion ?? "").trim();
+  return t ? t.slice(0, MAX_QUESTION) : null;
+}
+
 /** The journal sequence number of a "journal:<bot>/<seq>" citation, else null. */
 export function journalSeqOf(id) {
   const m = /^journal:[a-z0-9_-]+\/(\d+)$/i.exec(id ?? "");

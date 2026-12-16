@@ -217,7 +217,8 @@ describe("Scenario: citations render as chips linking to their source", () => {
     expect(within(p).getByRole("link", { name: "Open Worst case" })).toHaveAttribute("href", "/worst-case?bot=btc");
     expect(within(p).getByText(FOOT_REFUSED)).toBeInTheDocument();
     fireEvent.click(within(p).getByRole("button", { name: "How does sizing work?" }));
-    await waitFor(() => expect(posts("/api/assistant").at(-1)).toEqual({ question: "How does sizing work?", bot: "btc" }));
+    // The follow-up carries the question before it (#1073), never the refusal.
+    await waitFor(() => expect(posts("/api/assistant").at(-1)).toEqual({ question: "How does sizing work?", bot: "btc", previous_question: "Should I sell more puts?" }));
   });
 
   test("I don't know is shown plainly, with How it works", async () => {
@@ -271,7 +272,30 @@ describe("Scenario: an error offers a retry", () => {
     expect(alert).toHaveTextContent("try again later");
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
     await within(p).findByText(ANSWER.answer);
-    expect(posts("/api/assistant").map((b) => b.question)).toEqual(["What is a stop-loss?", "What is a stop-loss?"]);
+    // The retry sends what the first try sent: no previous question for a tab's first.
+    expect(posts("/api/assistant")).toEqual([
+      { question: "What is a stop-loss?", bot: "btc" },
+      { question: "What is a stop-loss?", bot: "btc" },
+    ]);
+  });
+});
+
+describe("Scenario: a follow-up borrows the previous question's words (#1073)", () => {
+  test("the first question goes alone; the next carries the one before it, never an answer or an older turn", async () => {
+    const p = await openPanel();
+    const answered = (n) => waitFor(() => expect(within(p).getAllByTestId("assistant-answer")).toHaveLength(n));
+    await askQuestion("What does the repair cooldown do?");
+    await answered(1);
+    await askQuestion("And why 72 hours?");
+    await answered(2);
+    await askQuestion("And for ETH?");
+    await answered(3);
+    expect(posts("/api/assistant")).toEqual([
+      { question: "What does the repair cooldown do?", bot: "btc" },
+      { question: "And why 72 hours?", bot: "btc", previous_question: "What does the repair cooldown do?" },
+      { question: "And for ETH?", bot: "btc", previous_question: "And why 72 hours?" },
+    ]);
+    for (const body of posts("/api/assistant")) expect(JSON.stringify(body)).not.toContain(ANSWER.answer);
   });
 });
 
