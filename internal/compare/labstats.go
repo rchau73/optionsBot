@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"optionsbot/internal/config"
 	"optionsbot/internal/evidence"
 )
 
@@ -182,9 +183,18 @@ type LabStats struct {
 	// The stress shocks (#998), from the done records: the runs with every
 	// standard shock run for both configs (the metric, target
 	// LabTargetFullStressPct) and those recorded before the count.
+	// Coin-settled (BTC, ETH) runs only since #1092: the USDC-settled ones are
+	// counted apart below, so they do not dilute this share.
 	FullStress    int     `json:"full_stress"`
-	FullStressPct float64 `json:"full_stress_pct_of_done"` // of all done runs
+	FullStressPct float64 `json:"full_stress_pct_of_done"` // of the coin-settled done runs
 	StressUnknown int     `json:"stress_unknown"`          // done before #998: no count
+	CoinDone      int     `json:"coin_settled_done"`       // done runs of BTC or ETH (the share's base)
+	// The USDC-settled (SOL, XRP) done runs (#1092): those with every shock
+	// run for both configs (the metric, target LabTargetFullStressPct) and
+	// their share; 0 while the shocks are not validated for them.
+	LinearDone          int     `json:"linear_done"`
+	LinearFullStress    int     `json:"linear_full_stress"`
+	LinearFullStressPct float64 `json:"linear_full_stress_pct_of_done"` // of LinearDone
 	// The fragility check (#1017), from the done records: of the done runs
 	// that changed a number setting, those with every changed number checked
 	// (the metric, target LabTargetFullFragilityPct); runs recorded before the
@@ -282,11 +292,22 @@ func ComputeLabStats(f LabUsageFiles, now time.Time, days int) LabStats {
 			if r.ReplayDays != nil && r.WindowDays != nil && *r.WindowDays > 0 && *r.ReplayDays >= *r.WindowDays {
 				s.FullReplay++
 			}
-			switch all := len(evidence.StandardShocks); {
+			all := len(evidence.StandardShocks)
+			full := r.StressShocksBase != nil && r.StressShocksProposed != nil && *r.StressShocksBase >= all && *r.StressShocksProposed >= all
+			switch {
+			case config.IsLinear(r.Underlying):
+				s.LinearDone++
+				if full {
+					s.LinearFullStress++
+				}
 			case r.StressShocksBase == nil || r.StressShocksProposed == nil:
+				s.CoinDone++
 				s.StressUnknown++
-			case *r.StressShocksBase >= all && *r.StressShocksProposed >= all:
-				s.FullStress++
+			default:
+				s.CoinDone++
+				if full {
+					s.FullStress++
+				}
 			}
 			switch {
 			case r.FragilityChecked == nil || r.FragilityMissed == nil:
@@ -342,7 +363,8 @@ func ComputeLabStats(f LabUsageFiles, now time.Time, days int) LabStats {
 	s.DecidedPctOfDone = pctOf(s.Decided, s.Done)
 	s.ThinReplayPct, s.FullReplayPct = pctOf(s.ThinReplay, s.Done), pctOf(s.FullReplay, s.Done)
 	s.FullHistoryPct = pctOf(s.FullHistory, s.Done)
-	s.FullStressPct = pctOf(s.FullStress, s.Done)
+	s.FullStressPct = pctOf(s.FullStress, s.CoinDone)
+	s.LinearFullStressPct = pctOf(s.LinearFullStress, s.LinearDone)
 	s.FullFragilityPct = pctOf(s.FullFragility, s.FragilityRuns)
 	s.MedianMinutes, s.MedianMinutesBeforeHistory, s.MedianMinutesWithHistory = medianMinutes(minutes), medianMinutes(before), medianMinutes(with)
 	s.Targets = labTargets(s)
@@ -381,16 +403,21 @@ func labTargets(s LabStats) []LabTargetResult {
 		fast.Met = &met
 	}
 	stress := LabTargetResult{Name: "done runs with every stress shock run for both configs", Want: ">= " + num(LabTargetFullStressPct) + " %"}
-	if s.Done > 0 {
+	if s.CoinDone > 0 {
 		met := s.FullStressPct >= LabTargetFullStressPct
 		stress.Met = &met
+	}
+	linear := LabTargetResult{Name: "done USDC-settled runs with every stress shock run for both configs", Want: ">= " + num(LabTargetFullStressPct) + " %"}
+	if s.LinearDone > 0 {
+		met := s.LinearFullStressPct >= LabTargetFullStressPct
+		linear.Met = &met
 	}
 	fragility := LabTargetResult{Name: "done runs with every changed number checked for fragility", Want: ">= " + num(LabTargetFullFragilityPct) + " %"}
 	if s.FragilityRuns > 0 {
 		met := s.FullFragilityPct >= LabTargetFullFragilityPct
 		fragility.Met = &met
 	}
-	return []LabTargetResult{done, fast, stress, fragility}
+	return []LabTargetResult{done, fast, stress, linear, fragility}
 }
 
 func pctOf(n, of int) float64 {
@@ -439,8 +466,9 @@ func LabStatsMarkdown(s LabStats) string {
 	fmt.Fprintf(&b, "| Done runs with a backtest history of %d of %d weeks | %d of %d (%s %%) |\n", LabHistoryWeeks, LabHistoryWeeks, s.FullHistory, s.Done, num(s.FullHistoryPct))
 	fmt.Fprintf(&b, "| Done runs whose history pass failed | %d |\n", s.HistoryNotRun)
 	fmt.Fprintf(&b, "| Done runs whose history pass is still running (in neither median) | %d |\n", s.HistoryRunning)
-	fmt.Fprintf(&b, "| Done runs with all %d stress shocks run for both configs | %d of %d (%s %%) |\n", len(evidence.StandardShocks), s.FullStress, s.Done, num(s.FullStressPct))
-	fmt.Fprintf(&b, "| Done runs with no stress count (before #998) | %d |\n", s.StressUnknown)
+	fmt.Fprintf(&b, "| Done coin-settled runs with all %d stress shocks run for both configs | %d of %d (%s %%) |\n", len(evidence.StandardShocks), s.FullStress, s.CoinDone, num(s.FullStressPct))
+	fmt.Fprintf(&b, "| Done coin-settled runs with no stress count (before #998) | %d |\n", s.StressUnknown)
+	fmt.Fprintf(&b, "| Done USDC-settled runs with all %d stress shocks run for both configs | %d of %d (%s %%) |\n", len(evidence.StandardShocks), s.LinearFullStress, s.LinearDone, num(s.LinearFullStressPct))
 	fmt.Fprintf(&b, "| Done runs with every changed number checked for fragility | %d of %d (%s %%) |\n", s.FullFragility, s.FragilityRuns, num(s.FullFragilityPct))
 	fmt.Fprintf(&b, "| Done runs with no fragility count (before #1017) | %d |\n", s.FragilityUnknown)
 	b.WriteString("\n| Week | Manager | Requests |\n|---|---|---|\n")

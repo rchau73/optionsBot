@@ -822,6 +822,7 @@ The run and its preview also show the stress test: five standard shocks, such as
 For each shock they show the return, the lowest equity and the highest maintenance margin of the current and of the proposed settings, in percent, and the time the book was captured.
 Some settings, such as the repair cool-down, are not part of the stress test: the preview names them and says the stress figures cannot show their change, so two equal rows do not mean no extra risk.
 If no captured order book was found, the stress test says it did not run and shows no figure; a shock that failed for one setting shows only the other.
+A run for a SOL or XRP bot shows no stress figure: the shocks are checked only for options settled in the coin (BTC and ETH), not yet for options settled in USDC, and the run says so in one sentence.
 The stress figures are shown beside the others and do not change what may be confirmed.
 The fragile spots are counted across every setting that was checked, and each one is named.
 A setting that was not checked is named with the reason: a choice or an on/off setting has no "a little higher" to try, a check that ran out of its 20-minute time limit is not checked, and neither is a number with no value 10 % or 20 % away to try (a proposed 0, for example).
