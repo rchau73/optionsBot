@@ -4,7 +4,7 @@ import NotificationsPage from "@/components/NotificationsPage";
 import { navigation } from "@/lib/api/http";
 import { fetchNotifications, sendNotificationAction } from "@/lib/api/notifications";
 import { track } from "@/lib/track";
-import { badgeText, bellLabel, botEventItem, buildNotifications, requestItem, surveyItem } from "@/lib/notifications";
+import { MAX_LISTED_IDS, badgeText, bellLabel, botEventItem, buildNotifications, newlyListed, rememberListed, requestItem, surveyItem } from "@/lib/notifications";
 
 // #447: the notification bell in the menu bar and the /notifications page.
 
@@ -173,6 +173,65 @@ describe("the dropdown", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Notifications, 2 need you" }));
     expect(navigation.assign).toHaveBeenCalledWith("/notifications?bot=eth");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+// #1099: needs_you_listed, through the real sender (consent, plan check, fetch).
+describe("needs_you_listed", () => {
+  const actual = jest.requireActual("@/lib/track");
+  const sent = () =>
+    global.fetch.mock.calls.map(([, init]) => JSON.parse(init.body)).filter((b) => b.event === "needs_you_listed");
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    global.fetch = jest.fn(() => Promise.resolve({ ok: true }));
+    track.mockImplementation(actual.track);
+  });
+  afterEach(() => {
+    actual.setAnalyticsConsent(null);
+    delete global.fetch;
+  });
+
+  test("Scenario: a listed item is reported once — opening the bell twice sends one survey event, its kind only", async () => {
+    actual.setAnalyticsConsent(true);
+    render(<NotificationBell bot="btc" />);
+    await openBell("Notifications, 2 need you");
+    fireEvent.keyDown(window, { key: "Escape" });
+    await openBell("Notifications, 2 need you");
+    const events = sent();
+    expect(events.filter((b) => b.props.kind === "survey")).toHaveLength(1);
+    expect(events.filter((b) => b.props.kind === "request_needs_info")).toHaveLength(1);
+    // No update kind is reported, and nothing but the kind travels.
+    expect(events).toHaveLength(2);
+    for (const b of events) {
+      expect(Object.keys(b).sort()).toEqual(["event", "props", "session_id"]);
+      expect(Object.keys(b.props)).toEqual(["kind"]);
+    }
+    expect(JSON.stringify(events)).not.toMatch(/survey:|R-0001|Chart gap|Which bot/);
+  });
+
+  test("Scenario: a person who said no sends nothing, and a later yes still reports the item", async () => {
+    actual.setAnalyticsConsent(false);
+    const { unmount } = render(<NotificationBell bot="btc" />);
+    await openBell("Notifications, 2 need you");
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem("monitor.notifications.listed")).toBeNull();
+    unmount();
+    actual.setAnalyticsConsent(true);
+    render(<NotificationBell bot="btc" />);
+    await openBell("Notifications, 2 need you");
+    expect(sent()).toHaveLength(2);
+  });
+
+  test("lib: only new Needs you items of the listed kinds; the stored ids are capped", () => {
+    const security = { id: "security:1", kind: "security", group: "needs_you" };
+    expect(newlyListed([survey, needsMore, stop, security], [survey.id]).map((i) => i.id)).toEqual([needsMore.id]);
+    expect(newlyListed(undefined, [])).toEqual([]);
+    const many = Array.from({ length: MAX_LISTED_IDS }, (_, n) => `survey:${n}`);
+    const kept = rememberListed(many, ["survey:new"]);
+    expect(kept).toHaveLength(MAX_LISTED_IDS);
+    expect(kept.at(-1)).toBe("survey:new");
+    expect(kept).not.toContain("survey:0");
   });
 });
 

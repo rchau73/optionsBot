@@ -50,6 +50,11 @@ type Point struct {
 	// the USD fields then equal them and Spot is the coin's, for the hold
 	// benchmark only. Absent when they are the underlying's coin.
 	PnLUnit string `json:"pnl_unit,omitempty"`
+	// Cash and Backfilled are set only on a day backfilled from the
+	// exchange's transaction log (#1085, backfill.go): the cash balance in
+	// Unit after that day's last line, not the equity. Never in the P&L file.
+	Cash       *float64 `json:"cash,omitempty"`
+	Backfilled bool     `json:"backfilled,omitempty"`
 }
 
 // LinearPnLUnit is the P&L unit of a USDC-settled bot.

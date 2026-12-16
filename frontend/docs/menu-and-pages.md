@@ -58,7 +58,7 @@ The bell is a `<button>` named "Notifications, 2 need you" (`bellLabel`); on a d
 The page adds the settings: each Updates kind on or off; the survey's own "Don't ask me again" stays in its card.
 No e-mail, no push, nothing promotional, no "act now".
 A bot that does not answer is named and the rest still listed.
-Analytics: `notifications_opened` and `notification_followed` (`kind`)
+Analytics: `notifications_opened`, `notification_followed` (`kind`) and `needs_you_listed` (`kind`, once per Needs you item per browser, #1099)
 
 ### Positions page (its own page, `/positions?bot=<name>`; #391)
 

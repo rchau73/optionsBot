@@ -35,6 +35,30 @@ export const KINDS = {
   whats_new: { group: "updates", label: "What's new in a release" },
 };
 
+/**
+ * The Needs you kinds reported once when listed (#1099, `needs_you_listed`):
+ * those the analytics plan's `kind` enum names. The usage report divides the
+ * follows of each kind by them (internal/usage NeedsYouKinds).
+ */
+export const LISTED_KINDS = ["request_needs_info", "survey"];
+
+/** localStorage key of the Needs you item ids this browser already reported (never sent). */
+export const LISTED_KEY = "monitor.notifications.listed";
+
+/** The most ids kept; the oldest are dropped (a dropped one may be reported again, counted once a week anyway). */
+export const MAX_LISTED_IDS = 200;
+
+/** The Needs you items of LISTED_KINDS not in `reported` (a list of ids), in list order. */
+export function newlyListed(items, reported) {
+  const seen = new Set(reported);
+  return (items ?? []).filter((i) => i.group === "needs_you" && LISTED_KINDS.includes(i.kind) && !seen.has(i.id));
+}
+
+/** The stored ids after reporting `ids`: newest last, at most MAX_LISTED_IDS. */
+export function rememberListed(reported, ids) {
+  return [...reported.filter((id) => !ids.includes(id)), ...ids].slice(-MAX_LISTED_IDS);
+}
+
 /** The kinds a person may turn off, in the settings' order. */
 export const OPTIONAL_KINDS = Object.keys(KINDS).filter((k) => KINDS[k].group === "updates");
 

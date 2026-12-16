@@ -164,8 +164,11 @@ type ReplayRun struct {
 
 // Stress is both configs through the standard shocks on the captured book.
 type Stress struct {
-	Ran      bool                     `json:"ran"`
-	Note     string                   `json:"note,omitempty"`
+	Ran  bool   `json:"ran"`
+	Note string `json:"note,omitempty"`
+	// Reason is why the stress did not run as a fixed code the monitor may
+	// serve (#1092): StressReasonLinear, or empty (Note says why).
+	Reason   string                   `json:"reason,omitempty"`
 	Source   string                   `json:"source"`
 	BookAt   *time.Time               `json:"book_at,omitempty"`
 	Base     []evidence.StressOutcome `json:"base"`
@@ -320,6 +323,13 @@ func runReplay(in Inputs, cfg *config.Config) ReplayRun {
 
 func buildStress(in Inputs) Stress {
 	s := Stress{Source: in.StressDir + " (scripts/stress_inputs.sh) through cmd/stress", Base: in.BaseStress, Proposed: in.ProposedStress}
+	if in.Base != nil && config.IsLinear(in.Base.Underlying) {
+		// The guardrail of #1092: the shocks are not validated for a
+		// USDC-settled book, so no outcome is kept, whatever came in.
+		s.Base, s.Proposed = nil, nil
+		s.Note, s.Reason = StressLinearNote, StressReasonLinear
+		return s
+	}
 	if !in.StressBookAt.IsZero() {
 		at := in.StressBookAt
 		s.BookAt = &at

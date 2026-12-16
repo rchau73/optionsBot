@@ -7,9 +7,9 @@
 ## 1. Rules for the form
 
 - **One form, one link.** The data-use note (`consent.md` §1) is the first screen, then the screener (`screener.md`), then this survey. Whoever the screener does not qualify sees a thank-you and stops.
-- **Short.** At most 20 items, at most 2 free-text answers and both optional. Every other answer is a choice from a list.
+- **Short.** At most 20 items plus the four-question price block (Q9–Q12), at most 2 free-text answers and both optional. Every other answer is a choice from a list.
 - **No leading wording.** Questions never suggest an answer or name our product before the fake door. Every list has an "other" or "none" option.
-- **No amounts.** No question asks how much they hold, earned or paid. If a free-text answer gives an amount, leave it out of anything shared.
+- **No amounts, except the price block.** No question asks how much they hold, earned or paid; only Q9–Q12 ask for a monthly figure, about a tool that does not exist. If a free-text answer gives an amount, leave it out of anything shared.
 - **No contact unless they join.** The form asks for an e-mail only at F1, and only if they choose to join the waiting list.
 
 ## 2. Form outline
@@ -19,13 +19,21 @@
 | A. Data-use note and screener | 2 | `consent.md` §1, S1–S8 |
 | B. The last time they tried to earn on holdings | 2 | Q1–Q5 |
 | C. Delegation, cost and score | 1 | Q6–Q8, N1 |
+| C2. Price block (research, not an offer) | 1 | Q9–Q12 |
 | D. Fake door | 1 | F1–F2 |
 
 Total: about 6 minutes. If the form must be cut, cut Q5 and Q8, never Q6, N1 or the fake door.
 
 ## 3. Questions
 
-Every question asks about something that already happened. Q4 is the only free-text question before the fake door.
+Q1–Q8 ask about something that already happened. Q4 is the only free-text question before the fake door.
+
+**Price block (Q9–Q12, #976).** Show this sentence first, as it is, on its own screen or line above Q9: *This is research, nothing is for sale and no price is an offer.*
+The four are the Van Westendorp questions: each takes a monthly figure the respondent types (a number, no currency symbol) or "cannot say".
+They are the only questions about a price and the only ones about something that has not happened; the table's past-behaviour rule does not apply to them.
+Q9–Q12 are appended after Q8, so every earlier question keeps its number.
+The question text is a research instrument, not an offer: the product owner confirms counsel's preliminary answer on L8 (`docs/legal/preliminary-answers.md`) allows asking before any survey goes out.
+No figure, range or price appears in this repository: the tally prints the four crossing ranges only from 15 qualified cycle holders and writes them only under `data/product/` (`scripts/product/README.md`).
 
 | ID | Part | Question | Answer |
 |---|---|---|---|
@@ -37,6 +45,10 @@ Every question asks about something that already happened. Q4 is the only free-t
 | Q6 | C | Have you ever given an app, a bot, an exchange product or another person permission to trade on one of your accounts? | yes, and still do · yes, and took it back · no |
 | Q7 | C | Have you ever seen a tool or a person do something on your account that you did not expect? | yes · no · never gave anyone access |
 | Q8 | C | In the last year, what have you paid for to manage or earn on your coins? (all that apply) | fees or a share of the yield · a tool subscription · a course or group · signals · nothing |
+| Q9 | C2 | Thinking of a tool that sells options on your coins for monthly income: at what monthly price does it start to look so cheap that you doubt its quality? | a monthly figure typed in · cannot say |
+| Q10 | C2 | At what monthly price does that tool look like a bargain? | a monthly figure typed in · cannot say |
+| Q11 | C2 | At what monthly price does that tool start to look expensive, though you might still consider it? | a monthly figure typed in · cannot say |
+| Q12 | C2 | At what monthly price is that tool too expensive to consider? | a monthly figure typed in · cannot say |
 
 ## 4. Score (N1)
 

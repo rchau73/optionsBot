@@ -2,6 +2,8 @@ package usage
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 )
@@ -10,7 +12,8 @@ import (
 // follow what it lists? From the two events the plan already collects for it
 // (#447): notifications_opened and notification_followed (by kind), plus the
 // account changes seen in Active sessions (account_change_notice_seen by
-// change, #1077). Counts of
+// change, #1077), and the Needs you items listed (needs_you_listed by kind,
+// #1099) as the base of the share acted on within 7 days. Counts of
 // people and follows, shares of the week's active people; never a user id, an
 // item's text or an amount.
 
@@ -22,19 +25,54 @@ const BellWeeksShown = 4
 // it the week shows counts only (the report's small-base rule).
 const BellMinUsers = DropMinBase
 
-// NeedsYouNotMeasured is why the share of "Needs you" items acted on within 7
-// days (#447) is not in the report: the events say when the bell is opened and
-// an item followed, never when an item appeared, so there is no base to divide by.
-const NeedsYouNotMeasured = "not measured: no event says when a Needs you item appeared in the bell, " +
-	"so the share acted on within 7 days has no base (adding one is a story of its own)"
+// NeedsYouNotMeasured is what the "Needs you items acted on within 7 days"
+// line says for a window without any needs_you_listed event (#1099: events
+// from before it): the share has no base, and an old window never reads 0 %.
+const NeedsYouNotMeasured = "not measured: no needs_you_listed event in these weeks (the bell reports a listed item since #1099), " +
+	"so the share acted on within 7 days has no base"
+
+// NeedsYouWindow is how long after a person's first listing of a kind in a
+// week a notification_followed of the same kind counts as acted on (#1099).
+const NeedsYouWindow = 7 * 24 * time.Hour
+
+// NeedsYouKinds are the bell's Needs you kinds the share is given for (#1099):
+// the ones counted on the badge that the plan's kind enum names.
+var NeedsYouKinds = []string{"request_needs_info", "survey"}
+
+// NeedsYouAssociation is said beside the figure: a follow is not proof the
+// item caused it.
+const NeedsYouAssociation = "an association, not proof: the follow and the item may share a cause"
 
 // Bell is the report's "Notification bell" section, oldest week first.
 type Bell struct {
 	Weeks    []BellWeek `json:"weeks"`
 	MinUsers int        `json:"min_users"` // BellMinUsers
-	// NeedsYouActed is the plan's "Needs you items acted on within 7 days":
-	// NeedsYouNotMeasured while no event says an item appeared.
+	// NeedsYouActed is the plan's "Needs you items acted on within 7 days" in
+	// words (#1099): the weeks of NeedsYou, or NeedsYouNotMeasured when no
+	// needs_you_listed event is in the weeks shown.
 	NeedsYouActed string `json:"needs_you_acted"`
+	// NeedsYou is the same figure per week, oldest first; nil when not measured.
+	NeedsYou []NeedsYouWeek `json:"needs_you,omitempty"`
+}
+
+// NeedsYouWeek is one week of the Needs you figure (#1099).
+type NeedsYouWeek struct {
+	Week     string `json:"week"`
+	NoEvents bool   `json:"no_events,omitempty"` // no event at all in the week: never a 0
+	// NotYet: the 7-day follow window of the week's listings ends after the
+	// report, so no share is given (it would read low).
+	NotYet bool                    `json:"not_yet,omitempty"`
+	Kinds  map[string]NeedsYouKind `json:"kinds,omitempty"` // per kind listed; absent: none listed
+}
+
+// NeedsYouKind is one kind of a week: people listed an item of it, and how
+// many of them followed one of the same kind within NeedsYouWindow of their
+// first listing in the week.
+type NeedsYouKind struct {
+	Listed   int      `json:"listed"`
+	Acted    int      `json:"acted"`
+	ActedPct *float64 `json:"acted_pct,omitempty"`
+	Note     string   `json:"note,omitempty"` // TooFew under BellMinUsers listed people: no share
 }
 
 // BellWeek is one week of the bell.
@@ -61,8 +99,110 @@ func buildBell(past []Event, from time.Time) *Bell {
 	for k := BellWeeksShown - 1; k >= 0; k-- {
 		ws := from.Add(-time.Duration(k) * week)
 		b.Weeks = append(b.Weeks, bellWeek(past, ws, ws.Add(week)))
+		b.NeedsYou = append(b.NeedsYou, needsYouWeek(past, ws, ws.Add(week), from.Add(week)))
 	}
+	if !anyListed(b.NeedsYou) {
+		b.NeedsYou = nil
+		return b
+	}
+	b.NeedsYouActed = needsYouText(b.NeedsYou)
 	return b
+}
+
+func anyListed(weeks []NeedsYouWeek) bool {
+	for _, w := range weeks {
+		if len(w.Kinds) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// needsYouWeek counts, per kind, the people with a needs_you_listed in
+// [from, to) and those who followed the same kind within NeedsYouWindow of
+// their first listing in the week. A week whose windows end after reportEnd
+// is NotYet: counts of listed people only.
+func needsYouWeek(past []Event, from, to, reportEnd time.Time) NeedsYouWeek {
+	w := NeedsYouWeek{Week: weekLabel(from), NoEvents: !anyEventIn(past, from, to)}
+	first := map[string]map[string]time.Time{} // kind → person → first listing in the week
+	for _, e := range past {
+		k, _ := e.Props["kind"].(string)
+		if e.Name != "needs_you_listed" || e.TS.Before(from) || !e.TS.Before(to) || !slices.Contains(NeedsYouKinds, k) {
+			continue
+		}
+		if first[k] == nil {
+			first[k] = map[string]time.Time{}
+		}
+		if t, ok := first[k][e.UserID]; !ok || e.TS.Before(t) {
+			first[k][e.UserID] = e.TS
+		}
+	}
+	if len(first) == 0 {
+		return w
+	}
+	w.NotYet = to.Add(NeedsYouWindow).After(reportEnd)
+	w.Kinds = map[string]NeedsYouKind{}
+	for k, people := range first {
+		c := NeedsYouKind{Listed: len(people)}
+		if !w.NotYet {
+			c.Acted = actedWithin(past, k, people)
+			if c.Listed < BellMinUsers {
+				c.Note = TooFew
+			} else {
+				c.ActedPct = pct(c.Acted, c.Listed)
+			}
+		}
+		w.Kinds[k] = c
+	}
+	return w
+}
+
+// actedWithin is how many of people (person → first listing) have a
+// notification_followed of kind within NeedsYouWindow of their listing.
+func actedWithin(past []Event, kind string, people map[string]time.Time) int {
+	acted := map[string]bool{}
+	for _, e := range past {
+		t, listed := people[e.UserID]
+		if !listed || e.Name != "notification_followed" || e.Props["kind"] != kind {
+			continue
+		}
+		if !e.TS.Before(t) && !e.TS.After(t.Add(NeedsYouWindow)) {
+			acted[e.UserID] = true
+		}
+	}
+	return len(acted)
+}
+
+// needsYouText is the weeks in words ("2026-W43: survey 5 of 12 (42 %) acted
+// on within 7 days; …"), with the association said once.
+func needsYouText(weeks []NeedsYouWeek) string {
+	var parts []string
+	for _, w := range weeks {
+		var kinds []string
+		for _, k := range slices.Sorted(maps.Keys(w.Kinds)) {
+			c := w.Kinds[k]
+			switch {
+			case w.NotYet:
+				kinds = append(kinds, fmt.Sprintf("%s %d listed", k, c.Listed))
+			case c.Note != "":
+				kinds = append(kinds, fmt.Sprintf("%s %d of %d acted on within 7 days (%s: under %d people listed, counts only, no share)", k, c.Acted, c.Listed, c.Note, BellMinUsers))
+			default:
+				kinds = append(kinds, fmt.Sprintf("%s %d of %d (%s) acted on within 7 days", k, c.Acted, c.Listed, fmtPct(c.ActedPct)))
+			}
+		}
+		switch {
+		case len(kinds) == 0 && w.NoEvents:
+			parts = append(parts, w.Week+": no events")
+		case len(kinds) == 0:
+			parts = append(parts, w.Week+": no item listed")
+		case w.NotYet:
+			parts = append(parts, w.Week+": not yet, its 7 days end after this report ("+strings.Join(kinds, ", ")+")")
+		default:
+			parts = append(parts, w.Week+": "+strings.Join(kinds, ", "))
+		}
+	}
+	return "people listed a Needs you item (needs_you_listed) and how many followed the same kind within 7 days of their first listing in the week, by kind (" +
+		NeedsYouAssociation + "): " + strings.Join(parts, "; ")
 }
 
 func bellWeek(past []Event, from, to time.Time) BellWeek {
@@ -144,7 +284,8 @@ func followsText(m map[string]int) string {
 func bellMarkdown(b *strings.Builder, bell *Bell) {
 	fmt.Fprintf(b, "People who opened the bell (`notifications_opened`) and who followed an item (`notification_followed`, by `kind`), "+
 		"and the account changes seen in Active sessions (`account_change_notice_seen`, by `change`, listed when there are some), "+
-		"the report's week and the %d before it. Shares of the week's active people from %d of them; a week without events is \"no events\", never 0.\n\n",
+		"the report's week and the %d before it. Shares of the week's active people from %d of them; a week without events is \"no events\", never 0. "+
+		"The last line is the share of Needs you items acted on within 7 days (`needs_you_listed`, #1099), by kind, from the same small base.\n\n",
 		BellWeeksShown-1, bell.MinUsers)
 	for _, l := range bell.Lines() {
 		b.WriteString("- " + l + "\n")

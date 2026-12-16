@@ -37,6 +37,11 @@ const journalPath = "orders.log"
 // pnlHistoryPath is where the P&L history for the monitor chart is kept.
 const pnlHistoryPath = "data/pnl_history.jsonl"
 
+// balanceBackfillPath holds the daily cash balances read from the
+// transaction log before the P&L history starts (#1085), apart from it so the
+// P&L charts never see them.
+const balanceBackfillPath = "data/balance_backfill.jsonl"
+
 // marketHistoryDir holds the recorded market (one gzip CSV per UTC day). It
 // is not part of the trading history: --reset-history leaves it in place.
 const marketHistoryDir = "data/market"
@@ -77,7 +82,7 @@ func main() {
 	cfgPath := flag.String("config", "config.yaml", "config file path")
 	debug := flag.Bool("debug", false, "enable debug logging")
 	envFile := flag.String("env-file", ".env", "platform settings file (credentials, DERIBIT_ENV, limits)")
-	resetHistory := flag.Bool("reset-history", false, "archive the journal and P&L history to data/archive/<time>/ and exit (nothing is deleted)")
+	resetHistory := flag.Bool("reset-history", false, "archive the journal, the P&L history and the balance backfill to data/archive/<time>/ and exit (nothing is deleted)")
 	flag.Parse()
 
 	// Platform settings. Variables already set in the environment win, so a
@@ -94,7 +99,7 @@ func main() {
 
 	if *resetHistory {
 		dir := filepath.Join("data", "archive", time.Now().UTC().Format("20060102T150405Z"))
-		moved, err := history.Archive([]string{journalPath, pnlHistoryPath}, dir)
+		moved, err := history.Archive([]string{journalPath, pnlHistoryPath, balanceBackfillPath}, dir)
 		if err != nil {
 			slog.Error("reset history failed", "err", err, "moved", moved)
 			os.Exit(1)
@@ -336,9 +341,24 @@ func runLive(cfg *config.Config, cfgFile string) error {
 		// never counts money moved in as growth: one read every 10 minutes.
 		transfers := account.NewTransferLog(deribit.NewAccountSource(gw), config.SettlementCurrency(cfg.Underlying))
 		transfers.Start(ctx, 10*time.Minute)
+		// The balance before the bot's own history (#1085): once at startup,
+		// each earlier UTC day's cash balance from the transaction log, so an
+		// account with past trading shows its history from day one.
 		opts := []api.Option{api.WithPnLHistory(pnlHistory), api.WithAccount(acct), api.WithTransfers(transfers), api.WithConnection("trading", gw),
 			api.WithDeployment(cfg.Deployment, cfg.Version), api.WithConfig(settings.Fingerprint, settings.Since),
 			api.WithKeyScope(gw)}
+		if backfill, err := history.OpenBackfill(balanceBackfillPath); err != nil {
+			slog.Error("balance backfill not loaded; the balance card starts at the bot's history", "err", err)
+		} else {
+			now := time.Now()
+			start, ok := history.FirstBalanceAt(pnlHistory.Points(now.Add(-history.BackfillLookback), now))
+			if !ok {
+				start = now
+			}
+			unit := config.SettlementCurrency(cfg.Underlying)
+			history.RunBackfillOnce(ctx, backfill, deribit.NewAccountSource(gw), unit, unit, start, now)
+			opts = append(opts, api.WithBalanceBackfill(backfill))
+		}
 		if marketGW != gw {
 			opts = append(opts, api.WithConnection("mainnet-public", marketGW))
 		}

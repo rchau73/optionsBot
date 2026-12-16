@@ -67,6 +67,8 @@ A balance that is higher in coin tomorrow than tonight is a gain, whatever the d
 Deposits and withdrawals are taken out of these changes, and the card names them.
 The percentage counts a deposit only for the time it has been in the account, so new money does not make the growth look bigger.
 The line shows the balance since the start, with a dashed line where you started; the bars show the coins gained each month.
+On an account that traded before the bot, the days before its own history come from Deribit's transaction log, and *How is this counted?* says until when.
+Those days are the cash in the account after each day's last line, without the open positions at market.
 *Still to collect* is the premium left in the options held: you get it only if they expire worthless, so it is not a forecast.
 A SOL or XRP bot settles in USDC, so its card shows USDC.
 An old balance is dimmed under an amber line that says how old it is.
@@ -820,6 +822,7 @@ The run and its preview also show the stress test: five standard shocks, such as
 For each shock they show the return, the lowest equity and the highest maintenance margin of the current and of the proposed settings, in percent, and the time the book was captured.
 Some settings, such as the repair cool-down, are not part of the stress test: the preview names them and says the stress figures cannot show their change, so two equal rows do not mean no extra risk.
 If no captured order book was found, the stress test says it did not run and shows no figure; a shock that failed for one setting shows only the other.
+A run for a SOL or XRP bot shows no stress figure: the shocks are checked only for options settled in the coin (BTC and ETH), not yet for options settled in USDC, and the run says so in one sentence.
 The stress figures are shown beside the others and do not change what may be confirmed.
 The fragile spots are counted across every setting that was checked, and each one is named.
 A setting that was not checked is named with the reason: a choice or an on/off setting has no "a little higher" to try, a check that ran out of its 20-minute time limit is not checked, and neither is a number with no value 10 % or 20 % away to try (a proposed 0, for example).
@@ -1048,7 +1051,10 @@ Only people who said yes to analytics are counted.
 **Notification bell** (in Q3 on Analytics): for this week and the 3 before, how many of the week's active people opened the bell, how many followed an item, and the follows by kind (survey, request, bot event, what's new).
 Under 10 active people a week shows counts and no share.
 A week with no events reads "no events", never 0.
-Whether Needs you items are acted on within 7 days is not measured yet: no event says when an item appeared.
+The last line is the share of Needs you items acted on within 7 days, by kind (survey, request needing more): of the people the bell listed such an item in a week, how many followed one of the same kind in those days.
+Under 10 people listed it shows counts and no share; a week whose window has not ended reads "not yet", never a low share.
+It shows a link between the item and the follow, not proof the item caused it.
+A report from before the bell reported listed items says "not measured", never a zero share.
 A report written before this was added says it has no bell figures.
 
 Learn more: "Roles" and "Analytics and your consent" in this guide.

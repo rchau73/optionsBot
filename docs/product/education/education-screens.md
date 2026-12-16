@@ -159,6 +159,7 @@ Copy source: `noteFor(action, { lastLeg, dryRun })` over `confirm-notes.json`; n
 | `video.notifications` | Bell and Notifications page tips | link built, hidden until recorded |
 | `video.position_worst_case` | Worst case and Overview worst case tips | link built, hidden until recorded |
 | `video.read_summary` | Overview tips | link built, hidden until recorded; storyboard to redo (question 3) |
+| `video.read_usdc_bot` | `slot` and `usd` tips: Overview of a SOL or XRP bot | no: no screen links it yet, and it is not recorded |
 | `video.rebalance` | Rebalance dialog, `rebalance` tip | link built, hidden until recorded |
 
 **While a video is unrecorded** (`status: "storyboard"`, all of them today): nothing is shown.

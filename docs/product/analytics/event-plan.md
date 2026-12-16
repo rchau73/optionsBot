@@ -12,9 +12,9 @@ Every event answers at least one of these. An event that answers none is not col
 |---|---|---|---|
 | Q1 | How many accounts are active each month — a person visited at least once while a strategy ran? | PRD §7 north star (product phase) | "North star" (#801: environments with a strategy-running day — a non-seeded line in a bot's `data/regime_history.jsonl` — and a `session_started` in the 30 days; visits without a running strategy, running without visits; no new event) and "Active users" (day, week, 30 days; by role and environment) |
 | Q2 | Do people come back: weekly and monthly cohort retention of signed-in users? | PRD §7 retention | "Weekly cohort retention" (+1 … +12 weeks, each cohort's curve `flattening`, `falling`, `rising` or `too few to judge`, #607: PRD §7's "curve flattens by month 3"), "Active users", "Lapsed" (#569: people with a `session_started` in the 4 weeks before and none in the week, by role and weeks away; counts only, from the same consented events, no new event or property), "Activation in the first day" (#620, §8), "Device split" (#967, §10: week +1 … +4 return per device of the first session) |
-| Q3 | Which parts of the monitor do people actually use, and which do they never open? | E3 investor view, E13 engagement | "What is opened" (panels opened and closed, never-opened panels, drill levels, filters, page views per screen, Details section jumps, the Overview's layer and unit switches), "Notification bell" (#1005, §11: people who opened it, follows by `kind`, people who followed) |
+| Q3 | Which parts of the monitor do people actually use, and which do they never open? | E3 investor view, E13 engagement | "What is opened" (panels opened and closed, never-opened panels, drill levels, filters, page views per screen, Details section jumps, the Overview's layer and unit switches), "Notification bell" (#1005, §11: people who opened it, follows by `kind`, people who followed; #1099: Needs you items acted on within 7 days, by `kind`) |
 | Q4 | Can a new person answer E3's four questions within 5 minutes without help (what it holds, making or losing, worst case, why the last trade)? | E3 5-minute test | "First answers within the first session" (share, median `elapsed_ms`), "Activation in the first day" (#620, §8: time-to-value), "Device split" (#967, §10: activation per device of the first session) |
-| Q5 | Which help (tips, videos, empty-state text) is used, and does it resolve the question without a person? | PRD §7 self-service understanding, E11, E10 | "Help" (tips, videos played/completed, share helped), "Education" (#642: per active person, resolved share against the assistant, tips to rewrite), "Assistant" (opened and asked per entry, replies per kind, flagged), "Notification bell" (#1005, §11: follows by `kind`) |
+| Q5 | Which help (tips, videos, empty-state text) is used, and does it resolve the question without a person? | PRD §7 self-service understanding, E11, E10 | "Help" (tips, videos played/completed, share helped), "Education" (#642: per active person, resolved share against the assistant, tips to rewrite), "Assistant" (opened and asked per entry, replies per kind, flagged), "Notification bell" (#1005, §11: follows by `kind`; #1099: the share of Needs you items acted on within 7 days) |
 | Q6 | Are the state-changing flows (manual close, rebalance) understood — how often is one started, previewed, cancelled or confirmed, and do they fail? | E7 roles, guardrails | "Manual close funnel", "Rebalance funnel" |
 | Q7 | Do people trust what they see: how often is the page stale, errored or signed out under them? | guardrails, E6 | "Trust" (stale data per source, sign-outs per reason, Download my data per outcome, sign-in summaries per bucket) |
 | Q8 | Why do people stay or leave: NPS, its coded reason, and every exit's coded reason (`surveys.md`)? | PRD §7 retention (every cancellation gets a coded reason), E13 churn | "Why they stay or leave" (#342: each survey's shown/answered/dismissed and response rate, NPS bands and the score from 10 answers, coded why, came for / hardest to find, exit reasons with the top 3) |
@@ -48,7 +48,8 @@ Every event carries the envelope (§3) plus its own properties. Property names a
 | `manual_close_opened` | the manual-close dialog opens for a leg | `side`, `allowed` | Q6 |
 | `manual_close_result` | the close request returns | `side`, `outcome` | Q6, Q7 |
 | `my_data_downloaded` | Account › Download my data returns (#750): the file was saved (`ok`), refused at 3 downloads an hour (`refused`) or failed (`error`); counts only, never the file or its counts | `outcome` | Q3, Q7 |
-| `notification_followed` | the person follows an item of the bell (opens the question, My requests, the public issue, or Why?); its kind only, never its text (#447: the share of Needs you items acted on within 7 days — not measured, §11) | `kind` | Q3, Q5 |
+| `needs_you_listed` | the bell's list (dropdown or `/notifications` page) shows a Needs you item of a kind counted on the badge (`survey`, `request_needs_info`) for the first time in this browser (#1099); its kind only, never its text, id, a request number or a time; the ids already reported stay in the browser's local storage, never sent (a cleared browser may report an item again; the report counts a person once per kind per week) | `kind` | Q3, Q5 |
+| `notification_followed` | the person follows an item of the bell (opens the question, My requests, the public issue, or Why?); its kind only, never its text (#447; with `needs_you_listed`, the share of Needs you items acted on within 7 days, §11) | `kind` | Q3, Q5 |
 | `notifications_opened` | the bell's list opens: its dropdown, or the `/notifications` page on a phone (#447) | — | Q3 |
 | `overview_layer_toggle` | a layer pill of a bot band's price chart is toggled (#404) | `layer` | Q3 |
 | `overview_unit_toggle` | the overview's P&L chart switches between Coin and USD (#404) | `unit` | Q3 |
@@ -101,7 +102,7 @@ The only properties an event may carry. Every one is an enumeration, a flag, a c
 | `filter` | enum | `bot`, `strategy`, `type`, `moneyness`, `group_by` |
 | `hardest_to_find` | enum | `holding`, `income`, `worst_case`, `last_action`, `none` |
 | `helped` | bool | `true`, `false` |
-| `kind` | enum | `survey`, `request_needs_info`, `bot_event`, `request_status`, `whats_new` (the kind of the bell's item followed, `frontend/lib/notifications.js`) |
+| `kind` | enum | `survey`, `request_needs_info`, `bot_event`, `request_status`, `whats_new` (the kind of the bell's item followed, or listed under Needs you — `survey`, `request_needs_info` only, #1099; `frontend/lib/notifications.js`) |
 | `last_leg` | bool | whether the leg was its strangle's last (the slot is re-entered) |
 | `layer` | enum | `sma` (before the TradingView chart), `sma9`, `sma21`, `swings`, `flip`, `median`, `strikes`, `breakout`, `hedge`, `signals` (the layer toggled) |
 | `level` | enum | `strategy`, `slot`, `structure`, `leg`, `orders` |
@@ -222,7 +223,7 @@ Only people who said yes send events (§5), so a person who did not accept analy
 
 ## 11. Notification bell (#1005)
 
-Do people open the bell and follow what it lists (#447)? `cmd/usage` answers it in "Notification bell" (Q3, Q5) from `notifications_opened` and `notification_followed` (§2): no new event or property.
+Do people open the bell and follow what it lists (#447)? `cmd/usage` answers it in "Notification bell" (Q3, Q5) from `notifications_opened`, `notification_followed` and, since #1099, `needs_you_listed` (§2; no new property).
 
 - **Weeks:** the report's week and the 3 before it (`usage.BellWeeksShown`), oldest first.
 - **Opened:** people with at least one `notifications_opened` in the week, as a count and a share of the week's active people (any accepted event).
@@ -231,9 +232,12 @@ Do people open the bell and follow what it lists (#447)? `cmd/usage` answers it 
   The issue's metric (the share of admin-made changes seen within 7 days) divides these by the audit trail's `password_reset`, `password_reset_by_link`, `role_changed` and `signed_out_everywhere` lines, which `cmd/security` counts; the usage report reads events only.
 - **Small base:** under 10 active people (`usage.BellMinUsers`) a week is `too few to judge`: counts, no share.
 - **Missing weeks:** a week with no event at all reads `no events`, never 0.
-- **Needs you acted on within 7 days:** not measured.
-  No event says when a Needs you item appeared in the bell, so the share has no base; the section says so (`usage.NeedsYouNotMeasured`).
-  Measuring it needs an event or property of its own, a story of its own.
+- **Needs you acted on within 7 days** (#1099): per week and per `kind` (`survey`, `request_needs_info`, `usage.NeedsYouKinds`), the people with a `needs_you_listed`, and how many of them have a `notification_followed` of the same `kind` within 7 days (`usage.NeedsYouWindow`) of their first listing that week; then the share.
+  The bell sends `needs_you_listed` once per item per browser (the ids already reported stay in local storage, never sent); a cleared browser may report an item twice, which changes nothing here since a person counts once per kind per week.
+  Under 10 people listed (`usage.BellMinUsers`) a kind is `too few to judge`: counts, no share.
+  A week with no event reads `no events`; a week with events and no listing `no item listed`; a week whose 7 days end after the report reads `not yet`, never a low share.
+  An association, not proof: the follow and the item may share a cause, said beside the figure.
+  A report with no `needs_you_listed` event in its 4 weeks (events from before #1099) says not measured (`usage.NeedsYouNotMeasured`), so an old window never reads 0 %.
 - **On the monitor:** the admin Analytics page shows these lines inside its Q3 card, as the report wrote them; a report written before #1005 says it has no bell figures.
 - **No alert:** §7's drop rules do not read it.
 

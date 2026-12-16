@@ -39,12 +39,12 @@ Roles: user, manager, admin.
 | hedge line | term | perpetual | - |
 | strangle row, "x % of the premium kept" | term | premium kept | video.read_summary |
 | tile "Coins earned this month" | term | realized p&l | video.read_summary |
-| strangle row, slot | term | slot | - |
+| strangle row, slot | term | slot | video.read_usdc_bot |
 | band header, trend chip | term | sma trend | - |
 | band header, spot | term | spot | - |
 | strangle row, title | term | strangle | video.read_summary |
 | tile "Open now" | term | unrealized p&l | video.read_summary |
-| tiles, "≈ USD" footer | term | usd | - |
+| tiles, "≈ USD" footer | term | usd | video.read_usdc_bot |
 | tile "Worst case" | term | worst case | video.position_worst_case |
 
 ## details

@@ -143,6 +143,7 @@ Never a password, hash, token or reset link; the survey and analytics lines carr
 
 Retention: the file rotates to `audit.<UTC time>.jsonl` at `AUDIT_MAX_BYTES` (default 20 MB, #619) and **the app never deletes an archive**, so lines stay as long as the host keeps the files.
 **Proposal**: a retention period for archives, decided with counsel (L14).
+The options, the legal question and a recommendation are in [the retention brief](../../docs/product/audit-retention.md) (#1071); no period is decided, and the weekly security digest counts the archives.
 
 Actions recorded (the same list as `AUDIT_ACTIONS` in `lib/audit.js`):
 - sign-in and sessions: `signed_in`, `sign_in_failed`, `locked`, `login_unlocked`, `signed_out`, `signed_out_everywhere`, `session_ended`, `session_expired`;
@@ -165,7 +166,7 @@ They hold counts only: no username, IP address, password, token or reset link; a
 
 | Store | Purpose | Retention |
 | --- | --- | --- |
-| Digest files, `data/agents/security/<week>/<env>/digest.md` and `.json` | The week's counts, the chain check, the date of the last admin-role change and the access review's counts (people per role, managers with no account link, unused accounts; #919, no name or account id); the md is also the usage report's "Security" section | as long as the host keeps the agents' state; nothing deletes them today |
+| Digest files, `data/agents/security/<week>/<env>/digest.md` and `.json` | The week's counts, the chain check, the date of the last admin-role change and the access review's counts (people per role, managers with no account link, unused accounts; #919, no name or account id), the audit retention counts (archives, MB, age of the oldest line, #1071; no name or path); the md is also the usage report's "Security" section | as long as the host keeps the agents' state; nothing deletes them today |
 | Alert IDs raised, `data/agents/security/<env>.alerts` | So one pattern never alerts twice: the rule, the UTC day or time and, for failed sign-ins and a promotion, a 12-character SHA-256 prefix of the username (a pseudonym: whoever holds the user list can match it), never the name | same; grows by one line per alert |
 | Notifications | The digest's one-line headline and each alert's text, shown on the Mac that runs the agents | the Mac's notification centre |
 
