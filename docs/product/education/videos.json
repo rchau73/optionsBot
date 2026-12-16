@@ -79,15 +79,6 @@
     "tips": [],
     "title": "Open positions and the worst case"
   },
-  "video.read_hedge": {
-    "captions": "docs/product/education/captions/video.read_hedge.vtt",
-    "duration_sec": 60,
-    "id": "video.read_hedge",
-    "status": "storyboard",
-    "task": "Read the futures hedge line and know what it does and what it cannot do.",
-    "tips": [],
-    "title": "Read the hedge line"
-  },
   "video.read_summary": {
     "captions": "docs/product/education/captions/video.read_summary.vtt",
     "duration_sec": 60,

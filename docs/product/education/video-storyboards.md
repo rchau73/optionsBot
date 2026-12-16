@@ -259,33 +259,6 @@ Scripts, shot lists and captions for the monitor's how-to videos, one task each,
 
 ---
 
-## video.read_hedge
-
-- **Task:** Read the futures hedge line and know what it does and what it cannot do.
-- **Length:** 60 s
-- **Screen:** the hedge line under the overview tiles and the futures hedge section of the details page (exist: #657, #666, #679). The link from the line to the video waits for the E11 prototype.
-- **Terms:** `futures hedge`, `perpetual`, `coin delta`, `hedge band`, `hedge unavailable`, `shed`, `hedge vs shed`
-- **Risk sentence:** Nothing in this video changes trading. The hedge is a testnet experiment: it pays fees, it can lose money, and it does not stop a large loss in a big move.
-- **Source:** `OptionStrategy.md#9-market-regimes-and-what-the-bot-does`
-
-### Shots
-
-1. On screen: the hedge line under the tiles; the TESTNET badge is highlighted. Say: "The hedge line says whether the futures hedge is on. It is a testnet experiment, with practice money only."
-2. On screen: the perpetual and its size on the line are highlighted. Say: "The options push the book up or down with the coin's price. The hedge trades a perpetual, a future with no expiry, to offset that push."
-3. On screen: the coin delta and the hedge band are highlighted. Say: "That trade is not a new bet. It only offsets the coin delta the options already carry. The hedge band says how far it may drift before the bot trades."
-4. On screen: the line reads unavailable, with its reason. Say: "If the hedge cannot trade, the line says so. Then the shed protects the book again. The shed buys back the threatened side."
-5. On screen: the fees and the hedge orders of the last hour are highlighted. Say: "The hedge cannot stop a loss in a big move. Each trade pays a fee. Read the line as a report, not as protection."
-
-### Captions
-
-- [00:00-00:12] The hedge line says whether the futures hedge is on. It is a testnet experiment, with practice money only.
-- [00:12-00:24] The options push the book up or down with the coin's price. The hedge trades a perpetual, a future with no expiry, to offset that push.
-- [00:24-00:38] That trade is not a new bet. It only offsets the coin delta the options already carry. The hedge band says how far it may drift before the bot trades.
-- [00:38-00:49] If the hedge cannot trade, the line says so. Then the shed protects the book again. The shed buys back the threatened side.
-- [00:49-01:00] The hedge cannot stop a loss in a big move. Each trade pays a fee. Read the line as a report, not as protection.
-
----
-
 ## video.read_usdc_bot
 
 - **Task:** Read a bot that trades in USDC, a SOL or XRP bot, and know why its amounts and slots differ.
