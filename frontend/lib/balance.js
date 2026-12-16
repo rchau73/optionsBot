@@ -155,6 +155,9 @@ export function balanceCard(data, { coin, error = null, now = Date.now() } = {})
       ? null
       : "Deposits and withdrawals could not be read yet, so these changes may include them.",
     transfers: (data.transfers ?? []).map((t) => `${formatDate(t.at)}: ${signedAmount(t.amount, unit)} ${t.kind}`),
+    exchangeLogNote: data.exchange_log_until
+      ? `Up to ${formatDate(data.exchange_log_until)}, before the bot's own history, the balance comes from Deribit's transaction log: the cash after each day's last line, without the open positions at market.`
+      : null,
     linearNote: linear ? `These options settle in ${unit}, so this account grows in ${unit}, not in ${coin}.` : null,
   };
 }

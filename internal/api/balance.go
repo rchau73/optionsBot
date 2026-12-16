@@ -2,6 +2,7 @@ package api
 
 import (
 	"math"
+	"sort"
 	"time"
 
 	"optionsbot/internal/account"
@@ -45,6 +46,11 @@ type Balance struct {
 	Transfers      []account.Transfer `json:"transfers"` // since Start
 	TransfersKnown bool               `json:"transfers_known"`
 	TransfersError string             `json:"transfers_error,omitempty"`
+
+	// ExchangeLogUntil is the last day read from the exchange's transaction
+	// log (#1085): the readings up to it are the cash balance after each
+	// day's last line, not the equity. Null when nothing was backfilled.
+	ExchangeLogUntil *time.Time `json:"exchange_log_until"`
 }
 
 // BalanceChange is the change of the balance since a period's start, net of
@@ -77,14 +83,18 @@ type BalanceMonth struct {
 
 // BalanceInput is what BuildBalance reads.
 type BalanceInput struct {
-	Unit      string
-	Points    []history.Point
-	Asset     *account.Asset // the live poll's asset for Unit; nil when unknown
-	AssetAt   time.Time
-	Transfers account.TransferStatus
-	ToCollect float64
-	Spot      float64
-	USDPer    float64 // dollars per unit (spot for a coin, 1 for USDC)
+	Unit   string
+	Points []history.Point
+	// Backfilled are the daily cash balances read from the transaction log
+	// (history.Backfill, #1085); only the days before the history's first
+	// balance are used, so a day the history covers is never counted twice.
+	Backfilled []history.Point
+	Asset      *account.Asset // the live poll's asset for Unit; nil when unknown
+	AssetAt    time.Time
+	Transfers  account.TransferStatus
+	ToCollect  float64
+	Spot       float64
+	USDPer     float64 // dollars per unit (spot for a coin, 1 for USDC)
 }
 
 // BalanceOfView is the premium left in the short options of v, in its
@@ -113,6 +123,8 @@ func balanceOf(p history.Point, unit string) (float64, bool) {
 		return *p.Equity, true
 	case p.MarginBalance != nil && *p.MarginBalance > 0:
 		return *p.MarginBalance, true
+	case p.Backfilled && p.Cash != nil && *p.Cash > 0:
+		return *p.Cash, true
 	}
 	return 0, false
 }
@@ -130,6 +142,7 @@ func BuildBalance(in BalanceInput, now time.Time) Balance {
 			pts = append(pts, BalancePoint{T: p.T.UTC(), Balance: v})
 		}
 	}
+	pts, b.ExchangeLogUntil = withBackfill(pts, in.Backfilled, in.Unit, now)
 	switch {
 	case in.Asset != nil && in.Asset.Equity > 0:
 		eq, cash := in.Asset.Equity, in.Asset.Balance
@@ -191,6 +204,29 @@ func BuildBalance(in BalanceInput, now time.Time) Balance {
 			Partial: partial || !next.Before(now)})
 	}
 	return b
+}
+
+// withBackfill puts the backfilled readings of the UTC days before the
+// history's first reading (every day before now when it has none) in front of
+// pts, and returns the last backfilled reading's time (nil when none is used).
+func withBackfill(pts []BalancePoint, backfilled []history.Point, unit string, now time.Time) ([]BalancePoint, *time.Time) {
+	end := now
+	if len(pts) > 0 {
+		end = pts[0].T
+	}
+	end = time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, time.UTC)
+	var before []BalancePoint
+	for _, p := range backfilled {
+		if v, ok := balanceOf(p, unit); ok && p.Backfilled && p.T.Before(end) {
+			before = append(before, BalancePoint{T: p.T.UTC(), Balance: v})
+		}
+	}
+	if len(before) == 0 {
+		return pts, nil
+	}
+	sort.SliceStable(before, func(i, j int) bool { return before[i].T.Before(before[j].T) })
+	until := before[len(before)-1].T
+	return append(before, pts...), &until
 }
 
 // growthPct is change as a percentage of the money in the account over the

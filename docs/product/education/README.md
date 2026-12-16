@@ -4,6 +4,8 @@ Index of the education material.
 - `education-screens.md` (#1028): the spec the E11 prototype is built from: where tips, videos, risk notes and empty states appear, their states, phone and accessibility rules, and the UI stories that follow.
   - `tests/education_screens_test.go` fails, naming it, on a menu page, video, risk note, event or empty-state panel the spec does not place.
 - `video-storyboards.md`: the how-to videos, one `video.<id>` section each.
+- `recording-kit.md` (#935): the recording sheet of the first three videos (`video.read_summary`, `video.margin_bar`, `video.position_worst_case`): the demo scenario, the shots with seconds and voice-over, the pre-flight list and what not to show.
+  - `tests/videos_coverage_test.go` fails, naming the video id, when a sheet's shots add up to over 90 s, its voice-over differs from its caption file or breaks the plain-words rules; and when `videos.json` says `recorded` with no file URL, no caption text or over 90 s, or `storyboard` with a file URL.
 - `comprehension-test.md`: the protocol that measures whether the tips and videos work.
   - `comprehension-run-sheet.md` (#1048): how to run a round, starting with `scripts/usability_round.sh comprehension`; its prompts are the protocol's word for word.
   - `comprehension-sheet.csv` is the score sheet to copy, `comprehension-sheet-example.csv` a synthetic filled one; `scripts/product/comprehension_score.py` scores it (how: `comprehension-test.md` section 6a).

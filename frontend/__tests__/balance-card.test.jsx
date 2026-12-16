@@ -131,6 +131,14 @@ describe("balance card view", () => {
     expect(chip.querySelector(".text-loss")).toHaveClass("text-base", "font-semibold");
   });
 
+  test("days from the exchange's log are named, cash only (#1085)", () => {
+    expect(balanceCard(growing, { coin: "BTC", now: NOW }).exchangeLogNote).toBeNull();
+    render(<BalanceCardView card={balanceCard({ ...growing, exchange_log_until: "2026-11-20T21:00:00Z" }, { coin: "BTC", now: NOW })} />);
+    expect(screen.getByTestId("balance-exchange-log")).toHaveTextContent(
+      /^Up to 2026-11-20, before the bot's own history, the balance comes from Deribit's transaction log: the cash after each day's last line, without the open positions at market\.$/,
+    );
+  });
+
   test("stale shows the warning first", () => {
     render(<BalanceCardView card={balanceCard({ ...growing, now_at: "2026-12-15T17:00:00Z" }, { coin: "BTC", now: NOW })} />);
     expect(screen.getByRole("status")).toHaveTextContent(/Balance from 1 hour ago/);
