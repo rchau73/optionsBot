@@ -993,13 +993,16 @@ func (s *Strategy) runHedgeSwitch(ctx context.Context, req hedgeReq) {
 		req.reply <- hedgeReply{err: ErrHedgeBusy}
 		return
 	}
-	defer s.publish()
+	var res HedgeSwitchResult
+	var err error
 	if req.options != "" {
-		res, err := s.switchOptions(ctx, req.options == OptionsOff, req.by, time.Now())
-		req.reply <- hedgeReply{res: res, err: err}
-		return
+		res, err = s.switchOptions(ctx, req.options == OptionsOff, req.by, time.Now())
+	} else {
+		res, err = s.switchHedge(ctx, req.enable, req.method, req.by, time.Now())
 	}
-	res, err := s.switchHedge(ctx, req.enable, req.method, req.by, time.Now())
+	// Publish before replying, so a caller reading HedgeState after the
+	// switch returns sees the new mode and method, never the old one (#1046).
+	s.publish()
 	req.reply <- hedgeReply{res: res, err: err}
 }
 
