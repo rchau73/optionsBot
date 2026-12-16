@@ -1119,19 +1119,19 @@
     "source": "frontend/docs/analytics.md#delivery-dora-topic-473",
     "labels": ["PR", "Title", "Epic", "Merged", "Live on mvp", "Live on stable", "Delivery result"]
   },
-  "win / loss size": {
-    "short": "Average win divided by average loss.",
-    "long": "Below 1 means a typical loss is bigger than a typical win, which is normal for option selling. Read it together with the win rate.",
-    "risk_income": "A lower ratio needs a higher win rate to break even.",
-    "source": "OptionStrategy.md#11-lessons-and-recommendations-from-this-study",
-    "labels": ["Win / loss size", "Avg win ÷ avg loss"]
-  },
   "what's new": {
     "short": "A short note on what changed in the monitor in a release.",
     "long": "One note per release, listed under Updates. It says in plain words what changed and why. It is a note about the monitor, never an offer, and it is not counted on the bell.",
     "risk_income": "None. It describes the monitor, not the bots' results.",
     "source": "frontend/docs/menu-and-pages.md#what-you-see",
     "labels": ["What's new in a release"]
+  },
+  "win / loss size": {
+    "short": "Average win divided by average loss.",
+    "long": "Below 1 means a typical loss is bigger than a typical win, which is normal for option selling. Read it together with the win rate.",
+    "risk_income": "A lower ratio needs a higher win rate to break even.",
+    "source": "OptionStrategy.md#11-lessons-and-recommendations-from-this-study",
+    "labels": ["Win / loss size", "Avg win ÷ avg loss"]
   },
   "win rate": {
     "short": "The share of closes that made money.",
