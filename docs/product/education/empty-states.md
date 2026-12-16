@@ -155,6 +155,17 @@ Tips: `working order`, `fill timeout`, `limit price`. Orders resting on Deribit.
 | `stale` · answers stopped | A bot stopped updating. Its working orders are the last ones it reported. | `/api/status` `as_of` older than a few polls |
 | `error` · unavailable | Working orders could not be read. Unfilled orders are still cancelled by the bot after the fill timeout. | no answer from `/api/orders` |
 
+### monitor.notifications
+
+Tips: `needs you`, `updates`, `what's new`. The bell's list and the Notifications page, the same list (#948).
+
+| Condition | Copy | Field |
+|---|---|---|
+| `empty` · normal | Nothing needs you. A question, a request or a security item appears here; updates are listed and never counted. | `/api/notifications` has no item in Needs you |
+| `loading` · no data yet | Loading your notifications. The count on the bell appears once the list is read. | no answer yet from `/api/notifications` |
+| `stale` · answers stopped | Not refreshed. This is the last list read; the monitor keeps asking. | `/api/notifications` failing after an earlier answer |
+| `error` · unavailable | Your notifications could not be read. Nothing is guessed, and this is not the same as none. | no answer from `/api/notifications` |
+
 ## Screens with their own messages
 
 The income page and the worst-case page already say, in their own words, what is missing and why; they are described in `frontend/README.md` ("Income page", "Worst case right now") and are not in the catalogue: loading ("not yet"), unavailable (with the reason), a failed refresh (keeps the last figures and says so), nothing held or no `?bot=`. A missing figure is "not yet" or "unknown", never 0. Signed in without data (a new person on a bot with no history) is the *no data yet* and *empty because normal* rows of the panels above, not a separate message.

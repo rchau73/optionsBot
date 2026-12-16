@@ -285,3 +285,30 @@ To record the first three (`video.read_summary`, `video.margin_bar`, `video.posi
 - [00:25-00:38] Its slots are about 30 and 50 days to expiry. A slot holds one strangle. The first slot expires sooner than the second.
 - [00:38-00:49] These bots are newer. Their history is shorter than the BTC bot's, so one month here says little about a normal month.
 - [00:49-01:00] Do not compare these bots with BTC by their results. The coins, the sizes and the history differ. Read each bot against its own limits.
+
+---
+
+## video.notifications
+
+- **Task:** Find what needs you in the bell and clear it.
+- **Length:** 60 s
+- **Screen:** the bell in the menu bar and the Notifications page (exist: `components/NotificationBell.jsx`, `components/NotificationsPage.jsx`, `components/NotificationList.jsx`). The video link waits for the E11 prototype. **Not recorded:** the status in `videos.json` is `storyboard`.
+- **Terms:** `needs you`, `updates`, `what's new`
+- **Risk sentence:** Nothing in this video changes trading. The bell only tells you what happened and what waits for you.
+- **Source:** `frontend/docs/menu-and-pages.md#what-you-see`
+
+### Shots
+
+1. On screen: the menu bar with the bell and its badge, the TESTNET or LIVE badge in view. Say: "The bell is in the menu bar. The number on it counts only what needs you. Updates are never counted."
+2. On screen: the bell opens; the Needs you group is highlighted. Say: "Open the bell. Needs you comes first. It holds a question from the team, a request that needs more, or wrong passwords on your account."
+3. On screen: one Needs you item is followed; its dot disappears and the count drops by one. Say: "Follow an item to deal with it. A dot and bold text mean it is unread. Once followed, it is read and the count drops."
+4. On screen: the Updates group and one What's new note are highlighted. Say: "Updates come next. They tell you what the bot did and what happened to your requests. What's new is a short note on a release."
+5. On screen: the Notifications page with Mark all read and the settings. Say: "On a phone the bell opens this page. Mark all read clears the list. Each kind of update can be turned off here. Items stay for ninety days."
+
+### Captions
+
+- [00:00-00:11] The bell is in the menu bar. The number on it counts only what needs you. Updates are never counted.
+- [00:11-00:25] Open the bell. Needs you comes first. It holds a question from the team, a request that needs more, or wrong passwords on your account.
+- [00:25-00:37] Follow an item to deal with it. A dot and bold text mean it is unread. Once followed, it is read and the count drops.
+- [00:37-00:49] Updates come next. They tell you what the bot did and what happened to your requests. What's new is a short note on a release.
+- [00:49-01:00] On a phone the bell opens this page. Mark all read clears the list. Each kind of update can be turned off here. Items stay for ninety days.

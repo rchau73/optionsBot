@@ -156,6 +156,7 @@ Copy source: `noteFor(action, { lastLeg, dryRun })` over `confirm-notes.json`; n
 | `video.last_trade` | `reason` and `skipped` tips: Details, Activity | no: later pages |
 | `video.manual_close` | Close dialog, `manual close` tip | link built, hidden until recorded |
 | `video.margin_bar` | Account and Overview margin tips | link built, hidden until recorded |
+| `video.notifications` | Bell and Notifications page tips | link built, hidden until recorded |
 | `video.position_worst_case` | Worst case and Overview worst case tips | link built, hidden until recorded |
 | `video.read_summary` | Overview tips | link built, hidden until recorded; storyboard to redo (question 3) |
 | `video.read_usdc_bot` | `slot` and `usd` tips: Overview of a SOL or XRP bot | no: no screen links it yet, and it is not recorded |
@@ -193,6 +194,7 @@ Copy source: `emptyStateFor(panel, state)`; the states are `empty`, `loading`, `
 | `monitor.summary` | Overview, each bot's block (and the phone cards) | yes |
 | `monitor.panel.pnl_coin` | Overview P&L chart | yes |
 | `monitor.panel.account` | Account | yes |
+| `monitor.notifications` | Notifications page | no: the page is off the menu |
 | `monitor.kpi` | Details, counts line | no: Details is a later page |
 | `monitor.panel.activity` | Activity | no: later page |
 | `monitor.panel.held` | Details | no: later page |

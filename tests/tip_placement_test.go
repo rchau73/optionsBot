@@ -21,6 +21,9 @@ const (
 	placementKindSet  = "setting"
 )
 
+// placementOutsideMenu are the surfaces with a section that no menu item names.
+var placementOutsideMenu = []string{"bell", "notifications"}
+
 // menuItemKey reads the pages of the menu: `{ key: "x", label: "...", path:`.
 var menuItemKey = regexp.MustCompile(`\{ key: "([^"]+)", label: "[^"]*", path:`)
 
@@ -116,10 +119,12 @@ func placementProblems(doc string, menuKeys []string, glossary map[string]glossa
 			}
 		}
 	}
-	for _, page := range menuKeys {
+	// The bell and its page are not menu items (the bell sits in the menu bar,
+	// the page is in the menu test's allow-list), yet each has a section (#948).
+	for _, page := range append(append([]string{}, menuKeys...), placementOutsideMenu...) {
 		rows, ok := sections[page]
 		if !ok {
-			problems = append(problems, fmt.Sprintf("page %q is in the menu but has no section in tip-placement.md", page))
+			problems = append(problems, fmt.Sprintf("page %q is in the menu (or is the bell or its page) but has no section in tip-placement.md", page))
 			continue
 		}
 		if !hasRoles[page] {
@@ -185,7 +190,7 @@ func TestTipPlacement_CatchesBrokenMaps(t *testing.T) {
 		menu      []string
 		want      string
 	}{
-		{"page without section", head + "| h | term | delta | - |\n" + tail, []string{"overview", "income"}, `page "income" is in the menu but has no section`},
+		{"page without section", head + "| h | term | delta | - |\n" + tail, []string{"overview", "income"}, `page "income" is in the menu (or is the bell or its page) but has no section`},
 		{"term not in glossary", head + "| h | term | nope | - |\n" + tail, []string{"overview"}, `page "overview": term "nope" is not in the glossary`},
 		{"term without tip", head + "| h | term | empty | - |\n" + tail, []string{"overview"}, `page "overview": term "empty" has no tip`},
 		{"setting without tip key", head + "| h | setting | nope_x | - |\n" + tail, []string{"overview"}, `page "overview": setting "nope_x" has no tip key in tips.json`},

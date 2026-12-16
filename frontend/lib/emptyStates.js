@@ -19,6 +19,7 @@ export const PANELS = {
   "monitor.gex": "GEX regime and gamma flip (each bot's regime chart and badges)",
   "monitor.summary": "<BotDashboards",
   "monitor.kpi": "<CountsLine", // Details (pro)'s one line of counts (#405)
+  "monitor.notifications": "<NotificationList (the bell and the Notifications page, #948)",
   "monitor.panel.account": "Account & collateral (shared by all bots)",
   "monitor.panel.positions": "Open positions",
   "monitor.panel.held": "Missing legs: why repair holds them",

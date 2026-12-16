@@ -48,6 +48,13 @@
     "error": "Missing legs could not be read. The bot's repair rules keep running without this view.",
     "source": "frontend/docs/menu-and-pages.md#what-you-see"
   },
+  "monitor.notifications": {
+    "empty": "Nothing needs you. A question, a request or a security item appears here; updates are listed and never counted.",
+    "loading": "Loading your notifications. The count on the bell appears once the list is read.",
+    "stale": "Not refreshed. This is the last list read; the monitor keeps asking.",
+    "error": "Your notifications could not be read. Nothing is guessed, and this is not the same as none.",
+    "source": "frontend/docs/menu-and-pages.md#what-you-see"
+  },
   "monitor.panel.others": {
     "empty": "No position outside the bots. Any other position on the account appears here, since it uses margin.",
     "loading": "Loading the account's other positions from Deribit.",
