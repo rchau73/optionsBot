@@ -157,6 +157,9 @@ func runLive(cfg *config.Config, cfgFile string) error {
 		}
 		defer pub.Close()
 		marketGW = pub
+		// Two servers: a drop on both within seconds is the host's network,
+		// counted apart as drops_shared_today (#966).
+		gateway.PairConnections(gw, pub)
 	}
 
 	// If the gateway gives up reconnecting, stop the bot cleanly and exit
@@ -294,7 +297,10 @@ func runLive(cfg *config.Config, cfgFile string) error {
 		// The futures hedge experiment (#657): off unless switched on from the monitor.
 		Futures:       ex,
 		HedgeModePath: hedgeModePath,
-		ShadowLegs:    shadowLegs,
+		// The breakout method's signal reads the market's daily candles: the
+		// mainnet perpetual (on live, the trading connection itself).
+		Candles:    deribit.NewCandleSource(marketGW),
+		ShadowLegs: shadowLegs,
 	})
 	strat.RestorePnL(replay.Realised, replay.Closed)
 	strat.RestoreStops(replay.Trades) // stopped, hand-closed and GEX-shed sides stay held across the restart
@@ -326,7 +332,11 @@ func runLive(cfg *config.Config, cfgFile string) error {
 		// call every BOT_ACCOUNT_POLL_SEC, never one per page refresh.
 		acct := account.NewPoller(deribit.NewAccountSource(gw))
 		acct.Start(ctx, time.Duration(cfg.AccountPollSec)*time.Second)
-		opts := []api.Option{api.WithPnLHistory(pnlHistory), api.WithAccount(acct), api.WithConnection("trading", gw),
+		// Deposits, withdrawals and transfers (#1082), so the balance in coin
+		// never counts money moved in as growth: one read every 10 minutes.
+		transfers := account.NewTransferLog(deribit.NewAccountSource(gw), config.SettlementCurrency(cfg.Underlying))
+		transfers.Start(ctx, 10*time.Minute)
+		opts := []api.Option{api.WithPnLHistory(pnlHistory), api.WithAccount(acct), api.WithTransfers(transfers), api.WithConnection("trading", gw),
 			api.WithDeployment(cfg.Deployment, cfg.Version), api.WithConfig(settings.Fingerprint, settings.Since),
 			api.WithKeyScope(gw)}
 		if marketGW != gw {
@@ -354,6 +364,8 @@ func runLive(cfg *config.Config, cfgFile string) error {
 		opts = append(opts, api.WithFuturesHedge(strat, cfg.AdminToken, cfg.IsLive()))
 		// Every held missing leg, for the full-strangle study (#676).
 		opts = append(opts, api.WithShadowLegs(shadowLegsPath))
+		// A year of daily candles and the hedge's trades for the Overview chart.
+		opts = append(opts, api.WithChart(strat))
 		mon := api.New(strat, orderLog, opts...)
 		go func() {
 			if err := mon.ListenAndServe(ctx, cfg.APIAddr); err != nil {
@@ -392,7 +404,15 @@ func runLive(cfg *config.Config, cfgFile string) error {
 	})
 	// Earlier and log-only (#593): a cycle more than 2 intervals old, or the
 	// host suspended, is an ERROR line; /api/status shows loop_stale.
-	go strategy.WatchLoopAge(ctx, strat.Progress, time.Duration(cfg.EvalIntervalMS)*time.Millisecond, 10*time.Second)
+	// Each suspension is also told to the gateways, which count the drops it
+	// caused apart from the network's (#966: the Mac's sleep was most drops).
+	go strategy.WatchLoopAge(ctx, strat.Progress, time.Duration(cfg.EvalIntervalMS)*time.Millisecond, 10*time.Second,
+		func(from, to time.Time) {
+			gw.NoteHostSuspended(from, to)
+			if marketGW != gw {
+				marketGW.NoteHostSuspended(from, to)
+			}
+		})
 
 	if err := strat.Run(ctx); err != nil {
 		slog.Info("bot stopped", "reason", err)

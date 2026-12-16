@@ -147,11 +147,14 @@ class Script(unittest.TestCase):
         with gzip.open(os.path.join(d, self.day + ".jsonl.gz"), "wt") as f:
             f.write(lines)
 
-    def run_check(self):
+    def run_check(self, bots="btc eth"):
+        """bots: RECORDING_BOTS, or None for each environment's own (env_bots, #1004)."""
         env = {k: v for k, v in os.environ.items()
-               if k not in ("MONITOR_URL", "MVP_MONITOR_URL", "MONITOR_TOKEN", "MVP_MONITOR_TOKEN")}
+               if k not in ("MONITOR_URL", "MVP_MONITOR_URL", "MONITOR_TOKEN", "MVP_MONITOR_TOKEN", "RECORDING_BOTS")}
+        if bots is not None:
+            env["RECORDING_BOTS"] = bots
         env.update(OPTIONSBOT_ENVS=self.envs, AGENT_STATE_DIR=self.state, AGENT_RUNS_FILE=self.ledger,
-                   AGENT_NOTIFY="1", RECORDING_BOTS="btc eth", RECORDING_CHECK_BIN=self.check,
+                   AGENT_NOTIFY="1", RECORDING_CHECK_BIN=self.check,
                    PATH=self.fake_bin + os.pathsep + os.environ["PATH"],
                    FAKE_GH_LOG=self.log["gh"], FAKE_NOTIFY_LOG=self.log["notify"],
                    FAKE_GH_COMMENTS=self.log["comments"], FAKE_GH_FAIL=self.fail_flag)
@@ -172,6 +175,19 @@ class Script(unittest.TestCase):
 
     def done(self):
         return os.path.exists(os.path.join(self.state, "recording", self.day + ".done"))
+
+    def test_the_environment_s_own_bots_are_checked(self):
+        """#1004: a recording environment's bots come from env_bots — SOL and XRP only with BOT_LINEAR=1."""
+        self.gex_day()
+        os.makedirs(os.path.join(self.envs, "stable", "data", "sol", "data"))
+        self.assertEqual(self.run_check(bots=None), 0, self.output)
+        rec = os.path.join(self.state, "recording", self.day)
+        self.assertTrue(os.path.exists(os.path.join(rec, "stable-btc.json")), self.output)
+        self.assertFalse(os.path.exists(os.path.join(rec, "stable-sol.json")))  # no BOT_LINEAR: not a bot it runs
+        shutil.rmtree(os.path.join(self.state, "recording"))
+        self.write("stable/deploy.env", "OPTIONSBOT_ENV=stable\nBOT_RECORD_MARKET=1\nBOT_LINEAR=1\n")
+        self.run_check(bots=None)
+        self.assertTrue(os.path.exists(os.path.join(rec, "stable-sol.json")), self.output)  # checked: 0 % recorded
 
     def test_a_complete_day_is_silent(self):
         """Scenario: A complete day is silent."""

@@ -67,6 +67,11 @@ source "$dir/limit_lib.sh" # loads agents.env: the parallelism below comes from 
 deploy_ok=1
 "$dir/deploy.sh" || { echo "deploy step failed (exit $?)"; deploy_ok=0; }
 "$dir/pr_gate.sh" || echo "pr gate step failed (exit $?)"
+# The bell's What's new notes (#979): origin/main's docs/product/releases/<tag>.md
+# → <envs>/history/releases/, which compose mounts, so a note merged after a
+# release reaches stable without a new tag. A failed fetch keeps what is there;
+# the fetch holds the clone's git mutex (release_notes.sh).
+bash "$dir/release_notes.sh" >> "$logs/tick-release-notes.log" 2>&1 || echo "release notes step failed (exit $?)"
 
 start() { # script, instances, [its arguments…]
   local i=0

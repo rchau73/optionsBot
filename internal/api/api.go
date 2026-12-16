@@ -84,12 +84,14 @@ type Server struct {
 	events       EventSource
 	history      PnLHistory       // nil → empty history
 	account      AccountSource    // nil → no account data
+	transfers    TransferSource   // nil → /api/balance says transfers are unknown
 	closer       ManualCloser     // nil → no manual close route
 	rebal        ManualRebalancer // nil → no manual rebalance route
 	hedge        HedgeController  // nil → no futures hedge routes (#657)
 	hedgeLive    bool             // a live bot: the hedge switch is refused
 	hedgePreview previewCache
 	shadowLegs   string                      // the shadow legs record; "" → no route (#676)
+	chart        ChartSource                 // nil → no GET /api/chart
 	connections  map[string]ConnectionSource // by gateway name; empty → {}
 	token        string
 	started      time.Time
@@ -119,6 +121,15 @@ func WithManualClose(c ManualCloser, token string) Option {
 func WithManualRebalance(r ManualRebalancer, token string) Option {
 	return func(s *Server) { s.rebal, s.token = r, token }
 }
+
+// TransferSource provides the cached deposits, withdrawals and transfers of
+// the bot's settlement currency (account.TransferLog, #1082).
+type TransferSource interface {
+	Status() account.TransferStatus
+}
+
+// WithTransfers lets /api/balance take transfers out of the balance's changes.
+func WithTransfers(t TransferSource) Option { return func(s *Server) { s.transfers = t } }
 
 // WithAccount serves /api/account from a.
 func WithAccount(a AccountSource) Option { return func(s *Server) { s.account = a } }
@@ -169,6 +180,7 @@ func New(src StrategySource, events EventSource, opts ...Option) *Server {
 	s.routesActions(s.mux)
 	s.routesHedge(s.mux)
 	s.routesShadow(s.mux)
+	s.routesChart(s.mux)
 	return s
 }
 

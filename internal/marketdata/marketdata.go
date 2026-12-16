@@ -81,6 +81,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		}
 	}
 	m.subMu.Unlock()
+	go m.refreshChainLoop(ctx) // new strikes and expiries without a restart (#1001)
 	return nil
 }
 
@@ -150,14 +151,144 @@ func (m *Manager) fetchOptionsChain(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, inst := range instruments {
-		m.instruments[inst.Name] = inst
-	}
+	m.mergeInstruments(instruments)
 	slog.Info("options chain loaded", "underlying", m.cfg.Underlying, "instruments", len(instruments))
 	return nil
+}
+
+// mergeInstruments adds the instruments the manager does not know yet and
+// returns their names, sorted. A known instrument keeps its entry — and so
+// its quotes, greeks and mark — untouched.
+func (m *Manager) mergeInstruments(instruments []*Instrument) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var added []string
+	for _, inst := range instruments {
+		if _, known := m.instruments[inst.Name]; known {
+			continue
+		}
+		m.instruments[inst.Name] = inst
+		added = append(added, inst.Name)
+	}
+	sort.Strings(added)
+	return added
+}
+
+// Chain refresh (#1001): the exchange lists new strikes after a large move
+// and new expiries over time; the chain read once at startup missed them
+// until a restart.
+const (
+	// ChainRefreshEvery is the longest the chain goes without a refresh.
+	ChainRefreshEvery = 15 * time.Minute
+	// ChainRefreshMove is the index move since the last refresh (a fraction:
+	// 0.03 = 3 %) that refreshes it at once.
+	ChainRefreshMove = 0.03
+	// chainRefreshCheck is how often the loop asks ChainRefreshDue.
+	chainRefreshCheck = time.Minute
+)
+
+// ChainRefreshDue says whether the chain should be read again at now: once
+// ChainRefreshEvery has passed since the last read (at lastAt, the index then
+// lastSpot), or as soon as the index has moved ChainRefreshMove or more from
+// lastSpot. A zero spot (no index yet) only counts the time.
+func ChainRefreshDue(now, lastAt time.Time, lastSpot, spot float64) bool {
+	if now.Sub(lastAt) >= ChainRefreshEvery {
+		return true
+	}
+	if lastSpot <= 0 || spot <= 0 {
+		return false
+	}
+	move := spot/lastSpot - 1
+	return move >= ChainRefreshMove || move <= -ChainRefreshMove
+}
+
+// ChainRefresh is what one refresh did: the instruments new to the manager
+// and the tickers it subscribed (new instruments of tradable expiries, and
+// any instrument of an expiry that entered the tradable range since).
+type ChainRefresh struct {
+	Added      []string
+	Subscribed []string
+}
+
+// RefreshChain reads the option chain again, adds the instruments it did not
+// know and subscribes the tickers of every instrument of a tradable expiry
+// that has none yet. A failed read keeps the chain and its quotes as they
+// are; a failed subscription is retried by the next refresh.
+func (m *Manager) RefreshChain(ctx context.Context, now time.Time) (ChainRefresh, error) {
+	instruments, err := m.chain.Instruments(ctx, m.cfg.Underlying)
+	if err != nil {
+		slog.Warn("options chain refresh failed; keeping the previous chain",
+			"underlying", m.cfg.Underlying, "known", m.instrumentCount(), "err", err)
+		return ChainRefresh{}, fmt.Errorf("refresh options chain: %w", err)
+	}
+	added := m.mergeInstruments(instruments)
+	subscribed, err := m.subscribeTradable(ctx, now)
+	if err != nil {
+		slog.Warn("options chain refreshed but its ticker subscription failed; retried next refresh",
+			"underlying", m.cfg.Underlying, "listed", len(instruments), "added", len(added),
+			"not_subscribed", len(subscribed), "added_names", added, "err", err)
+		return ChainRefresh{Added: added}, fmt.Errorf("subscribe after chain refresh: %w", err)
+	}
+	slog.Info("options chain refreshed", "underlying", m.cfg.Underlying,
+		"listed", len(instruments), "added", len(added), "subscribed", len(subscribed),
+		"known", m.instrumentCount(), "added_names", added)
+	return ChainRefresh{Added: added, Subscribed: subscribed}, nil
+}
+
+// subscribeTradable subscribes the tickers of the instruments of tradable
+// expiries (selectRelevantExpiries) that have no subscription yet.
+func (m *Manager) subscribeTradable(ctx context.Context, now time.Time) ([]string, error) {
+	relevant := m.selectRelevantExpiries(now)
+	m.subMu.Lock()
+	defer m.subMu.Unlock()
+	var names []string
+	for _, inst := range m.AllInstruments() {
+		if relevant[inst.Expiry] && !m.subscribed[inst.Name] {
+			names = append(names, inst.Name)
+		}
+	}
+	if len(names) == 0 {
+		return nil, nil
+	}
+	sort.Strings(names)
+	channels := make([]string, len(names))
+	for i, name := range names {
+		channels[i] = m.chain.TickerChannel(name)
+	}
+	if err := m.gw.Subscribe(ctx, channels); err != nil {
+		return names, err
+	}
+	for _, name := range names {
+		m.subscribed[name] = true
+	}
+	return names, nil
+}
+
+// refreshChainLoop refreshes the chain whenever ChainRefreshDue says so,
+// until ctx ends.
+func (m *Manager) refreshChainLoop(ctx context.Context) {
+	lastAt, lastSpot := time.Now(), m.UnderlyingPrice()
+	t := time.NewTicker(chainRefreshCheck)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			spot := m.UnderlyingPrice()
+			if lastSpot <= 0 {
+				lastSpot = spot // the index arrived after the startup read
+			}
+			if !ChainRefreshDue(now, lastAt, lastSpot, spot) {
+				continue
+			}
+			// The next refresh is timed from this attempt, failed or not:
+			// a failing exchange is asked again in ChainRefreshEvery, not
+			// every minute.
+			lastAt, lastSpot = now, spot
+			_, _ = m.RefreshChain(ctx, now) // logged inside
+		}
+	}
 }
 
 // seedDVOLHistory loads one daily DVOL close per day for the percentile

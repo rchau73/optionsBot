@@ -17,14 +17,17 @@ export async function fetchAssistantState(signal) {
 }
 
 /**
- * Asks the assistant (#191, #408): { question, bot?, seq? } → { status, body,
- * retryAfter } with the route's status as is (200, 429, 503, …), so the panel
- * shows each state. Never throws: a network failure is status 0.
+ * Asks the assistant (#191, #408): { question, bot?, seq?, previousQuestion? }
+ * → { status, body, retryAfter } with the route's status as is (200, 429,
+ * 503, …), so the panel shows each state. previousQuestion (#1073): the
+ * person's preceding question in this tab, sent as previous_question (never
+ * an answer). Never throws: a network failure is status 0.
  */
-export async function askAssistant({ question, bot = null, seq = null }) {
+export async function askAssistant({ question, bot = null, seq = null, previousQuestion = null }) {
   const payload = { question };
   if (bot) payload.bot = bot;
   if (bot && seq != null) payload.seq = seq;
+  if (previousQuestion) payload.previous_question = previousQuestion;
   try {
     const res = await apiFetch("/api/assistant", {
       method: "POST",

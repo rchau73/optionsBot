@@ -36,6 +36,9 @@ type marginState struct {
 	err    error // margin unknown: no new risk this cycle
 	// gexWait is why new risk waits for the GEX data (GEXWaitReason), or "".
 	gexWait string
+	// optionsOff is why the bot sells no options at all: the futures hedge
+	// runs hedge only (#1059), or "".
+	optionsOff string
 }
 
 // mmBreached reports whether maintenance margin is at or above its limit.
@@ -48,7 +51,7 @@ func (m marginState) mmBreached() bool {
 // GEX not ready, a stop waiting for the spread, MM breached). Recorded in
 // the P&L history so margin utilisation counts only that time (#174).
 func (m marginState) entriesAllowed(stopsDeferred bool) bool {
-	return m.err == nil && !m.status.Frozen && m.gexWait == "" && !stopsDeferred && !m.mmBreached()
+	return m.err == nil && !m.status.Frozen && m.gexWait == "" && m.optionsOff == "" && !stopsDeferred && !m.mmBreached()
 }
 
 // riskStatus evaluates the policy for now and journals what changed.
@@ -180,7 +183,7 @@ func (s *Strategy) riskRecord(change, detail string, st risk.Status, u risk.Usag
 // marginNow reads Deribit's current margin and evaluates the policy.
 func (s *Strategy) marginNow(ctx context.Context, gammaDec GammaDecision) marginState {
 	m := marginState{status: s.riskStatus(time.Now(), gammaDec),
-		gexWait: GEXWaitReason(s.riskCfg.UseRegime, gammaDec, time.Now())}
+		gexWait: GEXWaitReason(s.riskCfg.UseRegime, gammaDec, time.Now()), optionsOff: s.optionsOffReason()}
 	sum, err := s.fetchAccount(ctx)
 	if err != nil {
 		m.err = err
@@ -307,6 +310,9 @@ func DownsizeDue(imPct, limitPct, bandPct float64, limitChanged bool) bool {
 // automatic rebalance (applyMarginPolicy) and the manual one share it, so the
 // two can never drift apart.
 func (s *Strategy) rebalanceBlockReason(m marginState) string {
+	if m.optionsOff != "" {
+		return m.optionsOff
+	}
 	return RebalanceBlockReason(m.status, m.usage, m.err, m.gexWait, s.complementPending(), s.entryPending())
 }
 

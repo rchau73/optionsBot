@@ -5,7 +5,10 @@
 // here applies a setting: a change takes effect only after a manager confirms.
 import fs from "node:fs";
 import path from "node:path";
+import labSettings from "@/content/lab-settings.json";
+import labStress from "@/content/lab-stress.json";
 import { LIST_LIMIT, listReports, readReport } from "@/lib/compare";
+import { catalogueKey } from "@/lib/labvalidate";
 
 /**
  * The L10 gate (docs/legal/preliminary-answers.md, question L10): the AI
@@ -70,11 +73,130 @@ function windowWins(windows) {
   return { backtest: one(s.backtest), replay: one(s.replay) };
 }
 
+/** One config's week of the history in percentages only: { week, pct }, or null. */
+const historyWeek = (w) => (w && typeof w.label === "string" ? { week: w.label, pct: num(w.pct) } : null);
+
+/** One source of the history: weeks counted and named, percentages only (amounts stay in the report). */
+function historySource(s) {
+  if (!s) return null;
+  return {
+    run: s.run ?? 0,
+    of: s.of ?? 0,
+    better: s.better ?? 0,
+    worse: s.worse ?? 0,
+    tied: s.tied ?? 0,
+    // Weeks with no data, named: never counted as a tie or a zero.
+    missing: Array.isArray(s.missing) ? s.missing : [],
+    worst_week: { base: historyWeek(s.worst_week_base), proposed: historyWeek(s.worst_week_proposed) },
+    largest_drawdown: { base: historyWeek(s.largest_drawdown_base), proposed: historyWeek(s.largest_drawdown_proposed) },
+  };
+}
+
+/**
+ * The run's 12-week history (#982), week by week: how many weeks the proposal did better, worse or tied,
+ * each config's worst week and largest weekly drawdown, the weeks with no data. Null for a report without
+ * one (written before #982, or its history pass failed).
+ */
+export function historyOf(h) {
+  if (!h || typeof h !== "object") return null;
+  return {
+    label: LAB_LABEL,
+    weeks: Number.isInteger(h.weeks) ? h.weeks : null,
+    from: typeof h.from === "string" ? h.from.slice(0, 10) : null,
+    to: typeof h.to === "string" ? h.to.slice(0, 10) : null,
+    backtest: historySource(h.backtest),
+    replay: historySource(h.replay),
+  };
+}
+
+/**
+ * Where the history stands when the report has none (#982, compare.HistoryStatus): { state, started_at, note }
+ * with state "running" (still being computed) or "not_run"; null for a report written before it.
+ */
+export function historyStatusOf(st) {
+  if (!st || (st.state !== "running" && st.state !== "not_run")) return null;
+  return {
+    state: st.state,
+    started_at: typeof st.started_at === "string" ? st.started_at : null,
+    note: typeof st.note === "string" && st.note !== "" ? st.note : null,
+  };
+}
+
+/** One config's outcome of a shock in percentages only, or null when it is missing or failed (its error is never served). */
+function shockFigures(outcomes, shock) {
+  const o = Array.isArray(outcomes) ? outcomes.find((x) => x?.shock === shock) : null;
+  if (!o || o.error) return null;
+  return { return_pct: num(o.return_pct), worst_equity_pct: num(o.worst_equity_pct), worst_mm_pct: num(o.worst_mm_pct) };
+}
+
+/** The catalogue title of a report key (dte_delta_matrix[0].dte → its "[]" entry), or null. */
+function settingTitle(key) {
+  const k = catalogueKey(String(key));
+  return labSettings.settings.find((s) => s.key === k)?.title ?? null;
+}
+
+/**
+ * The run's stress block (#998): each standard shock (content/lab-stress.json, from evidence.ShockTitles) with
+ * the current and the proposed settings' return, lowest equity and highest maintenance margin in percent, the
+ * captured book's time, and the changed settings the stress cannot see. Percentages only: never the outcome's
+ * amounts, command or error, nor the report's source or note (they hold amounts or file paths); a stress that
+ * did not run says so in one fixed sentence and shows no figure.
+ */
+export function stressOf(stress) {
+  const ran = stress?.ran === true;
+  const keys = Array.isArray(stress?.not_modelled) ? stress.not_modelled.filter((k) => typeof k === "string") : [];
+  return {
+    label: LAB_LABEL,
+    ran,
+    note: ran ? null : labStress.not_run,
+    book_at: ran && typeof stress.book_at === "string" ? stress.book_at : null,
+    shocks: ran
+      ? labStress.shocks.map(({ shock, title }) => ({ shock, title, base: shockFigures(stress.base, shock), proposed: shockFigures(stress.proposed, shock) }))
+      : [],
+    not_modelled: keys.length ? { settings: keys.map((key) => ({ key, title: settingTitle(key) })), note: labStress.not_modelled } : null,
+  };
+}
+
+/** The report as served (#998): its stress section reduced to what stressOf shows, so no amount, command or path leaves. */
+function servedReport(report) {
+  if (!report.stress) return report;
+  const keep = (outcomes) =>
+    Array.isArray(outcomes) ? outcomes.map((o) => ({ shock: o?.shock ?? null, ...shockFigures([o], o?.shock), failed: Boolean(o?.error) })) : outcomes;
+  const s = report.stress;
+  return { ...report, stress: { ran: s.ran === true, book_at: s.book_at ?? null, base: keep(s.base), proposed: keep(s.proposed), not_modelled: s.not_modelled ?? [] } };
+}
+
+/** What the fragility check says when the run has none. */
+export const FRAGILITY_NOT_RUN = "no fragility check was run for this setting";
+
+/**
+ * The run's fragility check across every checked setting (#1017): `neighbours` (the first, kept for older
+ * readers) and `neighbours_more`, each { key, title, cliffs }, and `not_checked`, each { key, title, reason }
+ * (not a number, or out of time: never read as "no sharp change"). `cliffs` is every cliff of every check,
+ * null when no setting was checked. Null for a report without a check. Setting keys and reasons only: no amount.
+ */
+export function fragilityOf(report) {
+  const checks = [report?.neighbours, ...(Array.isArray(report?.neighbours_more) ? report.neighbours_more : [])].filter(
+    (n) => n && typeof n === "object",
+  );
+  const notChecked = (Array.isArray(report?.neighbours_not_checked) ? report.neighbours_not_checked : [])
+    .filter((n) => n && typeof n.key === "string")
+    .map((n) => ({ key: n.key, title: n.title || settingTitle(n.key), reason: typeof n.reason === "string" ? n.reason : "not checked" }));
+  if (!checks.length && !notChecked.length) return null;
+  const checked = checks.map((n) => ({
+    key: n.key ?? null,
+    title: n.title || (n.key ? settingTitle(n.key) : null),
+    cliffs: Array.isArray(n.cliffs) ? n.cliffs : [],
+  }));
+  return { checked, not_checked: notChecked, cliffs: checked.length ? checked.flatMap((c) => c.cliffs) : null };
+}
+
 /** A count of days from the report, or null when it has none (a report written before #926). */
 const dayCount = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
 
 /** The headline of one parsed report: what changed and the numbers that decide it. */
 export function headline(report) {
+  const f = fragilityOf(report);
   return {
     changed: (report.diffs ?? []).map((d) => ({ key: d.key, base: d.base, proposed: d.proposed })),
     // How many of the window's days the replay had recorded books for (#926): counts, never an amount.
@@ -82,9 +204,16 @@ export function headline(report) {
     window_days: dayCount(report.window_days),
     backtest: source(report.backtest, backtestFigures, report.backtest?.equity_usd),
     replay: source(report.replay, replayFigures, report.replay?.equity),
+    stress: stressOf(report.stress),
+    // Kept for older readers (#998): the same as stress.ran.
     stress_ran: report.stress?.ran === true,
     windows: windowWins(report.windows),
-    cliffs: Array.isArray(report.neighbours?.cliffs) ? report.neighbours.cliffs.length : null,
+    history: historyOf(report.history),
+    history_status: report.history ? null : historyStatusOf(report.history_status),
+    // Cliffs across every checked setting (#1017); null when no setting was checked.
+    cliffs: f?.cliffs ? f.cliffs.length : null,
+    // The settings checked and those not checked, with the reason (#1017); null without a check.
+    fragility: f ? { checked: f.checked.map((c) => c.key), not_checked: f.not_checked } : null,
   };
 }
 
@@ -117,5 +246,5 @@ export function readRun(dir, id, gateOpen = L10_ANALYSIS_GATE_OPEN) {
   const r = readReport(dir, id);
   if (!r.text) return r;
   const report = JSON.parse(r.text);
-  return { run: { ...runRow(id, report), analysis: analysisOf(dir, id, gateOpen), report } };
+  return { run: { ...runRow(id, report), analysis: analysisOf(dir, id, gateOpen), report: servedReport(report) } };
 }

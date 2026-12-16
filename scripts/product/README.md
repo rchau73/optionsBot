@@ -56,14 +56,24 @@ Standard library only; `test_interview_tally.py` uses a fictional fixture.
 ## Comprehension scorer (`comprehension_score.py`, #718)
 
 Scores an E11 comprehension round (`docs/product/education/comprehension-test.md`, section 6a): pass or fail per tip against `PASS_BAR_PCT` (80 %, an assumption), `not enough people` under 5, the change since the previous round and the tips to rewrite with their video id.
+From the round's score sheet (`comprehension-sheet.csv`, one row per participant and task; `comprehension_sheet.py`, #1048) it also gives the protocol's pass bar:
+the participants with at least 80 % of their tasks scored 2 (4 of 5 needed), the median time of T1-T4 (5:00 or less), the self-service share and the share scored 2 per task.
 
 ```bash
-python3 scripts/product/comprehension_score.py docs/product/education/comprehension-example.csv --out-dir data/product/comprehension/example
+python3 scripts/product/comprehension_score.py docs/product/education/comprehension-sheet-example.csv --out-dir data/product/comprehension/example
+python3 scripts/product/comprehension_score.py docs/product/education/comprehension-example.csv --out-dir data/product/comprehension/example   # one row per tip key
 ```
 
-Participant codes only (`P01`…); a column other than `participant`, `key`, `answer`, `seconds`, `round` is refused by name.
+Participant codes only (`P01`…); a column the shape does not have (a name, an e-mail, free text) is refused by name.
 Results go to the gitignored `data/product/comprehension/<round>/`.
-Tests: `test_comprehension_score.py`.
+Tests: `test_comprehension_score.py`, `test_comprehension_sheet.py`.
+
+**Running a round** (`docs/product/education/comprehension-run-sheet.md`): `scripts/usability_round.sh comprehension` starts the demo monitor and writes the printable tip sheet.
+`comprehension_tipsheet.py` builds that sheet from `glossary.json` and `tips.json` for every key the protocol's tasks name, and stops, naming it, on a key with no text.
+
+```bash
+python3 scripts/product/comprehension_tipsheet.py --out data/product/comprehension/tip-sheet.md
+```
 
 ## Competitor map (`competitors.py`, #304)
 

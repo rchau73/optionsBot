@@ -162,6 +162,14 @@ func TestStrategy_SMA9BlipDoesNotUnblockPuts(t *testing.T) {
 			eventually(t, 2*time.Second, "put repair held", func() bool {
 				return f.skips(strategy.SkipRepairHeld+": put confirmed negative gamma regime in a bear trend") > 0
 			})
+			// The SMA9 of a cycle's view, not of the startup view: the first
+			// cycle's price rolls the seeded closes over a day, which moves
+			// SMA9, and the skip above is journaled before that cycle publishes
+			// (a blip off the startup SMA9 landed past the band and flipped).
+			seen := time.Now()
+			eventually(t, 2*time.Second, "a cycle published after the skip", func() bool {
+				return f.strat.View().LoopAt.After(seen)
+			})
 			sma9 := f.strat.View().SMA.SMA9
 			setPrice(f, sma9*1.0005) // 0.05 % over SMA9 …
 			if c.flips {

@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import BandChart from "@/components/BandChart";
+import PriceChart from "@/components/PriceChart";
+import { drawn, reset as resetChart } from "@/test/lightweightChartsMock";
 import { BotDashboard, NOTHING_HELD } from "@/components/BotDashboard";
 import OverviewPnl from "@/components/OverviewPnl";
 import OverviewStatus from "@/components/OverviewStatus";
 import OverviewTiles from "@/components/OverviewTiles";
 import StrangleRow from "@/components/StrangleRow";
-import { bandChart, keptOf, nudgeLabels, rangeStrip, soldStrikes, strikeCorridor } from "@/lib/band";
+import { keptOf, rangeStrip, soldStrikes, strikeCorridor } from "@/lib/band";
 import { coinDigits, earnedLines, fmtCoin, heldBackLines, heldSentence, marginLines, roomFooter, statusLine, usdFooter, worstLines } from "@/lib/tiles";
 import { resetTracking, setAnalyticsConsent } from "@/lib/track";
 
@@ -241,64 +242,52 @@ describe("the bot band", () => {
 
 describe("the band's price chart", () => {
   const farPut = payoff([strangle("a", { legs: [leg("put", 70000), leg("call", 110000)] })]);
+  beforeEach(() => resetChart());
 
-  test("60 candles, up green and down neutral grey; the corridor between the sold strikes; labelled strikes", () => {
-    const { container } = render(<BandChart status={status("BTC")} payoff={farPut} coin="BTC" />);
-    const shown = screen.getAllByTestId("candle");
-    expect(shown).toHaveLength(60);
-    expect(shown.filter((c) => c.dataset.up === "false")[0]).toHaveClass("fill-slate-500");
-    expect(shown.filter((c) => c.dataset.up === "true")[0]).toHaveClass("fill-profit");
-    expect(container.querySelector(".fill-loss")).toBeNull(); // red only for a loss
-    expect(screen.getByTestId("strike-corridor")).toHaveAttribute("fill-opacity", "0.06");
-    expect(screen.getAllByTestId("sold-strike")).toHaveLength(2);
-    const words = [...container.querySelectorAll("text")].map((t) => t.textContent);
-    expect(words).toEqual(expect.arrayContaining(["put 70,000 · 31 d", "call 110,000 · 31 d", "flip 97,000", "SMA9 95,500", "spot 95,900"]));
+  test("60 candles, up green and down neutral grey (red means a loss); labelled sold strikes on the price axis", async () => {
+    render(<PriceChart status={status("BTC")} payoff={farPut} coin="BTC" />);
+    await waitFor(() => expect(drawn()?.candles).toHaveLength(60));
+    expect(drawn().lines.map((l) => l.title)).toEqual(expect.arrayContaining(["put 70,000 · 31 d", "call 110,000 · 31 d", "flip"]));
+    expect(drawn().lines.every((l) => l.axisLabelVisible)).toBe(true);
     const alt = screen.getByRole("img").getAttribute("aria-label");
-    expect(alt).toContain("sold strikes from 70,000 to 110,000, spot inside");
+    expect(alt).toContain("Sold strikes from $70,000 to $110,000.");
+    expect(alt).toContain("Daily candles, 60 days.");
   });
 
-  test("the y-range covers every sold strike, and no two labels overlap", () => {
-    const g = bandChart(status("BTC"), farPut);
-    expect(g.domain[0]).toBeLessThan(70000);
-    expect(g.domain[1]).toBeGreaterThan(110000);
-    const ys = g.labels.map((l) => l.labelY).sort((a, b) => a - b);
-    for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(g.box.labelGap - 1e-9);
-  });
-
-  test("the pills are real buttons with aria-pressed, all on; each toggles its layer and sends overview_layer_toggle", () => {
+  test("the pills are real buttons with aria-pressed, all on; each toggles its layer and sends overview_layer_toggle", async () => {
     setAnalyticsConsent(true);
     const realFetch = global.fetch;
     global.fetch = jest.fn().mockResolvedValue({ ok: true });
-    render(<BandChart status={status("BTC")} payoff={farPut} coin="BTC" />);
+    render(<PriceChart status={status("BTC")} payoff={farPut} coin="BTC" />);
+    await waitFor(() => expect(drawn()?.candles).toHaveLength(60));
     const pills = screen.getByRole("group", { name: "BTC chart layers" });
-    expect(within(pills).getAllByRole("button").map((b) => [b.textContent, b.getAttribute("aria-pressed")])).toEqual([
+    expect(within(pills).getAllByRole("button").map((b) => [b.textContent.replace(/[▲▼]/g, ""), b.getAttribute("aria-pressed")])).toEqual([
       ["SMA9", "true"],
       ["SMA21", "true"],
-      ["Swing walls", "true"],
-      ["Flip band", "true"],
+      ["Swing walls (options)", "true"],
+      ["Flip ± shed band", "true"],
       ["Sold strikes", "true"],
     ]);
+    const titles = () => drawn().lines.map((l) => l.title);
     fireEvent.click(within(pills).getByRole("button", { name: "Sold strikes" }));
     expect(within(pills).getByRole("button", { name: "Sold strikes" })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryAllByTestId("sold-strike")).toHaveLength(0);
-    expect(screen.queryByTestId("strike-corridor")).toBeNull();
+    await waitFor(() => expect(titles()).not.toContain("put 70,000 · 31 d"));
     fireEvent.click(within(pills).getByRole("button", { name: "SMA9" }));
-    expect(screen.queryByTestId("sma9")).toBeNull();
-    fireEvent.click(within(pills).getByRole("button", { name: "Flip band" }));
-    expect(screen.queryByTestId("flip-band")).toBeNull();
-    expect(screen.getByTestId("sma21")).toBeInTheDocument();
+    await waitFor(() => expect(drawn().sma9).toEqual([]));
+    fireEvent.click(within(pills).getByRole("button", { name: "Flip ± shed band" }));
+    await waitFor(() => expect(titles()).not.toContain("flip"));
+    expect(drawn().sma21.length).toBeGreaterThan(0);
     fireEvent.click(within(pills).getByRole("button", { name: "SMA21" }));
-    expect(screen.queryByTestId("sma21")).toBeNull();
-    expect(screen.getAllByTestId("swing-wall")).toHaveLength(2);
-    fireEvent.click(within(pills).getByRole("button", { name: "Swing walls" }));
-    expect(screen.queryAllByTestId("swing-wall")).toHaveLength(0);
+    await waitFor(() => expect(drawn().sma21).toEqual([]));
+    fireEvent.click(within(pills).getByRole("button", { name: "Swing walls (options)" }));
+    await waitFor(() => expect(titles().filter((t) => t.startsWith("swing"))).toEqual([]));
     const sent = global.fetch.mock.calls.map(([, init]) => JSON.parse(init.body).props.layer);
-    expect(sent).toEqual(["strikes", "sma", "flip", "sma21", "swings"]);
+    expect(sent).toEqual(["strikes", "sma9", "flip", "sma21", "swings"]);
     global.fetch = realFetch;
   });
 
   test("without candles it says unknown, never a flat chart", () => {
-    render(<BandChart status={status("BTC", { sma: {} })} payoff={farPut} coin="BTC" />);
+    render(<PriceChart status={status("BTC", { sma: {} })} payoff={farPut} coin="BTC" />);
     expect(screen.getByText(/Candles unknown/)).toBeInTheDocument();
   });
 });
@@ -360,13 +349,6 @@ describe("lib/tiles and lib/band", () => {
     expect(strikeCorridor(soldStrikes(p))).toEqual({ low: 85000, high: 110000 });
     expect(strikeCorridor([{ price: 1 }])).toBeNull();
     expect(soldStrikes(null)).toEqual([]);
-  });
-
-  test("nudgeLabels pushes labels apart within the box, keeping their order", () => {
-    const out = nudgeLabels([{ y: 50 }, { y: 52 }, { y: 51 }, { y: 200 }], 10, 0, 205);
-    expect(out.map((l) => l.labelY)).toEqual([50, 70, 60, 200]);
-    // Squeezed against the bottom: pushed back up.
-    expect(nudgeLabels([{ y: 99 }, { y: 100 }], 10, 0, 100).map((l) => l.labelY)).toEqual([90, 100]);
   });
 
   test("rangeStrip: corridor, ticks, spot and distance; outside the corridor says past", () => {

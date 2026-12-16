@@ -78,6 +78,7 @@ type futuresHedge struct {
 	unavailNoted    bool          // the current hedge_unavailable episode is journaled
 	awayNoted       bool          // the current hedge_price_away wait is journaled
 	stoodDown       string        // the one side the book holds while the hedge stands down ("" = hedging, #813)
+	bo              breakoutFeed  // the breakout method's candles and last signal (breakouthedge.go)
 	dirty           bool
 	savedAt         time.Time
 	kind            hedge.Perp // the inverse perpetual (BTC, ETH) or a linear USDC one (SOL, XRP, #836)
@@ -128,6 +129,7 @@ func (s *Strategy) switchOnAtFirstStart(now time.Time) {
 	prev := s.fh.mode
 	s.fh.mode.Enabled, s.fh.mode.Since = true, now
 	s.fh.mode.By = hedge.Actor{User: FirstStartActor.User, Role: FirstStartActor.Role}
+	s.fh.mode.BreakoutJoin = nil
 	s.fh.mode.Ledger.Since = now
 	s.fh.dirty = true
 	if err := s.saveHedge(now, true); err != nil {
@@ -208,6 +210,12 @@ func (s *Strategy) hedgeJournal(r orders.HedgeRecord) {
 	}
 	if s.fh.kind.Linear {
 		r.AmountUnit, r.Unit = s.cfg.Underlying, config.LinearSettlement
+	}
+	if r.Method == "" {
+		r.Method = hedge.MethodDelta
+		if s.fh.mode.Method == hedge.MethodBreakout {
+			r.Method = hedge.MethodBreakout
+		}
 	}
 	if hj, ok := s.journal.(HedgeJournal); ok {
 		hj.LogHedge(r)
@@ -375,6 +383,10 @@ func (s *Strategy) standDown(ctx context.Context) bool {
 
 // realHedge trades the perpetual so the book's net delta is back inside the band.
 func (s *Strategy) realHedge(ctx context.Context, m marginState, spot float64, now time.Time) {
+	if s.fh.mode.MethodOf() == hedge.MethodBreakout {
+		s.breakoutHedge(ctx, m, spot, now)
+		return
+	}
 	if s.standDown(ctx) {
 		return
 	}
@@ -410,14 +422,28 @@ func (s *Strategy) realHedge(ctx context.Context, m marginState, spot float64, n
 		s.fh.health.Holding()
 		return
 	}
+	s.tradePerp(ctx, now, perp, spec, spot, side, usd, optDelta, perpDelta, band,
+		fmt.Sprintf("hedge due (net delta %+.4f, band %.4f)", optDelta+perpDelta, band),
+		func(price float64) string {
+			return fmt.Sprintf("net delta %+.4f %s (options %+.4f, perpetual %+.4f) ≥ band %.4f: %s %s of %s at %.2f (IOC)",
+				optDelta+perpDelta, s.cfg.Underlying, optDelta, perpDelta, band, side, s.perpAmount(usd), s.perpName(), price)
+		})
+}
+
+// tradePerp sends the perpetual order a hedge method decided (usd 0: a halted
+// hedge's re-check with nothing due), the same for both methods: the hourly
+// rate, the quote and its state, the price guard, an IOC at the bid (sell) or
+// ask (buy), the fill booked and journaled. due says why for the rate limit's
+// line, detailAt(price) for the order's.
+func (s *Strategy) tradePerp(ctx context.Context, now time.Time, perp orders.RawPosition, spec orders.InstrumentSpec, spot float64,
+	side string, usd, optDelta, perpDelta, band float64, due string, detailAt func(price float64) string) {
 	if usd != 0 && hedge.RateLimited(s.fh.sent, now, config.FixedFuturesHedgeMaxPerHour) {
 		s.fh.health.NotFilled(fmt.Sprintf("%d hedge orders went out in the last hour: the next one waits", config.FixedFuturesHedgeMaxPerHour))
 		if !s.fh.rateNoted {
 			s.fh.rateNoted = true
 			s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeRateLimited, Side: side, AmountUSD: usd,
 				OptionsDelta: optDelta, PerpDelta: perpDelta, BandCoin: band,
-				Detail: fmt.Sprintf("hedge due (net delta %+.4f, band %.4f) but %d orders were sent in the last hour: it waits",
-					optDelta+perpDelta, band, config.FixedFuturesHedgeMaxPerHour)})
+				Detail: fmt.Sprintf("%s but %d orders were sent in the last hour: it waits", due, config.FixedFuturesHedgeMaxPerHour)})
 		}
 		return
 	}
@@ -460,8 +486,7 @@ func (s *Strategy) realHedge(ctx context.Context, m marginState, spot float64, n
 		Qty: usd, LimitPrice: price, TickSize: spec.TickSize, TriggerReason: orders.TriggerFuturesHedge,
 		Label: s.hedgeLabel(),
 	}
-	detail := fmt.Sprintf("net delta %+.4f %s (options %+.4f, perpetual %+.4f) ≥ band %.4f: %s %s of %s at %.2f (IOC)",
-		optDelta+perpDelta, s.cfg.Underlying, optDelta, perpDelta, band, side, s.perpAmount(usd), s.perpName(), price)
+	detail := detailAt(price)
 	s.fh.sent = append(pruneHour(s.fh.sent, now), now)
 	fill, err := s.exch.Submit(ctx, order)
 	if err != nil {
@@ -497,7 +522,8 @@ func (s *Strategy) hedgePricing() hedge.Pricing {
 // cycle: the mode is on and the hedge can trade (#664). A hedge that cannot
 // would leave the book with neither.
 func (s *Strategy) hedgeKeepsShed() bool {
-	return s.fh.mode.Enabled && s.fh.health.NotHolding(config.FixedFuturesHedgeUnfilledCycles) == "" &&
+	return s.fh.mode.Enabled && s.fh.mode.MethodOf() == hedge.MethodDelta && // the breakout method leaves the shed working
+		s.fh.health.NotHolding(config.FixedFuturesHedgeUnfilledCycles) == "" &&
 		OneSidedBook(s.state.AllPositions()) == "" // a one-sided book is not hedged (#813)
 }
 
@@ -551,17 +577,22 @@ func (s *Strategy) hedgePriceAway(side string, usd, price, index, optDelta, perp
 // shed is back from the next cycle), and once when it holds it again.
 func (s *Strategy) noteHedgeHealth() {
 	why := s.fh.health.NotHolding(config.FixedFuturesHedgeUnfilledCycles)
+	// Under breakout the shed never stopped (#1046): the lines say only what the perpetual does.
+	unavail, resumed := ": the GEX shed works as with the mode off until the hedge can trade", "the hedge can trade again: the GEX shed keeps its legs"
+	if s.fh.mode.MethodOf() == hedge.MethodBreakout {
+		unavail, resumed = ": the perpetual waits for its side; the GEX shed acts as always", "the hedge can trade again: the perpetual follows the breakout signal"
+	}
 	switch {
 	case why != "" && !s.fh.unavailNoted:
 		s.fh.unavailNoted = true
-		slog.Warn("futures hedge unavailable: the GEX shed is back", "reason", why)
+		slog.Warn("futures hedge unavailable", "reason", why, "method", s.fh.mode.MethodOf())
 		s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeUnavailable, OptionsDelta: s.hedgeOptionsDelta(),
-			Detail: why + ": the GEX shed works as with the mode off until the hedge can trade"})
+			Detail: why + unavail})
 	case why == "" && s.fh.unavailNoted:
 		s.fh.unavailNoted = false
-		slog.Info("futures hedge available again")
+		slog.Info("futures hedge available again", "method", s.fh.mode.MethodOf())
 		s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeResumed, OptionsDelta: s.hedgeOptionsDelta(),
-			Detail: "the hedge can trade again: the GEX shed keeps its legs"})
+			Detail: resumed})
 	}
 }
 
@@ -900,6 +931,8 @@ type HedgeSwitchResult struct {
 
 type hedgeReq struct {
 	enable   bool
+	method   string // hedge.MethodDelta | hedge.MethodBreakout; "" keeps the current one
+	options  string // OptionsOff | OptionsOn: the hedge-only switch (#1059); "" = the hedge switch
 	by       orders.Actor
 	deadline time.Time
 	reply    chan hedgeReply
@@ -915,6 +948,17 @@ type hedgeReply struct {
 // manualPickup is dropped unexecuted. Off closes the perpetual at market
 // first and stays on if that fails.
 func (s *Strategy) SetFuturesHedge(ctx context.Context, enable bool, by orders.Actor) (HedgeSwitchResult, error) {
+	return s.SetFuturesHedgeMethod(ctx, enable, "", by)
+}
+
+// SetFuturesHedgeMethod is SetFuturesHedge choosing the method too
+// (hedge.MethodDelta or hedge.MethodBreakout; "" keeps the current one).
+// Changing the method while ON keeps the mode on: the new method trades the
+// perpetual to its own target from the next cycle.
+func (s *Strategy) SetFuturesHedgeMethod(ctx context.Context, enable bool, method string, by orders.Actor) (HedgeSwitchResult, error) {
+	if !hedge.ValidMethod(method) {
+		return HedgeSwitchResult{}, fmt.Errorf("unknown hedge method %q: want %q or %q", method, hedge.MethodDelta, hedge.MethodBreakout)
+	}
 	s.pub.mu.RLock()
 	halted := s.pub.halted
 	s.pub.mu.RUnlock()
@@ -924,7 +968,12 @@ func (s *Strategy) SetFuturesHedge(ctx context.Context, enable bool, by orders.A
 	case halted:
 		return HedgeSwitchResult{}, errors.New("the kill switch has fired: the bot is idle")
 	}
-	req := hedgeReq{enable: enable, by: by, deadline: time.Now().Add(manualPickup), reply: make(chan hedgeReply, 1)}
+	return s.sendHedgeReq(ctx, hedgeReq{enable: enable, method: method, by: by})
+}
+
+// sendHedgeReq hands a switch to the decision loop and waits for its reply.
+func (s *Strategy) sendHedgeReq(ctx context.Context, req hedgeReq) (HedgeSwitchResult, error) {
+	req.deadline, req.reply = time.Now().Add(manualPickup), make(chan hedgeReply, 1)
 	select {
 	case s.hedgeCh <- req:
 	default:
@@ -944,15 +993,41 @@ func (s *Strategy) runHedgeSwitch(ctx context.Context, req hedgeReq) {
 		req.reply <- hedgeReply{err: ErrHedgeBusy}
 		return
 	}
-	defer s.publish()
-	res, err := s.switchHedge(ctx, req.enable, req.by, time.Now())
+	var res HedgeSwitchResult
+	var err error
+	if req.options != "" {
+		res, err = s.switchOptions(ctx, req.options == OptionsOff, req.by, time.Now())
+	} else {
+		res, err = s.switchHedge(ctx, req.enable, req.method, req.by, time.Now())
+	}
+	// Publish before replying, so a caller reading HedgeState after the
+	// switch returns sees the new mode and method, never the old one (#1046).
+	s.publish()
 	req.reply <- hedgeReply{res: res, err: err}
 }
 
-func (s *Strategy) switchHedge(ctx context.Context, enable bool, by orders.Actor, now time.Time) (HedgeSwitchResult, error) {
+func (s *Strategy) switchHedge(ctx context.Context, enable bool, method string, by orders.Actor, now time.Time) (HedgeSwitchResult, error) {
 	actor := by
-	if enable == s.fh.mode.Enabled {
-		return HedgeSwitchResult{Enabled: enable, Detail: "unchanged: the experiment is already " + onOff(enable)}, nil
+	if method == hedge.MethodBreakout && enable {
+		if why := s.breakoutAllowed(); why != "" {
+			return HedgeSwitchResult{}, errors.New(why)
+		}
+	}
+	newMethod := method != "" && method != s.fh.mode.MethodOf()
+	if enable == s.fh.mode.Enabled && !newMethod {
+		return HedgeSwitchResult{Enabled: enable, Detail: "unchanged: the experiment is already " + onOff(enable) + " (" + s.fh.mode.MethodOf() + ")"}, nil
+	}
+	if enable == s.fh.mode.Enabled { // only the method changes
+		return s.switchHedgeMethod(method, actor, now)
+	}
+	if method != "" {
+		defer func() { // a switch that went through keeps the method asked for
+			if s.fh.mode.Enabled == enable && s.fh.mode.MethodOf() != method {
+				s.fh.mode.Method = method
+				s.fh.dirty = true
+				s.saveHedge(now, true)
+			}
+		}()
 	}
 	res := HedgeSwitchResult{}
 	spot := s.md.UnderlyingPrice()
@@ -976,7 +1051,15 @@ func (s *Strategy) switchHedge(ctx context.Context, enable bool, by orders.Actor
 		res.ClosedUSD = math.Abs(before)
 	}
 	prev := s.fh.mode
+	if enable && method != "" {
+		// #1046: the switch-on line (and the first save) carry the method that will run;
+		// a switch-off keeps the method that was running. A failed save restores prev.
+		s.fh.mode.Method = method
+	}
 	s.fh.mode.Enabled, s.fh.mode.Since, s.fh.mode.By = enable, now, hedge.Actor{User: actor.User, Role: actor.Role}
+	s.fh.mode.BreakoutJoin = nil // a new start joins the signal afresh
+	optionsBack := !enable && s.fh.mode.OptionsOff
+	s.fh.mode.OptionsOff, s.fh.mode.OptionsOffSince = false, time.Time{} // switched off, the bot sells options again (#1059)
 	if s.fh.mode.Ledger.Since.IsZero() {
 		s.fh.mode.Ledger.Since = now
 	}
@@ -1008,10 +1091,39 @@ func (s *Strategy) switchHedge(ctx context.Context, enable bool, by orders.Actor
 	if !enable && res.ClosedUSD > 0 {
 		res.Detail += fmt.Sprintf("; %s of %s closed at market, realised %+.6f %s", s.perpAmount(res.ClosedUSD), s.perpName(), res.RealisedCoin, s.cfg.PremiumUnit())
 	}
-	s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeModeChanged, Actor: &actor, Enabled: &on,
+	var optionsOff *bool // the evidence's hedge-only intervals read it (#1061)
+	if optionsBack {
+		res.Detail += "; hedge only ends: the bot sells options again"
+		optionsOff = new(bool)
+	}
+	s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeModeChanged, Actor: &actor, Enabled: &on, OptionsOff: optionsOff,
 		OptionsDelta: s.hedgeOptionsDelta(), PerpDelta: s.perpDeltaOf(s.fh.perp.Size, perpMark(s.fh.perp, s.md.UnderlyingPrice())),
 		RealisedCoin: res.RealisedCoin, Detail: res.Detail})
 	slog.Warn("futures hedge switched", "enabled", enable, "by", actor)
+	return res, nil
+}
+
+// switchHedgeMethod changes the method and keeps the mode as it is: while ON
+// the new method trades the perpetual to its own target from the next cycle
+// (no close first: the order is the difference).
+func (s *Strategy) switchHedgeMethod(method string, actor orders.Actor, now time.Time) (HedgeSwitchResult, error) {
+	prev := s.fh.mode
+	from := prev.MethodOf()
+	s.fh.mode.Method, s.fh.mode.By = method, hedge.Actor{User: actor.User, Role: actor.Role}
+	s.fh.mode.BreakoutJoin = nil
+	s.fh.dirty = true
+	if err := s.saveHedge(now, true); err != nil {
+		s.fh.mode = prev
+		return HedgeSwitchResult{}, fmt.Errorf("cannot save the mode: %w", err)
+	}
+	s.fh.health, s.fh.unavailNoted, s.fh.awayNoted, s.fh.stoodDown = hedge.Health{}, false, false, ""
+	s.fh.bo.key = "" // the signal is journaled again under the new method
+	on := s.fh.mode.Enabled
+	res := HedgeSwitchResult{Enabled: on, Detail: fmt.Sprintf(orders.MethodSwitchDetailPrefix+"%s → %s by %s (the mode stays %s)", from, method, actor, onOff(on))}
+	s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeModeChanged, Actor: &actor, Enabled: &on,
+		OptionsDelta: s.state.TotalCoinDelta(), PerpDelta: s.perpDeltaOf(s.fh.perp.Size, perpMark(s.fh.perp, s.md.UnderlyingPrice())),
+		Detail: res.Detail})
+	slog.Warn("futures hedge method switched", "from", from, "to", method, "by", actor)
 	return res, nil
 }
 
@@ -1020,4 +1132,100 @@ func onOff(on bool) string {
 		return "ON"
 	}
 	return "OFF"
+}
+
+// ── Hedge only (#1059) ───────────────────────────────────────────────────────
+
+// The hedge-only switch's values (POST /api/hedge "options").
+const (
+	OptionsOff = "off" // hedge only: no options, every leg bought back
+	OptionsOn  = "on"  // options again, beside the hedge
+)
+
+// optionsOffReason is why the bot sells no options this cycle (marginState's
+// optionsOff), or "" when it may.
+func (s *Strategy) optionsOffReason() string {
+	if s.fh.mode.Enabled && s.fh.mode.OptionsOff {
+		return fmt.Sprintf("hedge only: the futures hedge (%s) runs without options since %s, switched by %s",
+			s.fh.mode.MethodOf(), s.fh.mode.OptionsOffSince.UTC().Format("Jan 2 15:04 UTC"), s.fh.mode.By.User)
+	}
+	return ""
+}
+
+// SetHedgeOptions asks the decision loop to switch hedge only on (off = true:
+// no options, every option leg bought back at market) or off (options again).
+// The hedge must be on, and the bot on testnet.
+func (s *Strategy) SetHedgeOptions(ctx context.Context, off bool, by orders.Actor) (HedgeSwitchResult, error) {
+	s.pub.mu.RLock()
+	halted := s.pub.halted
+	s.pub.mu.RUnlock()
+	switch {
+	case s.futures == nil || s.fh.path == "":
+		return HedgeSwitchResult{}, errors.New("the futures hedge is not available on this bot")
+	case halted:
+		return HedgeSwitchResult{}, errors.New("the kill switch has fired: the bot is idle")
+	}
+	opt := OptionsOn
+	if off {
+		opt = OptionsOff
+	}
+	return s.sendHedgeReq(ctx, hedgeReq{options: opt, by: by})
+}
+
+// switchOptions runs the hedge-only switch on the Run goroutine. Turning
+// hedge only on saves the mode first (the gates block new risk from now and
+// after a restart), then flattens the options as the kill switch does, without
+// halting and without touching the perpetual. Legs a close could not reach
+// stay under their exit rules and are named in the reply.
+func (s *Strategy) switchOptions(ctx context.Context, off bool, by orders.Actor, now time.Time) (HedgeSwitchResult, error) {
+	switch {
+	case s.cfg.IsLive():
+		return HedgeSwitchResult{}, errors.New("hedge only is testnet-only")
+	case off && !s.fh.mode.Enabled:
+		return HedgeSwitchResult{}, errors.New("switch the futures hedge on first: hedge only runs the perpetual without options")
+	case off == s.fh.mode.OptionsOff:
+		state := "options on beside the hedge"
+		if off {
+			state = "hedge only"
+		}
+		return HedgeSwitchResult{Enabled: s.fh.mode.Enabled, Detail: "unchanged: already " + state}, nil
+	}
+	prev := s.fh.mode
+	s.fh.mode.OptionsOff, s.fh.mode.By = off, hedge.Actor{User: by.User, Role: by.Role}
+	s.fh.mode.OptionsOffSince = time.Time{}
+	if off {
+		s.fh.mode.OptionsOffSince = now
+	}
+	s.fh.dirty = true
+	if err := s.saveHedge(now, true); err != nil {
+		s.fh.mode = prev // a switch a restart would lose is not made
+		return HedgeSwitchResult{}, fmt.Errorf("cannot save the mode: %w", err)
+	}
+	res := HedgeSwitchResult{Enabled: s.fh.mode.Enabled}
+	if off {
+		before := len(s.state.AllPositions())
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), killSwitchTimeout)
+		s.flattenOptions(fctx, orders.TriggerHedgeOnly, "hedge only",
+			"hedge only: switched by "+by.String()+" — every option leg bought back at market; the perpetual stays")
+		cancel()
+		left := s.state.AllPositions()
+		res.Detail = fmt.Sprintf("hedge only ON by %s: %d option legs bought back at market, the %s hedge keeps running", by, before-len(left), s.fh.mode.MethodOf())
+		if len(left) > 0 {
+			names := make([]string, 0, len(left))
+			for _, p := range left {
+				names = append(names, p.Instrument)
+			}
+			res.Detail += fmt.Sprintf("; %d still open (they keep their exit rules): %v", len(left), names)
+			slog.Error("hedge only: option legs still open", "legs", names)
+		}
+	} else {
+		res.Detail = fmt.Sprintf("hedge only OFF by %s: the bot sells options again beside the hedge", by)
+	}
+	on := s.fh.mode.Enabled
+	optionsOff := off // the evidence's hedge-only intervals read it (#1061)
+	s.hedgeJournal(orders.HedgeRecord{Change: orders.HedgeModeChanged, Actor: &by, Enabled: &on, OptionsOff: &optionsOff,
+		OptionsDelta: s.hedgeOptionsDelta(), PerpDelta: s.perpDeltaOf(s.fh.perp.Size, perpMark(s.fh.perp, s.md.UnderlyingPrice())),
+		Detail: res.Detail})
+	slog.Warn("futures hedge: options switched", "options_off", off, "by", by)
+	return res, nil
 }

@@ -51,6 +51,13 @@ func LoadDirection(bot string, envs []DirectionEnvRoot, base, booksRoot string, 
 		} else {
 			e.Trades = rp.Trades
 		}
+		// The live row names what the bot ran that week, not today's config (#1026).
+		e.Ran = SettingsNotRecorded
+		if recs, _, err := ReadConfigRecords(p.Journal); err != nil {
+			note("config_loaded lines not read: %v", err)
+		} else if v := SettingValueIn(recs, "gex_direction", w.From, w.To); v != "" {
+			e.Ran = v
+		}
 		recs, bad, err := ReadDirectionHistory(p.Directions)
 		if err != nil {
 			note("direction history not read: %v", err)

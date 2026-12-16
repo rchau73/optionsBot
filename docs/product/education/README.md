@@ -1,9 +1,13 @@
 # In-product education (E11)
 
 Index of the education material.
+- `education-screens.md` (#1028): the spec the E11 prototype is built from: where tips, videos, risk notes and empty states appear, their states, phone and accessibility rules, and the UI stories that follow.
+  - `tests/education_screens_test.go` fails, naming it, on a menu page, video, risk note, event or empty-state panel the spec does not place.
 - `video-storyboards.md`: the how-to videos, one `video.<id>` section each. Ten: the nine of the monitor's pages and settings, then `video.read_usdc_bot` (a SOL or XRP bot, in USDC; #969). None is recorded yet.
 - `comprehension-test.md`: the protocol that measures whether the tips and videos work.
-  - `comprehension-example.csv` is a synthetic results table; `scripts/product/comprehension_score.py` scores a round from one (how: `comprehension-test.md` section 6a, #718).
+  - `comprehension-run-sheet.md` (#1048): how to run a round, starting with `scripts/usability_round.sh comprehension`; its prompts are the protocol's word for word.
+  - `comprehension-sheet.csv` is the score sheet to copy, `comprehension-sheet-example.csv` a synthetic filled one; `scripts/product/comprehension_score.py` scores it (how: `comprehension-test.md` section 6a).
+  - `comprehension-example.csv` is a synthetic table per tip key, the script's other input (#718).
 - `empty-states.md`: the copy of every monitor panel with no data.
 - `tips.json`: a plain-words tip for every tunable setting (#492): meaning, unit, what raising it does to risk and to income, a video id where one fits.
   - Core-policy settings say a change needs the product owner.
@@ -24,6 +28,23 @@ Index of the education material.
 - `tip-placement.md` (#728): per monitor page, the glossary terms and settings it shows, the tip key and video for each and the spot; the roles that see the page; the terms and settings on no page, each with a reason.
   - `tests/tip_placement_test.go` fails, naming the page and the key, on a menu page with no section, a term or setting with no tip, a video id missing from `videos.json`, a key out of alphabetical order, and a term or setting neither placed nor listed.
   - A new menu page, glossary term or tunable needs its row there in the same PR. No screen uses the map yet.
+
+## Numbers in the help (#981)
+
+Every figure written in digits in the glossary, the tips, the video titles, tasks and captions, the empty states, the confirm notes and the monitor guide has a line in `tests/testdata/help_numbers.json`.
+The line quotes the words around the figure and says where it comes from:
+- a setting of the effective BTC and ETH configs (`config:`, or `btc:` and `eth:` where they differ and the sentence names both),
+- a Go or JS constant (`code:`), or a value a pattern reads from a file (`match:`),
+- the smallest or largest of every value a pattern finds (`min:`, `max:`),
+- or `example:` with the reason, for an illustrative figure or a definition.
+
+A figure that claims several values (two coins, every slot) names each source, joined by ` | `, or `*` in a setting's path for every slot; all must equal it.
+A source is the code that applies the value, not a copy of it for display; where several places apply or show it, the line names them all.
+Comment lines are never read as a source.
+
+`tests/help_numbers_test.go` fails, naming the file, the entry and the number, when a source changes, a figure has no line, or a line's quote left the text.
+A new figure needs its line in the same PR; the file keeps its keys in alphabetical order.
+A value spelled in words ("twelve weeks") is not checked, so write rule values in digits.
 
 ## Measuring use (#642)
 
