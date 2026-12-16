@@ -1,4 +1,9 @@
 {
+  "docs/product/education/captions/video.read_usdc_bot.vtt": {
+    "captions": [
+      ["about 30 and 50 days", "match:config_sol.yaml#-\\sdte:\\s+(\\d+)\\s+deltas", "match:config_sol.yaml#dte:\\s+30\\s+deltas:\\s+\\[[\\d.]+\\]\\s+-\\sdte:\\s+(\\d+)"]
+    ]
+  },
   "docs/product/education/tips.json": {
     "max_mm_pct.raise_risk": [
       ["liquidates at 100", "example:Deribit liquidates at 100 % of the margin balance, the exchange's rule"]

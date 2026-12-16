@@ -258,3 +258,30 @@ To record the first three (`video.read_summary`, `video.margin_bar`, `video.posi
 - [00:25-00:37] Read the risk sentence. A setting can raise the income and raise the possible loss in the same step.
 - [00:37-00:50] Change one setting at a time. When the bot starts, it records the settings that changed, so you can see what you changed and when.
 - [00:50-01:00] Then watch the margin bar and the activity feed. If the result is not what you wanted, set the old value back.
+
+---
+
+## video.read_usdc_bot
+
+- **Task:** Read a bot that trades in USDC, a SOL or XRP bot, and know why its amounts and slots differ.
+- **Length:** 60 s
+- **Screen:** the overview of a SOL or XRP bot (exists: #837), with its USDC labels and its slots. The link from the page to the video waits for the E11 prototype.
+- **Terms:** `slot`, `usd`, `strangle`, `dte`, `premium`, `margin`
+- **Risk sentence:** Nothing in this video changes trading. These bots can lose money, and their history is too short to show what a normal month looks like.
+- **Source:** `OptionStrategy.md#3-what-the-bot-does-step-by-step`
+
+### Shots
+
+1. On screen: the overview of a SOL bot; the TESTNET badge and the USDC label are highlighted. Say: "This bot trades SOL options. Deribit lists them in USDC, a coin tied to the US dollar. So its amounts are in USDC, not in SOL."
+2. On screen: the premium, fees and margin figures are highlighted, each with its label. Say: "Each figure says USDC beside it. The premium, the fees, the margin and the worst case are all in USDC. Do not read them as SOL."
+3. On screen: the slot rows are highlighted, one at about 30 DTE and one at about 50. Say: "Its slots are about 30 and 50 days to expiry. A slot holds one strangle. The first slot expires sooner than the second."
+4. On screen: the history length of this bot beside the BTC bot's is highlighted. Say: "These bots are newer. Their history is shorter than the BTC bot's, so one month here says little about a normal month."
+5. On screen: two bots side by side, with their own limits highlighted. Say: "Do not compare these bots with BTC by their results. The coins, the sizes and the history differ. Read each bot against its own limits."
+
+### Captions
+
+- [00:00-00:13] This bot trades SOL options. Deribit lists them in USDC, a coin tied to the US dollar. So its amounts are in USDC, not in SOL.
+- [00:13-00:25] Each figure says USDC beside it. The premium, the fees, the margin and the worst case are all in USDC. Do not read them as SOL.
+- [00:25-00:38] Its slots are about 30 and 50 days to expiry. A slot holds one strangle. The first slot expires sooner than the second.
+- [00:38-00:49] These bots are newer. Their history is shorter than the BTC bot's, so one month here says little about a normal month.
+- [00:49-01:00] Do not compare these bots with BTC by their results. The coins, the sizes and the history differ. Read each bot against its own limits.

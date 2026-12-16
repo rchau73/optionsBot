@@ -88,6 +88,15 @@
     "tips": [],
     "title": "Read the summary card"
   },
+  "video.read_usdc_bot": {
+    "captions": "docs/product/education/captions/video.read_usdc_bot.vtt",
+    "duration_sec": 60,
+    "id": "video.read_usdc_bot",
+    "status": "storyboard",
+    "task": "Read a bot that trades in USDC and know why its amounts and slots differ.",
+    "tips": [],
+    "title": "Read a bot that trades in USDC"
+  },
   "video.rebalance": {
     "captions": "docs/product/education/captions/video.rebalance.vtt",
     "duration_sec": 75,
