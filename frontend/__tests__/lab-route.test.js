@@ -333,6 +333,29 @@ describe("stress shocks", () => {
     expect(res.status).toBe(200);
   });
 
+  // #1092: a SOL or XRP run (compare.StressReasonLinear) — the shocks are not validated for a USDC-settled book.
+  test("Scenario: the stress cannot be validated — a SOL run says why in its own fixed sentence and shows no figure", async () => {
+    const stored = { ran: false, reason: labStress.reason_linear, note: "the note with /Users/someone/x", source: "/Users/someone/data/stress/sol", base: null, proposed: null };
+    const { listed, detail, detailText } = await read(stored);
+    expect(listed.stress).toMatchObject({ ran: false, note: labStress.not_run_linear, book_at: null, shocks: [] });
+    expect(labStress.not_run_linear).not.toBe(labStress.not_run);
+    expect(detail.stress).toEqual(listed.stress);
+    expect(detail.report.stress).toEqual({ ran: false, reason: labStress.reason_linear, book_at: null, base: null, proposed: null, not_modelled: [] });
+    expect(detailText).not.toContain("/Users/someone");
+  });
+
+  test("Scenario: no cross-coin figure — a SOL report holding shock outcomes still serves none", async () => {
+    const { listed, detailText } = await read(stress({ reason: labStress.reason_linear }));
+    expect(listed.stress).toMatchObject({ ran: false, note: labStress.not_run_linear, shocks: [], book_at: null });
+    expect(listed.stress_ran).toBe(false);
+    for (const leak of ["-6.5", "41.5", "-12.25", "1.8765"]) expect(JSON.stringify(listed.stress) + detailText).not.toContain(leak);
+  });
+
+  test("Scenario: BTC and ETH runs are unchanged — no reason in their served report", async () => {
+    const { detail } = await read(stress());
+    expect(Object.keys(detail.report.stress).sort()).toEqual(["base", "book_at", "not_modelled", "proposed", "ran"]);
+  });
+
   test("Scenario: no amounts leak — no stress amount, command or path in either route's answer", async () => {
     const { listed, detailText } = await read(stress({ not_modelled: ["repair_cooldown_hours"] }));
     for (const text of [JSON.stringify(listed), detailText]) {

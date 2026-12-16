@@ -85,6 +85,7 @@ type Server struct {
 	history      PnLHistory       // nil → empty history
 	account      AccountSource    // nil → no account data
 	transfers    TransferSource   // nil → /api/balance says transfers are unknown
+	backfill     BackfillSource   // nil → /api/balance from the bot's own history only
 	closer       ManualCloser     // nil → no manual close route
 	rebal        ManualRebalancer // nil → no manual rebalance route
 	hedge        HedgeController  // nil → no futures hedge routes (#657)
@@ -130,6 +131,15 @@ type TransferSource interface {
 
 // WithTransfers lets /api/balance take transfers out of the balance's changes.
 func WithTransfers(t TransferSource) Option { return func(s *Server) { s.transfers = t } }
+
+// BackfillSource provides the daily balances backfilled from the exchange's
+// transaction log (history.Backfill, #1085).
+type BackfillSource interface {
+	Points(from, to time.Time) []history.Point
+}
+
+// WithBalanceBackfill lets /api/balance start before the bot's own history.
+func WithBalanceBackfill(b BackfillSource) Option { return func(s *Server) { s.backfill = b } }
 
 // WithAccount serves /api/account from a.
 func WithAccount(a AccountSource) Option { return func(s *Server) { s.account = a } }

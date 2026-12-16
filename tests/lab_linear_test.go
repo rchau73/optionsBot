@@ -179,7 +179,7 @@ func TestLabLinear_SOLLoadRefusesBTCDataAndReadsUSDC(t *testing.T) {
 		t.Errorf("starting balance %v, want the USDC margin balance 5000, never the SOL asset", in.Equity)
 	}
 	compare.RunStress(&in, "sh -c 'exit 1'")
-	if in.StressNote != compare.StressLinearNote("SOL") || in.BaseStress != nil {
+	if in.StressNote != compare.StressLinearNote || in.BaseStress != nil {
 		t.Errorf("stress note %q, outcomes %v", in.StressNote, in.BaseStress)
 	}
 	r := compare.Run(in)
@@ -190,7 +190,7 @@ func TestLabLinear_SOLLoadRefusesBTCDataAndReadsUSDC(t *testing.T) {
 	if err := compare.WriteMarkdown(&md, r); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"## Replay of recorded books (USDC)", "## Stress shocks (USDC)", "Not run: " + in.BacktestNote, "Not run: " + compare.StressLinearNote("SOL")} {
+	for _, want := range []string{"## Replay of recorded books (USDC)", "## Stress shocks (USDC)", "Not run: " + in.BacktestNote, "Not run: " + compare.StressLinearNote} {
 		if !strings.Contains(md.String(), want) {
 			t.Errorf("report.md lacks %q:\n%s", want, md.String())
 		}
