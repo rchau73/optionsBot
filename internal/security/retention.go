@@ -5,10 +5,21 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"optionsbot/internal/backup"
 )
+
+// ParseAuditMaxBytes reads AUDIT_MAX_BYTES as the agents' host sees it (a
+// positive whole number); anything else gives the monitor's 20 MB default.
+func ParseAuditMaxBytes(raw string) int64 {
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n <= 0 {
+		return DefaultAuditMaxBytes
+	}
+	return n
+}
 
 // DefaultAuditMaxBytes is the monitor's rotation size when AUDIT_MAX_BYTES is
 // not set (frontend/lib/auth/audit.js DEFAULT_AUDIT_MAX_BYTES): 20 MB.

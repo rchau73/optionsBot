@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -80,6 +81,55 @@ func TestSecurityRetention_TheTrailIsOff(t *testing.T) {
 	d.Retention = r
 	if md := d.Markdown(); !strings.Contains(md, "trail is off") {
 		t.Errorf("empty digest lacks the off line:\n%s", md)
+	}
+}
+
+// Scenario: the brief is complete.
+func TestSecurityRetention_TheBriefIsComplete(t *testing.T) {
+	raw, err := os.ReadFile("../docs/product/audit-retention.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	brief := string(raw)
+	for _, want := range []string{
+		"### A. Keep everything",
+		"### B. Archive, then delete archives older than N years",
+		"### C. Keep the chain, pseudonymise a deleted person",
+		"## Recommendation",
+		"Needs legal review (LGPD/GDPR retention and erasure)",
+		"No retention period is decided",
+	} {
+		if !strings.Contains(brief, want) {
+			t.Errorf("brief lacks %q", want)
+		}
+	}
+	// Options B and C each say how the chain stays verifiable: a signed checkpoint.
+	b := strings.Index(brief, "### B.")
+	c := strings.Index(brief, "### C.")
+	r := strings.Index(brief, "## Recommendation")
+	if b < 0 || c < b || r < c {
+		t.Fatal("options B, C and the recommendation are not in order")
+	}
+	for name, section := range map[string]string{"B": brief[b:c], "C": brief[c:r]} {
+		if !strings.Contains(section, "signed checkpoint") {
+			t.Errorf("option %s lacks the signed checkpoint", name)
+		}
+	}
+	if !strings.Contains(brief[strings.Index(brief, "### A."):b], "Chain:") {
+		t.Error("option A does not say how the chain stays verifiable")
+	}
+}
+
+// AUDIT_MAX_BYTES as the agents' host reads it: a positive whole number, else 20 MB.
+func TestSecurityRetention_ParseAuditMaxBytes(t *testing.T) {
+	for raw, want := range map[string]int64{
+		"": security.DefaultAuditMaxBytes, "abc": security.DefaultAuditMaxBytes,
+		"-5": security.DefaultAuditMaxBytes, "0": security.DefaultAuditMaxBytes,
+		"4194304": 4194304,
+	} {
+		if got := security.ParseAuditMaxBytes(raw); got != want {
+			t.Errorf("ParseAuditMaxBytes(%q) = %d, want %d", raw, got, want)
+		}
 	}
 }
 
