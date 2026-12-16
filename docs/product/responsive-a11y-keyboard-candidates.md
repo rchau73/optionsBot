@@ -23,7 +23,7 @@ Controls that draw a ring by class today (counted from the source: one per class
 
 | Ring colour | Controls | Files |
 |---|---|---|
-| `outline-testnet` | 91 | 61 files |
+| `outline-testnet` | 90 | 60 files |
 | none of its own (the browser's default `#005fcc`) | 13 | `components/ConsentNotice.jsx`, `components/DashboardTiles.jsx`, `components/HedgeRows.jsx`, `components/IncomePage.jsx`, `components/InvestorSummary.jsx`, `components/Monitor.jsx`, `components/Panel.jsx`, `components/PayoffCard.jsx`, `components/PhoneOverview.jsx` |
 
 The default-ring count is the classes with `focus-visible:outline` and no colour. A button with no ring class at all (the dialogs' buttons) shows the browser's own two-tone ring, which the keyboard pass calls "not computed"; a token class would change those too, in the fix story.
@@ -38,9 +38,9 @@ What each option does to the controls:
 
 | Option | How it is found | Controls whose ring changes | Controls that keep it |
 |---|---|---|---|
-| Nearest lighter blue | the default ring lightened toward white in 1 % steps, hue kept, until every surface reaches 3:1 | 104 (13 default-ring controls and all 91 `outline-testnet` controls move to this colour) | 0 |
-| Lighter blue with room | the same, until every surface reaches 4.5:1 (a thin 2 px ring is easier to see with room to spare) | 104 (13 default-ring controls and all 91 `outline-testnet` controls move to this colour) | 0 |
-| The `testnet` token | the colour the controls with `outline-testnet` already use, so one token for all | 13 (13 default-ring controls turn `testnet` blue (no `outline-testnet` control changes)) | 91 |
+| Nearest lighter blue | the default ring lightened toward white in 1 % steps, hue kept, until every surface reaches 3:1 | 103 (13 default-ring controls and all 90 `outline-testnet` controls move to this colour) | 0 |
+| Lighter blue with room | the same, until every surface reaches 4.5:1 (a thin 2 px ring is easier to see with room to spare) | 103 (13 default-ring controls and all 90 `outline-testnet` controls move to this colour) | 0 |
+| The `testnet` token | the colour the controls with `outline-testnet` already use, so one token for all | 13 (13 default-ring controls turn `testnet` blue (no `outline-testnet` control changes)) | 90 |
 
 Recommendation (the designer's call): the `testnet` token. It already passes on every surface, changes only the controls that fail today, and makes one token the whole rule. A new lighter blue is the choice if the ring should differ from the testnet accent.
 
