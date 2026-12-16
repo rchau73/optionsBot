@@ -49,6 +49,8 @@ Folder notes for `CLAUDE.md`; UI/UX documentation lives in `frontend/README.md` 
   and writes overflow, clipped text and off-screen controls under `resize` in `e2e/a11y-report.json`, report-only; ranked in `docs/product/responsive-a11y-baseline.md`.
 - **Keyboard and focus** (#963, epic E12): the same run Tabs through each page at 360 px and opens Close, Rebalance and the assistant by keyboard (`walkKeyboard`, `dialogKeyboard`; pure `summariseKeyboard`, `summariseDialogFocus`)
   and writes visible focus, focus contrast, tab order and dialog focus steps under `keyboard` in `e2e/a11y-report.json` (counts in `e2e/phone-baseline.json`, never compared), report-only.
+  `__tests__/keyboard-candidates.test.js` (#977, generator `test/keyboardCandidates.js`) writes the designer's decision sheet for them, `docs/product/responsive-a11y-keyboard-candidates.md`
+  (nearest passing focus colours, first focus per dialog, Details skip options; `UPDATE_KEYBOARD_SHEET=1 npm test -- keyboard-candidates` regenerates it, and the test fails when it is stale).
 - **Chart labels, off-menu pages and dialogs** (#990, epic E12): `small_text` in `e2e/a11y-report.json` reports SVG text at its drawn size (font size × the SVG's scale, `drawnPx`), with its chart named.
   The run also measures `notifications` and `reset` (signed out), the overview with the consent notice it waits for, and every dialog of `DIALOG_NAMES` for fit; what each needs is answered in the browser (`DIALOGS` in `e2e/dialogs.js`, shared with the headers check), nothing reaches a bot.
   Any other write to `/api` while the dialogs are open is refused and fails the run (`isApiWrite`).

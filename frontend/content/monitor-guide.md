@@ -67,6 +67,8 @@ A balance that is higher in coin tomorrow than tonight is a gain, whatever the d
 Deposits and withdrawals are taken out of these changes, and the card names them.
 The percentage counts a deposit only for the time it has been in the account, so new money does not make the growth look bigger.
 The line shows the balance since the start, with a dashed line where you started; the bars show the coins gained each month.
+On an account that traded before the bot, the days before its own history come from Deribit's transaction log, and *How is this counted?* says until when.
+Those days are the cash in the account after each day's last line, without the open positions at market.
 *Still to collect* is the premium left in the options held: you get it only if they expire worthless, so it is not a forecast.
 A SOL or XRP bot settles in USDC, so its card shows USDC.
 An old balance is dimmed under an amber line that says how old it is.

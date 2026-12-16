@@ -88,6 +88,7 @@ If a release misbehaves, promote an older tag with `scripts/promote.sh` (rollbac
 
 **Segment:** 5–10 invited cycle holders, each on their own Deribit testnet account, under a written "testnet only, no real money" agreement.
 Invitations go by hand, from the people who answered the survey and agreed to be contacted (`data/product/interviews/`).
+The interview invitation drafts, the reminder rule and the scheduling sheet are in `docs/product/discovery/recruiting.md`.
 
 **Entry gate**
 - Phase 1 exit gate met.

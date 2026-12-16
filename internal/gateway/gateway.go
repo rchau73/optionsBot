@@ -177,9 +177,18 @@ func (g *Gateway) connectOnce(rootCtx context.Context) error {
 	g.writeMu.Lock()
 	old := g.conn
 	g.conn = conn
+	// This connection replaces whatever a pending drop signal asked to replace:
+	// clearing it here, under the same lock requestReconnect checks g.conn with,
+	// means a drop already handled by this attempt never triggers one more
+	// reconnect that would close the healthy new connection (#956).
+	g.reconnectWanted.Store(false)
 	g.writeMu.Unlock()
 	if old != nil {
 		old.Close() // unblocks the old readLoop, which then exits quietly
+		// Replies to requests written on the old socket will never arrive:
+		// answer them now instead of after the request timeout (#956). Callers
+		// treat ErrConnectionLost on an order as maybe placed (cancel by label).
+		g.failAllPending(ErrConnectionLost)
 	}
 
 	go g.readLoop(rootCtx, connCtx, cancel, conn)
@@ -201,9 +210,13 @@ func (g *Gateway) connectOnce(rootCtx context.Context) error {
 // reconnect re-establishes the connection after a drop. A drop that happens
 // while a reconnect is already running is never lost: it sets
 // reconnectWanted, and the running reconnect goes round again. (Ignoring it
-// once left the bot with no connection and every call waiting.)
-func (g *Gateway) reconnect(rootCtx context.Context) {
-	g.reconnectWanted.Store(true)
+// once left the bot with no connection and every call waiting.) A drop of a
+// connection the gateway has already replaced asks for nothing (#956).
+func (g *Gateway) reconnect(rootCtx context.Context, dropped *websocket.Conn) {
+	if !g.requestReconnect(dropped) {
+		g.log.Info("drop of a replaced connection ignored")
+		return
+	}
 	for {
 		if !g.reconnecting.CompareAndSwap(false, true) {
 			return // the running reconnect will see reconnectWanted
@@ -221,6 +234,21 @@ func (g *Gateway) reconnect(rootCtx context.Context) {
 			return
 		}
 	}
+}
+
+// requestReconnect sets reconnectWanted for a drop of dropped, unless the
+// gateway has already moved to another connection (the running reconnect
+// attempt handled that drop). It checks and sets under writeMu, the lock
+// connectOnce swaps g.conn and clears the flag under, so a late signal can
+// neither be lost nor outlive the connection that answered it.
+func (g *Gateway) requestReconnect(dropped *websocket.Conn) bool {
+	g.writeMu.Lock()
+	defer g.writeMu.Unlock()
+	if g.conn != dropped {
+		return false
+	}
+	g.reconnectWanted.Store(true)
+	return true
 }
 
 // reconnectOnce connects with backoff and restores the subscriptions. A
@@ -302,7 +330,7 @@ func (g *Gateway) readLoop(rootCtx, connCtx context.Context, cancelConn context.
 			g.log.Error("websocket read error", "err", err, "drops_today", drops)
 			cancelConn() // stop writing to a dead socket
 			g.failAllPending(ErrConnectionLost)
-			go g.reconnect(rootCtx)
+			go g.reconnect(rootCtx, conn)
 			return
 		}
 

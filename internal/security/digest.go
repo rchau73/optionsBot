@@ -64,6 +64,7 @@ type Digest struct {
 	LastAdminChange *time.Time `json:"last_admin_change"` // the last line that gave or took the admin role, any week
 	Skipped         int        `json:"skipped_lines"`     // lines that are not readable audit lines
 	Access          Access     `json:"access"`            // who holds access at the end of the week and of the week before (#919)
+	Retention       Retention  `json:"retention"`         // archives, size and age of the trail kept (#1071); set by the caller
 }
 
 // Build is the digest of week w from the trail and its chain check: per
@@ -147,6 +148,7 @@ func (d Digest) Markdown() string {
 	}
 	if d.Empty {
 		b.WriteString("No data yet: the audit trail has no line.\n")
+		fmt.Fprintf(&b, "\n- %s\n", d.Retention.Line())
 		return b.String()
 	}
 	fmt.Fprintf(&b, "From the monitor's audit trail, %s (UTC), against the week before. Counts only: no name, address or secret.\n\n", d.Week)
@@ -166,6 +168,7 @@ func (d Digest) Markdown() string {
 	}
 	fmt.Fprintf(&b, "- Last change of the admin role: %s\n", last)
 	fmt.Fprintf(&b, "- %s\n", d.Access.Line())
+	fmt.Fprintf(&b, "- %s\n", d.Retention.Line())
 	if d.Skipped > 0 {
 		fmt.Fprintf(&b, "- Unreadable lines left out: %d\n", d.Skipped)
 	}
