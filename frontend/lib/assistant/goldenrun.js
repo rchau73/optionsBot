@@ -113,7 +113,8 @@ export async function runGolden({ golden, model, index, file, pauseMs = PAUSE_MS
     let out;
     for (let tries = 1; tries <= MAX_TRIES; tries++) {
       if (tries > 1) await sleep(pauseMs);
-      out = await answerQuestion({ question: q.question, ...inputs, user: TEST_RUN_USER, model, index, file, testRun: true });
+      // A follow-up case (#1073) carries the question asked before it, as the panel sends it.
+      out = await answerQuestion({ question: q.question, previousQuestion: q.previous_question ?? null, ...inputs, user: TEST_RUN_USER, model, index, file, testRun: true });
       if (out.status === 500) throw new Error(`${q.id}: ${out.body.error}`);
       if (out.status === 200) break;
     }

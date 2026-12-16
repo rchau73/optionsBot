@@ -144,6 +144,8 @@ def worst_week_cell(r, live, cur):
 def gap_cell(r, live, cur):
     g = r["gap"]
     if not g.get("known"):
+        if g.get("note"):  # the replay ran, the week has no gap (hedge only, #1061)
+            return "— (not comparable: hedge only)" if "hedge only" in g["note"] else f"— ({g['note']})"
         note = r.get("replay", {}).get("note") or "replay did not run"
         return f"— ({note})"
     eq = r.get("equity") or 0

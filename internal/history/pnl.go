@@ -4,7 +4,10 @@
 // Storage is an append-only JSON-lines file (one point per line). On start
 // the file is reloaded; a torn or corrupt line (e.g. a crash mid-write) is
 // skipped, never fatal. The last maxAge of points is kept in memory for
-// queries; the file itself is never rewritten.
+// queries. On Open the file itself is trimmed to the same retention (#1084):
+// lines older than maxAge are thinned to one per UTC day (the day's last),
+// so a long track record survives at daily resolution while the file stops
+// growing a line a minute forever.
 package history
 
 import (
@@ -90,10 +93,16 @@ func (s *Store) SetPnLUnit(unit string) {
 }
 
 // Open loads the history at path (creating the file and its directory if
-// needed) and keeps the last maxAge of points in memory.
+// needed) and keeps the last maxAge of points in memory. When the file holds
+// more than one line on a UTC day older than maxAge, it is first rewritten
+// with only the retained lines and the last line of each older day
+// (TrimFile); a failed trim is logged and the file is loaded as it is.
 func Open(path string, maxAge time.Duration, now time.Time) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("pnl history dir: %w", err)
+	}
+	if _, err := TrimFile(path, maxAge, now); err != nil {
+		slog.Error("pnl history trim failed; loading the file as it is", "path", path, "err", err)
 	}
 	s := &Store{maxAge: maxAge}
 	if err := s.load(path, now); err != nil {

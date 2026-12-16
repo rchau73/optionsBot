@@ -64,7 +64,50 @@ export function validQuestion(body) {
   return { question: q };
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/**
+ * The previous question of a request body (#1073), null when there is none
+ * (absent, null or blank), or an error naming what is wrong: not a string, or
+ * longer than MAX_QUESTION.
+ */
+export function validPreviousQuestion(body) {
+  const v = body?.previous_question;
+  if (v === undefined || v === null) return { previous: null };
+  if (typeof v !== "string") return { error: "previous_question must be a string" };
+  const p = v.trim();
+  if (p.length > MAX_QUESTION) return { error: `previous_question longer than ${MAX_QUESTION} characters` };
+  return { previous: p || null };
+}
+
+// A follow-up (#1073): a question of at most FOLLOW_UP_WORDS words that the
+// help does not answer on its own, or that opens with one of these cues.
+export const FOLLOW_UP_WORDS = 8;
+const FOLLOW_UP_CUE = /^(and|why|what\s+about|how\s+about|same\s+for)\b/i;
+// The cues that mean nothing without an earlier question ("why" opens many full questions).
+const CONTINUATION_CUE = /^(and|what\s+about|how\s+about|same\s+for)\b/i;
+
+/**
+ * The text a question's retrieval runs on (#1073): the help search, the
+ * journal selection and the live-data triggers (asksAboutResults and the
+ * others). A follow-up — at most FOLLOW_UP_WORDS words, and either no help
+ * match of its own or opening with "and", "why", "what about", "how about" or
+ * "same for" — gets the previous question's words before its own; any other
+ * question, or one with no previous question, runs on its own words. `orphan`
+ * marks a short question opening with a continuation cue ("and for ETH?")
+ * when there is no previous question: it cannot be answered (I don't know,
+ * no model call). The model never sees the joined text: it gets the question.
+ * → { text, followUp, orphan }.
+ */
+export function retrievalQuestion(question, previous, index) {
+  const q = String(question ?? "").trim();
+  const words = q.split(/\s+/).filter(Boolean).length;
+  const own = { text: q, followUp: false, orphan: false };
+  if (words > FOLLOW_UP_WORDS) return own;
+  if (!previous) return { ...own, orphan: CONTINUATION_CUE.test(q) };
+  if (!FOLLOW_UP_CUE.test(q) && !noAnswer(index.search(q, HELP_PASSAGES))) return own;
+  return { text: `${previous} ${q}`, followUp: true, orphan: false };
+}
+
+const MONTHS = ["Jan","Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pad = (n) => String(n).padStart(2, "0");
 
 /** "20 Oct 08:00" (UTC) for an ISO time; the text as given when it is not one. */
@@ -993,7 +1036,11 @@ function applyRequestCheck(entry, verdict, passages) {
  * rejected answer (#534; retryFeedback says which are retried); file: the
  * review log, where a retried answer's first try is `first_answer`; testRun:
  * the golden-set run's questions (#536), marked `test_run` so no review counts
- * them. A question that reads as a report (looksLikeReport, or the
+ * them. previousQuestion: the person's preceding question in this tab
+ * (#1073): a follow-up's retrieval (the help search, the journal selection
+ * and the triggers above) runs on its words plus the question's
+ * (retrievalQuestion); the model still gets only the question and the
+ * numbered sources, and the log keeps it as `previous_question`. A question that reads as a report (looksLikeReport, or the
  * model's report flag on its answer) runs the request check instead of the
  * plain answer. → { status, body } for the route: 200 with { id, answer,
  * citations, outcome, checklist?, draft?, ai_generated, notice }, 502 when
@@ -1001,6 +1048,7 @@ function applyRequestCheck(entry, verdict, passages) {
  */
 export async function answerQuestion({
   question,
+  previousQuestion = null,
   bot = null,
   journal = [],
   live = [],
@@ -1019,20 +1067,22 @@ export async function answerQuestion({
   testRun = false,
   nowMs = Date.now(),
 }) {
-  const hits = index.search(question, HELP_PASSAGES);
-  const facts = selectJournal(question, journal);
+  // A follow-up's retrieval borrows the previous question's words (#1073); the model gets the question alone.
+  const { text: about, orphan } = retrievalQuestion(question, previousQuestion, index);
+  const hits = index.search(about, HELP_PASSAGES);
+  const facts = selectJournal(about, journal);
   // The performance figures go only with a question about results (#648).
-  const results = asksAboutResults(question) ? perf : [];
+  const results = asksAboutResults(about) ? perf : [];
   // The book now goes only with a question about an idle book or unused margin (#719).
-  const present = asksAboutIdle(question) ? book : [];
+  const present = asksAboutIdle(about) ? book : [];
   // The lab's comparisons go only with a question about one (#742); the caller gives them to managers only.
-  const comparisons = asksAboutLab(question) ? lab : [];
+  const comparisons = asksAboutLab(about) ? lab : [];
   // The hedge now goes only with a question about the hedge or the perpetual (#877).
-  const hedgeNow = asksAboutHedge(question) ? hedge : [];
+  const hedgeNow = asksAboutHedge(about) ? hedge : [];
   // The modelled one-day moves go only with a question about what could be lost now (#983).
-  const worst = asksAboutWorstCase(question) ? worstCase : [];
+  const worst = asksAboutWorstCase(about) ? worstCase : [];
   // The person's own role and what it may do go only with a question about access (#911).
-  const mine = asksAboutAccess(question) ? access : [];
+  const mine = asksAboutAccess(about) ? access : [];
   let passages = [...hits.map((h) => h.passage), ...mine, ...live, ...present, ...hedgeNow, ...worst, ...results, ...comparisons, ...facts];
   const canCheck = typeof model.checkRequest === "function";
   let report = canCheck && looksLikeReport(question);
@@ -1053,6 +1103,8 @@ export async function answerQuestion({
     answer: null,
     flag: false,
   };
+  // What the search used besides the question (#1073), for the reviewer.
+  if (previousQuestion) entry.previous_question = previousQuestion;
   if (testRun) entry.test_run = true;
 
   let reply = null;
@@ -1061,7 +1113,9 @@ export async function answerQuestion({
   // best hits go to the model anyway, so an advice or forecast question gets
   // the refusal, not "I don't know"; the guard checks the answer as any other.
   const closeEnough = !noAnswer(hits) || (hits.length > 0 && !isEnglish(question));
-  if (!closeEnough && facts.length === 0 && live.length === 0 && present.length === 0 && hedgeNow.length === 0 && worst.length === 0 && results.length === 0 && comparisons.length === 0 && mine.length === 0) {
+  // An orphan follow-up ("and for ETH?" as a tab's first question, #1073) has nothing it continues.
+  const nothing = !closeEnough && facts.length === 0 && live.length === 0 && present.length === 0 && hedgeNow.length === 0 && worst.length === 0 && results.length === 0 && comparisons.length === 0 && mine.length === 0;
+  if (orphan || nothing) {
     // Nothing to answer from: no model call. A report gets the checklist
     // (nothing to check it against), any other question the contract's reply.
     entry.model = null;

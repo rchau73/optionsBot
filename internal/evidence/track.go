@@ -2,6 +2,7 @@ package evidence
 
 import (
 	"sort"
+	"strings"
 	"time"
 
 	"optionsbot/internal/history"
@@ -65,6 +66,10 @@ type WeekRow struct {
 	// none | not rebuilt, or NotMeasured for a report produced before it.
 	FuturesHedge string   `json:"futures_hedge,omitempty"`
 	HedgeNetPct  *float64 `json:"hedge_net_pct,omitempty"` // the hedge's share of NetPct, when counted
+	// HedgeOnly is the week's hedge-only status as its report wrote it
+	// (HedgeOnlyWeek.Text, #1061): whole week | part (N h) | no | not recorded;
+	// "" = a report before it (not measured) or no report.
+	HedgeOnly string `json:"hedge_only,omitempty"`
 }
 
 // Counts are facts over the reported weeks: no forecast.
@@ -86,6 +91,9 @@ type Counts struct {
 	// those whose hedge could not be rebuilt: their figures are options only.
 	HedgeBefore     []string `json:"weeks_hedge_before,omitempty"`
 	HedgeNotRebuilt []string `json:"weeks_hedge_not_rebuilt,omitempty"`
+	// Weeks with hedge-only time (#1061): no strangles for that time, so no
+	// engine week (the scoreboard does not count them).
+	HedgeOnlyWeeks []string `json:"weeks_hedge_only,omitempty"`
 }
 
 // TrackRecord is the whole life of one bot's P&L history.
@@ -323,6 +331,9 @@ func rowFor(monday time.Time, reports map[string]Report) WeekRow {
 	if r.Missing.HistoryDays != nil {
 		row.MissingDays = r.Missing.HistoryDays
 	}
+	if r.HedgeOnly.Status != "" {
+		row.HedgeOnly = r.HedgeOnly.Text()
+	}
 	row.FuturesHedge = r.Futures.Status
 	if r.Futures.Label == "" {
 		row.FuturesHedge = NotMeasured // produced before #1045: options only
@@ -352,6 +363,9 @@ func countWeeks(rows []WeekRow, byCoin bool) Counts {
 			c.HedgeBefore = append(c.HedgeBefore, r.Week)
 		case FuturesNotRebuilt:
 			c.HedgeNotRebuilt = append(c.HedgeNotRebuilt, r.Week)
+		}
+		if r.HedgeOnly == HedgeOnlyWhole || strings.HasPrefix(r.HedgeOnly, HedgeOnlyPart+" ") {
+			c.HedgeOnlyWeeks = append(c.HedgeOnlyWeeks, r.Week)
 		}
 		if r.ExcessPP != nil {
 			c.HoldKnown++
