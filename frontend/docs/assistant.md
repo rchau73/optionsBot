@@ -134,6 +134,18 @@ It answers from the published help, the bot's live page data and the user's own 
   Any other question reads nothing more and sends no worst-case passage.
   The answer guard is unchanged: "will that loss happen?" and "what should I do?" are still refused.
 
+  **Balance now** (#1097, `balancePassage` in `lib/assistant/balanceNow.js`, `botBalance` in `lib/assistant/server.js`): with `bot`, a question about the account balance (`asksAboutBalance`: "balance", "growing", "grown", "growth", "deposit", "withdrawal", "since I started", "account … worth"; not "margin balance") also gets one passage, `live:<bot>/balance`.
+  It reads the bot's `GET /api/balance` (the Overview balance card's route, #1082) once, kept `LIVE_CACHE_MS` (10 s) per bot, and quotes it, recomputing nothing:
+  - the balance now in the route's unit (USDC for a SOL or XRP bot, never the coin), and when it is the history's last line, from when;
+  - that it is the whole account (cash, open options and any perpetual at market), so with a perpetual open it includes it, and that the options-only results are on the Income page;
+  - the change today, over the last 7 days, this month and since the first balance, in the unit and in %, each with the count and the sum of the deposits and withdrawals taken out of it, "only since" when the history starts later, no % when the route gives none;
+  - that these are past changes, not a forecast and not advice; the transfers with their dates (newest five), "not income"; or, when `transfers_known` is false, that deposits and withdrawals are not known so the growth may include them;
+  - the months net of transfers (the newest six).
+  The amounts are the ones the card already shows the signed-in person.
+  No balance yet says "unknown" with the route's reason; a route that does not answer says "unknown" (WARN log, not cached); neither gives a figure.
+  The source chip links the Overview (`citationHref`, `/?bot=<bot>`); any other question reads nothing more and sends no balance passage.
+  The answer guard is unchanged: "will my balance keep growing?" gets the forecast refusal (golden `fct-balance-keep-growing`); golden `balance` cases cover growing, since the start, this month, a deposit, transfers not known, no balance, a USDC bot and a perpetual.
+
   **The lab's comparisons** (#742, `labPassages`, `labRuns` in `lib/assistant/server.js`): a question about a comparison run (`asksAboutLab`: "comparison", "the lab", "proposed", "my last run", "apply this change", "does the change help"…), with or without `bot`, also gets the lab's latest comparisons — for a manager or an admin only, the roles of `/api/lab/runs`.
   For anyone else `labRuns` reads nothing and sends nothing, so no run figure reaches the answer or the review log; the help answers that the lab is for managers.
   The run list and the requests not run yet are read from `COMPARE_DIR` as `/api/lab/runs` reads them (`listRuns`, `pendingRequests`), kept `LAB_CACHE_MS` (10 s); a failed read sends nothing (WARN log, not cached).
