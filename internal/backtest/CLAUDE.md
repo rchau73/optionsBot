@@ -12,6 +12,7 @@ go run ./cmd/stress -replay data/btc/data/market -from 2026-10-12 -dir data/stre
   As live, a DTE roll only closes (the slot re-enters); other exits are repaired on the same strangle and expiry, except a close-only exit under 25 DTE (#753: not repaired, its expiry held for the slot).
 - **`cmd/stress`** — research tool, not the bot: replays the live book (snapshot from `scripts/stress_inputs.sh`) through scripted shocks with the bot's pure rules and modelled prices/fills/fees.
   Keep its defaults equal to today's bot when a rule changes, and re-run it to compare rule changes on the same paths.
+  Its scripted shocks price an inverse (coin-settled) book only; a SOL/XRP lab run skips them (`compare.StressLinearNote`, #1092) until a linear shock model is validated against a replay of recorded SOL/XRP books.
   Its trend is the bot's own (`strategy.SMALevelsOf`, which `GammaMonitor.SMALevels`/`detectTrend` call — swings included).
   `-replay <data/market dir>` (`internal/replay`, reader `recorder.ReadDir`) runs the bot's pure rules and its `GammaMonitor` (`PushPriceAt`) hour by hour on the recorded mainnet books:
   - GEX rebuilt with `gex.Build`, fills at the recorded bid/ask/mid by the bot's price floors, margin modelled;

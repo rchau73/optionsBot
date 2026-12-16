@@ -140,15 +140,17 @@ function settingTitle(key) {
  * the current and the proposed settings' return, lowest equity and highest maintenance margin in percent, the
  * captured book's time, and the changed settings the stress cannot see. Percentages only: never the outcome's
  * amounts, command or error, nor the report's source or note (they hold amounts or file paths); a stress that
- * did not run says so in one fixed sentence and shows no figure.
+ * did not run says so in one fixed sentence and shows no figure. A SOL or XRP run (#1092: `reason`
+ * linear_not_validated) never shows a figure, even one in the file, and says why in its own fixed sentence.
  */
 export function stressOf(stress) {
-  const ran = stress?.ran === true;
+  const linear = stress?.reason === labStress.reason_linear;
+  const ran = stress?.ran === true && !linear;
   const keys = Array.isArray(stress?.not_modelled) ? stress.not_modelled.filter((k) => typeof k === "string") : [];
   return {
     label: LAB_LABEL,
     ran,
-    note: ran ? null : labStress.not_run,
+    note: ran ? null : linear ? labStress.not_run_linear : labStress.not_run,
     book_at: ran && typeof stress.book_at === "string" ? stress.book_at : null,
     shocks: ran
       ? labStress.shocks.map(({ shock, title }) => ({ shock, title, base: shockFigures(stress.base, shock), proposed: shockFigures(stress.proposed, shock) }))
@@ -163,6 +165,10 @@ function servedReport(report) {
   const keep = (outcomes) =>
     Array.isArray(outcomes) ? outcomes.map((o) => ({ shock: o?.shock ?? null, ...shockFigures([o], o?.shock), failed: Boolean(o?.error) })) : outcomes;
   const s = report.stress;
+  if (s.reason === labStress.reason_linear) {
+    // A USDC-settled run (#1092): the fixed code only, never an outcome.
+    return { ...report, stress: { ran: false, reason: labStress.reason_linear, book_at: null, base: null, proposed: null, not_modelled: s.not_modelled ?? [] } };
+  }
   return { ...report, stress: { ran: s.ran === true, book_at: s.book_at ?? null, base: keep(s.base), proposed: keep(s.proposed), not_modelled: s.not_modelled ?? [] } };
 }
 
@@ -197,6 +203,7 @@ const dayCount = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
 /** The headline of one parsed report: what changed and the numbers that decide it. */
 export function headline(report) {
   const f = fragilityOf(report);
+  const stress = stressOf(report.stress);
   return {
     changed: (report.diffs ?? []).map((d) => ({ key: d.key, base: d.base, proposed: d.proposed })),
     // How many of the window's days the replay had recorded books for (#926): counts, never an amount.
@@ -204,9 +211,9 @@ export function headline(report) {
     window_days: dayCount(report.window_days),
     backtest: source(report.backtest, backtestFigures, report.backtest?.equity_usd),
     replay: source(report.replay, replayFigures, report.replay?.equity),
-    stress: stressOf(report.stress),
+    stress,
     // Kept for older readers (#998): the same as stress.ran.
-    stress_ran: report.stress?.ran === true,
+    stress_ran: stress.ran,
     windows: windowWins(report.windows),
     history: historyOf(report.history),
     history_status: report.history ? null : historyStatusOf(report.history_status),
