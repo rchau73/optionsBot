@@ -5,7 +5,7 @@
 import { riskRows } from "./account";
 import { unitOf } from "./details";
 import { MISSING, formatCoin, formatDateTime, formatPct, isNumber } from "./format";
-import { hedgeShown } from "./futuresHedge";
+import { hedgeOpenResult, hedgeShown } from "./futuresHedge";
 import { clockHM, coinOf, plainFreeze, stateWords, worstCaseLine } from "./overview";
 import { formatSignedPct, formatSignedUSD, toneOf } from "./summary";
 
@@ -48,15 +48,38 @@ export function earnedLines(bots) {
 const holdsNothing = (bot) => bot.summary.holding?.legs === 0;
 const nothingOpenLine = (bot) => ({ ...line(bot, 0, 0), text: "nothing open", tone: "muted", none: true });
 
-/** Open now: unrealised, net of opening fees. */
-export function openLines(bots) {
+/**
+ * Open now: the options' unrealised result, net of opening fees. While a
+ * perpetual is open (#1046) the line also carries `hedge` (its unrealised
+ * result) and `total` ({ text, tone, value }), and `usd` is the total's; a
+ * hedge that cannot be read or is old says unknown (`partial`: the footer
+ * names it), never 0. now (ms) dates the hedge reading.
+ */
+export function openLines(bots, now) {
   return bots.map((b) => {
     const why = summaryUnknown(b);
     if (why) return unknownLine(b, why);
-    if (holdsNothing(b)) return nothingOpenLine(b);
-    const v = b.summary.income?.unrealised_coin;
+    const unit = unitOf(b);
+    const hr = hedgeOpenResult(b.hedge, b.hedgeError, unit, now);
+    const nothing = holdsNothing(b);
+    // "nothing open" only when no perpetual is open either (#1046 review): an unread one says unknown.
+    if (nothing && !hr) return nothingOpenLine(b);
+    const v = nothing ? 0 : b.summary.income?.unrealised_coin;
     if (!isNumber(v)) return unknownLine(b, "unknown: no mark yet");
-    return line(b, v, b.summary.income.unrealised_usd, { note: "not realised" });
+    const usd = nothing ? 0 : b.summary.income.unrealised_usd;
+    const options = line(b, v, usd, { note: "not realised" });
+    if (nothing) Object.assign(options, { text: "no options open", tone: "muted" });
+    if (!hr) return options;
+    if (hr.unknown) {
+      return { ...options, partial: true, hedge: { text: hr.unknown.replace(/^hedge /, ""), tone: "muted", unknown: true }, total: { text: "unknown", tone: "muted", value: null } };
+    }
+    const total = v + hr.value;
+    return {
+      ...options,
+      usd: isNumber(usd) && isNumber(hr.usd) ? usd + hr.usd : null,
+      hedge: { text: fmtCoin(hr.value, unit), tone: toneOf(hr.value), value: hr.value },
+      total: { text: fmtCoin(total, unit), tone: toneOf(total), value: total },
+    };
   });
 }
 
@@ -129,7 +152,8 @@ export function marginLines(bots) {
  */
 export function usdFooter(lines) {
   const known = lines.filter((l) => !l.unknown && isNumber(l.usd));
-  const missing = lines.filter((l) => l.unknown).map((l) => l.coin);
+  // A line whose hedge is unknown counts its options only, and says so (#1046).
+  const missing = [...lines.filter((l) => l.unknown).map((l) => l.coin), ...lines.filter((l) => !l.unknown && l.partial).map((l) => `${l.coin} hedge`)];
   if (lines.length && lines.every((l) => l.none)) return "nothing open";
   if (!known.length) return "≈ USD unknown";
   const sum = known.reduce((a, l) => a + l.usd, 0);
