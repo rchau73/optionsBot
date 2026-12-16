@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # usability_round.sh — one command for an E3 usability round's setup (#727):
-# docs/usability/e3-investor-monitor-test.md section 3.
+# docs/usability/e3-investor-monitor-test.md section 3, and for an E11
+# comprehension round (#1048, docs/product/education/comprehension-run-sheet.md).
 #
 #   scripts/usability_round.sh [default|mixed|drawdown|hedged|frozen]
+#   scripts/usability_round.sh comprehension    # also writes the printable tip sheet
 #
 # Starts the demo bot API and the monitor on a throw-away user database, and
 # prints the URLs, the scenario and the moderator's password. Between
@@ -23,16 +25,19 @@ monitor_port="${USABILITY_MONITOR_PORT:-3000}"
 demo_url="http://127.0.0.1:${demo_port}"
 monitor_url="http://localhost:${monitor_port}"
 
+scenarios="default, mixed, drawdown, hedged, frozen or comprehension"
+tip_sheet="data/product/comprehension/tip-sheet.md"
+
 valid_scenario() {
   case "$1" in
-    default|mixed|drawdown|hedged|frozen) return 0 ;;
+    default|mixed|drawdown|hedged|frozen|comprehension) return 0 ;;
     *) return 1 ;;
   esac
 }
 
 scenario="${1:-default}"
 if ! valid_scenario "$scenario"; then
-  echo "usability_round: unknown scenario '$scenario': want default, mixed, drawdown, hedged or frozen" >&2
+  echo "usability_round: unknown scenario '$scenario': want $scenarios" >&2
   exit 2
 fi
 
@@ -80,7 +85,17 @@ wait_ready() {
   return 1
 }
 
+# A comprehension round's participant reads the tips on paper (no tip screen yet).
+write_tip_sheet() {
+  [[ "$1" == "comprehension" ]] || return 0
+  if ! python3 scripts/product/comprehension_tipsheet.py --out "$tip_sheet"; then
+    echo "usability_round: the tip sheet could not be written" >&2
+    exit 1
+  fi
+}
+
 start_demo() {
+  write_tip_sheet "$1"
   if [[ "$1" == "default" ]]; then
     "$work/monitor-demo" -addr "127.0.0.1:${demo_port}" </dev/null &
   else
@@ -101,9 +116,16 @@ Demo API:  $demo_url
 Monitor:   $monitor_url
 Sign in:   $monitor_url/login   (user moderator, password $ADMIN_PASSWORD)
 
-Between participants: Enter restarts the demo on this scenario, or type default, mixed, drawdown, hedged or frozen.
+Between participants: Enter restarts the demo on this scenario, or type $scenarios.
 Ctrl-C ends the round and deletes its user database.
 EOF
+  if [[ "$scenario" == "comprehension" ]]; then
+    cat <<EOF
+
+Tip sheet: $tip_sheet (print it for the participant)
+Run sheet: docs/product/education/comprehension-run-sheet.md
+EOF
+  fi
 }
 
 echo "usability_round: building the demo and installing the monitor"
@@ -132,7 +154,7 @@ print_round
 while IFS= read -r next; do
   next="${next:-$scenario}"
   if ! valid_scenario "$next"; then
-    echo "usability_round: unknown scenario '$next': want default, mixed, drawdown, hedged or frozen" >&2
+    echo "usability_round: unknown scenario '$next': want $scenarios" >&2
     continue
   fi
   scenario="$next"

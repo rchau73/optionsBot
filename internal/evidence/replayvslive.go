@@ -129,12 +129,14 @@ func buildReplayVsLive(in Inputs, r Report, days []replay.Day) ReplayVsLive {
 }
 
 // notComparable says why the week cannot be compared ("" when it can): the
-// replay did not run, the coverage was not measured, or the market books
+// bot ran hedge only (#1061), the replay did not run, the coverage was not measured, or the market books
 // left the week short (under ReplayFullCoveragePct of the hours, or a gap
 // over LongGapHours).
 func notComparable(r Report) string {
 	c := r.Coverage
 	switch {
+	case r.HedgeOnly.Any(): // first: the replay sold strangles the live bot never held (#1061)
+		return fmt.Sprintf(HedgeOnlyNotComparable, r.HedgeOnly.Text())
 	case !r.Replay.Ran:
 		return "the replay did not run: " + r.Replay.Note
 	case !c.Known:
