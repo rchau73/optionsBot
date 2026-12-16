@@ -23,6 +23,9 @@ bash scripts/product/assistant_run.sh --env mvp [--accept]   # live golden-set r
       built from the session's role and the role matrix (`lib/auth/routeRoles.js`), what the role may do or which roles may and that an admin gives another role, a manager's own linked account ids (`myAccess`) — nobody else's data, no username or email +
       (#983) for a what-could-I-lose question only (`asksAboutWorstCase`) the bot's `/api/summary` `worst_case` as `live:<bot>/worst-case` (`worstCasePassage`, cached 10 s, golden `worst_case` cases):
       each modelled one-day move with its signed result in % of equity, the DVOL, "a model, not a limit or a forecast", the options alone beside a perpetual — percentages only, "no open position" or the bot's reason instead of a figure +
+      (#1097) for a balance question only (`asksAboutBalance`) the bot's `/api/balance` as `live:<bot>/balance` (`balancePassage`, `lib/assistant/balanceNow.js`, cached 10 s, golden `balance` cases):
+      the balance in the route's unit (USDC for SOL/XRP), the changes today, 7 days, this month and since the start in the unit and %, net of transfers (count, dates, "not income"),
+      "not known, may include them" when `transfers_known` is false, the months, the whole account incl. a perpetual — past, not a forecast; "unknown: <reason>" with no figure +
       (#877) for a hedge question only (`asksAboutHedge`) the bot's `GET /api/hedge` as `live:<bot>/hedge` (`hedgePassage`, `lib/assistant/hedgeNow.js`, golden `hedge` cases);
       #1051: with the breakout method on it says that method's facts (signal, side held, the price levels that flip, open or close it, the GEX shed still acting, its risks), never the delta band — `frontend/docs/assistant.md` "Hedge now, breakout method"
     - — a mixed question gets its facts answered and only the advice declined with `Refusal`, `ANTHROPIC_API_KEY` in the monitor's `.env` or 503,

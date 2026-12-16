@@ -109,6 +109,9 @@ export function citationHref(citation, bot = null) {
   // The worst case now (#983) links the bot's Worst case page.
   const worst = /^live:([a-z0-9_-]+)\/worst-case$/i.exec(id);
   if (worst) return { href: `/worst-case${q(worst[1])}`, external: false };
+  // The balance now (#1097) links the Overview, where the balance card is.
+  const balance = /^live:([a-z0-9_-]+)\/balance$/i.exec(id);
+  if (balance) return { href: `/${q(balance[1])}`, external: false };
   if (source.startsWith(TIP_PREFIX)) return { href: `${DOCS_BASE}/${TIPS_FILE}`, external: true };
   if (source.startsWith("explain:")) return { href: `/activity${q(bot)}`, external: false };
   if (/^[\w./-]+\.md(#.*)?$/.test(source)) return { href: docHref(source), external: true };

@@ -19,6 +19,7 @@ import {
   LIVE_CACHE_MS,
   PERF_CACHE_MS,
   accessPassages,
+  balancePassage,
   bookPassage,
   explainPassages,
   hedgePassage,
@@ -37,7 +38,7 @@ const JOURNAL_TIMEOUT_MS = 5000;
 const LIVE_TIMEOUT_MS = 3000;
 
 function shared() {
-  globalThis[KEY] ??= { index: null, limiter: new QuestionLimiter(), model: undefined, journals: new Map(), lives: new Map(), perfs: new Map(), hedges: new Map(), summaries: new Map(), lab: null };
+  globalThis[KEY] ??= { index: null, limiter: new QuestionLimiter(), model: undefined, journals: new Map(), lives: new Map(), perfs: new Map(), hedges: new Map(), summaries: new Map(), balances: new Map(), lab: null };
   return globalThis[KEY];
 }
 
@@ -57,7 +58,7 @@ export function assistantModel() {
   return s.model === undefined ? anthropicClient() : s.model;
 }
 
-/** Tests: a fake model (undefined = back to the real client), a fresh limiter and no cached journal, live, performance, hedge, summary or lab data. */
+/** Tests: a fake model (undefined = back to the real client), a fresh limiter and no cached journal, live, performance, hedge, summary, balance or lab data. */
 export function setAssistantModel(model) {
   const s = shared();
   s.model = model;
@@ -67,6 +68,7 @@ export function setAssistantModel(model) {
   s.perfs = new Map();
   s.hedges = new Map();
   s.summaries = new Map();
+  s.balances = new Map();
   s.lab = null;
 }
 
@@ -186,6 +188,33 @@ export async function botWorstCase(bot, nowMs = Date.now()) {
     }
   }
   return [worstCasePassage(bot, { summary, nowMs })];
+}
+
+/**
+ * A configured bot's account balance now (#1097) as one passage
+ * (balancePassage), from its GET /api/balance — the Overview balance card's
+ * route — read once and kept LIVE_CACHE_MS per bot. A bot that does not
+ * answer gets the passage that says the balance is unknown and why, with a
+ * WARN (not cached: the next question tries again). null for a bot that is
+ * not configured.
+ */
+export async function botBalance(bot, nowMs = Date.now()) {
+  const target = configuredBots().find((b) => b.name === bot);
+  if (!target) return null;
+  const s = shared();
+  s.balances ??= new Map(); // a cache made before #1097 by a dev-mode reload
+  const cached = s.balances.get(bot);
+  let balance = cached && nowMs - cached.at < LIVE_CACHE_MS ? cached.balance : null;
+  if (!balance) {
+    try {
+      balance = await readBot(target, "/api/balance");
+      s.balances.set(bot, { at: nowMs, balance });
+    } catch (err) {
+      authLog("WARN", "assistant: bot balance unavailable", { component: "assistant", bot, error: err.message });
+      return [balancePassage(bot, { error: "the bot's balance route did not answer", nowMs })];
+    }
+  }
+  return [balancePassage(bot, { balance, nowMs })];
 }
 
 /**

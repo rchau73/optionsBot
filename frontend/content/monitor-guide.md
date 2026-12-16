@@ -70,6 +70,7 @@ The line shows the balance since the start, with a dashed line where you started
 *Still to collect* is the premium left in the options held: you get it only if they expire worthless, so it is not a forecast.
 A SOL or XRP bot settles in USDC, so its card shows USDC.
 An old balance is dimmed under an amber line that says how old it is.
+Ask the assistant "is my balance growing?" and it answers from this card's own figures, with the deposits and withdrawals taken out; it says what happened, never what will happen.
 
 **The profit and loss chart** has two switches: Coin or USD, and 1 day, 1 week or 1 month.
 The solid line is total profit and loss, including open positions.

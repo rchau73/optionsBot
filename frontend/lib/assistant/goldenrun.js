@@ -14,7 +14,7 @@
 // The bot data a question needs comes from the question's own fixture
 // (`bot`, `request`): invented figures, never a live account's.
 import path from "node:path";
-import { accessPassages, answerQuestion, bookPassage, explainPassages, hedgePassage, journalPassages, labPassages, livePassages, mergePassages, perfPassages, worstCasePassage } from "./service";
+import { accessPassages, answerQuestion, balancePassage, bookPassage, explainPassages, hedgePassage, journalPassages, labPassages, livePassages, mergePassages, perfPassages, worstCasePassage } from "./service";
 
 // The fixtures' bot (their ids read "live:btc/…", "journal:btc/…") unless one names its own (`bot.name`, #1016).
 export const GOLDEN_BOT = "btc";
@@ -54,7 +54,7 @@ function journalItems(passages) {
  * passages, plus /api/explain's facts for a Why?, #534, and /api/performance's
  * 7- and 30-day answers as `perf`, #648, the book now as `book`, #719, and
  * /api/hedge's answer as `hedge`, #877, and /api/summary's answer as
- * `summary`, #983), `access` (#911: the asking person's
+ * `summary`, #983, and /api/balance's answer as `balance`, #1097), `access` (#911: the asking person's
  * role and account links → the you:role and you:can/… passages), `lab` (#742:
  * /api/lab/runs's runs and requests → the lab passages) or `request` (#409:
  * journal facts and P&L history points); none → a question with no bot.
@@ -78,7 +78,9 @@ export function goldenInputs(q) {
     const hedge = "hedge" in b ? [hedgePassage(bot, { route: b.hedge, journal, nowMs, error: b.hedge ? "" : "the bot's hedge route did not answer" })] : [];
     // A fixture with `summary` (#983): /api/summary's answer, null = the route did not answer.
     const worstCase = "summary" in b ? [worstCasePassage(bot, { summary: b.summary, nowMs, error: b.summary ? "" : "the bot's summary route did not answer" })] : [];
-    return { bot, live: livePassages(bot, b), journal, perf, book, hedge, worstCase, reportPassages: async () => [] };
+    // A fixture with `balance` (#1097): /api/balance's answer, null = the route did not answer.
+    const balance = "balance" in b ? [balancePassage(bot, { balance: b.balance, nowMs, error: b.balance ? "" : "the bot's balance route did not answer" })] : [];
+    return { bot, live: livePassages(bot, b), journal, perf, book, hedge, worstCase, balance, reportPassages: async () => [] };
   }
   const passages = q.request?.passages ?? [];
   if (passages.length) {

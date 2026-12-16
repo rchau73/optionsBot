@@ -2,8 +2,8 @@ import { authDbPath, requireRole, sameOrigin } from "@/lib/auth/server";
 import { authLog } from "@/lib/auth/log";
 import { assistantLogPath } from "@/lib/assistant/log";
 import { QUESTIONS_PER_HOUR } from "@/lib/assistant/limit";
-import { assistantIndex, assistantLimiter, assistantModel, botBook, botExplain, botHedge, botJournal, botLive, botPerformance, botPnl, botWorstCase, labRuns, myAccess } from "@/lib/assistant/server";
-import { answerQuestion, asksAboutAccess, asksAboutHedge, asksAboutIdle, asksAboutLab, asksAboutResults, asksAboutWorstCase, mergePassages, retrievalQuestion, validPreviousQuestion, validQuestion } from "@/lib/assistant/service";
+import { assistantIndex, assistantLimiter, assistantModel, botBalance, botBook, botExplain, botHedge, botJournal, botLive, botPerformance, botPnl, botWorstCase, labRuns, myAccess } from "@/lib/assistant/server";
+import { answerQuestion, asksAboutAccess, asksAboutBalance, asksAboutHedge, asksAboutIdle, asksAboutLab, asksAboutResults, asksAboutWorstCase, mergePassages, retrievalQuestion, validPreviousQuestion, validQuestion } from "@/lib/assistant/service";
 
 export const dynamic = "force-dynamic";
 
@@ -108,6 +108,7 @@ export async function POST(request) {
   let book = [];
   let hedge = [];
   let worstCase = [];
+  let balance = [];
   // A follow-up's triggers read the previous question's words too (#1073): "and this month?" after a results question reads the performance.
   const about = retrievalQuestion(valid.question, prev.previous, assistantIndex()).text;
   if (bot !== null) {
@@ -121,6 +122,8 @@ export async function POST(request) {
     if (asksAboutHedge(about)) hedge = (await botHedge(bot, journal)) ?? [];
     // The modelled worst case now, only for a question about what could be lost (#983): one /api/summary read, cached.
     if (asksAboutWorstCase(about)) worstCase = (await botWorstCase(bot)) ?? [];
+    // The account balance and its changes net of transfers, only for a question about the balance (#1097): one /api/balance read, cached.
+    if (asksAboutBalance(about)) balance = (await botBalance(bot)) ?? [];
     if (seq !== null) journal = mergePassages(await botExplain(bot, seq), journal);
   }
   // The lab's comparisons, only for a question about one and only for a manager or an admin (#742): labRuns reads nothing for anyone else.
@@ -138,6 +141,7 @@ export async function POST(request) {
     book,
     hedge,
     worstCase,
+    balance,
     lab,
     access,
     reportPassages: async () => (bot !== null ? botPnl(bot) : []),
