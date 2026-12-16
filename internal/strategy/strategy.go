@@ -31,6 +31,7 @@ var ErrKillSwitch = errors.New("kill switch activated")
 // reads. Everything that places orders runs on the Run goroutine, so trading
 // decisions never race each other.
 type Strategy struct {
+	chart   chartCache // GET /api/chart's daily candles (chartcandles.go)
 	cfg     *config.Config
 	md      MarketData
 	exch    Exchange  // wrapped in orderWatch: every order action drops sims
@@ -51,6 +52,7 @@ type Strategy struct {
 	oi           OISource      // may be nil
 	history      PnLRecorder   // may be nil
 	futures      FuturesTrader // may be nil: no futures hedge (#657)
+	candles      DailyCandles  // the breakout hedge's daily candles; nil = from exch
 	fh           futuresHedge  // the futures hedge experiment (futureshedge.go; decision loop only)
 	shadow       *shadow.Book  // may be nil: no shadow legs (shadowlegs.go, #676; decision loop only)
 	pnl          *pnlBook
@@ -100,6 +102,9 @@ type Strategy struct {
 	// decision loop only).
 	restingCloses map[string]*restingClose
 	askStep       map[string]exitQuote
+	// Market buy-backs whose reply filled less than asked, by order, still
+	// read each cycle (lateclose.go, #999; decision loop only).
+	lateCloses map[string]*lateClose
 	// Legs an exit closed in part, by position: the last piece's time
 	// (closinglegs.go; decision loop only).
 	closing map[string]time.Time
@@ -192,6 +197,7 @@ func New(cfg *config.Config, d Deps) *Strategy {
 		forceCheck:       make(map[string]bool),
 		restingCloses:    make(map[string]*restingClose),
 		askStep:          make(map[string]exitQuote),
+		lateCloses:       make(map[string]*lateClose),
 		closing:          make(map[string]time.Time),
 		boughtBack:       make(map[string]bool),
 		churn:            make(map[slotKey]*churnLog),
@@ -201,6 +207,7 @@ func New(cfg *config.Config, d Deps) *Strategy {
 		rebalanceCh:      make(chan rebalanceReq, 1),
 		hedgeCh:          make(chan hedgeReq, 1),
 		futures:          d.Futures,
+		candles:          d.Candles,
 		shadow:           d.ShadowLegs,
 		pendingStrangles: make(map[string]*pendingStrangle),
 	}
@@ -305,6 +312,7 @@ func (s *Strategy) evaluate(ctx context.Context) {
 	// Order lifecycle first: fills here change what the rules below see.
 	s.checkPendingOrders(ctx)
 	s.checkRestingCloses(ctx)
+	s.checkLateCloses(ctx)
 	// Then make sure the book is the exchange's: cancel orders whose submit
 	// outcome is unknown, and adopt any position the book does not match.
 	s.resolveUnconfirmed(ctx)
@@ -361,7 +369,7 @@ func (s *Strategy) evaluate(ctx context.Context) {
 	// a maintenance-margin breach does.
 	// A stop-loss waiting for the spread means a flash move: no new risk.
 	// Without a fresh GEX snapshot the side to avoid is unknown: wait.
-	if !m.mmBreached() && !s.stopsDeferred && m.gexWait == "" {
+	if !m.mmBreached() && !s.stopsDeferred && m.gexWait == "" && m.optionsOff == "" {
 		s.repairIncompleteStrangles(ctx, gammaDec, m)
 	}
 	held := s.recordHeldLegs(gammaDec, m) // what holds each missing leg, for the monitor

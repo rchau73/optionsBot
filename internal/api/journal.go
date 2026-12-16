@@ -51,6 +51,7 @@ type JournalItem struct {
 	Slot       *orders.SlotRef `json:"slot,omitempty"`
 	OptionType string          `json:"option_type,omitempty"` // call | put
 	Side       string          `json:"side,omitempty"`        // buy | sell
+	Method     string          `json:"method,omitempty"`      // a hedge line's method: delta | breakout (#1046)
 	Plain      string          `json:"plain"`
 	Count      int             `json:"count"`
 	FirstSeq   uint64          `json:"first_seq"`
@@ -208,7 +209,7 @@ func (c *journalCollector) add(e orders.RecentEvent) bool {
 	}
 	c.items = append(c.items, JournalItem{
 		Seq: e.Seq, At: e.At, Event: e.Event, Reason: reason, Instrument: l.Instrument, Slot: l.Slot,
-		OptionType: l.OptionType, Side: sideOf(l), Plain: plain,
+		OptionType: l.OptionType, Side: sideOf(l), Method: l.Method, Plain: plain,
 		Count: 1, FirstSeq: e.Seq, First: e.At, Last: e.At, Market: tradeMarket(e.Event, l),
 	})
 	return true

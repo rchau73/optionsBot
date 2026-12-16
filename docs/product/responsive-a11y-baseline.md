@@ -6,6 +6,8 @@ The fixes come with the E12 UI stories, once the prototype (#654) is approved.
 For each failing contrast pair, the nearest passing colours and what each does to the same token's other pairs are in [`responsive-a11y-contrast-candidates.md`](responsive-a11y-contrast-candidates.md) (#878), the designer's decision sheet.
 For the four keyboard findings (ranks 1–4 of "Keyboard and focus" below), the nearest passing focus colours, the first-focus options per dialog and the Details skip options are in [`responsive-a11y-keyboard-candidates.md`](responsive-a11y-keyboard-candidates.md) (#977), also a decision sheet and also generated.
 
+Parity, what desktop shows and does that a phone does not, is measured apart: [`responsive-phone-parity.md`](responsive-phone-parity.md) (#996), generated from `frontend/test/phoneParity.js`.
+
 ## The bar
 
 - **Contrast:** WCAG 2.x AA — 4.5:1 for body text, 3:1 for large text (24 px, or 18.66 px bold).
@@ -64,6 +66,66 @@ The Delivery table's "PR ↕" sort button, shown only with data, entered `e2e/ph
 | Small text in the usage cards (`UsageCards`: Q1 "Who is active", the day bars' counts and dates at 10 px) | 14 texts under 12 px (2 kinds), 1 control under 44 px and under 24 px (the "← Monitor" link); the cohort table's caption is clipped and the page overflows by 259 px at 200 % text and by 5 px at 320 px | admin: Analytics | as #4, and a cohort table that scrolls in its own box or wraps at large text | designer |
 | Inputs 34 px (Username, Password), Sign in 38 px; 14 px inputs zoom on iOS | 3 controls under 44 px, none under 24 px; no overflow, nothing clipped at 200 % or 320 px | sign-in | as #1, and 16 px inputs | designer, then developer |
 
+### Chart labels, off-menu pages and dialogs (#990)
+
+Since #990 `small_text` reports a chart label at the size it is drawn on screen: its font size × the SVG's scale (a `viewBox` wider than its box shrinks it), with its CSS size (`css_font_px`) and the chart named.
+The same run measures Notifications (on a fixed list) and Set a new password (signed out, with a made-up token so its form shows), and checks eleven dialogs for fit at 360 × 640 and 640 × 360.
+The consent notice is on every signed-in page measured (the throwaway admin has never answered); the overview waits for it before it is measured, so it is not counted as a page of its own.
+First reviewed run: 2026-12-04, demo data, at 360 px; recorded in `frontend/e2e/phone-baseline.json`, no existing entry changed.
+
+| # | Finding | Measured (360 px) | Pages or dialogs affected | What the fix needs | Owner |
+|---|---|---|---|---|---|
+| 1 | Regime chart labels at 11 px (Recharts draws them at their own size: ceiling, floor, flip, now, swing high and low, the axis prices) | 11 px drawn, 11 px CSS; 8 kinds | 2: Overview (phone), the assistant over it | as #4: a smallest type size of 12 px for chart labels | designer |
+| 2 | Payoff chart labels drawn at about 5 px: the SVG's `viewBox` is 640 wide, shown about 330 px wide | 5.2 px (break-even, floor, ceiling, call and put stop, CSS 11 px), 5.7 px ("now …", CSS 12 px) | 1: Positions | labels sized for the drawn width (or fewer labels on a phone, the figures staying in the words under the chart) | designer, then developer |
+| 3 | The three setting checkboxes 20 × 20 px | 3 controls under 24 px | 1: Notifications | the 44 px row as the target (the label already wraps the box) | designer, then developer |
+| 4 | The "Unread:" label clipped at large text | `clipped_text` 2 at 200 % and at 320 px | 1: Notifications | a label box that grows with its text | developer |
+| 5 | New password, Confirm new password and Set password 34 px tall; 14 px inputs zoom on iOS | 3 controls under 44 px, none under 24 px; no overflow, nothing clipped | 1: Set a new password | as sign-in: 44 px fields and 16 px inputs | designer, then developer |
+
+Every listed dialog fits both viewports: Active sessions, Download my data, Delete my account (its first screen; it is never confirmed), the payoff modal (full screen on a phone), the futures hedge's switch-off (on a canned preview), Reset link and the account links (for a manager added to the Users list in the browser), and the notification bell's dropdown at 640 × 360.
+Nothing these dialogs could send reaches a bot or the user database: the run answers or refuses every close, rebalance, hedge switch and user change in the browser, and any other write to `/api` while they are open is refused and fails the run.
+
+Not measured, with the reason:
+- the bell's dropdown at 360 × 640: under 640 px the bell opens the Notifications page instead (`dialogs.notification_bell.portrait.not_measured`); that page is measured;
+- the overview's band chart (estimated about 5 px labels at 330 px): not on a phone at all, so that estimate does not apply.
+  It is in the desktop overview (`hidden sm:block` in `Monitor.jsx`); the phone overview has none, and its menu's Details (pro) opens `/details`, which has none either.
+  From 640 px up its drawn label size is not measured yet (`small_text` is taken at 360 px only; a follow-up);
+- How it works' pictures: on demo data the menu page asks to choose a bot first, so no picture is on screen when it is measured; since #1018 the content state `how-it-works-bot` measures the page with BTC chosen (below);
+- the Users page's confirmation dialog (`UserActionDialog`) and Delete my account's final screen: outside this story's list, and the final screen is one click from deleting the account.
+
+### Content states and the WebKit pass (#1018)
+
+The pages above are measured as the demo leaves them, so some screens a person sees were measured only empty.
+Since #1018 the same run measures ten content states (eleven since #1072, the price chart below) at 360 × 800 and 390 × 844, report-only, under `content_states` of `frontend/docs/responsive-measured.json` (`frontend/docs/testing.md` "Content states"):
+the assistant panel with an answer and its source chips, a report's request check, a draft request card, My requests and the NPS card (replies answered in the browser, no model call);
+How it works with the BTC bot chosen; and a USDC-settled bot (`cmd/monitor-demo -underlying SOL`) on the phone overview, Positions, Income and Worst case.
+Each is checked for page overflow, controls under 44 px, form fields under 16 px (iOS zooms on focus) and clipped text; screen-reader-only text, clipped on purpose, is not counted.
+First reviewed run: 2026-12-07, demo data, Chromium; all ten rendered (none in `not_rendered`), the baseline's pages and dialogs unchanged.
+
+| # | Finding | Measured (360 and 390 px) | States affected | What the fix needs | Owner |
+|---|---|---|---|---|---|
+| 1 | The question box ("Your question") is 14 px: iOS zooms the page when it gets focus | `small_fields`, 14 px | 4: assistant-answer, assistant-draft, assistant-request-check, assistant-survey (the box is under My requests too, not shown on that tab) | 16 px text in the question box, as sign-in's inputs (pattern 5) | designer, then developer |
+
+No state overflows the page, has a control under 44 px or clips text, at either width; How it works' pictures and the four USDC screens have no finding.
+Small text (`small_text`, chart labels at their drawn size) is not one of the four findings, so How it works' in-picture labels (9–10 px in the source) are still not measured at their drawn size: a follow-up.
+
+### The Overview's price chart on a phone (#1072)
+
+The phone overview's price chart is a canvas (TradingView's Lightweight Charts), so the SVG text measure above never saw it.
+Since #1072 it is the content state `overview-price-chart`, measured at 360 × 800 and 390 × 844 with a breakout hedge answered in the browser (five signals on the demo's candles, `frontend/e2e/chartFixture.js`), under `content_states.states.overview-price-chart.chart` (`frontend/docs/testing.md` "Content states").
+First reviewed run: 2026-12-12, demo data, Chromium; the state rendered, the baseline's pages and dialogs unchanged.
+
+| # | Finding | Measured | Screens affected | What the fix needs (the designer's decision) | Owner |
+|---|---|---|---|---|---|
+| 1 | The candle readout (top-left corner: a day's open, high, low and close) cannot be reached by a tap or a drag: a tap leaves it on the last candle, a drag pans the chart; only a long press shows another day, and nothing on screen says so | `readout` at 360 px: tap no, drag no, long press yes; `ohlc_by_touch` no | 1: Overview (phone), each coin's chart | how a thumb reads a day: a tap-to-read readout (a tap picks the candle, a second tap or Reset clears it), or a visible "press and hold to read a day" hint, or both | designer, then developer |
+| 2 | Signal labels overlap: the 3M view gives about 3.6 px a day at 360 px, and a label with its stop ("Long · stop 96.0k") is far wider than that, so labels on the same side of signals up to about a month apart run into each other | `signal_labels` (estimated from the bar spacing): 2 overlapping pairs of 5 at 360 px (76 px and 1 px), 1 at 390 px (72 px) | 1: Overview (phone), with the breakout hedge on | what a signal says on a phone: the arrow alone with its words in the readout, only the latest signal labelled, or a shorter default range on a phone | designer |
+| 3 | The chart's canvas text at 11 px: axis prices and dates, line names and signal labels | `drawn_text`: 11 CSS px (`CHART_FONT_PX`), device scale 1 in the run, under the 12 px bar | 1: Overview (phone), each coin's chart | as #4 above: a smallest type size of 12 px for chart labels, here one constant for the whole canvas | designer |
+
+What passes: the chart fits both widths with no horizontal overflow (310 px wide at 360, 340 at 390; candles' pane 238 and 268 px), and all 16 of its controls (range buttons, Reset view, Expand, the layer pills, the TradingView link) are 44 px tall and at least 44 px wide.
+The phone parity sheet lists the readout and the signal labels as on the phone overview, with these notes (`chart-readout`, `chart-signals`).
+
+**The WebKit pass** (`npm run test:phone:webkit`, a local run, not in CI) measures every page and these states in WebKit, iPhone Safari's engine, into `frontend/e2e/webkit-report.json`, apart from Chromium's figures.
+It has not had a reviewed run yet: the WebKit browser is not installed where this story was built, so its time and findings are to be added here by the first person who runs it.
+
 ## Screen-reader structure
 
 What a screen reader meets on each whole page (#840): landmarks, regions, heading order, the names of buttons, links and fields, table headers and dialog names.
@@ -105,7 +167,7 @@ Measured by `npm run test:phone` into `keyboard` of `frontend/e2e/a11y-report.js
 - **Dialog pass:** Close (on Details), Rebalance (on Account) and the assistant (on the Overview), each opened with Enter on its focused button.
   The steps: focus moved inside, Tab stays inside, Escape (or Cancel) closes it, focus back on the button that opened it; each pass or fail.
 
-Counts of the first reviewed run (2026-12-02, demo data), also kept under `keyboard` in `frontend/e2e/phone-baseline.json` (never compared: the run exits 0 whatever it finds).
+Counts of the first reviewed run (2026-12-02, demo data; the rows marked #990 from the run of 2026-12-04), also kept under `keyboard` in `frontend/e2e/phone-baseline.json` (never compared: the run exits 0 whatever it finds).
 "Not computed" is the browser's own two-tone ring (outline style `auto`), visible but not measurable as one colour.
 
 | Page | Tab stops | No visible focus | Indicator under 3:1 | Not computed | Out of reading order |
@@ -123,6 +185,8 @@ Counts of the first reviewed run (2026-12-02, demo data), also kept under `keybo
 | Analytics (admin) | 18 | 0 | 1 | 3 | 0 |
 | Analytics · Delivery (admin) | 32 | 0 | 1 | 3 | 0 |
 | Sign in | 3 | 0 | 0 | 0 | 0 |
+| Notifications (#990) | 17 | 0 | 1 | 0 | 0 |
+| Set a new password (#990) | 3 | 0 | 0 | 0 | 0 |
 
 | Dialog | Focus moved inside | Tab stays inside | Escape closes | Focus returned |
 |---|---|---|---|---|
@@ -136,12 +200,32 @@ Ranked by pages affected, with what each fix needs (the options for each of the 
 
 | # | Finding | Measured | Pages or dialogs affected | What the fix needs | Owner |
 |---|---|---|---|---|---|
-| 1 | Focus ring 2.9:1: Chrome's default ring colour (`#005fcc`) on the panel (`#111a2e`), on controls with `focus-visible:outline-2` and no colour of their own — the "Change it in Account" link of "Help us improve the monitor", the phone overview's ☰ Menu, BTC, ETH and its three "→" links, Income's "← Overview", coin, USD and "% of start" | focus contrast | 12: every signed-in page | one focus colour for every control (the controls with `outline-testnet` already pass) | designer (token), then developer |
+| 1 | Focus ring 2.9:1: Chrome's default ring colour (`#005fcc`) on the panel (`#111a2e`), on controls with `focus-visible:outline-2` and no colour of their own — the "Change it in Account" link of "Help us improve the monitor", the phone overview's ☰ Menu, BTC, ETH and its three "→" links, Income's "← Overview", coin, USD and "% of start" | focus contrast | 13: every signed-in page (Notifications since #990) | one focus colour for every control (the controls with `outline-testnet` already pass) | designer (token), then developer |
 | 2 | Close and Rebalance: focus stays on the opener, Tab leaves the dialog for the page behind it, and focus does not come back to the opener | dialog steps | 2: Close, Rebalance | which control takes focus when each opens (Cancel, the safe choice, or the title) and the trap the assistant's phone sheet already has | designer, then developer |
 | 3 | Assistant off: nothing inside the sheet takes focus | dialog steps | 1: the assistant (only while it is off) | where focus goes when the input is disabled (the close button or the off notice) | designer |
 | 4 | Details has 80 or more Tab stops before its end (each row's controls) | Tab stops | 1: Details | whether rows need a skip link or fewer stops per row | designer |
 
 No page has a control without a visible focus, and no page's Tab order departs from its reading order; Sign in passes every check.
+
+## Data use per page
+
+**Data use (#1029), report-only.** `npm run test:phone` opens each menu page at 360 px with a bot chosen (`?bot=btc`, as the menu's links do), counts every response for a minute while visible and for 15 s while hidden, and writes `frontend/e2e/data-use-report.json` (`frontend/docs/testing.md` "Data use per page").
+Measured on 2026-12-09, locally, on `cmd/monitor-demo` (BTC and ETH, simulated data; the monitor's default 1 s refresh), heaviest first:
+
+| Page | Requests/min visible | KB/min visible | Requests/min hidden | Bot requests hidden |
+| --- | --- | --- | --- | --- |
+| overview | 949 | 15510.0 | 0 | 0 |
+| account | 967 | 14589.0 | 0 | 0 |
+| details | 955 | 14582.2 | 0 | 0 |
+| positions | 25 | 690.7 | 0 | 0 |
+| how-it-works | 25 | 74.8 | 0 | 0 |
+| worst-case | 13 | 68.1 | 0 | 0 |
+| activity | 5 | 21.8 | 0 | 0 |
+| income | 2 | 8.6 | 0 | 0 |
+
+A hidden page asks for nothing (the metric: 0 requests per minute while hidden).
+The three pages on the every-second poll (`useMonitor`: Overview, Account, Details) read about 15 MB a minute each while visible, about 0.9 GB an hour; every other page reads under 1 MB a minute.
+Changing the visible refresh interval is a later decision from these figures; this change leaves it as it is.
 
 ## What passes
 

@@ -70,6 +70,20 @@ func TestAPI_StatusNamesItsDeployment(t *testing.T) {
 	}
 }
 
+// Scenario: no DVOL for SOL (#1027) — /api/status names the volatility
+// reading behind market.dvol: DVOL for BTC and ETH, the chain's 30-day ATM IV
+// for SOL and XRP (marketdata.VolSource), so the assistant calls it by name.
+func TestAPI_StatusNamesItsVolSource(t *testing.T) {
+	for coin, want := range map[string]string{"BTC": "DVOL", "ETH": "DVOL", "SOL": "chain ATM IV 30d", "XRP": "chain ATM IV 30d"} {
+		v := sampleView()
+		v.Underlying = coin
+		_, body := getJSON(t, api.New(staticView{v}, orders.NewWriterLogger(io.Discard, 0)).Handler(), "/api/status")
+		if body["vol_source"] != want {
+			t.Errorf("%s: vol_source = %v, want %q", coin, body["vol_source"], want)
+		}
+	}
+}
+
 func TestAPI_StatusSummarisesTheBot(t *testing.T) {
 	logger := orders.NewWriterLogger(io.Discard, 0)
 	logger.LogSkipped("no_expiry", orders.EventContext{})

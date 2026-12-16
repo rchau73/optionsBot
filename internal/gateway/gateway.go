@@ -82,6 +82,8 @@ type Gateway struct {
 	conns ConnTracker // drops, reconnects and timeouts for the monitor
 
 	keyScope atomic.Pointer[KeyScope] // the scope of the last authentication (#538)
+
+	peer atomic.Pointer[Gateway] // the bot's other connection (PairConnections), nil if none
 }
 
 // pendingCall is a request that has been written and is waiting for its reply.
@@ -292,7 +294,11 @@ func (g *Gateway) readLoop(rootCtx, connCtx context.Context, cancelConn context.
 				return // connection closed on purpose — no reconnect
 			}
 			// drops_today in the line itself, so the log alone shows a burst (#966).
-			drops := g.conns.Drop(time.Now(), err.Error())
+			now := time.Now()
+			drops := g.conns.Drop(now, err.Error())
+			if p := g.peer.Load(); p != nil {
+				p.conns.PeerDrop(now) // both dropping together is the local network's (#966)
+			}
 			g.log.Error("websocket read error", "err", err, "drops_today", drops)
 			cancelConn() // stop writing to a dead socket
 			g.failAllPending(ErrConnectionLost)

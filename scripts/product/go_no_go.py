@@ -38,6 +38,10 @@ E2_MIN_WEEKS = 12           # go-no-go.md §3: weekly reports needed before the 
 NO_SPREAD = 1e-9            # a standard deviation at or under this has no ratio (internal/evidence noSpread)
 LEGAL_GATE = ("L1", "L2", "L3", "L4", "L5", "L6", "L9")
 
+# A weekly report's hedge_only.status with hedge-only time (#1061, internal/evidence HedgeOnlyWeek.Any):
+# the bot held no strangles for that time, so the week is no engine week and row 3 does not count it.
+HEDGE_ONLY_STATUSES = ("whole week", "part")
+
 MEETS, FAILS, MISSING, INFO = "meets", "fails", "missing", "info"
 WEEK_RE = re.compile(r"^\d{4}-W\d{2}$")
 
@@ -131,18 +135,34 @@ def sharpe(values):
     return mean / sd if sd > NO_SPREAD else None  # identical returns differ only by rounding
 
 
+def hedge_only_status(report):
+    """The weekly report's hedge-only status (#1061); "" for a report written before it."""
+    return (report.get("hedge_only") or {}).get("status") or ""
+
+
+def hedge_only_note(weeks):
+    """The weeks row 3 left out, named (never silently dropped)."""
+    if not weeks:
+        return ""
+    return "; not counted (hedge only, no strangles): " + ", ".join(weeks)
+
+
 def e2_row(root, bot, min_weeks=E2_MIN_WEEKS):
     """(3) PRD §6: does the engine beat holding the coin on a risk-adjusted basis (go-no-go.md §3)."""
     name = "E2: engine vs holding the coin (risk-adjusted)"
     threshold = f"engine's weekly Sharpe > hold's, over the last {min_weeks} weeks"
     reports = weekly_reports(root, bot)
-    usable = [(w, p, d) for w, p, d in reports
-              if (d.get("hold") or {}).get("known") and (d.get("hold") or {}).get("strategy_known")]
+    known = [(w, p, d) for w, p, d in reports
+             if (d.get("hold") or {}).get("known") and (d.get("hold") or {}).get("strategy_known")]
+    # Hedge-only weeks are no engine weeks (#1061): not counted, named in the note — as the weekly scoreboard does.
+    usable = [r for r in known if hedge_only_status(r[2]) not in HEDGE_ONLY_STATUSES]
     src = os.path.join(root, "data", "evidence", "<week>", bot + ".json")
+    window = usable[-min_weeks:]
+    # Named from the window's first week on (every one when none counts), as the scoreboard's excluded_weeks.
+    excluded = [w for w, _, d in known if hedge_only_status(d) in HEDGE_ONLY_STATUSES and (not window or w >= window[0][0])]
     if len(usable) < min_weeks:
         return row(name, "not enough weeks", threshold, MISSING, src, usable[-1][0] if usable else "—",
-                   f"{len(usable)} of {min_weeks} weeks with hold and strategy returns")
-    window = usable[-min_weeks:]
+                   f"{len(usable)} of {min_weeks} weeks with hold and strategy returns" + hedge_only_note(excluded))
     engine = [d["hold"]["return_usd_pct"] for _, _, d in window]
     hold = [d["hold"]["hold_return_usd_pct"] for _, _, d in window]
     s_engine, s_hold = sharpe(engine), sharpe(hold)
@@ -151,6 +171,7 @@ def e2_row(root, bot, min_weeks=E2_MIN_WEEKS):
     note = f"weeks {window[0][0]} to {window[-1][0]}"
     if drawdowns:
         note += f"; worst weekly drawdown {fmt_pct(min(drawdowns))} of equity"
+    note += hedge_only_note(excluded)
     latest = window[-1][1]
     if s_engine is None or s_hold is None:
         return row(name, "no spread", threshold, MISSING, latest, window[-1][0],

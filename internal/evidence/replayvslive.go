@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"optionsbot/internal/deployeffect"
+	"optionsbot/internal/history"
 	"optionsbot/internal/idlemargin"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/recorder"
@@ -97,6 +98,10 @@ func buildReplayVsLive(in Inputs, r Report, days []replay.Day) ReplayVsLive {
 	if len(window) > 0 {
 		spot = window[len(window)-1].Spot()
 	}
+	rate := spot // USD per unit of the amounts
+	if AmountUnit(r.Bot, r.Unit) == history.LinearPnLUnit {
+		rate = 1 // a USDC amount is its USD value (#1004), never × the coin's spot
+	}
 
 	rWorst, rDate := replayWorstDay(days)
 	lWorst, lDate := liveWorstDay(in.Trades, window, days, rp.Start, rp.End)
@@ -116,7 +121,7 @@ func buildReplayVsLive(in Inputs, r Report, days []replay.Day) ReplayVsLive {
 		s.GapCoin = ptr(g.Gap)
 		if spot > 0 {
 			s.SpotUSD = ptr(spot)
-			s.Replay.NetUSD, s.Live.NetUSD, s.GapUSD = ptr(rp.Net*spot), ptr(g.Live.Net*spot), ptr(g.Gap*spot)
+			s.Replay.NetUSD, s.Live.NetUSD, s.GapUSD = ptr(rp.Net*rate), ptr(g.Live.Net*rate), ptr(g.Gap*rate)
 		}
 	}
 	s.Causes = journalCauses(in, r)
@@ -124,12 +129,14 @@ func buildReplayVsLive(in Inputs, r Report, days []replay.Day) ReplayVsLive {
 }
 
 // notComparable says why the week cannot be compared ("" when it can): the
-// replay did not run, the coverage was not measured, or the market books
+// bot ran hedge only (#1061), the replay did not run, the coverage was not measured, or the market books
 // left the week short (under ReplayFullCoveragePct of the hours, or a gap
 // over LongGapHours).
 func notComparable(r Report) string {
 	c := r.Coverage
 	switch {
+	case r.HedgeOnly.Any(): // first: the replay sold strangles the live bot never held (#1061)
+		return fmt.Sprintf(HedgeOnlyNotComparable, r.HedgeOnly.Text())
 	case !r.Replay.Ran:
 		return "the replay did not run: " + r.Replay.Note
 	case !c.Known:

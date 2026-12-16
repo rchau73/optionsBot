@@ -9,6 +9,7 @@ import * as listModule from "@/app/api/lab/runs/route";
 import * as oneModule from "@/app/api/lab/runs/[id]/route";
 import { ANALYSIS_WITHHELD, L10_ANALYSIS_GATE_OPEN, LAB_LABEL, readRun } from "@/lib/lab";
 import { signedIn, useTestAuth } from "@/test/auth";
+import labStress from "@/content/lab-stress.json";
 
 // #539: the strategy-change lab's read-only API, managers and admins.
 
@@ -89,9 +90,13 @@ describe("Scenario: list runs", () => {
       },
       // Percentages only: drawdown and fees as % of the starting equity; a failed run is null.
       replay: { base: { return_pct: 0.5, worst_week_pct: -0.3, max_drawdown_pct: 1, fees_pct: 0.2 }, proposed: null },
+      stress: { label: LAB_LABEL, ran: false, note: labStress.not_run, book_at: null, shocks: [], not_modelled: null },
       stress_ran: false,
       windows: null,
       cliffs: null,
+      fragility: null,
+      history: null,
+      history_status: null,
     });
     expect(logs.join("\n")).toContain("lab runs listed");
   });
@@ -124,6 +129,105 @@ describe("Scenario: list runs", () => {
     for (const amount of ["net_usd", "fees_usd", "worst_week_usd", "max_drawdown_usd", '"net"', '"fees"']) expect(text).not.toContain(amount);
   });
 
+  // #1017: the fragility check of every changed setting.
+  const nb = (key, cliffs) => ({ key, title: `${key} title`, rows: [{ value: 1, backtest: { fees: 123.45 } }], cliffs });
+  test("Scenario: two numbers changed — the cliffs are counted across both checks, each setting named", async () => {
+    put(A, report({ neighbours: nb("gamma_flip_buffer_sd", [{ detail: "a" }]), neighbours_more: [nb("roi_take_profit", [{ detail: "b" }, { detail: "c" }])] }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
+    expect(runs[0].cliffs).toBe(3);
+    expect(runs[0].fragility).toEqual({ checked: ["gamma_flip_buffer_sd", "roi_take_profit"], not_checked: [] });
+    expect(JSON.stringify(runs)).not.toContain("123.45");
+    const single = await (await one(req(cookie, `/api/lab/runs/${A}`), ctx(A))).json();
+    expect(single).toMatchObject({ cliffs: 3, fragility: { checked: ["gamma_flip_buffer_sd", "roi_take_profit"] } });
+  });
+
+  test("Scenario: the check runs out of time — the unfinished setting is named as not checked, never counted as no cliff", async () => {
+    const late = { key: "roi_take_profit", title: "Take-profit", number: true, reason: "the check did not finish within its 20-minute time limit" };
+    put(A, report({ neighbours_not_checked: [late] }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
+    // Nothing checked: no count of cliffs (null, not 0), the setting named with its reason.
+    expect(runs[0].cliffs).toBeNull();
+    expect(runs[0].fragility).toEqual({ checked: [], not_checked: [{ key: "roi_take_profit", title: "Take-profit", reason: late.reason }] });
+  });
+
+  // #982: the report's history section as cmd/compare -history-into writes it (compare.History).
+  const week = (label, amount, pct) => ({ label, amount, pct });
+  const history = {
+    label: "backtested, not a forecast",
+    weeks: 12,
+    from: "2026-09-07T00:00:00Z",
+    to: "2026-11-29T00:00:00Z",
+    backtest: {
+      run: 12, of: 12, better: 7, worse: 4, tied: 1, missing: [],
+      worst_week_base: week("2026-W40", -2100, -2.1), worst_week_proposed: week("2026-W40", -1500, -1.5),
+      largest_drawdown_base: week("2026-W41", 2600, 2.6), largest_drawdown_proposed: week("2026-W40", 1900, 1.9),
+    },
+    replay: {
+      run: 2, of: 12, better: 1, worse: 1, tied: 0, missing_note: "no recorded book between the two days",
+      missing: ["2026-W37", "2026-W38", "2026-W39", "2026-W40", "2026-W41", "2026-W42", "2026-W43", "2026-W44", "2026-W45", "2026-W46"],
+      worst_week_base: week("2026-W47", -0.01, -0.5), worst_week_proposed: week("2026-W48", -0.004, -0.2),
+      largest_drawdown_base: week("2026-W47", 0.02, 1), largest_drawdown_proposed: week("2026-W47", 0.01, 0.5),
+    },
+    windows: { unit: "week", rows: [{ label: "2026-W37", backtest: { ran: true, base: { net: 1234 } } }], summary: {} },
+  };
+
+  test("Scenario: a finished run has a history — weeks better, worse and tied beside the 7-day headline, percentages only", async () => {
+    put(A, report({ history }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
+    expect(runs[0].backtest.proposed.return_pct).toBe(1.8); // the 7-day headline as before
+    expect(runs[0].history).toEqual({
+      label: LAB_LABEL,
+      weeks: 12,
+      from: "2026-09-07",
+      to: "2026-11-29",
+      backtest: {
+        run: 12, of: 12, better: 7, worse: 4, tied: 1, missing: [],
+        worst_week: { base: { week: "2026-W40", pct: -2.1 }, proposed: { week: "2026-W40", pct: -1.5 } },
+        largest_drawdown: { base: { week: "2026-W41", pct: 2.6 }, proposed: { week: "2026-W40", pct: 1.9 } },
+      },
+      replay: expect.objectContaining({ run: 2, of: 12, better: 1, worse: 1, tied: 0 }),
+    });
+    const text = JSON.stringify(runs[0].history);
+    for (const amount of ['"amount"', '"net"', "1234", "2100"]) expect(text).not.toContain(amount);
+    const detail = await (await one(req(cookie, `/api/lab/runs/${A}`), ctx(A))).json();
+    expect(detail.history).toEqual(runs[0].history);
+  });
+
+  test("Scenario: thin replay history — 2 of 12 weeks, the missing ones named, none counted as a tie", async () => {
+    put(A, report({ history }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
+    const r = runs[0].history.replay;
+    expect([r.run, r.of]).toEqual([2, 12]);
+    expect(r.missing).toEqual(history.replay.missing);
+    expect(r.better + r.worse + r.tied).toBe(r.run);
+  });
+
+  test("a report without a history (before #982, or its pass failed) lists it as null", async () => {
+    put(A, report());
+    put(B, report({ history: "broken" }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
+    expect(runs.map((r) => r.history)).toEqual([null, null]);
+  });
+
+  test("a run whose history pass is running or failed says so (history_status); a written history has none", async () => {
+    put(A, report({ history_status: { state: "running", started_at: "2026-10-12T09:40:00Z", amount: 5 } }));
+    put(B, report({ history_status: { state: "not_run", started_at: "2026-10-12T09:40:00Z", note: "the history took longer than 1h0m0s" } }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const { runs } = await (await list(req(cookie, "/api/lab/runs"))).json();
+    const byId = Object.fromEntries(runs.map((r) => [r.id, r.history_status]));
+    expect(byId[A]).toEqual({ state: "running", started_at: "2026-10-12T09:40:00Z", note: null });
+    expect(byId[B]).toEqual({ state: "not_run", started_at: "2026-10-12T09:40:00Z", note: "the history took longer than 1h0m0s" });
+    put(A, report({ history, history_status: { state: "running" } }));
+    put(B, report({ history_status: { state: "unknown" } }));
+    const again = (await (await list(req(cookie, "/api/lab/runs"))).json()).runs;
+    expect(again.map((r) => r.history_status)).toEqual([null, null]);
+  });
+
   test("an empty or missing dir is an empty list; an unreadable report is skipped", async () => {
     const { cookie } = await signedIn("mgr", "manager");
     // `requests` (#641): the run requests with no report yet, none here.
@@ -134,6 +238,108 @@ describe("Scenario: list runs", () => {
     expect(logs.join("\n")).toContain("lab runs unreadable");
     process.env.COMPARE_DIR = path.join(root, "nowhere");
     expect(await (await list(req(cookie, "/api/lab/runs"))).json()).toEqual(empty);
+  });
+});
+
+// #998: the standard shocks beside the backtest, current against proposed in percent.
+describe("stress shocks", () => {
+  // One outcome as cmd/compare writes it (evidence.StressOutcome): amounts and the command beside the percentages.
+  const outcome = (shock, over = {}) => ({
+    shock,
+    equity_end: 1.8765,
+    return_pct: -6.5,
+    vs_hold_coin: 0.4321,
+    vs_hold_usd: 43210,
+    realised: -0.1234,
+    stops: 2,
+    delta_exits: 1,
+    rolls: 0,
+    worst_mm_pct: 41.5,
+    worst_equity_pct: -12.25,
+    command: "go run ./cmd/stress -dir /Users/someone/data/stress/btc -shock " + shock,
+    ...over,
+  });
+  const shocks = labStress.shocks.map((s) => s.shock);
+  const stress = (over = {}) => ({
+    ran: true,
+    source: "/Users/someone/data/stress/btc (scripts/stress_inputs.sh) through cmd/stress",
+    book_at: "2026-12-01T10:00:00Z",
+    base: shocks.map((s) => outcome(s)),
+    proposed: shocks.map((s) => outcome(s, { return_pct: -5, worst_mm_pct: 38, worst_equity_pct: -10 })),
+    ...over,
+  });
+  const read = async (stored) => {
+    put(A, report({ stress: stored, diffs: [{ key: "repair_cooldown_hours", base: "72", proposed: "48" }] }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const listed = (await (await list(req(cookie, "/api/lab/runs"))).json()).runs[0];
+    const detailText = await (await one(req(cookie, `/api/lab/runs/${A}`), ctx(A))).text();
+    return { listed, detailText, detail: JSON.parse(detailText) };
+  };
+
+  test("every standard shock has a title (content/lab-stress.json, from evidence.ShockTitles)", () => {
+    expect(shocks).toEqual(["crash", "rally", "crash40", "rally40", "chop"]);
+    for (const s of labStress.shocks) expect(s.title).toMatch(/\w/);
+  });
+
+  test("Scenario: shocks side by side — base and proposed return, lowest equity and highest MM in percent, labelled", async () => {
+    const { listed, detail } = await read(stress());
+    expect(listed.stress.label).toBe("backtested, not a forecast");
+    expect(listed.stress.ran).toBe(true);
+    expect(listed.stress.note).toBeNull();
+    expect(listed.stress.book_at).toBe("2026-12-01T10:00:00Z");
+    expect(listed.stress.shocks.map((s) => s.shock)).toEqual(shocks);
+    expect(listed.stress.shocks[0]).toEqual({
+      shock: "crash",
+      title: labStress.shocks[0].title,
+      base: { return_pct: -6.5, worst_equity_pct: -12.25, worst_mm_pct: 41.5 },
+      proposed: { return_pct: -5, worst_equity_pct: -10, worst_mm_pct: 38 },
+    });
+    expect(listed.stress_ran).toBe(true);
+    expect(detail.stress).toEqual(listed.stress);
+  });
+
+  test("Scenario: a setting the stress cannot see — not_modelled names it with its title and says so", async () => {
+    const { listed } = await read(stress({ not_modelled: ["repair_cooldown_hours"] }));
+    expect(listed.stress.not_modelled).toEqual({
+      settings: [{ key: "repair_cooldown_hours", title: expect.stringMatching(/\w/) }],
+      note: labStress.not_modelled,
+    });
+    expect(listed.stress.not_modelled.note).toBe("the stress test does not model these settings, so its figures cannot show their change");
+  });
+
+  test("Scenario: stress did not run — ran false, one plain sentence, no path and no zero figure", async () => {
+    const { listed, detailText } = await read({ ran: false, note: "no captured book in /Users/someone/data/stress/btc", source: "/Users/someone/x", base: null, proposed: null });
+    expect(listed.stress).toMatchObject({ ran: false, note: labStress.not_run, book_at: null, shocks: [] });
+    expect(listed.stress.note).not.toMatch(/\//);
+    expect(detailText).not.toContain("/Users/someone");
+  });
+
+  test("Scenario: one shock failed — that side is null, the other still shown, the error not served", async () => {
+    const proposed = shocks.map((s) => (s === "rally40" ? outcome(s, { error: "exit status 1: panic at /Users/someone/x.go", return_pct: 0 }) : outcome(s)));
+    const { listed, detailText } = await read(stress({ proposed }));
+    const rally40 = listed.stress.shocks.find((s) => s.shock === "rally40");
+    expect(rally40.proposed).toBeNull();
+    expect(rally40.base).toEqual({ return_pct: -6.5, worst_equity_pct: -12.25, worst_mm_pct: 41.5 });
+    expect(detailText).not.toContain("panic");
+  });
+
+  test("Scenario: older report — no stress section answers as before with ran false", async () => {
+    put(A, report({ stress: undefined }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const listed = (await (await list(req(cookie, "/api/lab/runs"))).json()).runs[0];
+    expect(listed.stress).toMatchObject({ ran: false, shocks: [], not_modelled: null });
+    expect(listed.stress_ran).toBe(false);
+    const res = await one(req(cookie, `/api/lab/runs/${A}`), ctx(A));
+    expect(res.status).toBe(200);
+  });
+
+  test("Scenario: no amounts leak — no stress amount, command or path in either route's answer", async () => {
+    const { listed, detailText } = await read(stress({ not_modelled: ["repair_cooldown_hours"] }));
+    for (const text of [JSON.stringify(listed), detailText]) {
+      for (const leak of ["equity_end", "realised", "vs_hold", "command", "1.8765", "43210", "0.4321", "/Users/someone", "through cmd/stress", "run ./cmd", "source\":\"/"]) {
+        expect(text).not.toContain(leak);
+      }
+    }
   });
 });
 
@@ -171,7 +377,8 @@ describe("Scenario: analysis withheld", () => {
     put(A, stored);
     const { cookie } = await signedIn("boss", "admin");
     const body = await (await one(req(cookie, `/api/lab/runs/${A}`), ctx(A))).json();
-    expect(body.report).toEqual(stored);
+    // As stored, but for the stress section (#998): its percentages only, never its source, note or amounts.
+    expect(body.report).toEqual({ ...stored, stress: { ran: false, book_at: null, not_modelled: [] } });
     expect(body.report.disclaimer).toBe(stored.disclaimer);
     expect(body.label).toBe(LAB_LABEL);
     expect(body.backtest.proposed.return_pct).toBe(1.8);

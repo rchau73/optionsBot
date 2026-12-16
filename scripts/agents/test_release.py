@@ -160,8 +160,23 @@ elif "epic" in a:
     def _marker(self):
         return os.path.exists(self.t("state", "release", f"{self.week}.done"))
 
+    def _record_notifications(self):
+        """An osascript stub on PATH: notify() (lib.sh) records each notification."""
+        self.notes_log = self.t("notifications")
+        self._write(self.t("bin", "osascript"), f'#!/bin/sh\nprintf "%s\\n" "$*" >> {self.notes_log}\n')
+        os.chmod(self.t("bin", "osascript"), 0o755)
+        self.env["AGENT_NOTIFY"] = "1"
+
+    def _notifications(self, text):
+        try:
+            with open(self.notes_log) as f:
+                return [line for line in f if text in line]
+        except FileNotFoundError:
+            return []
+
     def test_weekly_release_once_with_the_next_version_and_a_weekly_line(self):
         self._deploys((6, self.b), (3.5, self.c), (1, self.d))
+        self._record_notifications()
         r = self._release()
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertEqual(self._origin_tag("v0.1.1"), self.c)
@@ -170,10 +185,40 @@ elif "epic" in a:
                          ["stable", self.c, "release", "v0.1.1", "weekly", "agent:release", "-"])
         self.assertIn("Release v0.1.1", self._comments())
         self.assertTrue(self._marker())
+        # The What's new draft (#979): written beside the release state, named in the log, never published.
+        draft = self.t("state", "release", "notes", "v0.1.1.md")
+        with open(draft) as f:
+            self.assertIn("This release changes nothing on the monitor's screens.", f.read())  # no PR merge since v0.1.0
+        self.assertIn(f"What's new draft for v0.1.1 → {draft}", r.stdout)
+        self.assertNotIn("What's new", self._comments())
+        # Exactly one notification names the draft file.
+        drafts = self._notifications("What's new draft for v0.1.1")
+        self.assertEqual(len(drafts), 1, drafts)
+        self.assertIn(draft, drafts[0])
         # Once a week: the next tick releases nothing, not even D later.
         r = self._release()
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         self.assertIsNone(self._origin_tag("v0.1.2"))
+        self.assertEqual(len(self._notifications("What's new draft")), 1)  # none added by the second tick
+
+    def test_a_failed_draft_never_fails_the_release(self):
+        self._deploys((6, self.b), (3.5, self.c), (1, self.d))
+        self._record_notifications()
+        self._write(self.t("repo", "scripts", "agents", "release_notes.py"),
+                    "import sys\nsys.stderr.write('boom\\n')\nsys.exit(1)\n")
+        r = self._release()
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(self._origin_tag("v0.1.1"), self.c)
+        self.assertEqual(self._stable_head(), self.c)
+        self.assertTrue(self._marker())
+        self.assertIn("could not draft the What's new note for v0.1.1", r.stdout)
+        self.assertEqual(self._notifications("What's new draft"), [])
+        self.assertEqual(len(self._notifications("Released v0.1.1 to stable")), 1)
+        self.assertFalse(os.path.exists(self.t("state", "release", "notes", "v0.1.1.md")))
+        # The run ledger closes the run as released, not failed.
+        with open(self.t("envs", "history", "agent_runs.jsonl")) as f:
+            ends = [e for e in map(json.loads, f) if e.get("event") == "end"]
+        self.assertEqual([(e["agent"], e["outcome"]) for e in ends], [("release", "released")])
 
     def test_nothing_new_posts_one_note_and_marks_the_week(self):
         self._deploys((2, self.b))

@@ -319,6 +319,152 @@ func TestNearestExpiry_SkipsAndBounds(t *testing.T) {
 	}
 }
 
+// ── Chain refresh (#1001) ────────────────────────────────────────────────────
+
+// instrumentRow is one public/get_instruments row: a put at strike in the
+// expiry `dte` days after now.
+func instrumentRow(now time.Time, dte, strike int) string {
+	return fmt.Sprintf(
+		`{"instrument_name":"BTC-D%d-%d-P","strike":%d,"expiration_timestamp":%d,"option_type":"put","tick_size":0.0001,"min_trade_amount":0.1}`,
+		dte, strike, strike, now.Add(time.Duration(dte)*24*time.Hour).UnixMilli())
+}
+
+// withRows appends rows to an instrumentsJSON result.
+func withRows(base string, rows ...string) string {
+	return strings.TrimSuffix(base, "]") + "," + strings.Join(rows, ",") + "]"
+}
+
+func countSub(subs []string, channel string) int {
+	n := 0
+	for _, s := range subs {
+		if s == channel {
+			n++
+		}
+	}
+	return n
+}
+
+// Scenario: a new strike is listed while the bot runs.
+func TestMarketData_ChainRefresh_NewStrikeIsSubscribedAndPickable(t *testing.T) {
+	now := time.Now()
+	gw := newFakeFeedGateway()
+	gw.results["public/get_instruments"] = instrumentsJSON(now, 24, 80)
+	m := startManager(t, gw)
+
+	// A quote on a known instrument before the refresh must survive it.
+	gw.push("ticker.BTC-D24-P.100ms", `{"instrument_name":"BTC-D24-P","best_bid_price":0.01,"best_ask_price":0.012,"mark_price":0.011,"greeks":{"delta":-0.16}}`)
+	eventually(t, time.Second, "quote applied", func() bool {
+		inst, _ := m.GetInstrument("BTC-D24-P")
+		return inst.HasQuote()
+	})
+
+	// The exchange lists a lower put in the slot's expiry, a new tradable
+	// expiry (30 DTE) and one outside every window (17 DTE, rollout zone).
+	gw.mu.Lock()
+	gw.results["public/get_instruments"] = withRows(instrumentsJSON(now, 24, 80),
+		instrumentRow(now, 24, 80000), instrumentRow(now, 30, 90000), instrumentRow(now, 17, 85000))
+	gw.mu.Unlock()
+
+	res, err := m.RefreshChain(context.Background(), now)
+	if err != nil {
+		t.Fatalf("RefreshChain: %v", err)
+	}
+	wantAdded := []string{"BTC-D17-85000-P", "BTC-D24-80000-P", "BTC-D30-90000-P"}
+	if strings.Join(res.Added, ",") != strings.Join(wantAdded, ",") {
+		t.Errorf("added = %v, want %v", res.Added, wantAdded)
+	}
+	if strings.Join(res.Subscribed, ",") != "BTC-D24-80000-P,BTC-D30-90000-P" {
+		t.Errorf("subscribed = %v, want the new strike and the new tradable expiry only", res.Subscribed)
+	}
+	subs := gw.subscriptions()
+	if countSub(subs, "ticker.BTC-D24-80000-P.100ms") != 1 || countSub(subs, "ticker.BTC-D30-90000-P.100ms") != 1 {
+		t.Errorf("new tradable instruments must be subscribed once: %v", subs)
+	}
+	if countSub(subs, "ticker.BTC-D17-85000-P.100ms") != 0 {
+		t.Error("an instrument outside the tradable expiries must not be subscribed (subscription scope)")
+	}
+	if countSub(subs, "ticker.BTC-D24-P.100ms") != 1 {
+		t.Error("an instrument already subscribed must not be subscribed again")
+	}
+
+	// The new strike can be picked: it is in the chain the strategy reads and takes quotes.
+	if _, ok := m.GetInstrument("BTC-D24-80000-P"); !ok {
+		t.Fatal("the new strike must be in the chain")
+	}
+	gw.push("ticker.BTC-D24-80000-P.100ms", `{"instrument_name":"BTC-D24-80000-P","best_bid_price":0.004,"best_ask_price":0.005,"mark_price":0.0045,"greeks":{"delta":-0.15}}`)
+	eventually(t, time.Second, "new strike quoted", func() bool {
+		inst, _ := m.GetInstrument("BTC-D24-80000-P")
+		return inst.HasQuote() && inst.Greeks.Delta == -0.15
+	})
+	if inst, _ := m.GetInstrument("BTC-D24-P"); !inst.HasQuote() || inst.Bid != 0.01 {
+		t.Errorf("a known instrument must keep its quote through a refresh: %+v", inst)
+	}
+
+	// A second refresh with nothing new adds and subscribes nothing.
+	res, err = m.RefreshChain(context.Background(), now)
+	if err != nil || len(res.Added) != 0 || len(res.Subscribed) != 0 {
+		t.Errorf("an unchanged chain must add nothing: %+v, %v", res, err)
+	}
+}
+
+// Scenario: a failed refresh.
+func TestMarketData_ChainRefresh_FailureKeepsChainAndQuotes(t *testing.T) {
+	now := time.Now()
+	gw := newFakeFeedGateway()
+	gw.results["public/get_instruments"] = instrumentsJSON(now, 24)
+	m := startManager(t, gw)
+	gw.push("ticker.BTC-D24-C.100ms", `{"instrument_name":"BTC-D24-C","best_bid_price":0.02,"best_ask_price":0.022,"mark_price":0.021}`)
+	eventually(t, time.Second, "quote applied", func() bool {
+		inst, _ := m.GetInstrument("BTC-D24-C")
+		return inst.HasQuote()
+	})
+	subsBefore := len(gw.subscriptions())
+
+	gw.mu.Lock()
+	gw.errs["public/get_instruments"] = errors.New("timeout")
+	gw.mu.Unlock()
+	res, err := m.RefreshChain(context.Background(), now)
+	if err == nil {
+		t.Fatal("a failed instrument request must be reported")
+	}
+	if len(res.Added) != 0 || len(res.Subscribed) != 0 {
+		t.Errorf("a failed refresh changes nothing: %+v", res)
+	}
+	if n := len(m.AllInstruments()); n != 2 {
+		t.Errorf("the previous chain must be kept: %d instruments, want 2", n)
+	}
+	if inst, _ := m.GetInstrument("BTC-D24-C"); !inst.HasQuote() || inst.Bid != 0.02 {
+		t.Errorf("the previous quotes must be kept: %+v", inst)
+	}
+	if len(gw.subscriptions()) != subsBefore {
+		t.Error("a failed refresh must not subscribe anything")
+	}
+}
+
+func TestChainRefreshDue(t *testing.T) {
+	at := time.Date(2026, 12, 4, 23, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name           string
+		after          time.Duration
+		lastSpot, spot float64
+		want           bool
+	}{
+		{"just refreshed", time.Minute, 44000, 44100, false},
+		{"interval reached", marketdata.ChainRefreshEvery, 44000, 44000, true},
+		{"just under the interval", marketdata.ChainRefreshEvery - time.Second, 44000, 44000, false},
+		{"fall over 3 %", time.Minute, 45000, 43600, true},
+		{"rise over 3 %", time.Minute, 45000, 46400, true},
+		{"move under 3 %", time.Minute, 45000, 45000 * 0.98, false},
+		{"no index yet", time.Minute, 0, 44000, false},
+		{"index lost", time.Minute, 44000, 0, false},
+	}
+	for _, tc := range tests {
+		if got := marketdata.ChainRefreshDue(at.Add(tc.after), at, tc.lastSpot, tc.spot); got != tc.want {
+			t.Errorf("%s: ChainRefreshDue = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // A held position in an expiry the bot would not open today (here 17 DTE,
 // inside the rollout window) still needs a ticker, or it has no mark.
 func TestMarketData_TrackSubscribesHeldInstrumentsOnce(t *testing.T) {

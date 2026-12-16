@@ -169,7 +169,13 @@ describe("refusals", () => {
 
   test("a body without a key or a value, a bad underlying, malformed JSON, cross-origin and non-JSON are refused", async () => {
     for (const body of [{}, { key: "roi_take_profit" }, { value: 1 }, null, [], "x"]) expect(validateProposal(body).status).toBe(400);
-    expect(validateProposal({ key: "roi_take_profit", value: 0.6, underlying: "SOL" })).toEqual({ status: 400, body: { error: "underlying must be one of BTC, ETH" } });
+    expect(validateProposal({ key: "roi_take_profit", value: 0.6, underlying: "DOGE" })).toEqual({ status: 400, body: { error: "underlying must be one of BTC, ETH, SOL, XRP" } });
+    // #949: the USDC-settled SOL and XRP bots' configs are checked like BTC's and ETH's.
+    for (const underlying of ["SOL", "xrp"]) {
+      const answer = validateProposal({ key: "roi_take_profit", value: 0.6, underlying });
+      expect(answer.status).toBe(200);
+      expect(answer.body).toMatchObject({ underlying: underlying.toUpperCase(), valid: true });
+    }
     const { cookie, auth } = await signedIn("mgr", "manager");
     const record = jest.spyOn(auth, "recordAction");
     expect((await POST(req(cookie, "{ broken"))).status).toBe(400);

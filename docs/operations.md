@@ -111,6 +111,11 @@ Nothing to release → a one-line note on the E6 epic.
 `AUTO_RELEASE=0` in `agents.env` stops it; a person can still promote by hand.
 An escalation (`--escalate "<reason>"`, with `--commit`) skips only the soak: the commit must have run in mvp and no `sme:not-fixed` may be open.
 
+**What's new notes** (#979, [docs/product/releases/README.md](product/releases/README.md)): after a healthy release, `release.sh` drafts the note in `data/agents/release/notes/<tag>.md` and notifies with the path; a person edits it and merges it as `docs/product/releases/<tag>.md`.
+Each tick copies main's notes to `~/dev/go/optionsBot-env/history/releases/`, which compose mounts as the bell's folder in both environments, so stable shows a note merged after its release without a new tag.
+That mount reaches stable's compose only with the next promotion; until then stable shows the notes of its own checkout.
+A promotion by hand gets no draft: write the note from the README's format.
+
 **What a new tag goes on** (#360): the newest `mvp` deploy line of `deploys.tsv` (never a `rollback` line) that is at least `PROMOTE_SOAK_DAYS` old — not the build mvp runs now, which a merge replaces several times a day and so never soaks.
 Every later deploy contains it (mvp runs `main`), so the soak gate below passes by construction and still checks it.
 The confirmation shows the commit, since when it has been in mvp and for how many days, and the commits since stable's release.
@@ -371,6 +376,7 @@ go run ./cmd/labpr -id 20261104T230000Z -compare data/compare            # branc
 
 - It acts only on a `ready` candidate whose `config.candidate.yaml` still matches the shipped config on `origin/main`; anything else exits 2 with the reasons and starts no git command (run `cmd/labapply` again after the shipped config moved).
 - The branch changes only the recorded values, in the config named by the candidate and in its twin (`config_btc.yaml` ↔ `config_btc.mvp.yaml`, except `gex_direction`); the twin must still hold the value the run started from.
+- The candidates are `compare.CandidateConfigs`: `config_btc.yaml`, `config_btc.mvp.yaml`, `config_eth.yaml`, and mvp's `config_sol.yaml` and `config_xrp.yaml` (#949), these three without a twin.
   `scripts/regen.sh` then rewrites the generated files (the effective-config goldens); any other changed file stops it before the commit.
 - The draft PR's body has the run id, each setting with its old and new value, the headline numbers in percentages ("backtested, not a forecast"), the fragility flags, the risks, the requester as the 8-character hash `cmd/labstats` uses and a line that the merge is the approval.
   It has no name, account or amount (checked: a body naming the person or holding an amount is refused), and the AI analysis stays out while L10 is open.
@@ -407,9 +413,10 @@ The runner's rules do not change: one run at a time, a run applies nothing, one 
 ```bash
 go run ./cmd/labfollow -id 20261104T230000Z -live-from 2026-11-10 -record-live-from -root .   # once a person knows the day the change reached the bot: prints the follow-up, keeps the day in data/compare/applied/<id>.live
 go run ./cmd/labfollow -all -compare data/compare -root .                                     # every record with a .live day
+go run ./cmd/labfollow -all -detect-live -compare data/compare -root .                        # the same, each record's live day read from its bot's journal first (#1050)
 ```
 
-The weekly usage report appends `-all` as the "Lab follow-up" section of each environment's `<week>.md` when one of its records has a `.live` day (`lib.sh lab_follow_section`).
+The weekly usage report appends `-all -detect-live` as the "Lab follow-up" section of each environment's `<week>.md` when it has a recorded change (`lib.sh lab_follow_section`): the live day is read from the journal's `config_loaded` lines and kept in `.live`, never over a day already on file.
 "Too early to judge" and "no data" are printed in words, never as a zero; a bad id or day exits 1 and writes nothing.
 
 ## Agents (SME review, PM, Dev agent, mvp deploy)
@@ -470,7 +477,10 @@ When the monitor is not running the script reads the clone's `data/monitor/` ins
 Only these files are copied, as they are: the users (`auth.db`: accounts, sign-in lockouts, survey answers; passwords and tokens only as hashes), the analytics events (`events.jsonl`), the request queue (`requests.jsonl`, `requests_status.jsonl`, #409), the assistant's review log, `assistant.jsonl` (#438), and the audit trail, `audit.jsonl` with every archive `audit.<UTC time>.jsonl` (#619).
 Any other file of the volume stays there.
 Every copied `.jsonl` must parse (`go run ./cmd/backupcheck -lines <copy>`) and the audit trail's hash chain must hold on the copy (`go run ./cmd/backupcheck -audit <copy folder>`, the Audit page's "chain intact" check), so a damaged or altered copy fails the backup.
-Damage the newest copy before today (good or `.failed`) already held at the same place is the live file's past, not a new failure (#942): the log line counts it as `known=` and the backup passes (`docs/agents/backup.md`).
+Damage the newest copy before today (good or `.failed`) that holds the same file already held at the same place is the live file's past, not a new failure (#942): the log line counts it as `known=` and the backup passes (`docs/agents/backup.md`).
+The users database is opened, not only copied (#1047): `python3 scripts/agents/authdb_check.py <copy>/auth.db` opens the copy read-only as SQLite, runs its integrity check, needs the tables the monitor's sign-in reads and at least one admin, and the log says `users database (auth.db) intact — users=… admin=… manager=… user=…` (counts only, never a name, email or hash).
+Compared with the newest earlier copy whose `auth.db` passes the check on its own, users falling to zero or an admin gone (deleted, no longer admin, or re-created as another account) fails the night; other changes are logged as counts (`vs_previous=users+1,…`).
+A torn, empty or wrong `auth.db` fails the backup naming it, even on a night another check failed; an environment with no `auth.db` (the monitor never set up) passes and the log says so, but a running monitor whose volume lost the `auth.db` an earlier copy has fails.
 No `.env` or secret is copied.
 Each copy passes a restore check, `go run ./cmd/backupcheck`: the journal must replay with `orders.ReplayFile` and hold no fewer events than the night before (each copy keeps its result in `check.json`).
 The newest 14 days are kept.
@@ -497,6 +507,7 @@ At startup the bot replays the restored journal (realised P&L, trades, stop and 
 
 ```bash
 b=~/dev/go/optionsBot-env/history/backups/2026-10-24/stable/monitor   # the newest good one
+python3 scripts/agents/authdb_check.py "$b/auth.db"                   # first: the users database opens, is intact and holds an admin (#1047)
 go run ./cmd/backupcheck -audit "$b"                                  # the copied audit chain still holds
 # a known break (#942): add -previous <the day before>/stable/monitor; known=1 is the break the backup let through
 scripts/envctl.sh stable stop monitor
@@ -507,6 +518,8 @@ scripts/envctl.sh stable run --rm --no-deps --user root --entrypoint sh monitor 
 scripts/envctl.sh stable start monitor
 ```
 
+If the first command fails, restore an older copy's `auth.db` instead: a restored file without an admin would leave nobody able to manage the users.
+The restore drill (`frontend/__tests__/auth-restore-drill.test.js`) restores a fixture backup into an empty folder, runs that check and signs in with the fixture user through the monitor's own store.
 The monitor goes on from the restored files: the audit trail's next line links to the restored last line, so the Audit page shows the chain intact.
 Sign-ins, audit lines and requests made after the backup are only in `before-restore/`; nothing there is deleted.
 
@@ -534,6 +547,17 @@ Startup clean-up cancels only the bot's own currency (`private/cancel_all_by_cur
 Docker Desktop suspends containers while the Mac sleeps.
 Use `caffeinate -i`, disable sleep, or — most reliable — run on a small always-on VPS.
 
+Each sleep costs every bot both connections (#966): the socket dies as the Mac goes to sleep, or Deribit closes it (`close 4000: heartbeat close`, `close 1006 … unexpected EOF`) because nothing answered its heartbeat.
+On 2026-12-02 and 2026-12-13 the Mac slept 24–26 times a day and every bot, stable and mvp alike, counted 50–58 drops; 96 % of them came within 2 minutes of a `host was suspended` line.
+On the other days the bots counted 2–10 drops each over both connections.
+To tell them apart, `curl -s $BOT_API_ADDR/api/status | jq .connections` gives `host_suspends_today` and the drops and timeouts while the host slept (`drops_host_asleep_today`, `timeouts_host_asleep_today`).
+A sleeping host also stops exits, so the fix is on the host, not in the bot: keep the Mac awake while the bots run (on power: `sudo pmset -c sleep 0`, or `caffeinate -s` running for the bots' lifetime).
+
+The quieter days point at the host too.
+From 2026-11-02 to 12-14 the SME's daily snapshots show, on 10 of 34 days, the last drop of both stable bots' four connections (testnet trading and mainnet market data, two Deribit servers) within 60 s, most within 6 s — 2026-11-16, 11-30, 12-07 and 12-14 at 09:00:01–02 local, the second the scheduled review starts (likely the Mac waking for it).
+On testnet the bot counts those apart: `drops_shared_today` is the drops within 30 s of a drop of its other connection, the host awake (the local network).
+`drops_today − drops_host_asleep_today − drops_shared_today` is what that Deribit endpoint did alone; that is the number to hold under 3 a day, while `drops_today` mostly measures the host.
+
 ## Troubleshooting
 
 | Symptom | Likely cause | What to do |
@@ -543,7 +567,7 @@ Use `caffeinate -i`, disable sleep, or — most reliable — run on a small alwa
 | `forbidden` then a 60 s pause | API key scope revoked | fix the key; the bot backs off instead of spamming |
 | `circuit breaker opened` | exchange overload/maintenance responses | wait; stop-losses still go through (high priority bypasses the breaker) |
 | `gateway giving up` then exit code 1 | reconnect attempts exhausted | the supervisor restarts it and reconcile restores state |
-| `margin_unknown` skips, `websocket read error` / `reconnected successfully` | the connection to Deribit dropped or a request timed out | `curl -s $BOT_API_ADDR/api/status \| jq .connections` shows drops, reconnects and timeouts today per gateway with the last drop's time and error; the same time on both bots (and on `trading` and `mainnet-public`) points at the host or network, not the bot |
+| `margin_unknown` skips, `websocket read error` / `reconnected successfully` | the connection to Deribit dropped or a request timed out | `curl -s $BOT_API_ADDR/api/status \| jq .connections` shows drops, reconnects and timeouts today per gateway with the last drop's time and error; the same time on both bots (and on `trading` and `mainnet-public`) points at the host or network, not the bot; `drops_host_asleep_today` counts those the Mac's sleep caused ([macOS sleep caveat](#macos-sleep-caveat)) |
 | `decision loop stalled` then exit code 1 | no decision cycle for 10+ minutes (stop-losses were not being checked) | the supervisor restarts it; report it — something blocked the loop |
 | monitor shows **LOOP STALLED** | the bot's API answers but its loop has not cycled for 3 intervals (≥ 2 min) | if it persists past the watchdog limit the bot restarts itself; otherwise `scripts/envctl.sh stable restart bot-<coin>` |
 | `skip slot: no suitable expiry` | no listed expiry inside the slot's DTE window | change the slot DTE (the ±10-day window is fixed in code) |

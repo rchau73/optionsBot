@@ -1,9 +1,15 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { configure, fireEvent, render, screen } from "@testing-library/react";
 import AuditPage from "@/app/admin/audit/page";
 import AuditTrail from "@/components/AuditTrail";
 import { viewer } from "@/lib/auth/viewer";
 
 // #702: Export CSV on the Audit page downloads the lines of the filters applied.
+
+// #1008: on a loaded machine (the full suite in parallel) the first render of
+// the trail took over the 1 s default to show the list, so a wait ran out with
+// "Loading the audit trail…" still on screen. A longer wait only matters when
+// the machine is slow; a passing test returns as soon as the list is there.
+configure({ asyncUtilTimeout: 5_000 });
 
 jest.mock("@/lib/auth/viewer", () => ({ viewer: jest.fn() }));
 
@@ -97,7 +103,9 @@ describe("Scenario: admin exports a filtered period", () => {
     global.fetch = routes(LIST, () => csv());
     render(<AuditTrail />);
     expect(screen.getByRole("button", { name: "Export CSV" })).toBeDisabled();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Export CSV" })).toBeEnabled());
+    // #1008: wait for the loaded list, then check the button once.
+    await screen.findByTestId("audit-row");
+    expect(screen.getByRole("button", { name: "Export CSV" })).toBeEnabled();
   });
 
   test("a refused export is said in words, nothing is saved and the button stays", async () => {
