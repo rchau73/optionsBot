@@ -9,6 +9,7 @@ import (
 	"optionsbot/internal/account"
 	"optionsbot/internal/exchange/transport"
 	"optionsbot/internal/gateway"
+	"optionsbot/internal/history"
 )
 
 // Compile-time check: this is the account poller's source.
@@ -127,4 +128,52 @@ func (s *AccountSource) Transfers(ctx context.Context, currency string, from, to
 		}
 	}
 	return account.SortTransfers(out), nil
+}
+
+// Compile-time check: this is the balance backfill's source (#1085).
+var _ history.BalanceLogSource = (*AccountSource)(nil)
+
+// balancePages caps the pages the backfill reads (1000 lines each): a log
+// longer than that in the window is refused whole rather than cut at a page,
+// which would leave the boundary day's last line unknown.
+const balancePages = 400
+
+// balanceLog is the part of a private/get_transaction_log answer the
+// backfill reads: the cash balance after each line.
+type balanceLog struct {
+	Logs []struct {
+		ID        int64    `json:"id"`
+		Timestamp int64    `json:"timestamp"`
+		Balance   *float64 `json:"balance"`
+	} `json:"logs"`
+	Continuation *int64 `json:"continuation"`
+}
+
+// BalanceLog returns every line of currency's transaction log between from
+// and to with the cash balance after it (private/get_transaction_log, every
+// kind, paged by continuation, on the low-priority lane). A line without a
+// balance is skipped.
+func (s *AccountSource) BalanceLog(ctx context.Context, currency string, from, to time.Time) ([]history.BalanceLine, error) {
+	params := map[string]any{"currency": currency, "start_timestamp": from.UnixMilli(), "end_timestamp": to.UnixMilli(), "count": 1000}
+	var out []history.BalanceLine
+	for page := 0; page < balancePages; page++ {
+		resp, err := s.gw.Call(ctx, "private/get_transaction_log", params, gateway.PriorityLow)
+		if err != nil {
+			return nil, fmt.Errorf("get_transaction_log %s: %w", currency, err)
+		}
+		var log balanceLog
+		if err := json.Unmarshal(resp.Result, &log); err != nil {
+			return nil, fmt.Errorf("decode transaction log %s: %w", currency, err)
+		}
+		for _, l := range log.Logs {
+			if l.Balance != nil {
+				out = append(out, history.BalanceLine{At: time.UnixMilli(l.Timestamp).UTC(), ID: l.ID, Balance: *l.Balance})
+			}
+		}
+		if log.Continuation == nil || len(log.Logs) == 0 {
+			return out, nil
+		}
+		params["continuation"] = *log.Continuation
+	}
+	return nil, fmt.Errorf("transaction log %s: more than %d pages between %s and %s", currency, balancePages, from.Format(time.DateOnly), to.Format(time.DateOnly))
 }
