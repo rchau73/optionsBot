@@ -55,7 +55,7 @@ var Properties = map[string]Rule{
 	"filter":          enumOf("bot", "strategy", "type", "moneyness", "group_by"),
 	"hardest_to_find": enumOf(fourAnswers...),
 	"helped":          boolRule,
-	// The kind of the bell's item followed (#447), never its text.
+	// The kind of the bell's item followed (#447) or listed under Needs you (#1099), never its text.
 	"kind":     enumOf("survey", "request_needs_info", "bot_event", "request_status", "whats_new"),
 	"last_leg": boolRule,
 	// The overview's switches (#404): layer and unit.
@@ -121,6 +121,7 @@ var Events = map[string][]string{
 	"manual_close_opened":        {"side", "allowed"},
 	"manual_close_result":        {"side", "outcome"},
 	"my_data_downloaded":         {"outcome"},
+	"needs_you_listed":           {"kind"},
 	"notification_followed":      {"kind"},
 	"notifications_opened":       {},
 	"overview_layer_toggle":      {"layer"},

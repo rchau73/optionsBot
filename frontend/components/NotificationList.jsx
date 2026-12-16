@@ -1,9 +1,9 @@
 "use client";
 
 import clsx from "clsx";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAssistant } from "./AssistantProvider";
-import { GROUPS } from "@/lib/notifications";
+import { GROUPS, LISTED_KEY, newlyListed, rememberListed } from "@/lib/notifications";
 import { formatDateTime } from "@/lib/format";
 import { track } from "@/lib/track";
 
@@ -20,9 +20,40 @@ const EMPTY = {
   updates: "No updates in the last 90 days.",
 };
 
+function readListed() {
+  try {
+    const ids = JSON.parse(window.localStorage.getItem(LISTED_KEY) ?? "[]");
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * needs_you_listed (#1099): once per Needs you item per browser, its kind
+ * only. An id is remembered only when the event was sent (track is false
+ * without the person's yes), so a later yes still reports it.
+ */
+function reportListed(items) {
+  const reported = readListed();
+  const sent = newlyListed(items, reported)
+    .filter((item) => track("needs_you_listed", { kind: item.kind }))
+    .map((item) => item.id);
+  if (!sent.length) return;
+  try {
+    window.localStorage.setItem(LISTED_KEY, JSON.stringify(rememberListed(reported, sent)));
+  } catch {
+    // Storage full or blocked: the item may be reported again, counted once a week anyway.
+  }
+}
+
 export default function NotificationList({ notifications, onFollow = () => {} }) {
   const { view, error, loading, markRead, markAllRead } = notifications;
   const [actionError, setActionError] = useState(null);
+  const items = view?.items;
+  useEffect(() => {
+    if (items) reportListed(items);
+  }, [items]);
 
   if (loading && !view) return <p className="px-3 py-2 text-sm text-muted">Loading your notifications…</p>;
   if (!view) {
