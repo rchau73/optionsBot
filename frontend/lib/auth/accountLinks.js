@@ -81,6 +81,21 @@ export function accountLinkProblem({ user, links, bot, accounts }) {
 }
 
 /**
+ * The signed-in person's own access (#968), for the Account page's "Accounts
+ * you can act on" card: { role, accounts: [{ account_id, name }] }. Only a
+ * manager has accounts (their links, sorted); `loadAccounts` reads the
+ * registry for the names, only when there is a link to name. An id the
+ * registry no longer lists keeps its id as its name. Ids and labels only —
+ * the status file holds no key.
+ */
+export function ownAccess(user, links, loadAccounts) {
+  if (user.role !== "manager" || links.length === 0) return { role: user.role, accounts: [] };
+  const known = new Map(loadAccounts().map((a) => [a.account_id, a]));
+  const accounts = [...links].sort().map((id) => ({ account_id: id, name: known.has(id) ? accountName(known.get(id)) : id }));
+  return { role: user.role, accounts };
+}
+
+/**
  * A request's new link list checked against the registry: { ok: true, ids
  * (sorted, unique) } or { ok: false, error }. An id already linked may stay
  * (or be removed) even when the registry no longer lists it; a new one must be

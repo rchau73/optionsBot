@@ -325,7 +325,7 @@ func TestAPIExplain_RepairHeldNamesItsHold(t *testing.T) {
 	stoppedNeg := "call stopped out, " + strategy.RepairBlockReason(now.Add(-100*time.Hour), now, 72*time.Hour, negative)
 	shed := "put " + strategy.ShedRepairBlockReason(anchor, now, time.Time{}, 2, 24*time.Hour)
 	biasShed := "call " + strategy.BiasRepairBlockReason(anchor, "call", now, 4*time.Hour, 2)
-	regimeSide := "put " + strategy.RegimeSideBlockReason("put", -1, negative)
+	regimeSide := "put " + strategy.RegimeSideBlockReason("put", -1, 0, negative)
 
 	cases := []struct {
 		name, detail, want, notWant string

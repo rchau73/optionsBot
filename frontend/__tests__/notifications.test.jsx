@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import NotificationBell from "@/components/NotificationBell";
 import NotificationsPage from "@/components/NotificationsPage";
 import { navigation } from "@/lib/api/http";
@@ -7,6 +7,10 @@ import { track } from "@/lib/track";
 import { badgeText, bellLabel, botEventItem, buildNotifications, requestItem, surveyItem } from "@/lib/notifications";
 
 // #447: the notification bell in the menu bar and the /notifications page.
+
+// The bell reads "Notifications" until the mocked fetch resolves; on a loaded
+// CI runner that took longer than findBy's 1 s default (#999's run), so wait up to 5 s.
+configure({ asyncUtilTimeout: 5000 });
 
 jest.mock("@/lib/api/notifications", () => ({ fetchNotifications: jest.fn(), sendNotificationAction: jest.fn() }));
 jest.mock("@/lib/api/http", () => ({ navigation: { assign: jest.fn() } }));

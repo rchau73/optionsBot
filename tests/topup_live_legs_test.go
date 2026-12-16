@@ -53,7 +53,7 @@ func (f *strategyFixture) closePutByHandThenNeutral(t *testing.T, instrument str
 		return true
 	})
 	f.market.mu.Lock()
-	f.market.price = 106000 // above SMA9, below SMA21: neutral, the regime-side block lifts
+	f.market.price = 112000 // above SMA21: neutral, no down structure, the regime-side block lifts (#550)
 	f.market.mu.Unlock()
 	eventually(t, 2*time.Second, "trend neutral", func() bool { return f.strat.View().Trend == "neutral" })
 }

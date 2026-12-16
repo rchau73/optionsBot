@@ -78,7 +78,16 @@ The exit question shows the exit codes only, never the promoter codes.
 
 **Events:** `survey_shown {survey_id: exit}`; `survey_answered {survey_id: exit, reason_code}`; `survey_dismissed {survey_id: exit}` on Skip or close. These events are sent only for a person who said yes to analytics. A person who said no still sees the question; their coded reason is not stored until §6 settles how (counsel question C3): `POST /api/survey` answers 403 for them and stores nothing, which the screen ignores (leaving goes ahead).
 
-**Open point (account deletion):** deleting a user also deletes all their events in the same step (`AuthService.deleteUser`, event plan §5). As built (#543, the consented-only version), an exit answer from a deleted account is therefore deleted with it seconds after it is stored, and so is its free text, so the weekly report does not count it. The proposal for the build story, pending counsel (C4): the deletion step adds one to an anonymous weekly counter `(ISO week, reason_code)`, with no `user_id`, no session and no time finer than the week, and then deletes the user's events and text as now. Until then, only a bot switched off for good (the account stays) keeps its exit answer.
+**Open point (account deletion):** deleting a user also deletes all their events in the same step (`AuthService.deleteUser`, event plan §5). As built (#543, the consented-only version), an exit answer from a deleted account is therefore deleted with it seconds after it is stored, and so is its free text, so the weekly report does not count it.
+
+**Anonymous exit count (built, #947; off until counsel answers C4):**
+- With `EXIT_REASON_COUNTS=on` in the environment, deleting your own account (`AuthService.deleteOwnAccount`) adds 1 to an anonymous weekly counter `(ISO week, reason_code)` in `data/monitor/exit_reasons.json`, then deletes the user's events and text as before.
+- It counts only a person who said yes to analytics and picked a reason on the deletion screen, within the last 10 minutes (`EXIT_ANSWER_FRESH_MS`: the screen sends it seconds before); Skip, ×, an empty pick and a refused or abandoned earlier attempt count nothing. An admin deleting someone else counts nothing.
+- The counter holds no `user_id`, session, username, free text or time finer than the week. A code outside the exit list is counted as `other`.
+- A counter that cannot be read or written is an ERROR log with no name or reason; the deletion goes ahead at once and the person sees no error.
+- Weeks older than the event plan's 13 months (`EVENT_RETENTION_DAYS`) are dropped when the file is next written.
+- `cmd/usage` prints it as "Why people left": the report's week and the 3 before, counts per reason code, shares only from 5 answers in a week, and a week without a count named `no events`, never 0 (`docs/agents/usage.md`).
+- With the switch off (the default), nothing outlives the deletion. Until then, only a bot switched off for good (the account stays) keeps its exit answer.
 
 ## 4. Reason codes
 
@@ -130,7 +139,8 @@ Every one is an enum: `survey_id` (`nps`, `answers`, `exit`), `score` (the strin
   The page adds the same-session rule: in a tab where NPS is due or shown, the answers card is not shown.
 - **Exit answers** (#543): sent by the account deletion screen through the same `POST /api/survey`, before the deletion.
   `AuthService.deleteOwnAccount` then removes them with the person's events (`account_deleted`, then `events_deleted` and `survey_answers_deleted`).
-  Without a yes to analytics the route answers 403 and nothing is kept (C3 open). No anonymous count outlives the deletion (C4 open).
+  Without a yes to analytics the route answers 403 and nothing is kept (C3 open).
+  No anonymous count outlives the deletion unless `EXIT_REASON_COUNTS=on` (#947, §3: one per (ISO week, reason_code), no id or text; off until C4 is answered).
 
 **Never stored:** an amount, a position, the P&L sign used by the NPS timing rule, the text typed in any other field, the time spent on a question.
 
@@ -138,7 +148,7 @@ Every one is an enum: `survey_id` (`nps`, `answers`, `exit`), `score` (the strin
 
 > **Needs legal review (LGPD/GDPR).** Not legal advice. The legal brief (`docs/product/legal-brief.md`) and the data-protection programme (`docs/legal/data-protection.md` §2: surveys and the exit survey on consent, 24 months or anonymised) apply. The free text is personal data and goes in the privacy policy draft (`docs/legal/drafts/politica-privacidade.md`). **No survey ships before counsel answers the questions below.**
 
-**Status (#543):** the exit question ships in its consented-only version while counsel's answers are awaited: shown to everyone, stored only on a yes to analytics, nothing kept after the deletion. C3 and C4 below are still open; their answers change only what is stored, never the screen.
+**Status (#543):** the exit question ships in its consented-only version while counsel's answers are awaited: shown to everyone, stored only on a yes to analytics, nothing kept after the deletion. C3 and C4 below are still open; their answers change only what is stored, never the screen. The anonymous weekly count C4 asks about is built (#947) and stays off (`EXIT_REASON_COUNTS` empty) until counsel answers.
 
 **Consent text** (draft, *Yes* and *No* equally prominent; as built, #577, the one-time consent notice shows it to every signed-in person not asked yet, with a line on what a yes records and a link to Account, from `frontend/lib/analytics/consent.js`):
 - PT-BR: "Suas respostas nos ajudam a melhorar o monitor. Guardamos a nota e o motivo escolhido, nunca valores ou posições. Um texto que você escrever fica junto da sua conta e é apagado com ela. Você pode mudar de ideia a qualquer momento no menu da conta."
@@ -155,6 +165,8 @@ Every one is an enum: `survey_id` (`nps`, `answers`, `exit`), `score` (the strin
 - **C2.** Can the free text be kept 24 months under that consent? Must the person be told before typing that it is stored with their account?
 - **C3.** May the exit question be shown to a person who refused analytics? If so, may their coded reason be stored as an anonymous count (no `user_id`)?
 - **C4.** Is an anonymous weekly count `(ISO week, reason_code)` kept after an account is deleted anonymous data under LGPD art. 12 / GDPR recital 26, so that it may outlive the deletion?
+  Fact for counsel (#947): the audit trail keeps an `account_deleted` line with the username and time, so in a week with one deletion an admin who reads both can tell that person's reason; with several, they cannot tell whose reason is whose.
+  Fallback if that is not anonymous enough: count by month, or show a week only from a minimum number of answers.
 - **C5.** Does postponing NPS after a loss-making week raise any consumer-law (CDC) or marketing concern, if NPS figures are ever published?
 - **C6.** What notice is needed in the terms or the privacy policy before the first survey, and in which languages?
 

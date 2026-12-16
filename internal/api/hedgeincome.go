@@ -22,7 +22,7 @@ import (
 
 // perpFlatUSD is the size under which the perpetual counts as closed: the
 // strategy's own test.
-const perpFlatUSD = 0.5
+const perpFlatUSD = orders.PerpFlatUSD
 
 // HedgeTradeReason marks a futures hedge flow given to IncomeStartOf as a
 // trade, so it counts in the result and not among the closes.
@@ -42,44 +42,15 @@ type FuturesHedge struct {
 	FundingCoin float64
 }
 
-// HedgeFlow is what one moment added to the hedge's result, in coin.
-type HedgeFlow struct {
-	At           time.Time
-	Spot         float64 // USD, the price the flow is valued at
-	Fills        int
-	RealisedCoin float64
-	FeesCoin     float64
-	FundingCoin  float64
-}
-
-// NetCoin is the flow's result: realised − fees + funding.
-func (f HedgeFlow) NetCoin() float64 { return f.RealisedCoin - f.FeesCoin + f.FundingCoin }
+// HedgeFlow is what one moment added to the hedge's result, in coin: the
+// journal's walk, shared with the weekly evidence (orders.PerpFlows, #1045).
+type HedgeFlow = orders.PerpFlow
 
 // Flows walks the fills through the perpetual's book, oldest first. The
 // last flow, at now and at spot, is the funding of the open position since
 // the last fill.
 func (h FuturesHedge) Flows(spot float64, now time.Time) []HedgeFlow {
-	var flows []HedgeFlow
-	var book hedge.PerpBook
-	reading := 0.0
-	for _, f := range h.Fills {
-		price := f.Price
-		if price <= 0 {
-			price = f.Spot
-		}
-		usd := f.FilledUSD
-		if f.Side == hedge.SideSell {
-			usd = -usd
-		}
-		before := book.Realised
-		book.Book(usd, price, f.FeeCoin)
-		flows = append(flows, HedgeFlow{At: f.At, Spot: price, Fills: 1, RealisedCoin: book.Realised - before,
-			FeesCoin: f.FeeCoin, FundingCoin: f.FundingCoin - reading})
-		reading = f.FundingCoin
-		if math.Abs(book.SizeUSD) < perpFlatUSD {
-			reading = 0
-		}
-	}
+	flows, reading := orders.PerpFlows(h.Fills)
 	if math.Abs(h.SizeUSD) >= perpFlatUSD && h.FundingCoin != reading {
 		flows = append(flows, HedgeFlow{At: now, Spot: spot, FundingCoin: h.FundingCoin - reading})
 	}
@@ -192,10 +163,7 @@ func LastActionWithHedge(last *LastAction, fills []orders.PerpFill) *LastAction 
 	plain, _ := ExplainHedge(f.Change)
 	la := &LastAction{At: f.At, Kind: "hedge", Instrument: f.Instrument, Rule: f.Change, Reason: plain,
 		Side: f.Side, SizeUSD: f.FilledUSD}
-	price := f.Price
-	if price <= 0 {
-		price = f.Spot
-	}
+	price := f.FillPrice()
 	if f.Change == orders.HedgeClosed {
 		usd := f.RealisedCoin * price
 		la.PnLCoin, la.PnLUSD = ptr(f.RealisedCoin), &usd

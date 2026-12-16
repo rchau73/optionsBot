@@ -145,6 +145,8 @@ func gapWeekOf(r Report, amounts bool) GapWeek {
 	w := GapWeek{Week: r.Week, Parts: []GapTrendPart{}}
 	v := r.RVL
 	switch {
+	case r.HedgeOnly.Any(): // no strangles live: never counted, whatever the report wrote (#1061)
+		w.Status, w.Reason = GapWeekNotComparable, fmt.Sprintf(HedgeOnlyNotComparable, r.HedgeOnly.Text())
 	case v.Label == "":
 		w.Status, w.Reason = GapWeekNoGap, "a report written before the replay-vs-live section"
 	case !r.Gap.Known:

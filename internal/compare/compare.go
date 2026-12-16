@@ -13,6 +13,8 @@ package compare
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"optionsbot/internal/backtest"
@@ -38,6 +40,9 @@ type Inputs struct {
 	From, To               time.Time // first and last UTC day, both included
 
 	CSV string // backtest data (cmd/gendata format); "" = no backtest
+	// BacktestNote says why the backtest does not run although -csv was
+	// given (BacktestRefusal): its data or its pricing is not this coin's.
+	BacktestNote string
 
 	Market       string               // recorded books' folder; "" = no replay
 	Snaps        []recorder.Snapshot  // books up to To's end (earlier ones warm up GEX, DVOL, regime)
@@ -53,23 +58,43 @@ type Inputs struct {
 }
 
 // Report is the comparison. Backtest amounts are USD (the backtest's
-// units); replay and stress amounts are in the coin.
+// units); replay and stress amounts are in Unit, the settlement currency.
 type Report struct {
-	Disclaimer string    `json:"disclaimer"`
-	Underlying string    `json:"underlying"`
-	Base       string    `json:"base"`
-	Proposed   string    `json:"proposed"`
-	From       time.Time `json:"from"`
-	To         time.Time `json:"to"` // last day, included
-	Diffs      []Diff    `json:"diffs"`
-	Backtest   Backtest  `json:"backtest"`
-	Replay     Replay    `json:"replay"`
-	Stress     Stress    `json:"stress"`
+	Disclaimer string `json:"disclaimer"`
+	Underlying string `json:"underlying"`
+	// Unit is the replay's and the stress's money: the coin for BTC and ETH,
+	// USDC for the USDC-settled SOL and XRP (#949). "" in a report written
+	// before it (then the coin).
+	Unit     string    `json:"unit"`
+	Base     string    `json:"base"`
+	Proposed string    `json:"proposed"`
+	From     time.Time `json:"from"`
+	To       time.Time `json:"to"` // last day, included
+	Diffs    []Diff    `json:"diffs"`
+	Backtest Backtest  `json:"backtest"`
+	Replay   Replay    `json:"replay"`
+	Stress   Stress    `json:"stress"`
+	// ReplayDays is how many UTC days of the window hold at least one
+	// recorded book (#926), out of WindowDays (From to To, both included).
+	// Counts, never an amount; a report written before #926 has neither.
+	ReplayDays int `json:"replay_days"`
+	WindowDays int `json:"window_days"`
 	// Windows is the comparison per week or day (-windows); nil without it.
 	Windows *WindowReport `json:"windows,omitempty"`
-	// Neighbours is the fragility check of one proposed setting
-	// (-neighbours); nil without it.
+	// Neighbours is the fragility check of the first checked setting
+	// (-neighbours); nil without one. Kept for older readers (#1017).
 	Neighbours *Neighbours `json:"neighbours,omitempty"`
+	// NeighboursMore are the checks of the other settings (#1017), and
+	// NeighboursNotChecked the settings asked for and not checked, each with
+	// the reason (not a number, out of time); FragilityChecks reads them all.
+	NeighboursMore       []Neighbours `json:"neighbours_more,omitempty"`
+	NeighboursNotChecked []NotChecked `json:"neighbours_not_checked,omitempty"`
+	// History is the lab's second pass (#982): the last LabHistoryWeeks
+	// whole ISO weeks, week by week; nil when it was not run.
+	History *History `json:"history,omitempty"`
+	// HistoryStatus says the history is still being computed or why it was
+	// not run (MarkHistory); nil once it is written, or for an older report.
+	HistoryStatus *HistoryStatus `json:"history_status,omitempty"`
 }
 
 // Backtest is both configs through the daily backtest.
@@ -154,12 +179,17 @@ type Stress struct {
 // stress outcomes come in in, from RunStress). It reads in.CSV; nothing else.
 func Run(in Inputs) Report {
 	r := Report{Disclaimer: Disclaimer, Base: in.BasePath, Proposed: in.ProposedPath, From: in.From, To: in.To}
+	r.ReplayDays, r.WindowDays = ReplayCoverage(in.Snaps, in.From, in.To)
+	if in.Market == "" {
+		r.ReplayDays = 0 // no -replay: no book was read for the replay
+	}
 	if in.Base == nil || in.Proposed == nil {
 		note := "both configs are needed"
 		r.Backtest.Note, r.Replay.Note, r.Stress.Note = note, note, note
 		return r
 	}
 	r.Underlying = in.Base.Underlying
+	r.Unit = strings.ToUpper(config.SettlementCurrency(in.Base.Underlying))
 	r.Diffs = DiffConfigs(in.Base, in.Proposed)
 	r.Backtest = runBacktests(in)
 	r.Replay = runReplays(in)
@@ -170,10 +200,39 @@ func Run(in Inputs) Report {
 
 const noBacktestData = "no backtest data (-csv)"
 
+// backtestNote is why the backtest did not run: Load's refusal, else no data.
+func backtestNote(in Inputs) string {
+	if in.BacktestNote != "" {
+		return in.BacktestNote
+	}
+	return noBacktestData
+}
+
+// BacktestRefusal says why the daily backtest cannot price underlying on
+// data whose options are csvUnderlying's; "" = it can (#949). The engine
+// prices coin-settled (inverse) options only, with their fees, so a
+// USDC-settled coin is refused whatever the data; and a figure computed on
+// another coin's options is never shown under this one (the synthetic data
+// of cmd/gendata is BTC). An unknown csvUnderlying ("") is not refused: the
+// backtest says what is wrong with its file itself.
+func BacktestRefusal(underlying, csvUnderlying string) string {
+	u := strings.ToUpper(underlying)
+	if config.IsLinear(u) {
+		return fmt.Sprintf("the daily backtest prices coin-settled options only, so it cannot price %s's USDC-settled options: no backtest, the replay of recorded books is the run's figures", u)
+	}
+	if c := strings.ToUpper(strings.TrimSpace(csvUnderlying)); c != "" && c != u {
+		return fmt.Sprintf("the backtest data holds %s options, not %s: no backtest, a %s figure from %s prices would be wrong", c, u, u, c)
+	}
+	return ""
+}
+
+// noBacktestDays is a backtest run's error when the CSV has no day in its span.
+const noBacktestDays = "no backtest data between"
+
 func runBacktests(in Inputs) Backtest {
 	b := Backtest{Source: in.CSV, EquityUSD: BacktestEquityUSD}
 	if in.CSV == "" {
-		b.Note = noBacktestData
+		b.Note = backtestNote(in)
 		return b
 	}
 	b.Base, b.Proposed = runBacktest(in.Base, in.CSV, in.From, in.To), runBacktest(in.Proposed, in.CSV, in.From, in.To)
@@ -193,6 +252,11 @@ func runBacktest(cfg *config.Config, csv string, from, to time.Time) BacktestRun
 		return BacktestRun{Error: err.Error()}
 	}
 	snaps := engine.Snapshots()
+	if len(snaps) == 0 {
+		// No row of the CSV in the span: not run, never a run that made 0
+		// (#982: a missing week is not a tie).
+		return BacktestRun{Error: fmt.Sprintf("%s %s – %s", noBacktestDays, from.Format(time.DateOnly), to.Format(time.DateOnly))}
+	}
 	r := BacktestRun{RealisedUSD: s.TotalPnLUSD, FeesUSD: s.TotalCommissionUSD,
 		MaxDrawdownUSD: s.MaxDrawdownUSD, MaxDrawdownPct: s.MaxDrawdownPct, Trades: s.TotalTrades,
 		Stops: s.StopLossTriggers, DeltaExits: s.DeltaExits, Sheds: s.GammaCloseTriggers,
@@ -230,7 +294,10 @@ func replayNote(in Inputs) string {
 
 func runReplay(in Inputs, cfg *config.Config) ReplayRun {
 	res, err := replay.Run(in.Snaps, replay.Settings{Cfg: cfg, From: in.From, To: lastInstant(in.To), Equity: in.Equity,
-		Closes: in.Closes, DVOL: in.DVOL, GEX: in.GEX})
+		Closes: in.Closes, DVOL: in.DVOL, GEX: in.GEX,
+		// The bot's own rule for a coin without DVOL (SOL, XRP: the lowest
+		// band until 90 daily chain-IV closes, #834, #949); ignored for DVOL coins.
+		ChainIVMinDays: config.FixedChainIVMinDays})
 	if err != nil {
 		return ReplayRun{Error: err.Error()}
 	}
@@ -290,6 +357,35 @@ func hasBook(snaps []recorder.Snapshot, from, to time.Time) bool {
 		}
 	}
 	return false
+}
+
+// CoverageLine is the report's sentence on the replay's coverage: "Replay
+// covered 3 of 7 days".
+func CoverageLine(replayDays, windowDays int) string {
+	unit := "days"
+	if windowDays == 1 {
+		unit = "day"
+	}
+	return fmt.Sprintf("Replay covered %d of %d %s", replayDays, windowDays, unit)
+}
+
+// ReplayCoverage counts the UTC days from from to to (both included) that
+// hold at least one recorded book (replayDays), out of all of them
+// (windowDays). A window that ends before it starts has 0 days.
+func ReplayCoverage(snaps []recorder.Snapshot, from, to time.Time) (replayDays, windowDays int) {
+	first, last := from.UTC().Truncate(24*time.Hour), to.UTC().Truncate(24*time.Hour)
+	if last.Before(first) {
+		return 0, 0
+	}
+	windowDays = int(last.Sub(first)/(24*time.Hour)) + 1
+	seen := map[time.Time]bool{}
+	for _, s := range snaps {
+		day := s.At.UTC().Truncate(24 * time.Hour)
+		if !day.Before(first) && !day.After(last) {
+			seen[day] = true
+		}
+	}
+	return len(seen), windowDays
 }
 
 // lastInstant is the last moment of day's UTC day.

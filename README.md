@@ -33,6 +33,7 @@ A concurrent Go service that sells BTC/ETH option strangles on [Deribit](https:/
 - [Backtesting](#backtesting)
 - [Stress test](#stress-test)
 - [Idle-margin attribution](#idle-margin-attribution)
+- [Re-sent sells](#re-sent-sells)
 - [Recorded-history coverage](#recorded-history-coverage)
 - [Evidence report](#evidence-report)
 - [Usage report](#usage-report)
@@ -276,6 +277,8 @@ scripts/stress_inputs.sh eth && go run ./cmd/stress -dir data/stress/eth -curren
 |---|---|
 | `crash` / `rally` | two weeks, about −25 % / +25 %, DVOL spikes, volume surges |
 | `crash40` / `rally40` | the same, about −40 % / +40 % |
+| `crashrally` | a three-day crash of about −25 % with DVOL near doubling, then a rally that takes most of it back (#1000) |
+| `ivjump` / `ivjumprally` | a slow fall, then on day 2 every option's price ×`-ivjump` (3.5) at the same delta for `-ivjumphours` (4) — the 2026-12-04 spike — then the spike reverts / a rally of about +45 % through a 0.16-delta call's strike; DVOL as % of the captured one; the `IVJUMP` line gives the spike, the peak spot and the book's call strike (#1024) |
 | `chop` | two weeks of violent back-and-forth with no trend |
 | `quiet` | the squeeze was a false alarm: two more quiet weeks |
 | `normalN` / `longN` | ordinary random days (seed N), realised vol = `-vrp` × DVOL |
@@ -316,6 +319,8 @@ The settings are the bot's config (`-config`, default `config_<currency>.yaml`);
 `-rebalance prorata` (#638; default `off`) adds the bot's rebalance: downsizes on a confirmed limit change and on retries of a short top-up, top-ups below the slot targets; `-limits journal` takes the IM limit, freeze and restarts from the journal's `risk_limit` lines instead of rebuilding them.
 `-rebalances prorata,cheapest,winners` compares which strangle a downsize cuts (`docs/studies/downsize-cut.md`).
 `-deltaexits 0.25,0.30,0.35,off` (or `all`) compares delta-exit thresholds with the 2× stop alone (`docs/studies/delta-exit.md`, #769).
+`-stopvariants today,deltagate:0.1,fallcall:3` (or `all`) compares stop-loss rules with today's 2× stop (`docs/studies/stop-loss-vol-spike.md`, #1000); `-stopvariant` runs one, also on the modelled paths (default `today`, the bot's).
+`-stretches 1.5,2.2` (or `all`) compares `expiry_stretch` values, with the slot-hours a slot waited for a free expiry (`docs/studies/expiry-stretch.md`, #1003); `-stretch` runs one, also on the modelled paths (default 1.5, the bot's).
 Output: one line per day (spot, DVOL, live/confirmed regime, direction, limit, IM %, equity, day P&L, fees, trades, sheds, repairs, actions), a summary (net, realised, fees, trades, entries, repairs, sheds, stops, delta exits, rolls, MM cuts, unfilled orders, worst drawdown, IM max/avg) and a tab-separated `REPLAY` line for scripts.
 
 **GEX at the bot's pace** (#122).
@@ -360,6 +365,25 @@ go run ./cmd/idlemargin -journal data/eth/orders.log -history data/eth/pnl_histo
 
 Output holds hours, shares and percentages of the IM limit only — no amounts.
 Approximations: occupation follows the journal (opens, closes, startup `reconciled` lines; a leg held to settlement ends at 08:00 UTC of its expiry; a working entry order the journal never settled counts for at most 15 min); `occupied_liquidity_cap` cannot tell an order sent at the cap from a later uncapped one after a blocking `liquidity_cap` skip.
+
+## Re-sent sells
+
+`cmd/resends` (#1002, epic E1) counts the sells — entries, repairs, rebalance top-ups — that timed out unfilled and were sent again and again.
+It reads one bot's `orders.log` only (no Deribit call, nothing written) and changes no pricing, floor or timeout:
+
+```bash
+go run ./cmd/resends -journal data/eth/orders.log -days 7
+go run ./cmd/resends -journal data/eth/orders.log -from 2026-11-30 -to 2026-12-07 -min 5 -json
+```
+
+- **A chain** (`internal/resend`, pure `Chains`) is one leg's attempts: sells of the same strategy, slot, option type and trigger (a repair may continue an entry or top-up, below), each sent within `-gap` (30 min) of the previous one's `order_timeout` cancel that filled nothing (the strike may move between attempts).
+  - A rebalance top-up's gap is at least `TopUpGap` (90 min): its retry backs off to 60 min after unfilled passes in a row, so a 30-min gap would split its loop.
+  - Two strangles of one slot can each have a chain on the same side: a re-send joins the waiting chain that last sent its instrument, else the one waiting longest.
+  - When one leg of an entry or top-up fills and the other times out, the bot re-sends the missing leg as a `repair`: a repair sell with no repair chain to join continues the timed-out entry or top-up chain of its slot and option type (within the gap), which keeps its first trigger, so the loop and its minutes to fill start at the first sell.
+  - A sell the journal never settles (a restart's `cancel_all`, an exchange cancel or reject write no line) counts as ended once a new sell of its key comes more than `UnsettledAfter` (2 × the 90 s fill timeout) after it: that sell is its re-send, counted in `unsettled`.
+  It ends `filled` (the first fill, whole or partial), `cancelled` (another cancel reason: a freeze, a shed, the kill switch), `not_filled` (no re-send within the gap), `working` (sent less than `UnsettledAfter` before the journal's last line, so still resting) or `unknown` (never settled in the journal and older than that).
+- **Per ISO week** (`Build`): the chains started, those re-sent `-min` (5) times or more, their share, how many filled and their median and longest minutes from the first sell to the fill, and the most re-sends; every looped chain is listed with its instruments, size, first and last price and fill price.
+  A week with no sell still has its row.
 
 ## Recorded-history coverage
 
@@ -412,6 +436,9 @@ Pure core: `usdcstudy.Build` in `internal/usdcstudy`.
 
 `cmd/evidence` (#176, epic E2) writes the weekly evidence a sceptical investor asks for — does the bot earn its risk? — per bot of an environment, to `data/evidence/<week>/<bot>.md` and `.json` in that environment's clone (amounts stay in `data/`, gitignored).
 It reads the environment's files only: no Deribit call, no order.
+The weekly job runs it for every bot the environment runs: BTC and ETH, plus SOL and XRP with `BOT_LINEAR=1` (#1004, `env_bots`).
+A SOL or XRP bot's amounts are **USDC** (its history's `pnl_unit`), labelled USDC in the report, the track record, the pack and the E2 comment, never SOL or XRP; holding the coin stays the benchmark.
+Its stress section reads `Not run` with the reason (cmd/stress's shocks are validated for BTC and ETH only), and its replay says why while no environment records its books.
 
 ```bash
 scripts/stress_inputs.sh btc data/stress/btc                    # the week-end book for the stress section (monitor up)
@@ -422,6 +449,8 @@ go run ./cmd/evidence -env stable -bot eth -stress-cmd none     # no week: the l
 
 Sections, each naming its source:
 
+- **Hedge only** (#1061, first, near the headline) — `hedge only: whole week`, `part (N h)`, `no` or `not recorded`, from the journal's `hedge_mode_changed` lines (their `options_off` field, else an older line's detail; switching the hedge off ends hedge only too); a journal not read is `not recorded`, never `no`.
+  A bot on hedge only (#1059) sold no options for that time: replay vs live is **not comparable** with that reason, no gap or gap split is shown, the gap over time and the twelve-week scoreboard do not count the week (the scoreboard lists it with the reason); the live figures are shown in full.
 - **Missing inputs** — the UTC days of the week without a P&L history point, a recorded book or a minute GEX record.
   The figures use the other days; nothing is filled in.
 - **Recorded-history coverage** (#362) — the hours behind those days: `internal/coverage` (the engine of `cmd/datacoverage`) over the week for every dataset — `market` and `market_gex` (under `-books-root`), `market_usdc`, `market_usdc_sol`, `market_usdc_xrp` and the bot's own `pnl_history.jsonl` — each with its source path, the share of the week's bins covered, the hours missing, the longest gap with its start and the complete days; then the days the replay decided hourly (books, no minute GEX), each recorded dataset's missing hours by day and its gaps with start, end and length (the 10 longest; all in the `.json`).
@@ -430,8 +459,15 @@ Sections, each naming its source:
   A gap over **3 h** (`evidence.LongGapHours`) in a recorded dataset is listed under `coverage.long_gaps`, which `evidence.sh` posts and notifies.
   Nothing is interpolated.
 - **Live** — the journal's opens and closes in the week: realised P&L net of fees, the fees (opening share + closing fee, as `buyToClose` books them), closes by reason; the P&L history's `internal/perf` figures (net, % of equity, max drawdown, worst 7 days) and the unrealised P&L at the week's end.
+  **The futures hedge counts** (#1045, `futures.go`, `futures_hedge` in the JSON): the perpetual is rebuilt from the journal's `hedge_fill` / `hedge_closed` lines with the walk `/api/income` uses (`orders.PerpFlows`), and the perpetual open at each P&L history point is marked at that point's spot (the history file is not changed).
+  Three rows show options, futures hedge (realised, fees, funding, unrealised) and together, with the pricing used (testnet fills, or the exchange's on a live account, marked at the index; testnet's perpetual trades about 3.5 % from the index, which the note says).
+  The headline net, return, max drawdown, worst 7 days, hold comparison, return on margin, equity bridge and scoreboard use **together**; the options alone stand beside them (`live.options_perf`).
+  A bot with no hedge line reads as before; a hedge that cannot be rebuilt (journal not read, a fill without a price, a USDC bot, or fills that leave a different perpetual open than the hedge mode file's ledger holds: a change booked without a journaled fill) says so and the headline is the options alone, never the hedge filled with 0.
+  A live account shows the rows as percentages only.
+  The week's fees (booked at close, each close with its leg's opening share, plus the hedge's when counted) and its worst UTC day of the history's total, both as % of the starting equity, are `live.fees_pct` and `live.worst_day` (#1061, read by the hedge-only A/B).
 - **Equity bridge** (#277) — the account's equity at the first and last P&L history point of the week that carries it (Deribit's figure, recorded on each line with the margin balance and its unit: USD under cross collateral, else the coin), its change, the bot's net P&L between those two points in the same unit (the change of the cumulative total; in USD each step valued at its own point's spot) and the residual, labelled "not explained by the bot: transfers, positions the bot does not manage, funding, rounding" (in USD also the collateral's value as prices move), with its % of the starting equity.
 - **Account reconciliation** (#566, `reconcile.go`) — measured on the account, not a forecast: Deribit's margin balance at the first and last P&L history line of the week that carries it, its change, the P&L the journal booked between those two lines (closes, net of fees; in USD each close at its own spot) and the gap (change − booked), in coin and as a % of the starting balance.
+  The futures hedge's perpetual counts as booked (#1045): its fills' realised, fees and funding and its mark change between the two lines, shown as its own line.
   A gap over `ReconcileTolerancePct` (1 %) is flagged with its possible causes: a deposit or withdrawal, unrealised P&L of open legs not yet booked, funding or fees not journaled, a position the book missed.
   Days without a balance point are listed; under two points it says "not enough history" and shows no gap; a live account shows percentages only.
   Under two points with equity (history written before #277, or margin unknown), or a unit that changed in the week, it says why instead.
@@ -481,9 +517,14 @@ Sections, each naming its source:
   Testnet and shadow-based, cumulative since the ledger began, not a result.
   It ends with one verdict line from the rule in `docs/hedge-trial.md` (#780): `needs more days`, `keep running`, `stop` or `propose as a core-policy change`, citing the figures it used; the verdict changes no setting.
   A bot never switched on says the trial has not started; under 7 days it says `not enough days` with the days missing and shows no figure; a live account shows days and counts only.
+  It names the method that runs (`delta` or `breakout`, #1045): under `breakout` the GEX shed keeps working, so it shows the perpetual's result, fees, trades and days and no hedge-versus-shed figure or verdict (the sample table and the pack neither).
+  The ledger is cumulative: when the journal shows another method ran since it began (a method switch, or breakout signals under `delta`), the section says the figures mix both and gives no verdict.
 
 **Weekly, by itself** (#244): the first agents' tick of each Monday (UTC) runs `scripts/agents/evidence.sh`, which captures each bot's book with `stress_inputs.sh` and runs `cmd/evidence` for the last complete week on stable and on mvp (mvp with stable's books), then posts a one-row-per-env × bot summary on the E2 epic — percentages only for a live account.
 Details: docs/agents/evidence.md "Weekly evidence report".
+
+**Hedge-only A/B** (#1061, [docs/hedge-only-trial.md](docs/hedge-only-trial.md)): `go run ./cmd/evidence -compare-hedge-only -week 2026-W51` puts mvp's hedge only next to stable's strangles + hedge, per coin, copied from both clones' weekly reports (nothing recomputed), percentages only, with the running total since 2026-W50 → `<stable>/data/evidence/hedge-only/<week>.md|json`.
+A week that is not a clean A/B week (mvp not hedge only all week, stable hedge only at all, a clone's futures hedge off or not rebuilt, the hedge methods differ, a USD return unknown, a report missing) is shown with its reason and left out of the total; under 12 counted weeks it reads "too few to conclude (N weeks)". `evidence.sh` runs it after the weekly reports; it gives no verdict.
 
 ### Track record and trend
 
@@ -504,9 +545,14 @@ go run ./cmd/evidence -env stable -track-record -trend        # both bots; -bot 
   A field an older report does not carry (e.g. return on margin before #278) reads "not measured".
   A file that does not parse is listed and its week counts as not reported.
   Counts (facts, no forecast): weeks reported and not reported, weeks beating holding (of those with the excess known), weeks lost (net in coin < 0), the longest losing streak (a week not reported ends a streak) and the worst week.
+  Each week also has a **Settings** cell from the journal's `config_loaded` lines (#1026): "settings changed: N" with the days and setting keys (keys only, never a value), `no change`, or `not recorded` when no line is at or before the week.
+  Under the table: the weeks whose settings changed, how many weeks have the status known, and that figures across a change are not one strategy's record.
+  A **Hedge only** cell (#1061) copies each week's report: `whole week`, `part (N h)`, `no`, `not recorded`, or `not measured` for a report written before it; under the table the weeks with hedge-only time, which are no strangle-engine weeks.
+  The whole span counts the futures hedge's perpetual with the options (#1045, read from the journal as the weekly report does), the options alone beside it; under the table, the weeks whose report was produced before the hedge was counted and those whose hedge was not rebuilt (both options only).
+  The pack's headline carries the same note.
 - **Trend** → `data/evidence/trend/<bot>.md|.json`.
   It is the same weekly rows from the first weekly report to the last, with every week between listed.
-  It is **percentages only** (the coin net, drawdown and gap are left out), so it can be shown for a live account.
+  It is **percentages only** (the coin net, drawdown and gap are left out), so it can be shown for a live account; it carries the same Settings and Hedge only columns and notes.
   The same counts follow, with a loss judged by the net %.
 
 Both outputs are deterministic: the same files give byte-identical JSON.
@@ -565,6 +611,8 @@ Sections, each naming the source file and the span of its accepted events:
 - **Retention by activation** (Q9, #818; JSON `activation_retention`, `internal/usage/activation_retention.go`) — each of the same 12 cohorts split into activated in the first day and not, and how many of each had any event in weeks +1 … +4 (event plan §9).
   Counts and shares; a group under 10 `too few to judge` (counts, no share), a week not ended `not yet`, a week with no event listed apart and in no base; then each later week pooled over the cohorts.
   An association, not proof; no drop rule reads it. `cmd/usage` prints the pooled week-4 line ("retention by activation: activated come back 62 % in week 4, not activated 31 % (n = 14 / 22; association, not proof)").
+- **Device split** (Q2, Q4, Q9, #967; JSON `device_split`, `internal/usage/device.go`) — per device of a person's first `session_started` ever (`viewport`: phone, tablet, desktop; `unknown` only when someone has none), the week's activation and weeks +1 … +4 return pooled over the same 12 cohorts (event plan §10).
+  The groups add up to the week's new people; a group under 10 `too few to judge` (counts, no share or median); a week with no event in no base; an association, not proof; no drop rule reads it.
 - **What is opened** (Q3) — `panel_expanded` per panel and the panels never opened, `drill_opened` per level, `filter_changed` per filter, `screen_viewed` per screen — one per page of the monitor's menu (`overview`, `income`, `worst_case`, `positions`, `how_it_works`, `activity`, `account`, `details`) plus `login` (#424).
 - **First answers within the first session** (Q4) — of the users whose first session started in the week, the share whose first session had `first_answers_seen`, and its median `elapsed_ms`.
 - **Help** (Q5) — tips opened, videos played and completed per catalogue id, and the share of `help_resolved` with `helped=true`.
@@ -661,7 +709,9 @@ go run ./cmd/compare -base config_btc.yaml -proposed my.yaml -from 2026-10-12 -t
 **Neighbours** (#495): `-neighbours <key>` (a key as in the Differences, e.g. `gamma_flip_buffer_sd` or `dte_delta_matrix[0].deltas[0]`) re-runs the backtest and the replay of the proposed config with only that setting at −20 %, −10 %, +10 % and +20 % of its proposed value, so a value that works only at one exact number shows.
 Each value is rounded to the catalogue's step (`config.Tunables()`) and clipped to its range; a value clipped or rounded onto one already in the table, or refused by `Validate` (e.g. a drift threshold above 75 % of the entry delta), is skipped with the reason.
 The report gains a **Neighbours** section (`neighbours` in the JSON): per source the return %, worst week %, max drawdown % and fees of each value, then the cliffs — a worst week or drawdown that moves by more than `compare.CliffPP` (1 pp of equity) between adjacent values, or a return that flips sign.
-The stress is not re-run for the neighbours; a key that is not a number setting is refused before anything runs.
+The stress is not re-run for the neighbours.
+`-neighbours` is repeatable (#1017): each number setting gets its own section (the first in `neighbours`, the others in `neighbours_more`); a `[]` key moves every element together when they hold one value.
+A key that is not a number setting, not in the catalogue, or a `[]` key whose elements differ is listed under **Fragility not checked** (`neighbours_not_checked`) with the reason, and the run goes on; so is a key whose neighbours had not all run when `-neighbours-timeout` passed.
 Nothing is applied: a change still takes effect only after a manager confirms it.
 
 **Proposed values instead of a file** (#641): `-set key=value` (repeatable, e.g. `-set gamma_flip_buffer_sd=1.2 -set gex_direction=sma`) makes the proposed config `-proposed`, or without it `-base`, with only those values, on a temporary copy removed after the run; `[]` in a key sets every element of the list.
@@ -721,6 +771,8 @@ cmd/bot/              main: wiring, flags, signals
 cmd/gendata/          synthetic historical data generator
 cmd/stress/           stress test of the live book through scripted shocks, and -replay of recorded books (see Stress test)
 cmd/idlemargin/       why approved margin went unused, per slot and book state (see Idle-margin attribution)
+cmd/resends/          sells re-sent again and again after their fill timeout, per week (see Re-sent sells)
+internal/resend/      that count (pure Chains, Build) and its journal reader
 cmd/datacoverage/     days, gaps and spans of a bot's recorded history (see Recorded-history coverage)
 internal/coverage/    that report (pure Coverage) and its readers
 cmd/evidence/         the weekly evidence report: live, replay, gap, stress, hold (see Evidence report)

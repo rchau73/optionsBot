@@ -86,6 +86,7 @@ func TestStrategy_RestoredBiasShedHoldsRepair(t *testing.T) {
 	f.cfg.GEXBiasRepairCooldownHours = 24
 	f.withLoneCall(0.1)
 	f.withBearTrendAboveFlip()
+	f.market.price = 112000                                                                                                                         // over SMA21: no down structure to hold the put (#550)
 	f.gex = fixedGEX{&gex.Snapshot{ComputedAt: time.Now(), Regime: "NEGATIVE/ACCELERATION", Spot: 100000, GammaFlip: 100000, GammaFlipFound: true}} // bias neutral
 	f.beforeRun = func(s *strategy.Strategy) {
 		s.RestoreStops([]orders.Trade{{Kind: "close", Reason: orders.CloseReasonLabel(orders.TriggerGammaClose), Instrument: f.put,
@@ -116,6 +117,7 @@ func TestStrategy_RestoredBiasShedPastCooldownRepairs(t *testing.T) {
 	f.cfg.GEXRepairConfirmSnapshots = 2
 	f.withLoneCall(0.1)
 	f.withBearTrendAboveFlip()
+	f.market.price = 112000 // over SMA21: no down structure to hold the put (#550)
 	at := time.Now()
 	g := &switchGEX{}
 	next := func() {

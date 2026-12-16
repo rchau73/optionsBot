@@ -79,6 +79,11 @@ describe("Scenario: a manager requests a run", () => {
     expect(checkRequest({ underlying: "eth", settings: [{ key: "gex_direction", value: "bias" }] }).underlying).toBe("ETH");
   });
 
+  test("a SOL or XRP request is checked against its own config (#949)", () => {
+    expect(checkRequest({ underlying: "sol", settings: [{ key: "roi_take_profit", value: 0.6 }] }).underlying).toBe("SOL");
+    expect(checkRequest({ underlying: "XRP", settings: [{ key: "roi_take_profit", value: 0.6 }] }).underlying).toBe("XRP");
+  });
+
   test(`at most ${MAX_OPEN_PER_PERSON} requests waiting per person; another person may still ask`, async () => {
     const body = { settings: [{ key: "roi_take_profit", value: 0.6 }] };
     for (let i = 0; i < MAX_OPEN_PER_PERSON; i++) expect((await post(body)).res.status).toBe(201);
@@ -111,7 +116,7 @@ describe("Scenario: an invalid value creates nothing", () => {
     ["a key that is not a YAML key", { settings: [{ key: "../config_btc.yaml", value: 1 }] }, 400],
     ["one key twice", { settings: [{ key: "roi_take_profit", value: 0.6 }, { key: "roi_take_profit", value: 0.7 }] }, 400],
     ["too many values", { settings: Array.from({ length: MAX_SETTINGS + 1 }, (_, i) => ({ key: `k${i}`, value: 1 })) }, 400],
-    ["an unknown underlying", { underlying: "SOL", settings: [{ key: "roi_take_profit", value: 0.6 }] }, 400],
+    ["an unknown underlying", { underlying: "DOGE", settings: [{ key: "roi_take_profit", value: 0.6 }] }, 400],
     ["one bad value among good ones", { settings: [{ key: "roi_take_profit", value: 0.6 }, { key: "repair_cooldown_hours", value: 1.5 }] }, 400],
   ])("%s", async (_, body, status) => {
     const { res, json } = await post(body);

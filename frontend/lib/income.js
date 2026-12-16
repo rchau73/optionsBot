@@ -132,6 +132,40 @@ export function startTableRows(income) {
     .reverse();
 }
 
+/** What a figure the history cannot give says instead of a number (#923). */
+export const NOT_ENOUGH_DATA = "not enough data";
+
+/**
+ * The "bot beside holding the coin" rows (#923), newest first, one per month
+ * of the income table: the bot's result net of fees and what holding the
+ * coin did, both as a % of that month's own start balance (`start.months` of
+ * /api/income, #629). A % the history cannot give is null with its note
+ * ("not enough data"; "no closes" for a month the bot closed nothing in),
+ * never 0.
+ */
+export function holdComparisonRows(income) {
+  const fromStart = new Map((income?.start?.months ?? []).map((m) => [m.month, m]));
+  const months = income?.months ?? [];
+  const last = months.length - 1;
+  return months
+    .map((m, i) => {
+      const s = fromStart.get(m.month);
+      const measured = isNumber(s?.result_pct);
+      const noCloses = measured && !monthTraded(m) && (s.closes ?? 0) === 0 && s.result_pct === 0;
+      const bot = measured && !noCloses ? s.result_pct : null;
+      return {
+        month: m.month,
+        label: monthLabel(m.month),
+        current: i === last,
+        bot,
+        botNote: bot === null ? (noCloses ? "no closes" : NOT_ENOUGH_DATA) : null,
+        hold: isNumber(s?.hold_pct) ? s.hold_pct : null,
+        loss: isNumber(bot) && bot < 0,
+      };
+    })
+    .reverse();
+}
+
 /** The amount of a tile in the chosen unit; null when missing. */
 export function tileAmount(amount, unit) {
   if (!amount) return null;

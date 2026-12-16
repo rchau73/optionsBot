@@ -44,8 +44,9 @@
 #     newest mvp build soaked 3 days (first tick of a Monday UTC), or a
 #     `release:hotfix` bug fix live 1 h on mvp (#471; AUTO_RELEASE=0 in
 #     agents.env turns it off), else exits at once.
-# After a usage or rate limit no new Claude run starts for 30 min, then one at a
-# time for an hour (lib.sh parallel_max); the budget in <envs>/agents.env
+# After a usage or rate limit no new Claude run starts until it resets (the
+# time its message gives, #943; else 30 min), then one at a time for an hour
+# (limit_lib.sh parallel_max); the budget in <envs>/agents.env
 # (pause, agent hours, Claude runs per day, parallelism, models: limit_lib.sh)
 # holds every Claude run, so deploys and the PR gate keep running alone.
 # The PR gate runs before the Reviewers start, so a Dev draft whose CI turned
@@ -66,6 +67,11 @@ source "$dir/limit_lib.sh" # loads agents.env: the parallelism below comes from 
 deploy_ok=1
 "$dir/deploy.sh" || { echo "deploy step failed (exit $?)"; deploy_ok=0; }
 "$dir/pr_gate.sh" || echo "pr gate step failed (exit $?)"
+# The bell's What's new notes (#979): origin/main's docs/product/releases/<tag>.md
+# → <envs>/history/releases/, which compose mounts, so a note merged after a
+# release reaches stable without a new tag. A failed fetch keeps what is there;
+# the fetch holds the clone's git mutex (release_notes.sh).
+bash "$dir/release_notes.sh" >> "$logs/tick-release-notes.log" 2>&1 || echo "release notes step failed (exit $?)"
 
 start() { # script, instances, [its arguments…]
   local i=0

@@ -7,8 +7,9 @@ import path from "node:path";
 import * as previewModule from "@/app/api/lab/runs/[id]/preview/route";
 import { ANALYSIS_WITHHELD, LAB_LABEL, readRun } from "@/lib/lab";
 import { AUDIT_ACTIONS, parseAuditQuery } from "@/lib/audit";
-import { buildPreview, confirmToken, NOTHING_APPLIED, PREVIEW_AUDIT_ACTION, PREVIEW_MAX_AGE_DAYS } from "@/lib/labpreview";
+import { buildPreview, confirmToken, HISTORY_NOT_RUN, HISTORY_RUNNING, HISTORY_RUNNING_MAX_MINUTES, NOTHING_APPLIED, PREVIEW_AUDIT_ACTION, PREVIEW_MAX_AGE_DAYS, PREVIEW_MIN_REPLAY_DAYS } from "@/lib/labpreview";
 import { signedIn, useTestAuth } from "@/test/auth";
+import labStress from "@/content/lab-stress.json";
 
 // #682: the apply preview, read-only on the configuration.
 
@@ -28,8 +29,17 @@ const report = (over = {}) => ({
   backtest: { ran: true, equity_usd: 100000, base: figures, proposed: figures },
   replay: { ran: false },
   stress: { ran: true },
+  replay_days: 7,
+  window_days: 7,
   ...over,
 });
+/** A report without the coverage counts (written before #926). */
+const olderReport = () => {
+  const r = report();
+  delete r.replay_days;
+  delete r.window_days;
+  return r;
+};
 
 /** A run id a moment old: a report folder's time. */
 const freshId = () => new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
@@ -81,7 +91,14 @@ describe("Scenario: manager previews a non-core change", () => {
     expect(body.run_id).toBe(id);
     expect(body.backtested.label).toBe(LAB_LABEL);
     expect(body.backtested.backtest.proposed.return_pct).toBe(1.8);
-    expect(body.fragility).toEqual({ checked: true, key: FILLS, cliffs, note: null });
+    expect(body.fragility).toEqual({
+      checked: true,
+      key: FILLS,
+      cliffs,
+      checks: [{ key: FILLS, title: expect.stringMatching(/\w/), cliffs }],
+      not_checked: [],
+      note: null,
+    });
     expect(body).toMatchObject({ needs_product_owner: false, stale: false, confirmable: true, reasons: [], applied: NOTHING_APPLIED });
     expect(body.confirm_token).toMatch(/^[0-9a-f]{64}$/);
     for (const w of writes) expect(w).not.toHaveBeenCalled();
@@ -93,9 +110,103 @@ describe("Scenario: manager previews a non-core change", () => {
     for (const m of ["POST", "PUT", "PATCH", "DELETE"]) expect(previewModule[m]).toBeUndefined();
   });
 
+  test("Scenario (#998): a setting the stress cannot see — the preview's backtested.stress names it; the confirm rules are unchanged", () => {
+    const stress = {
+      ran: true,
+      book_at: "2026-11-05T10:00:00Z",
+      base: [{ shock: "crash", return_pct: -4, worst_equity_pct: -9, worst_mm_pct: 30, equity_end: 1.9, command: "go run ./cmd/stress" }],
+      proposed: [{ shock: "crash", error: "exit status 1", return_pct: 0 }],
+      not_modelled: [FILLS],
+    };
+    const p = previewOf({ stress });
+    expect(p.backtested.stress.label).toBe(LAB_LABEL);
+    expect(p.backtested.stress.not_modelled.settings).toEqual([{ key: FILLS, title: expect.stringMatching(/\w/) }]);
+    expect(p.backtested.stress.not_modelled.note).toBe(labStress.not_modelled);
+    const crash = p.backtested.stress.shocks.find((s) => s.shock === "crash");
+    expect(crash).toMatchObject({ base: { return_pct: -4, worst_equity_pct: -9, worst_mm_pct: 30 }, proposed: null });
+    expect(JSON.stringify(p.backtested)).not.toMatch(/equity_end|command|exit status/);
+    // Shown, never a reason: the same confirmable and reasons as without the stress block.
+    const without = previewOf({});
+    expect([p.confirmable, p.reasons]).toEqual([without.confirmable, without.reasons]);
+  });
+
   test("a run without the fragility check says so", () => {
-    expect(previewOf({}).fragility).toEqual({ checked: false, key: null, cliffs: null, note: "no fragility check was run for this setting" });
+    expect(previewOf({}).fragility).toEqual({
+      checked: false,
+      key: null,
+      cliffs: null,
+      checks: [],
+      not_checked: [],
+      note: "no fragility check was run for this setting",
+    });
     expect(previewOf({ neighbours: { key: FILLS, cliffs: null } }).fragility.cliffs).toEqual([]);
+  });
+
+  // #1017: the fragility check of every changed setting.
+  test("Scenario: two numbers changed — the preview names both, with every cliff", () => {
+    const a = [{ source: "backtest", figure: "worst_week_pct", detail: "a" }];
+    const b = [{ source: "replay", figure: "return_pct", detail: "b" }];
+    const f = previewOf({ neighbours: { key: FILLS, cliffs: a }, neighbours_more: [{ key: CORE, cliffs: b }] }).fragility;
+    expect(f.checks.map((c) => c.key)).toEqual([FILLS, CORE]);
+    expect(f.checks.map((c) => c.cliffs)).toEqual([a, b]);
+    expect(f).toMatchObject({ checked: true, key: FILLS, cliffs: [...a, ...b], not_checked: [], note: null });
+  });
+
+  test("Scenario: a setting that cannot be checked — the choice is listed as not checked, with the reason; never a reason to refuse", () => {
+    const reason = "a choice setting has no neighbours, only numbers do";
+    const p = previewOf({ neighbours: { key: FILLS, cliffs: [] }, neighbours_not_checked: [{ key: "gex_direction", number: false, reason }] });
+    expect(p.fragility.not_checked).toEqual([{ key: "gex_direction", title: expect.stringMatching(/\w/), reason }]);
+    expect(p.fragility.note).toBe(`not checked for fragility: gex_direction (${reason})`);
+    expect(p.fragility).toMatchObject({ checked: true, cliffs: [] });
+    const without = previewOf({ neighbours: { key: FILLS, cliffs: [] } });
+    expect([p.confirmable, p.reasons]).toEqual([without.confirmable, without.reasons]);
+  });
+
+  test("Scenario: the check runs out of time — the unfinished setting reads as not checked, never as no sharp change", () => {
+    const reason = "the check did not finish within its 20-minute time limit: not checked, which says nothing about a sharp change";
+    const f = previewOf({ neighbours_not_checked: [{ key: FILLS, number: true, reason }] }).fragility;
+    expect(f).toMatchObject({ checked: false, key: null, cliffs: null, checks: [] });
+    expect(f.note).toContain(`${FILLS} (${reason})`);
+  });
+
+  test("Scenario: an older report — one neighbours section previews as before", () => {
+    const f = previewOf({ neighbours: { key: FILLS, cliffs: [] } }).fragility;
+    expect(f).toMatchObject({ checked: true, key: FILLS, cliffs: [], not_checked: [], note: null });
+  });
+
+  test("Scenario: the history pass fails — the preview says the history was not run, and the confirm rules are unchanged", () => {
+    const p = previewOf({});
+    expect(p.backtested.history).toBeNull();
+    expect(p.backtested.history_note).toBe(HISTORY_NOT_RUN);
+    expect(p).toMatchObject({ confirmable: true, reasons: [] });
+    const failed = previewOf({ history_status: { state: "not_run", started_at: "2026-11-06T12:00:00Z", note: "the history took longer than 1h0m0s" } });
+    expect(failed.backtested.history_note).toBe(`${HISTORY_NOT_RUN}: the history took longer than 1h0m0s`);
+    expect(failed).toMatchObject({ confirmable: true, reasons: [] });
+  });
+
+  test("while the history pass runs the preview says it is still being computed, not that it was not run", () => {
+    const status = { history_status: { state: "running", started_at: "2026-11-06T12:00:00Z" } };
+    const start = Date.parse(status.history_status.started_at);
+    const running = previewOf(status, start + 10 * 60 * 1000);
+    expect(running.backtested.history).toBeNull();
+    expect(running.backtested.history_note).toBe(HISTORY_RUNNING);
+    expect(running).toMatchObject({ confirmable: true, reasons: [] }); // the confirm rules are unchanged
+    // Marked running past the pass's limit: the runner stopped, so it was not run.
+    const stopped = previewOf(status, start + (HISTORY_RUNNING_MAX_MINUTES + 1) * 60 * 1000);
+    expect(stopped.backtested.history_note).toBe(`${HISTORY_NOT_RUN}: the history pass stopped before it finished`);
+    // A status beside a written history is ignored: the history is shown.
+    const both = previewOf({ ...status, history: { weeks: 12, backtest: { run: 12, of: 12 } } });
+    expect(both.backtested.history_note).toBeNull();
+  });
+
+  test("a run with a history shows it, in percentages, and the token does not depend on it", () => {
+    const history = { weeks: 12, from: "2026-08-10T00:00:00Z", to: "2026-11-01T00:00:00Z", backtest: { run: 12, of: 12, better: 3, worse: 9, tied: 0, missing: [] }, replay: null };
+    const p = previewOf({ history });
+    expect(p.backtested.history).toMatchObject({ label: LAB_LABEL, weeks: 12, backtest: { run: 12, better: 3, worse: 9 } });
+    expect(p.backtested.history_note).toBeNull();
+    expect(p).toMatchObject({ confirmable: true, reasons: [] }); // a worse history is shown, never a refusal
+    const without = previewOf({});
+    expect(confirmToken(p, "k", RUN_MS)).toBe(confirmToken(without, "k", RUN_MS));
   });
 
   test("the AI analysis stays withheld and its file is not served", async () => {
@@ -189,6 +300,62 @@ describe("Scenario: stale run", () => {
     expect(p.stale).toBe(false);
     expect(p.confirmable).toBe(false);
     expect(p.reasons).toEqual(["the run has no backtested numbers for the proposed value"]);
+  });
+});
+
+describe("#926 replay coverage", () => {
+  test("full coverage: the preview is unchanged and gives a token", async () => {
+    const id = freshId();
+    put(id, report());
+    const { cookie } = await signedIn("mgr", "manager");
+    const body = await (await ask(cookie, id)).json();
+    expect(body).toMatchObject({ confirmable: true, reasons: [] });
+    expect(body.backtested).toMatchObject({ replay_days: 7, window_days: 7 });
+    expect(body.confirm_token).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  test("thin coverage (2 of 7): no token, the reason in plain words, not called stale", async () => {
+    const id = freshId();
+    put(id, report({ replay_days: 2 }));
+    const { cookie } = await signedIn("mgr", "manager");
+    const body = await (await ask(cookie, id)).json();
+    expect(body).toMatchObject({ confirm_token: null, confirmable: false, stale: false });
+    expect(body.reasons).toEqual([
+      `the replay on recorded market data covered only 2 of 7 days, fewer than the ${PREVIEW_MIN_REPLAY_DAYS} needed to confirm`,
+    ]);
+  });
+
+  test.each([
+    [PREVIEW_MIN_REPLAY_DAYS - 1, false],
+    [PREVIEW_MIN_REPLAY_DAYS, true],
+  ])("%i days replayed: confirmable %s", (days, confirmable) => {
+    expect(previewOf({ replay_days: days }).confirmable).toBe(confirmable);
+  });
+
+  test("no replay at all (0 days): no token", () => {
+    const p = previewOf({ replay_days: 0 });
+    expect(p.confirmable).toBe(false);
+    expect(p.reasons.join(" ")).toContain("covered only 0 of 7 days");
+  });
+
+  test("an older report without the counts: coverage unknown, no token", async () => {
+    const id = freshId();
+    put(id, olderReport());
+    const { cookie } = await signedIn("mgr", "manager");
+    const body = await (await ask(cookie, id)).json();
+    expect(body).toMatchObject({ confirm_token: null, confirmable: false });
+    expect(body.reasons).toEqual([expect.stringMatching(/^coverage unknown/)]);
+    expect(body.backtested).toMatchObject({ replay_days: null, window_days: null });
+  });
+
+  test.each([
+    ["a negative count", { replay_days: -1 }],
+    ["a count as text", { replay_days: "7" }],
+    ["a fraction", { replay_days: 6.5 }],
+  ])("%s fails closed", (_, over) => {
+    const p = previewOf(over);
+    expect(p.confirmable).toBe(false);
+    expect(p.reasons.join(" ")).toContain("coverage unknown");
   });
 });
 
