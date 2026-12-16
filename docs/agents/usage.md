@@ -17,7 +17,9 @@ It makes no Claude call, reads of the bots only the days in their `data/regime_h
    The groups' new people add up to the week's "Activation in the first day"; under 10 people a group is `too few to judge` (counts, no share or median); a week with no events is in no base, never 0; "association, not proof" beside it; no drop rule and no comment line read it.
    **Notification bell** (#1005, event plan §11): for the report's week and the 3 before, the people who opened the bell, as a count and a share of the week's active people, the follows per `kind` and the people who followed at least one item; `cmd/usage` prints one line per week, also in `<week>.md` and as `bell` in the JSON.
    Under 10 active people a week is `too few to judge` (counts, no share); a week with no events reads `no events`, never 0.
-   The share of Needs you items acted on within 7 days (#447) reads `not measured`: no event says when an item appeared, so it has no base.
+   The share of Needs you items acted on within 7 days (#447, #1099): per week and `kind` (`survey`, `request_needs_info`), the people with a `needs_you_listed` and how many followed the same kind within 7 days of their first listing that week, then the share.
+   Under 10 people listed it is `too few to judge` (counts only), a week whose 7 days end after the report reads `not yet`, and "association, not proof" is said beside it.
+   A report with no `needs_you_listed` in its 4 weeks (events from before #1099) reads `not measured`, never 0 %.
    No drop rule and no comment line read it.
    Every event of the plan's §2 has a reader in the report or a reason on `tests/usage_reader_guard_test.go`'s allow-list (#1005); "What is opened" also counts panels closed, Details section jumps and the Overview's layer and unit switches, "Trust" the Download my data outcomes and the sign-in summaries per bucket.
 2. When a key number fell, one `bug` issue `[E13] Engagement drop: <metrics> <week>` goes to **Triage**: every falling metric of every environment, counts and percentages only.

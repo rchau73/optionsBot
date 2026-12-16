@@ -1048,7 +1048,10 @@ Only people who said yes to analytics are counted.
 **Notification bell** (in Q3 on Analytics): for this week and the 3 before, how many of the week's active people opened the bell, how many followed an item, and the follows by kind (survey, request, bot event, what's new).
 Under 10 active people a week shows counts and no share.
 A week with no events reads "no events", never 0.
-Whether Needs you items are acted on within 7 days is not measured yet: no event says when an item appeared.
+The last line is the share of Needs you items acted on within 7 days, by kind (survey, request needing more): of the people the bell listed such an item in a week, how many followed one of the same kind in those days.
+Under 10 people listed it shows counts and no share; a week whose window has not ended reads "not yet", never a low share.
+It shows a link between the item and the follow, not proof the item caused it.
+A report from before the bell reported listed items says "not measured", never a zero share.
 A report written before this was added says it has no bell figures.
 
 Learn more: "Roles" and "Analytics and your consent" in this guide.
