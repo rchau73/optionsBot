@@ -449,6 +449,8 @@ go run ./cmd/evidence -env stable -bot eth -stress-cmd none     # no week: the l
 
 Sections, each naming its source:
 
+- **Hedge only** (#1061, first, near the headline) — `hedge only: whole week`, `part (N h)`, `no` or `not recorded`, from the journal's `hedge_mode_changed` lines (their `options_off` field, else an older line's detail; switching the hedge off ends hedge only too); a journal not read is `not recorded`, never `no`.
+  A bot on hedge only (#1059) sold no options for that time: replay vs live is **not comparable** with that reason, no gap or gap split is shown, the gap over time and the twelve-week scoreboard do not count the week (the scoreboard lists it with the reason); the live figures are shown in full.
 - **Missing inputs** — the UTC days of the week without a P&L history point, a recorded book or a minute GEX record.
   The figures use the other days; nothing is filled in.
 - **Recorded-history coverage** (#362) — the hours behind those days: `internal/coverage` (the engine of `cmd/datacoverage`) over the week for every dataset — `market` and `market_gex` (under `-books-root`), `market_usdc`, `market_usdc_sol`, `market_usdc_xrp` and the bot's own `pnl_history.jsonl` — each with its source path, the share of the week's bins covered, the hours missing, the longest gap with its start and the complete days; then the days the replay decided hourly (books, no minute GEX), each recorded dataset's missing hours by day and its gaps with start, end and length (the 10 longest; all in the `.json`).
@@ -462,6 +464,7 @@ Sections, each naming its source:
   The headline net, return, max drawdown, worst 7 days, hold comparison, return on margin, equity bridge and scoreboard use **together**; the options alone stand beside them (`live.options_perf`).
   A bot with no hedge line reads as before; a hedge that cannot be rebuilt (journal not read, a fill without a price, a USDC bot, or fills that leave a different perpetual open than the hedge mode file's ledger holds: a change booked without a journaled fill) says so and the headline is the options alone, never the hedge filled with 0.
   A live account shows the rows as percentages only.
+  The week's fees (booked at close, each close with its leg's opening share, plus the hedge's when counted) and its worst UTC day of the history's total, both as % of the starting equity, are `live.fees_pct` and `live.worst_day` (#1061, read by the hedge-only A/B).
 - **Equity bridge** (#277) — the account's equity at the first and last P&L history point of the week that carries it (Deribit's figure, recorded on each line with the margin balance and its unit: USD under cross collateral, else the coin), its change, the bot's net P&L between those two points in the same unit (the change of the cumulative total; in USD each step valued at its own point's spot) and the residual, labelled "not explained by the bot: transfers, positions the bot does not manage, funding, rounding" (in USD also the collateral's value as prices move), with its % of the starting equity.
 - **Account reconciliation** (#566, `reconcile.go`) — measured on the account, not a forecast: Deribit's margin balance at the first and last P&L history line of the week that carries it, its change, the P&L the journal booked between those two lines (closes, net of fees; in USD each close at its own spot) and the gap (change − booked), in coin and as a % of the starting balance.
   The futures hedge's perpetual counts as booked (#1045): its fills' realised, fees and funding and its mark change between the two lines, shown as its own line.
@@ -520,6 +523,9 @@ Sections, each naming its source:
 **Weekly, by itself** (#244): the first agents' tick of each Monday (UTC) runs `scripts/agents/evidence.sh`, which captures each bot's book with `stress_inputs.sh` and runs `cmd/evidence` for the last complete week on stable and on mvp (mvp with stable's books), then posts a one-row-per-env × bot summary on the E2 epic — percentages only for a live account.
 Details: docs/agents/evidence.md "Weekly evidence report".
 
+**Hedge-only A/B** (#1061, [docs/hedge-only-trial.md](docs/hedge-only-trial.md)): `go run ./cmd/evidence -compare-hedge-only -week 2026-W51` puts mvp's hedge only next to stable's strangles + hedge, per coin, copied from both clones' weekly reports (nothing recomputed), percentages only, with the running total since 2026-W50 → `<stable>/data/evidence/hedge-only/<week>.md|json`.
+A week that is not a clean A/B week (mvp not hedge only all week, stable hedge only at all, a clone's futures hedge off or not rebuilt, the hedge methods differ, a USD return unknown, a report missing) is shown with its reason and left out of the total; under 12 counted weeks it reads "too few to conclude (N weeks)". `evidence.sh` runs it after the weekly reports; it gives no verdict.
+
 ### Track record and trend
 
 `-track-record` (#279) and `-trend` (#323) join up the weekly reports already written.
@@ -541,11 +547,12 @@ go run ./cmd/evidence -env stable -track-record -trend        # both bots; -bot 
   Counts (facts, no forecast): weeks reported and not reported, weeks beating holding (of those with the excess known), weeks lost (net in coin < 0), the longest losing streak (a week not reported ends a streak) and the worst week.
   Each week also has a **Settings** cell from the journal's `config_loaded` lines (#1026): "settings changed: N" with the days and setting keys (keys only, never a value), `no change`, or `not recorded` when no line is at or before the week.
   Under the table: the weeks whose settings changed, how many weeks have the status known, and that figures across a change are not one strategy's record.
+  A **Hedge only** cell (#1061) copies each week's report: `whole week`, `part (N h)`, `no`, `not recorded`, or `not measured` for a report written before it; under the table the weeks with hedge-only time, which are no strangle-engine weeks.
   The whole span counts the futures hedge's perpetual with the options (#1045, read from the journal as the weekly report does), the options alone beside it; under the table, the weeks whose report was produced before the hedge was counted and those whose hedge was not rebuilt (both options only).
   The pack's headline carries the same note.
 - **Trend** → `data/evidence/trend/<bot>.md|.json`.
   It is the same weekly rows from the first weekly report to the last, with every week between listed.
-  It is **percentages only** (the coin net, drawdown and gap are left out), so it can be shown for a live account; it carries the same Settings column and note.
+  It is **percentages only** (the coin net, drawdown and gap are left out), so it can be shown for a live account; it carries the same Settings and Hedge only columns and notes.
   The same counts follow, with a loss judged by the net %.
 
 Both outputs are deterministic: the same files give byte-identical JSON.
