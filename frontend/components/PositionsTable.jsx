@@ -121,7 +121,11 @@ function BookRows({ b, dim }) {
             delta={h.book}
             unit={b.unit}
             spot={b.spot}
-            note={`${b.unit} count held flat: in coin ${coin(h.netCoin)}, ${h.inside ? "inside" : "outside"} the hedge band ±${h.band.toFixed(3)}`}
+            note={
+              h.breakout
+                ? `breakout hedge, not held flat: in coin ${coin(h.netCoin)}`
+                : `${b.unit} count held flat: in coin ${coin(h.netCoin)}, ${h.inside ? "inside" : "outside"} the hedge band ±${h.band.toFixed(3)}`
+            }
             title={bookTip(b.options, h, b.unit)}
             testId={`book-total-${b.bot}`}
           />
