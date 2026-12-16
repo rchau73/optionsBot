@@ -21,6 +21,20 @@ export function settlementUnit(coin) {
   return LINEAR_COINS.includes(String(coin ?? "").toUpperCase()) ? "USDC" : coin;
 }
 
+// The name of a coin's volatility reading (Go marketdata.DVOLSource and
+// ChainIVSource, #834): Deribit publishes DVOL for BTC and ETH only; SOL and
+// XRP read their chain's 30-day ATM IV.
+export const DVOL_SOURCE = "DVOL";
+export const CHAIN_IV_SOURCE = "chain ATM IV 30d";
+
+/**
+ * The volatility reading's name for a coin (Go marketdata.VolSource, #1027):
+ * CHAIN_IV_SOURCE for the USDC-settled coins (SOL, XRP), DVOL_SOURCE else.
+ */
+export function volSourceOf(coin) {
+  return settlementUnit(String(coin ?? "").toUpperCase()) === "USDC" ? CHAIN_IV_SOURCE : DVOL_SOURCE;
+}
+
 /** The unit of /api/summary's amounts: its income's `unit`, else the settlement unit of its underlying (an older bot). */
 export function summaryUnit(summary) {
   return summary?.income?.unit || settlementUnit(summary?.underlying ?? summary?.income?.coin ?? "");

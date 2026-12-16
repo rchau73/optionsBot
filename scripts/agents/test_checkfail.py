@@ -59,10 +59,20 @@ class Suites(unittest.TestCase):
         self.check(["docs/operations.md"], ["go", "docs"])
 
     def test_go_code_runs_go_lint_scripts_and_docker(self):
-        self.check(["internal/strategy/entry.go"], ["go", "go_lint", "scripts", "docker"])  # no phone (#739)
+        self.check(["internal/risk/limits.go"], ["go", "go_lint", "scripts", "docker"])  # no phone (#739)
+
+    def test_strategy_code_runs_the_frontend_tests_too(self):
+        # idle-words.test.jsx and test/idleScenarios.js read every strategy.Skip* word (#975).
+        self.check(["internal/strategy/open.go"], ["go", "go_lint", "frontend", "scripts", "docker"])
 
     def test_a_scripts_only_change_skips_go_vet_and_docker(self):
         self.check(["scripts/agents/tick.sh"], ["go", "scripts"])
+
+    def test_the_users_store_and_its_fixture_run_the_script_tests(self):
+        # test_authdb_check.py pins authdb_check.REQUIRED to store.js and reads the fixture (#1047).
+        for f in ("frontend/lib/auth/store.js", "tests/testdata/backup_auth/auth.db"):
+            self.assertIn("scripts", checkfail.suites_for(f), f)
+        self.assertNotIn("scripts", checkfail.suites_for("frontend/lib/auth/service.js"))
 
     def test_vulnerability_scan_only_on_dependency_files(self):
         self.assertIn("vuln", checkfail.suites(["go.sum"]))
@@ -169,6 +179,16 @@ class Touched(unittest.TestCase):
     def test_an_unknown_test_counts_as_touched(self):
         self.assertTrue(checkfail.touched(self.repo, "go", "TestNowhere", ["scripts/x.sh"]))
         self.assertTrue(checkfail.touched(self.repo, "jest", "__tests__/gone.test.js", ["scripts/x.sh"]))
+
+    def test_a_file_the_help_manifest_quotes(self):
+        # help_numbers_test.go names the files it reads only in its manifest (#981).
+        write(self.repo, "tests/help_numbers_test.go",
+              'package tests\nconst m = "tests/testdata/help_numbers.json"\nfunc TestHelp(t *testing.T) {}\n')
+        write(self.repo, "tests/testdata/help_numbers.json",
+              '{"a": [["1 or 2", "code:frontend/lib/x.js#x | match:docs/guide.md#(\\\\d)", "example:a"]]}\n')
+        for f in ("frontend/lib/x.js", "docs/guide.md"):
+            self.assertTrue(checkfail.touched(self.repo, "go", "TestHelp", [f]), f)
+        self.assertFalse(checkfail.touched(self.repo, "go", "TestHelp", ["frontend/lib/y.js"]))
 
     def test_jest_follows_imports(self):
         self.assertTrue(checkfail.touched(self.repo, "jest", "__tests__/x.test.js", ["frontend/lib/x.js"]))
@@ -491,7 +511,7 @@ class RepoWide(unittest.TestCase):
     def test_the_agent_prompt_lists_the_checks_and_the_last_merge(self):
         with open(os.path.join(HERE, "dev_agent.sh"), encoding="utf-8") as f:
             src = f.read()
-        prompt = src[src.index('PROMPT="'):src.index('End your answer with the exact RESULT')]
+        prompt = src[src.index('PROMPT="'):src.index('End your answer with the block it defines')]
         for t in checkfail.REPO_WIDE_JEST:
             self.assertIn(t, prompt)
         self.assertIn("go run ./cmd/helpindex", prompt)
@@ -515,7 +535,7 @@ class FrontendNeeded(unittest.TestCase):
 
     def test_a_backend_card_installs_nothing(self):
         self.assertFalse(self.needed("**Files:** scripts/agents/dev_agent.sh, scripts/agents/CLAUDE.md, docs/agents/dev.md"))
-        self.assertFalse(self.needed("**Files:** internal/strategy/entry.go"))
+        self.assertFalse(self.needed("**Files:** internal/risk/limits.go"))
 
     def test_unsure_is_always(self):
         self.assertTrue(self.needed("Fix the thing."))  # no Files line
@@ -593,7 +613,7 @@ class DevScript(unittest.TestCase):
         # (Claude Code's "Bash(<prefix>:*)" rules match the prefix as whole words:
         # "bash scripts/:*" does not match "bash scripts/x.sh"), so dontAsk does not refuse it.
         src = self.src()
-        prompt = src[src.index('PROMPT="'):src.index('End your answer with the exact RESULT')]
+        prompt = src[src.index('PROMPT="'):src.index('End your answer with the block it defines')]
         allowed = src[src.index("allowed=("):src.index("denied=(")]
         prefixes = re.findall(r'"Bash\(([^)]*?):\*\)"', allowed)
         for cmd in ("npm --prefix frontend test -- --ci __tests__/", "npm --prefix frontend run test:phone",

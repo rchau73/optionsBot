@@ -7,6 +7,7 @@ import { auditPath, fileAudit } from "./audit";
 import { readAccounts } from "./accountLinks";
 import { analyticsSalt, eventsPath } from "../analytics/config.js";
 import { userEventsEraser } from "../analytics/retention.js";
+import { exitCounter, exitCountsEnabled, exitCountsPath } from "../analytics/exitCounter.js";
 import { ACCESS_COOKIE, authKey, readCookie, roleRequired, sessionRequired } from "./tokens";
 
 /** AUTH_DB_PATH, default data/monitor/auth.db (a volume of its own in compose). */
@@ -26,6 +27,7 @@ export function getAuth() {
       key: authKey(),
       audit: fileAudit(auditPath(db)),
       deleteEvents: userEventsEraser(eventsPath(db), analyticsSalt()),
+      countExit: exitCountsEnabled() && exitCountsPath(db) ? exitCounter(exitCountsPath(db)) : null,
     });
     await service.bootstrapAdmin();
     return service;

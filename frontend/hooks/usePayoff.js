@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchBotPayoff, fetchHedgeState, fetchMonitorConfig } from "@/lib/api/bots";
+import { pollWhileVisible } from "@/lib/poll";
 
 /** The Positions page polls no faster than this: the curves move with prices, not every second. */
 export const PAYOFF_MIN_POLL_MS = 5000;
@@ -33,7 +34,6 @@ export function usePayoff(bot) {
 
   useEffect(() => {
     if (!bot) return undefined;
-    let timer;
     const controller = new AbortController();
     const tick = async () => {
       const hedged = fetchHedgeState(bot, controller.signal);
@@ -45,12 +45,11 @@ export function usePayoff(bot) {
       }
       const read = await hedged;
       if (!controller.signal.aborted) setHedge({ bot, ...read, at: Date.now() });
-      if (!controller.signal.aborted) timer = setTimeout(tick, pollMs);
     };
-    tick();
+    const stop = pollWhileVisible(tick, pollMs);
     return () => {
       controller.abort();
-      clearTimeout(timer);
+      stop();
     };
   }, [bot, pollMs]);
 

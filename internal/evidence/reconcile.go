@@ -57,10 +57,17 @@ type Reconciliation struct {
 	BookedPct    float64    `json:"booked_pct"`
 	GapPct       float64    `json:"gap_pct"`
 	Closes       int        `json:"closes"` // journal closes booked in the span
-	TolerancePct float64    `json:"tolerance_pct"`
-	Flagged      bool       `json:"flagged"`
-	Causes       []string   `json:"causes"`       // possible causes, when flagged
-	MissingDays  []string   `json:"missing_days"` // UTC days of the week without a balance point
+	// The futures hedge's perpetual booked in the span (#1045): its fills'
+	// realised − fees + funding and the open part's mark change, in Unit
+	// (nil on a live account); counted in Booked.
+	HedgeCounted bool     `json:"hedge_counted,omitempty"`
+	HedgeFills   int      `json:"hedge_fills,omitempty"`
+	Hedge        *float64 `json:"hedge,omitempty"`
+	HedgePct     float64  `json:"hedge_pct,omitempty"`
+	TolerancePct float64  `json:"tolerance_pct"`
+	Flagged      bool     `json:"flagged"`
+	Causes       []string `json:"causes"`       // possible causes, when flagged
+	MissingDays  []string `json:"missing_days"` // UTC days of the week without a balance point
 }
 
 // BuildReconciliation is the pure section over the window w: the first and
@@ -68,6 +75,12 @@ type Reconciliation struct {
 // closes after the first up to the last. Under a USD balance each close is
 // valued at its own spot (the journal's pnl_usd, else the history's spot).
 func BuildReconciliation(points []history.Point, trades []orders.Trade, w Window, account, historySrc, journalSrc string) Reconciliation {
+	return buildReconciliation(points, trades, nil, w, account, historySrc, journalSrc)
+}
+
+// buildReconciliation also books the futures hedge's perpetual (track, nil
+// without one) as the journal rebuilt it, so it is not left unexplained.
+func buildReconciliation(points []history.Point, trades []orders.Trade, track perpTrack, w Window, account, historySrc, journalSrc string) Reconciliation {
 	r := Reconciliation{Label: ReconcileLabel, Account: accountOf(account), TolerancePct: ReconcileTolerancePct,
 		Causes: []string{}, MissingDays: []string{},
 		Source: historySrc + " (margin balance on each line) and " + journalSrc + " (closes, net of fees)"}
@@ -114,6 +127,14 @@ func BuildReconciliation(points []history.Point, trades []orders.Trade, w Window
 			booked += t.PnL * spotAt(points, t.At)
 		}
 	}
+	hedgePart := 0.0
+	if track != nil {
+		r.HedgeCounted = true
+		hedgePart, r.HedgeFills = hedgeBooked(track, points, a.T, z.T, usd)
+		booked += hedgePart
+		r.HedgePct = 100 * hedgePart / start
+		r.Source += " and the futures hedge's perpetual rebuilt from the journal"
+	}
 	change := end - start
 	gap := change - booked
 	r.Known, r.Unit = true, a.Unit
@@ -125,9 +146,15 @@ func BuildReconciliation(points []history.Point, trades []orders.Trade, w Window
 		if usd {
 			r.Causes = append(r.Causes, reconcileCauseUSD)
 		}
+		if r.HedgeCounted && r.Account != AccountLive {
+			r.Causes = append(r.Causes, futuresGapCause)
+		}
 	}
 	if r.AmountsShown {
 		r.EquityStart, r.EquityEnd, r.Change, r.Booked, r.Gap = ptr(start), ptr(end), ptr(change), ptr(booked), ptr(gap)
+		if r.HedgeCounted {
+			r.Hedge = ptr(hedgePart)
+		}
 	}
 	return r
 }
@@ -176,9 +203,16 @@ func writeReconciliation(p func(string, ...any), r Reconciliation) {
 	if r.AmountsShown {
 		p("- margin balance %s → %s: change %s (%+.2f %%)\n", strings.TrimPrefix(amt(*r.EquityStart), "+"), strings.TrimPrefix(amt(*r.EquityEnd), "+"), amt(*r.Change), r.ChangePct)
 		p("- booked P&L, net of fees: %s (%+.2f %%)\n", amt(*r.Booked), r.BookedPct)
+		if r.Hedge != nil {
+			p("  - of which the futures hedge's perpetual (%d fill(s): realised, fees, funding and its mark change): %s (%+.2f %%)\n", r.HedgeFills, amt(*r.Hedge), r.HedgePct)
+		}
 		p("- **gap %s = %+.2f %% of the starting balance**", amt(*r.Gap), r.GapPct)
 	} else {
-		p("- margin balance change: %+.2f %% · booked P&L, net of fees: %+.2f %%\n", r.ChangePct, r.BookedPct)
+		p("- margin balance change: %+.2f %% · booked P&L, net of fees: %+.2f %%", r.ChangePct, r.BookedPct)
+		if r.HedgeCounted {
+			p(", of which the futures hedge %+.2f %% (%d fill(s))", r.HedgePct, r.HedgeFills)
+		}
+		p("\n")
 		p("- **gap %+.2f %% of the starting balance**", r.GapPct)
 	}
 	if !r.Flagged {

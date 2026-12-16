@@ -5,6 +5,9 @@
 // perpetual's side and size, the coin delta against its band, the newest hedge
 // order and the trial's days. Percentages and counts only — no amount, no
 // account detail: a bot may run live and the review log is a file.
+// Switched on with the breakout method (#1051) it says that method's facts
+// instead: the signal and the side held, what would flip, close or open it
+// (market price levels), that the GEX shed still acts, and its risks.
 import { hedgeOrderSentence, HEDGE_ORDER_CHANGES } from "@/lib/hedgeWords";
 import { PERP_FLAT_USD } from "@/lib/futuresHedge";
 
@@ -83,16 +86,181 @@ function deltaLine(h) {
   return `Coin delta: ${signed(net)} % of the margin balance, ${inside ? "inside" : "outside"} its ±${pct(h.band_pct)} % band.${next}${orders}`;
 }
 
-/** The newest hedge order of the journal read, in plain words with its reason. */
-function orderLine(journal) {
+/** The newest hedge journal line whose change is one of reasons, or null. */
+function newestHedgeLine(journal, reasons) {
   let newest = null;
   for (const p of journal ?? []) {
-    if (p.event !== "hedge" || !HEDGE_ORDER_CHANGES.includes(p.reason)) continue;
+    if (p.event !== "hedge" || !reasons.includes(p.reason)) continue;
     if (!newest || newest.seq < p.seq) newest = p;
   }
-  if (!newest) return `Newest hedge order: none in the journal of the last ${JOURNAL_WINDOW_DAYS} days.`;
-  const at = timeMs(newest.lastAt);
-  return `Newest hedge order (${at == null ? "time unknown" : `${shortTime(at)} UTC`}): ${hedgeOrderSentence(newest.reason, newest.side)}`;
+  return newest;
+}
+
+/** "20 Nov 11:40 UTC", or "time unknown". */
+function lineTime(p) {
+  const at = timeMs(p.lastAt);
+  return at == null ? "time unknown" : `${shortTime(at)} UTC`;
+}
+
+/**
+ * The newest hedge order of the journal read, in plain words with its reason;
+ * after: a journal seq, orders at or before it are left out (an order of the method before the last switch).
+ */
+function orderLine(journal, method = "delta", after = -Infinity) {
+  const newest = newestHedgeLine(
+    (journal ?? []).filter((p) => !(p.seq <= after)),
+    HEDGE_ORDER_CHANGES,
+  );
+  if (!newest) return `Newest hedge order: none in the journal of the last ${JOURNAL_WINDOW_DAYS} days${after > -Infinity ? " since the hedge was last switched" : ""}.`;
+  return `Newest hedge order (${lineTime(newest)}): ${hedgeOrderSentence(newest.reason, newest.side, method)}`;
+}
+
+// ---- The breakout method (#1051) ----------------------------------------
+// The perpetual holds a fixed share of the margin balance long or short by
+// the daily swing breakouts (internal/strategy/breakout.go), and the GEX shed
+// keeps working. Market price levels, percentages and counts only: the
+// target in USD and the perpetual's amount are never said.
+
+const BREAKOUT = "breakout";
+const HEDGE_SIGNAL = "hedge_signal"; // orders.HedgeSignal
+const HEDGE_MODE_CHANGED = "hedge_mode_changed"; // orders.HedgeModeChanged: switched on, off or of method
+// The candles are read every 15 min (config.FixedBreakoutRefreshMinutes): a read older than this means the reads fail.
+const BREAKOUT_READ_STALE_MS = 60 * 60_000;
+const SIDE = { 1: "long", [-1]: "short" };
+// Why the signal took its side or went flat (BreakoutState.Event).
+const SIGNAL_WHY = {
+  open: "the first breakout",
+  flip: "an opposite breakout",
+  emergency: "the emergency stop",
+  stop: "its stop",
+  flat: "an opposite breakout with no side to open",
+};
+
+/** A market price level: "88,500" (the guard reads it as 88500). */
+const px = (v) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+const isLevel = (v) => isNum(v) && v > 0;
+/** "2nd", "11th". */
+const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"}`;
+
+/** The breakout method's state line: on, halted or killed, and that the GEX shed still acts. */
+function breakoutStateLine(h, route) {
+  const live = h.testnet === false ? ` This is a live account: ${route?.switch_off_reason || "the experiment is testnet-only"}.` : " The experiment runs on testnet only.";
+  const shed = "the GEX shed still acts on the option legs as with the hedge off";
+  if (h.kill_switch) return `State: on, breakout method, but the kill switch fired: the bot trades nothing until a person restarts it.${live}`;
+  if (h.halted) return `State: on, breakout method, but it cannot trade now: ${h.halt_reason || "the exchange refuses its orders"}. The bot looks again by itself; ${shed}.${live}`;
+  if (h.not_holding) return `State: on, breakout method, but it is not holding its side: ${h.not_holding}; ${shed}.${live}`;
+  const share = isNum(h.breakout_share_pct) ? `${pct(h.breakout_share_pct)} %` : "a fixed share";
+  return `State: on, breakout method: the perpetual holds ${share} of the margin balance long or short by the daily swing breakouts, or nothing between trades; ${shed}.${live}`;
+}
+
+/** Killed, halted or not holding: the hedge does not hold the signal's side, whatever the signal says. */
+const cannotHold = (h) => Boolean(h.kill_switch || h.halted || h.not_holding);
+
+/** The side the perpetual is open on: 1 long, -1 short, 0 none (under PERP_FLAT_USD, or not read). */
+const perpSide = (h) => (!isNum(h.perp_usd) || Math.abs(h.perp_usd) < PERP_FLAT_USD ? 0 : Math.sign(h.perp_usd));
+
+/**
+ * The signal, its day and why, and the side the bot holds; unknown with the reason when the candles were not read.
+ * "Side held" is said only when the perpetual is open on that side (or flat for none) and the hedge can hold it (#1051 review):
+ * otherwise it is the side the signal gives, and the Perpetual line says what is open.
+ */
+function signalLine(h, nowMs) {
+  const b = h.breakout;
+  if (!b) return "Breakout signal: unknown: the daily candles of the perpetual have not been read since the bot started, so the signal and the side it holds cannot be said now.";
+  const readAt = timeMs(h.breakout_read_at);
+  const stale = readAt != null && nowMs - readAt > BREAKOUT_READ_STALE_MS ? "; older than an hour, so the latest reads failed and this is the last signal known" : "";
+  const read = readAt == null ? "" : ` (daily candles read ${shortTime(readAt)} UTC${stale})`;
+  const since = timeMs(b.since);
+  const when = since == null ? "" : ` since ${day(since)}${b.live ? " (today, before the daily close)" : ""}`;
+  const j = h.breakout_join;
+  const open = perpSide(h);
+  const canHold = !cannotHold(h);
+  const notClosed = open !== 0 ? "; the perpetual is not closed yet" : "";
+  if (SIDE[b.side]) {
+    const entry = isLevel(b.entry_price) ? ` at ${px(b.entry_price)}` : "";
+    const why = b.event === "open" && isLevel(b.stop_price) ? "a breakout" : SIGNAL_WHY[b.event] || "a breakout";
+    const signal = `Breakout signal${read}: ${SIDE[b.side]}${when}${entry} (${why}).`;
+    if (j?.stopped && j.side === b.side) {
+      const at = timeMs(j.stopped_at);
+      const hit = `the late join's own stop at ${px(j.stop)} was hit${at == null ? "" : ` on ${day(at)}`}`;
+      if (canHold && open === 0) return `${signal} Side held: none: ${hit}, so the perpetual holds nothing until the signal changes.`;
+      // The close failed, is still working or cannot be sent (#1051 review round 2): never said to be flat.
+      return `${signal} Side the signal gives: none for now: ${hit}, so the hedge holds no side until the signal changes${notClosed}.`;
+    }
+    if (canHold && open === b.side) return `${signal} Side held: ${SIDE[b.side]}.`;
+    // Killed, halted, not holding, or not filled yet: the signal's side is not the side held; the Perpetual line above says what is open.
+    return `${signal} Side the signal gives: ${SIDE[b.side]}, not held now.`;
+  }
+  // Flat after a trade (BreakoutState.Detail's rule): its stop, its exit or an opposite breakout with no side to open.
+  const flatWhy = { stop: SIGNAL_WHY.stop, target: `the ${b.exit_swings} new swings in favour`, flat: SIGNAL_WHY.flat }[b.event];
+  const signal = flatWhy && since != null ? `flat${when} (${flatWhy})` : `no breakout yet in ${b.days} daily candles`;
+  if (canHold && open === 0) return `Breakout signal${read}: ${signal}. Side held: none: the hedge holds nothing until the next breakout.`;
+  return `Breakout signal${read}: ${signal}. Side the signal gives: none until the next breakout${notClosed}.`;
+}
+
+/** What would flip, close or open it: the levels the signal watches, a waiting confirmation and a late join's own stop. */
+function changeLine(h) {
+  const b = h.breakout;
+  if (!b) return "";
+  // ETH also confirms a downside breakout (strategy.BreakoutParamsFor); every coin confirms an upside one.
+  const up = (what) =>
+    isLevel(b.resistance) ? `a daily close above the swing high at ${px(b.resistance)}, confirmed by the next close above that day's high, ${what}` : "no swing high is set yet, so no upside breakout can come until one forms";
+  const down = (what) =>
+    isLevel(b.support)
+      ? `a daily close below the swing low at ${px(b.support)}${h.underlying === "ETH" ? ", confirmed by the next close below that day's low," : ""} ${what}`
+      : "no swing low is set yet, so no downside breakout can come until one forms";
+  const parts = [];
+  if (b.side === 1) parts.push(down("flips it short"));
+  else if (b.side === -1) parts.push(up("flips it long"));
+  else parts.push(up("opens it long"), down("opens it short"));
+  if (SIDE[b.side] && isLevel(b.emergency_price)) {
+    const away = isLevel(b.entry_price) ? ` (${pct(Math.round(Math.abs(b.emergency_price / b.entry_price - 1) * 100))} % against the entry)` : "";
+    parts.push(`the price reaching the emergency stop at ${px(b.emergency_price)}${away} flips it at once`);
+  }
+  if (SIDE[b.side] && isLevel(b.stop_price)) {
+    const cap = isNum(b.stop_cap_pct) ? `, at most ${pct(b.stop_cap_pct)} % from the entry` : "";
+    parts.push(`the price reaching its stop at ${px(b.stop_price)} (the opposite swing${cap}, trailed to each new swing in favour) closes it`);
+  }
+  if (SIDE[b.side] && b.exit_swings > 0) {
+    parts.push(`the close of the ${ordinal(b.exit_swings)} new swing in favour closes it (${b.swings_in_favour ?? 0} so far)`);
+  }
+  // Already long, confirming a new upside breakout changes neither the side nor the position (#1051 review).
+  if (b.side !== 1 && isLevel(b.confirm_high)) parts.push(`an upside breakout waits for its confirmation: a daily close above ${px(b.confirm_high)} confirms it, otherwise it is dropped`);
+  const j = h.breakout_join;
+  if (j?.late && !j.stopped && j.side === b.side && isLevel(j.stop) && isLevel(j.price)) {
+    const at = timeMs(j.at);
+    const away = pct(Math.round(Math.abs(j.stop / j.price - 1) * 100));
+    parts.push(`the bot joined this side late${at == null ? "" : ` on ${day(at)}`} at ${px(j.price)}, so its own stop at ${px(j.stop)} (${away} % against the join) closes the perpetual until the signal changes`);
+  }
+  return `What would change it: ${parts.join("; ")}. These are the levels the rule watches, not a forecast.`;
+}
+
+/** The newest hedge_signal line of the journal read. */
+function signalJournalLine(journal) {
+  const newest = newestHedgeLine(journal, [HEDGE_SIGNAL]);
+  if (!newest) return `Newest signal line: none in the journal of the last ${JOURNAL_WINDOW_DAYS} days.`;
+  // Written when the signal or the bot's side changes, and again at a restart or a switch of method (noteBreakoutSignal): not always a change.
+  return `Newest signal line in the journal (${lineTime(newest)}): written when the signal or the bot's side changes, and again after a restart or a switch; the signal and side above are as they are now.`;
+}
+
+/** Since when it runs, and the method's risks; the hedge-versus-shed verdict does not apply to it. */
+function breakoutRiskLine(h) {
+  const since = timeMs(h.since);
+  const on = since == null ? "" : `Switched on ${day(since)}. `;
+  const share = isNum(h.breakout_share_pct) ? `${pct(h.breakout_share_pct)} %` : "a fixed share";
+  const max = isNum(h.max_orders_per_hour) ? h.max_orders_per_hour : "a fixed number of";
+  return (
+    `${on}The weekly hedge-versus-shed comparison is for the delta method and does not judge this one.` +
+    ` Its risks: the perpetual is a directional position of ${share} of the margin balance, so a move against its side loses until a flip or a stop;` +
+    ` a breakout that turns back flips it at a loss; the perpetual's fees and funding; at most ${max} hedge orders an hour.`
+  );
+}
+
+/** The breakout method's passage lines. */
+function breakoutLines(h, route, journal, nowMs) {
+  // An order before the newest switch (on, off or of method) may be the delta method's: not worded as the breakout's (#1051 review).
+  const switched = newestHedgeLine(journal, [HEDGE_MODE_CHANGED])?.seq ?? -Infinity;
+  return [breakoutStateLine(h, route), perpLine(h), signalLine(h, nowMs), changeLine(h), signalJournalLine(journal), orderLine(journal, BREAKOUT, switched), breakoutRiskLine(h)].filter(Boolean);
 }
 
 /** The trial's days since the ledger began, not started or needing more days (docs/hedge-trial.md), and its risks. */
@@ -125,6 +293,9 @@ export function hedgePassage(bot, { route = null, journal = [], error = "", nowM
   const base = { id: `live:${bot}/hedge`, source: `live:${bot}`, title: `${bot} futures hedge now`, live: true };
   const h = route?.hedge;
   if (!h) return { ...base, text: `Hedge now: unknown: ${error || "the bot's hedge route did not answer"}. Whether the hedge is on, and why it traded, cannot be said now.` };
-  const lines = [`Hedge now (read ${shortTime(nowMs)} UTC):`, stateLine(h, route), perpLine(h), deltaLine(h), orderLine(journal), trialLine(h, nowMs)];
+  const head = `Hedge now (read ${shortTime(nowMs)} UTC):`;
+  // #1051: switched on with the breakout method, the passage says what that method does; otherwise it is the delta method's.
+  if (h.available && h.enabled && h.method === BREAKOUT) return { ...base, text: [head, ...breakoutLines(h, route, journal, nowMs)].join(" ") };
+  const lines = [head, stateLine(h, route), perpLine(h), deltaLine(h), orderLine(journal), trialLine(h, nowMs)];
   return { ...base, text: lines.join(" ") };
 }

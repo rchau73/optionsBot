@@ -68,6 +68,9 @@ type Settings struct {
 	// FullStrangle is the rule set of the full-strangle study (fullstrangle.go,
 	// #677): the zero value is today's.
 	FullStrangle FullStrangleVariant
+	// Stop is the stop-loss rule (stopvariant.go, #1000): the zero value is
+	// the bot's (stop_loss_multiplier for every leg).
+	Stop StopVariant
 	// ChainIVMinDays is, for a coin without DVOL (SOL, XRP: its book's chain
 	// ATM IV stands in, #834), how many daily closes it needs before the
 	// bands apply; the lowest band until then. 0 = none; the bot's is
@@ -148,18 +151,25 @@ type Result struct {
 	// against the premium it had received, and the closed legs sold again.
 	DeltaExitPnL, DeltaExitPremium float64 // realised net of fees; premium received by the legs closed
 	StopPnL, StopPremium           float64
-	ReEntries                      int     // repairs of a leg a stop, delta exit or MM cut closed
-	MaxMMPct                       float64 // MM as % of the margin balance, highest over the decisions
-	AvgIM                          float64 // IM in the coin, averaged over the decisions
-	Linear                         bool    // USDC-settled options (#837): every amount is in USDC
-	MaxGapLossPct                  float64 // the worst loss of the held book if spot gapped GapMove at a decision, % of the margin balance
+	ReEntries                      int // repairs of a leg a stop, delta exit or MM cut closed
+	// The stop-loss study (#1000, stopvariant.go).
+	StopsHeld     int        // legs whose stop at stop_loss_multiplier the Stop rule held at least once
+	StopLog       []StopFill // every stop-loss buy-back
+	MaxMMPct      float64    // MM as % of the margin balance, highest over the decisions
+	AvgIM         float64    // IM in the coin, averaged over the decisions
+	Linear        bool       // USDC-settled options (#837): every amount is in USDC
+	MaxGapLossPct float64    // the worst loss of the held book if spot gapped GapMove at a decision, % of the margin balance
 	// The full-strangle study (#677, fullstrangle.go).
-	MissingLegHours    float64 // one-legged strangles × hours they were so, every rule set
-	PerpTradedUSD      float64 // the perpetual's turnover, USD
-	MaxPerpUSD         float64 // its largest |position|, USD
-	PerpFees           float64 // its taker fees, coin (part of Fees and HedgePnL)
-	PerpFunding        float64 // the funding it paid, coin (part of HedgePnL)
-	HedgeRateLimited   int     // decisions with a hedge due and the hourly order limit reached
+	MissingLegHours  float64 // one-legged strangles × hours they were so, every rule set
+	PerpTradedUSD    float64 // the perpetual's turnover, USD
+	MaxPerpUSD       float64 // its largest |position|, USD
+	PerpFees         float64 // its taker fees, coin (part of Fees and HedgePnL)
+	PerpFunding      float64 // the funding it paid, coin (part of HedgePnL)
+	HedgeRateLimited int     // decisions with a hedge due and the hourly order limit reached
+	// The expiry-stretch study (#1003, stretch.go): time slots stood empty.
+	NoFreeExpiryHours  float64 // slots × hours they waited because no expiry up to the stretch was free (the bot's no_free_expiry skip)
+	NoFreeExpiryDays   int     // UTC days with at least one such wait
+	EmptySlotHours     float64 // slots × hours without a strangle, for any reason
 	MaxDrawdown        float64
 	MaxIMPct, AvgIMPct float64
 	Days               []Day
@@ -240,6 +250,7 @@ type engine struct {
 	closed     strategy.ClosedExpiries
 	anchors    map[string]*strategy.ShedAnchor
 	deferSince map[string]time.Time // position → when its stop was first deferred
+	stopHeld   map[string]bool      // position → the Stop rule held its stop (StopsHeld counts it once)
 	rb         rebalanceState
 	hedge      perpHedge   // the shed study's perp hedge (shed.go)
 	shedding   bool        // the last decision shed (ShedBreaks)
@@ -247,6 +258,7 @@ type engine struct {
 
 	lastDecision time.Time // when missingLegs was counted (noteMissingLegs)
 	missingLegs  int
+	slotWaits    slotWaits // the stretch study's idle slots (stretch.go)
 
 	now  time.Time              // the snapshot being replayed
 	spot float64                // its spot (the linear fee is a share of it)
@@ -273,7 +285,7 @@ func Run(snaps []recorder.Snapshot, set Settings) (Result, error) {
 		dvol:    marketdata.NewDVOLTracker(cfg.IVPercentileWindow),
 		policy:  strategy.IVPolicy(cfg.RiskPolicy(true), marketdata.VolSource(cfg.Underlying), set.ChainIVMinDays),
 		stopped: map[string]time.Time{}, anchors: map[string]*strategy.ShedAnchor{}, deferSince: map[string]time.Time{},
-		closeOnly: map[string]bool{}, closed: strategy.ClosedExpiries{},
+		stopHeld: map[string]bool{}, closeOnly: map[string]bool{}, closed: strategy.ClosedExpiries{},
 		cash: set.Equity}
 	e.regimes, _ = history.OpenRegimes("") // in memory; cannot fail
 	e.gamma = strategy.NewGammaMonitor(cfg.GammaTrendLookbackDays, cfg.SwingPivotN)
@@ -370,7 +382,8 @@ func (e *engine) openBook(snap recorder.Snapshot) {
 		}
 		p := &orders.Position{ID: fmt.Sprintf("%s#start", l.Instrument), Instrument: l.Instrument, Strike: strike,
 			Expiry: expiry, OptionType: typ, Side: orders.DirectionSell, Qty: l.Qty, EntryPrice: l.Price,
-			EntryTime: snap.At, PremiumReceived: l.Price * l.Qty, CurrentMid: l.Price}
+			UnderlyingPrice: snap.Spot(), // the sale's spot is not in the journal's book: From's stands in
+			EntryTime:       snap.At, PremiumReceived: l.Price * l.Qty, CurrentMid: l.Price}
 		if q, ok := quotes[l.Instrument]; ok {
 			p.CurrentMid, p.CurrentGreeks.Delta, p.CurrentGreeks.IV, p.MarkLive = q.LiveMid(), q.Delta, q.IV, true
 		}
@@ -464,6 +477,7 @@ func (e *engine) step(at time.Time, snap recorder.Snapshot, rec *recorder.GEXRec
 	// No new risk without a fresh GEX snapshot (gexready.go): the side to
 	// avoid is unknown.
 	entriesAllowed := !mmBreach && !stopsDeferred && gexErr == nil && !st.Frozen
+	e.slotWaits.noFree = 0 // counted again by this decision's entries
 	if !mmBreach && !stopsDeferred && gexErr == nil {
 		e.repairs(at, snap, dec, st, quotes)
 		if entriesAllowed {
@@ -475,6 +489,7 @@ func (e *engine) step(at time.Time, snap recorder.Snapshot, rec *recorder.GEXRec
 	}
 
 	e.noteMissingLegs(at)
+	e.noteSlotWaits(at)
 	u = e.usage(spot)
 	e.res.MaxIMPct = math.Max(e.res.MaxIMPct, u.IMPct())
 	e.res.AvgIMPct += u.IMPct()
@@ -593,7 +608,13 @@ func (e *engine) exits(at time.Time, quotes map[string]recorder.Quote) (stopsDef
 			if p.Qty <= 0 {
 				continue
 			}
-			d := strategy.EvaluateLeg(p, at, c.RolloutDTE, c.DeltaDriftThreshold, c.ROITakeProfit, c.StopLossMultiplier, c.DeltaExitThreshold, c.CloseOnlyBelowDTE)
+			stop := StopMultiple(e.set.Stop, p, s.slot.EntryDelta, c.StopLossMultiplier, e.spot)
+			if loss := p.LossPct(); loss >= c.StopLossMultiplier && loss < stop && !e.stopHeld[p.ID] {
+				e.stopHeld[p.ID] = true
+				e.res.StopsHeld++
+				e.act(at, "stop held (%s) %s: loss %.2f× the premium, |Δ| %.3f", e.set.Stop, p.Instrument, p.LossPct(), math.Abs(p.CurrentGreeks.Delta))
+			}
+			d := strategy.EvaluateLeg(p, at, c.RolloutDTE, c.DeltaDriftThreshold, c.ROITakeProfit, stop, c.DeltaExitThreshold, c.CloseOnlyBelowDTE)
 			if d.Action != strategy.ActionStopLoss {
 				delete(e.deferSince, p.ID)
 			}
@@ -611,7 +632,12 @@ func (e *engine) exits(at time.Time, quotes map[string]recorder.Quote) (stopsDef
 				}
 				delete(e.deferSince, p.ID)
 				premium, realised := p.PremiumReceived, e.res.Realised
+				fill := StopFill{At: at, Instrument: p.Instrument, Qty: p.Qty, Premium: premium, Delta: math.Abs(p.CurrentGreeks.Delta)}
 				if e.buyBack(at, s, p, p.Qty, quotes, "STOP") {
+					if n := len(e.res.Fills); n > 0 {
+						fill.Price = e.res.Fills[n-1].Price
+					}
+					e.res.StopLog = append(e.res.StopLog, fill)
 					e.stopped[key(s, p.OptionType)] = at
 					e.res.Stops++
 					e.res.StopPremium += premium
@@ -769,13 +795,20 @@ func (e *engine) entries(at time.Time, snap recorder.Snapshot, dec strategy.Gamm
 		return
 	}
 	insts := snap.Instruments(e.lot)
+	// The bot journals margin_limit, not no_free_expiry, when IM is at or
+	// over the limit (open.go): such a wait is not counted. Read once before
+	// the slots, as the bot does; the entries themselves are unchanged.
+	roomForEntries := e.usage(spot).Headroom(st.LimitIMPct) > 0
 	for _, sl := range slots {
 		if occupied[sl] {
 			continue
 		}
 		e.closed.Prune(at)
-		exp, _ := strategy.SelectSlotExpiry(insts, at, sl.TargetDTE, c.MaxDTEDeviation, c.RolloutDTE, c.ExpiryStretch,
+		exp, pick := strategy.SelectSlotExpiry(insts, at, sl.TargetDTE, c.MaxDTEDeviation, c.RolloutDTE, c.ExpiryStretch,
 			e.closed.WithHeld(held, insts, sl.TargetDTE, sl.EntryDelta))
+		if pick == marketdata.PickAllHeld && roomForEntries {
+			e.slotWaits.noFree++ // the bot's no_free_expiry skip
+		}
 		if exp.IsZero() {
 			continue
 		}
@@ -929,9 +962,11 @@ func (e *engine) sell(at time.Time, s *strangle, q recorder.Quote, qty, price fl
 func (e *engine) sellInto(at time.Time, s *strangle, q recorder.Quote, qty, price float64, why string) {
 	fee := e.fee(price, qty)
 	e.res.Fills = append(e.res.Fills, LegFill{At: at, Instrument: q.Instrument, Kind: "open", Qty: qty, Price: price, Fee: fee, Why: why})
+	// UnderlyingPrice is the spot at the sale (as openBook's), not q's expiry
+	// future: the stop study's fallcall compares it with e.spot (#1000).
 	p := &orders.Position{ID: fmt.Sprintf("%s#%d", q.Instrument, at.Unix()), Instrument: q.Instrument, Strike: q.Strike,
 		Expiry: q.Expiry, OptionType: q.OptionType, Side: orders.DirectionSell, Qty: qty, EntryPrice: price,
-		UnderlyingPrice: q.UnderlyingPrice, EntryTime: at, PremiumReceived: price * qty, Fees: fee,
+		UnderlyingPrice: e.spot, EntryTime: at, PremiumReceived: price * qty, Fees: fee,
 		CurrentMid: q.LiveMid(), CurrentGreeks: orders.Greeks{Delta: q.Delta, IV: q.IV}, MarkLive: true}
 	s.set(q.OptionType, p)
 	e.cash += price*qty - fee

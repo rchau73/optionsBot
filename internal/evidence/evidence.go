@@ -11,6 +11,7 @@
 package evidence
 
 import (
+	"fmt"
 	"sort"
 	"time"
 
@@ -46,6 +47,11 @@ type Inputs struct {
 	Trades      []orders.Trade // the journal's opens and closes
 	Journal     string
 	JournalNote string // why the journal was not read, when it was not
+
+	// The futures hedge's perpetual fills (the journal's hedge_fill and
+	// hedge_closed lines, #1045); PerpRead is false when the journal was not read.
+	PerpFills []orders.PerpFill
+	PerpRead  bool
 
 	// The E1 section's journal reads (#361); nil = not read.
 	IdleEvents  []idlemargin.Event    // idlemargin.ReadJournalFile
@@ -84,17 +90,26 @@ type Inputs struct {
 
 	// The futures hedge's mode file, for the trial's section (#678).
 	Hedge HedgeInputs
+
+	// The journal's config_loaded lines, for the settings section (#1026).
+	Settings SettingsInputs
+
+	// The journal's hedge-only switches (#1061): a week with hedge-only time
+	// has no replay vs live gap and is no scoreboard week.
+	HedgeOnly HedgeOnlyInputs
 }
 
-// Report is the weekly evidence of one bot. Amounts are coin unless named
-// USD; it stays in data/ (gitignored).
+// Report is the weekly evidence of one bot. Amounts are coin (Unit, when set)
+// unless named USD; it stays in data/ (gitignored).
 type Report struct {
 	Env       string         `json:"env"`
 	Bot       string         `json:"bot"`
+	Unit      string         `json:"unit,omitempty"` // the amounts' unit when not the bot's coin: USDC for SOL/XRP (#1004)
 	Week      string         `json:"week"`
 	From      time.Time      `json:"from"`
 	To        time.Time      `json:"to"` // exclusive
 	Live      Live           `json:"live"`
+	Futures   FuturesHedge   `json:"futures_hedge"` // the perpetual's result, counted in Live.Perf (#1045); empty label = a report before it
 	Bridge    Bridge         `json:"bridge"`
 	Recon     Reconciliation `json:"reconciliation"`
 	Attr      Attribution    `json:"attribution"`
@@ -112,8 +127,10 @@ type Report struct {
 	GapTrend  GapTrend       `json:"gap_trend"` // the gap over the last 12 weekly reports (#820)
 	Score     Scoreboard     `json:"scoreboard"`
 	Hedge     HedgeTrial     `json:"hedge_trial"`
-	Samples   []FigureSample `json:"samples"` // the headline figures' sample sizes (#772)
-	Equity    float64        `json:"equity"`  // coin, at the start (0 = unknown)
+	Settings  SettingsWeek   `json:"settings"`   // the week's settings changes, from the journal (#1026)
+	HedgeOnly HedgeOnlyWeek  `json:"hedge_only"` // the week's hedge-only time, from the journal (#1061); empty status = a report before it
+	Samples   []FigureSample `json:"samples"`    // the headline figures' sample sizes (#772)
+	Equity    float64        `json:"equity"`     // coin, at the start (0 = unknown)
 	EquitySrc string         `json:"equity_source"`
 }
 
@@ -127,8 +144,23 @@ type Live struct {
 	Fees       float64               `json:"fees"`     // Σ close fees (opening share + closing fee), already in Realised
 	ByReason   map[string]ReasonStat `json:"by_reason"`
 	Unrealised *float64              `json:"unrealised"` // the history's last point in the window; nil without one
-	Perf       perf.Summary          `json:"perf"`
+	Perf       perf.Summary          `json:"perf"`       // options + the futures hedge when counted (#1045)
 	PerfSource string                `json:"perf_source"`
+	// OptionsPerf is the options alone, set when the futures hedge is counted
+	// in Perf; nil = Perf is the options' (no hedge, or not rebuilt).
+	OptionsPerf *perf.Summary `json:"options_perf,omitempty"`
+	// FeesPct is the week's fees, % of the starting equity: the options'
+	// close fees plus the futures hedge's when counted (#1061); nil = equity unknown.
+	FeesPct *float64 `json:"fees_pct,omitempty"`
+	// WorstDay is the UTC day whose P&L history total fell the most (Perf's
+	// points: options + hedge when counted), % of the starting equity (#1061).
+	WorstDay *DayChange `json:"worst_day,omitempty"`
+}
+
+// DayChange is one UTC day's change of the P&L history's total.
+type DayChange struct {
+	Date string  `json:"date"`
+	Pct  float64 `json:"pct"` // of the starting equity
 }
 
 // ReasonStat is the closes of one reason.
@@ -178,6 +210,7 @@ type Replay struct {
 type Gap struct {
 	Known      bool          `json:"known"`
 	Partial    string        `json:"partial,omitempty"` // as Replay.Partial
+	Note       string        `json:"note,omitempty"`    // why there is no gap although the replay ran (hedge only, #1061)
 	Source     string        `json:"source"`
 	Live       replay.Actual `json:"live"`
 	Replay     float64       `json:"replay"`
@@ -241,12 +274,23 @@ func Build(in Inputs) Report {
 	if in.Equity > 0 {
 		r.Equity = in.Equity
 	}
-	r.Live = buildLive(in)
-	r.Bridge = BuildBridge(in.Points, w.From, w.To, in.History)
-	r.Recon = BuildReconciliation(in.Points, in.Trades, w, in.Account, in.History, in.Journal)
+	var counted []history.Point
+	var track perpTrack
+	r.Futures, counted, track = buildFuturesHedge(in)
+	pts := in.Points // the headline's points: options + the futures hedge when counted (#1045)
+	if counted != nil {
+		pts = counted
+	}
+	r.HedgeOnly = BuildHedgeOnlyWeek(in.HedgeOnly, w.From, w.To) // before the gap and the scoreboard, which read it
+	r.Live = buildLive(in, pts)
+	r.Live.FeesPct, r.Live.WorstDay = liveFeesPct(r.Live, r.Futures, in.Equity), worstDay(pts, in.Equity, w.From, w.To)
+	r.Live.OptionsPerf = optionsOnly(r.Futures, perf.Summarize(in.Points, in.Equity, w.From, w.Last()))
+	r.Unit = unitField(in.Bot, r.Live.Perf.Unit)
+	r.Bridge = BuildBridge(pts, w.From, w.To, in.History)
+	r.Recon = buildReconciliation(in.Points, in.Trades, track, w, in.Account, in.History, in.Journal)
 	r.Attr = buildAttribution(in, r.Live.Realised)
 	r.Hold = buildHold(in, r.Live.Perf)
-	r.Score = buildScoreboard(in, r.Hold)
+	r.Score = buildScoreboard(in, r.Hold, r.HedgeOnly)
 	r.Util = Util{Source: in.History, Stats: history.Utilisation(in.Points, w.From, w.To)}
 	r.Missing = Missing{
 		HistoryDays: dates(r.Live.Perf.MissingDays),
@@ -263,18 +307,24 @@ func Build(in Inputs) Report {
 	if note := r.Coverage.partialNote(); note != "" && r.Replay.Ran {
 		r.Replay.Partial, r.Gap.Partial = note, note
 	}
+	if r.HedgeOnly.Any() && r.Gap.Known {
+		// The replay sold strangles the live bot never held: no gap, no split (#1061).
+		r.Gap = Gap{Source: r.Gap.Source, Note: fmt.Sprintf(HedgeOnlyNotComparable, r.HedgeOnly.Text())}
+	}
 	r.Split = buildGapSplit(in, r, res)
 	r.Stress = buildStress(in)
-	r.ROM = buildROM(in, r.Replay)
+	r.ROM = buildROM(in, pts, r.Replay)
 	r.E1 = buildReliability(in, r.Util.Stats, r.Missing.HistoryDays)
 	r.RVL = buildReplayVsLive(in, r, days)
 	r.GapTrend = buildGapTrend(in, r)
 	r.Hedge = BuildHedgeTrial(in.Hedge, in.Points, in.Account)
+	r.Settings = BuildSettingsWeek(in.Settings, w.From, w.To)
 	r.Samples = buildSamples(r, in.Account)
 	return r
 }
 
-func buildLive(in Inputs) Live {
+// buildLive is the journal's closes and the history's figures over pts.
+func buildLive(in Inputs, pts []history.Point) Live {
 	w := in.Window
 	l := Live{Source: in.Journal + " (opens and closes)", ByReason: map[string]ReasonStat{}, PerfSource: in.History}
 	for _, t := range in.Trades {
@@ -294,7 +344,7 @@ func buildLive(in Inputs) Live {
 			l.ByReason[t.Reason] = s
 		}
 	}
-	l.Perf = perf.Summarize(in.Points, in.Equity, w.From, w.Last())
+	l.Perf = perf.Summarize(pts, in.Equity, w.From, w.Last())
 	for i := len(in.Points) - 1; i >= 0; i-- {
 		if p := in.Points[i]; !p.T.Before(w.From) && p.T.Before(w.To) {
 			u := p.Unrealised
@@ -303,6 +353,52 @@ func buildLive(in Inputs) Live {
 		}
 	}
 	return l
+}
+
+// liveFeesPct is the week's fees as % of the starting equity: the options'
+// close fees and, when counted in Perf, the futures hedge's.
+func liveFeesPct(l Live, f FuturesHedge, equity float64) *float64 {
+	if equity <= 0 {
+		return nil
+	}
+	v := 100 * l.Fees / equity
+	if f.Status == FuturesCounted && f.FeesPct != nil {
+		v += *f.FeesPct
+	}
+	return &v
+}
+
+// worstDay is the UTC day of [from, to) whose total fell the most: each day's
+// last point against the last point before the day (the window's first point
+// for its first day). Nil without equity or under two points.
+func worstDay(pts []history.Point, equity float64, from, to time.Time) *DayChange {
+	if equity <= 0 {
+		return nil
+	}
+	var out *DayChange
+	var prev *history.Point
+	for i := 0; i < len(pts); i++ {
+		p := pts[i]
+		if p.T.Before(from) || !p.T.Before(to) {
+			continue
+		}
+		if prev == nil {
+			prev = &pts[i]
+			continue
+		}
+		// p starts a run of points on one UTC day: the day ends at its last point.
+		day := utcDay(p.T)
+		j := i
+		for j+1 < len(pts) && pts[j+1].T.Before(to) && utcDay(pts[j+1].T).Equal(day) {
+			j++
+		}
+		change := 100 * (pts[j].Total - prev.Total) / equity
+		if out == nil || change < out.Pct {
+			out = &DayChange{Date: day.Format(time.DateOnly), Pct: change}
+		}
+		prev, i = &pts[j], j
+	}
+	return out
 }
 
 func buildHold(in Inputs, s perf.Summary) Hold {
@@ -368,10 +464,10 @@ func buildReplay(in Inputs) (Replay, Gap, *replay.Result) {
 
 // buildROM is the return on margin, live and replayed (#278). The replay's
 // average IM is its MODEL margin, averaged per decision.
-func buildROM(in Inputs, rp Replay) ROM {
+func buildROM(in Inputs, pts []history.Point, rp Replay) ROM {
 	m := ROM{Label: perf.MarginApprox,
 		LiveSource:   in.History + " (net P&L ÷ time-weighted mean im_pct × equity)",
-		Live:         perf.ReturnOnMargin(in.Points, in.Equity, in.Window.From, in.Window.Last()),
+		Live:         perf.ReturnOnMargin(pts, in.Equity, in.Window.From, in.Window.Last()),
 		ReplaySource: "the replay's net ÷ its average IM % (MODEL margin) × equity"}
 	if rp.Ran {
 		r := perf.ReturnOnMarginOf(rp.Net, rp.AvgIMPct, in.Equity, rp.End.Sub(rp.Start).Hours())

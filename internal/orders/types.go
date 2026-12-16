@@ -31,6 +31,7 @@ const (
 	TriggerRegimeSide        = "regime_side"         // working sell cancelled: confirmed negative regime and the trend block its side (#243)
 	TriggerFuturesHedge      = "futures_hedge"       // perpetual trade holding the book's delta near zero (#657, experiment)
 	TriggerFuturesHedgeClose = "futures_hedge_close" // the perpetual closed at market: the experiment switched off (#657)
+	TriggerHedgeOnly         = "hedge_only"          // option leg bought back at market, or a working sell cancelled: the futures hedge switched to hedge only (#1059)
 )
 
 // Order direction and type constants.

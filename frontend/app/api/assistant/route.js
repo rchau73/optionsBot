@@ -2,8 +2,8 @@ import { authDbPath, requireRole, sameOrigin } from "@/lib/auth/server";
 import { authLog } from "@/lib/auth/log";
 import { assistantLogPath } from "@/lib/assistant/log";
 import { QUESTIONS_PER_HOUR } from "@/lib/assistant/limit";
-import { assistantIndex, assistantLimiter, assistantModel, botBook, botExplain, botHedge, botJournal, botLive, botPerformance, botPnl, labRuns, myAccess } from "@/lib/assistant/server";
-import { answerQuestion, asksAboutAccess, asksAboutHedge, asksAboutIdle, asksAboutLab, asksAboutResults, mergePassages, validQuestion } from "@/lib/assistant/service";
+import { assistantIndex, assistantLimiter, assistantModel, botBook, botExplain, botHedge, botJournal, botLive, botPerformance, botPnl, botWorstCase, labRuns, myAccess } from "@/lib/assistant/server";
+import { answerQuestion, asksAboutAccess, asksAboutHedge, asksAboutIdle, asksAboutLab, asksAboutResults, asksAboutWorstCase, mergePassages, retrievalQuestion, validPreviousQuestion, validQuestion } from "@/lib/assistant/service";
 
 export const dynamic = "force-dynamic";
 
@@ -34,13 +34,14 @@ export async function GET(request) {
 
 /**
  * The help assistant (#191, E10): POST /api/assistant {"question", "bot"?,
- * "seq"?} from a signed-in person (any role, re-read from the user database;
+ * "seq"?, "previous_question"?} from a signed-in person (any role, re-read from the user database;
  * 401 without a session). Answers from the help index and, with "bot", that
  * bot's live page data (#427: open legs, the market now) and its journal
  * facts (the last week and its held legs' whole history), and for a question
  * about results its 7- and 30-day performance (#648), for a question about
  * an idle book or unused margin its book now (#719), for a question about the
- * futures hedge or the perpetual its hedge now (#877); for a manager's or an
+ * futures hedge or the perpetual its hedge now (#877), for a question about
+ * what could be lost now its modelled worst case (#983); for a manager's or an
  * admin's question about a comparison, with or without "bot", the lab's
  * latest runs and requests (#742, percentages only); for a question about
  * access, the person's own role and what it may do (#911, myAccess); with "seq" too (the panel's "Why?" on a trade,
@@ -52,6 +53,9 @@ export async function GET(request) {
  * bot's last day of P&L history is a source too): needs_info with the
  * checklist, answered, or a draft the person may send with
  * POST /api/assistant/requests — nothing is queued here.
+ * "previous_question" (#1073: the person's preceding question in this tab, a
+ * string of at most 500 characters, else 400) joins a short follow-up's
+ * retrieval only (retrievalQuestion); the model never sees it.
  * Every question is logged in data/monitor/assistant.jsonl.
  * Off (503) until ANTHROPIC_API_KEY is in the monitor's .env; a person may
  * ask QUESTIONS_PER_HOUR an hour (429 with Retry-After). Every answer carries
@@ -80,6 +84,9 @@ export async function POST(request) {
   }
   const valid = validQuestion(body);
   if (valid.error) return Response.json({ error: valid.error }, { status: 400 });
+  // The person's preceding question in this tab (#1073): retrieval only, never the prompt.
+  const prev = validPreviousQuestion(body);
+  if (prev.error) return Response.json({ error: prev.error }, { status: 400 });
   const bot = body.bot ?? null;
   if (bot !== null && typeof bot !== "string") return Response.json({ error: "bot must be a bot's name" }, { status: 400 });
   const seq = body.seq ?? null;
@@ -100,30 +107,37 @@ export async function POST(request) {
   let perf = [];
   let book = [];
   let hedge = [];
+  let worstCase = [];
+  // A follow-up's triggers read the previous question's words too (#1073): "and this month?" after a results question reads the performance.
+  const about = retrievalQuestion(valid.question, prev.previous, assistantIndex()).text;
   if (bot !== null) {
     // The performance figures are read only for a question about results (#648).
-    const results = asksAboutResults(valid.question);
+    const results = asksAboutResults(about);
     [journal, live, perf] = await Promise.all([botJournal(bot), botLive(bot), results ? botPerformance(bot) : []]);
     if (journal === null) return Response.json({ error: "unknown bot" }, { status: 404 });
     // The book now, only for a question about an idle book or unused margin (#719); the status read is botLive's, cached.
-    if (asksAboutIdle(valid.question)) book = (await botBook(bot, journal)) ?? [];
+    if (asksAboutIdle(about)) book = (await botBook(bot, journal)) ?? [];
     // The futures hedge now, only for a question about the hedge or the perpetual (#877): one /api/hedge read, cached.
-    if (asksAboutHedge(valid.question)) hedge = (await botHedge(bot, journal)) ?? [];
+    if (asksAboutHedge(about)) hedge = (await botHedge(bot, journal)) ?? [];
+    // The modelled worst case now, only for a question about what could be lost (#983): one /api/summary read, cached.
+    if (asksAboutWorstCase(about)) worstCase = (await botWorstCase(bot)) ?? [];
     if (seq !== null) journal = mergePassages(await botExplain(bot, seq), journal);
   }
   // The lab's comparisons, only for a question about one and only for a manager or an admin (#742): labRuns reads nothing for anyone else.
-  const lab = asksAboutLab(valid.question) ? labRuns(user) : [];
+  const lab = asksAboutLab(about) ? labRuns(user) : [];
   // The person's own role and what it may do, only for a question about access (#911): their session role and, for a manager, their own links.
-  const access = asksAboutAccess(valid.question) ? myAccess(auth, user) : [];
+  const access = asksAboutAccess(about) ? myAccess(auth, user) : [];
 
   const { status, body: out } = await answerQuestion({
     question: valid.question,
+    previousQuestion: prev.previous,
     bot,
     journal,
     live: live ?? [],
     perf: perf ?? [],
     book,
     hedge,
+    worstCase,
     lab,
     access,
     reportPassages: async () => (bot !== null ? botPnl(bot) : []),

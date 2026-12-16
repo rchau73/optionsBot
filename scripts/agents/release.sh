@@ -16,6 +16,10 @@
 #   in deploys.tsv. Every release, good or failed, notifies and comments on
 #   E6; a commit whose promotion failed is not retried
 #   (data/agents/release/failed-<sha>).
+#   A healthy release also drafts its What's new note (#979, release_notes.py
+#   draft → data/agents/release/notes/<tag>.md, gitignored; one notify with
+#   the path). A person edits it and merges it as docs/product/releases/<tag>.md;
+#   the tick then delivers it to stable's bell (release_notes.py deliver).
 # A person escalates by hand: promote.sh --commit <sha> --escalate "<reason>".
 # Env: AUTO_RELEASE (1; 0 in agents.env turns it off), RELEASE_DRY_RUN (1 =
 # decide and print, change nothing), PROMOTE_SOAK_DAYS, PROMOTE_HOTFIX_HOURS.
@@ -56,7 +60,7 @@ python3 "$RELEASE_PY" decide --deploys "$ENV_HISTORY/deploys.tsv" --promotions "
   --soak-days "${PROMOTE_SOAK_DAYS:-3}" --hotfix-hours "${PROMOTE_HOTFIX_HOURS:-1}" > "$tmp/decision.json"
 field() { py 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$tmp/decision.json" "$1"; }
 action="$(field action)"; trigger="$(field trigger)"; commit="$(field commit)"
-tag="$(field tag)"; ref="$(field ref)"; note="$(field note)"
+tag="$(field tag)"; ref="$(field ref)"; note="$(field note)"; since="$(field since)"
 
 # e6 <body> — one comment on the open E6 epic (logged, never fatal).
 e6() {
@@ -101,6 +105,16 @@ if bash "$AGENT_REPO_DIR/scripts/promote.sh" "$tag" "${args[@]}" > "$run/promote
   notify "Released $tag to stable" "$trigger: ${commit:0:7}"
   e6 "🤖 **Release $tag** ($trigger) — stable is on \`${commit:0:7}\` and healthy. $note. Audit: the \`stable … release $tag $trigger\` line in \`deploys.tsv\` (\`scripts/agents/release.sh\`, #471)"
   mark_week
+  # The What's new draft (#979): a person edits it and merges it as
+  # docs/product/releases/<tag>.md; nothing reaches the bell from here.
+  # A failed draft never fails the release.
+  if draft="$(python3 "$AGENT_REPO_DIR/scripts/agents/release_notes.py" draft --git "$stable" --since "$since" \
+      --commit "$commit" --tag "$tag" --owner "${slug%%/*}" --out "$state/notes" 2> "$run/draft.log")"; then
+    log "release: What's new draft for $tag → $draft"
+    notify "What's new draft for $tag" "Edit $draft and merge it as docs/product/releases/$tag.md"
+  else
+    log "release: could not draft the What's new note for $tag (see $run/draft.log)"
+  fi
   run_end released "$tag $trigger"
   exit 0
 fi

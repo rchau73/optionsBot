@@ -118,3 +118,31 @@ func TestAPIHedge_SwitchNeedsTokenBodyAndTestnet(t *testing.T) {
 		t.Errorf("no admin token configured → %d, want 405 (no POST route)", rec.Code)
 	}
 }
+
+// optionsHedgeController is the fake with the hedge-only switch (#1059).
+type optionsHedgeController struct {
+	fakeHedgeController
+	optionsOff []bool
+}
+
+func (c *optionsHedgeController) SetHedgeOptions(_ context.Context, off bool, _ orders.Actor) (strategy.HedgeSwitchResult, error) {
+	c.optionsOff = append(c.optionsOff, off)
+	return strategy.HedgeSwitchResult{Enabled: c.enabled, Detail: "hedge only"}, nil
+}
+
+// POST /api/hedge "options": "off" runs hedge only after the hedge switch;
+// another value is a 400, and a bot without the switch refuses it (409).
+func TestAPIHedge_OptionsOffIsHedgeOnly(t *testing.T) {
+	c := &optionsHedgeController{}
+	h := api.New(staticView{sampleView()}, orders.NewWriterLogger(io.Discard, 0), api.WithFuturesHedge(c, "secret", false)).Handler()
+	if rec := hedgeCall(h, http.MethodPost, "/api/hedge", "secret", `{"enabled":true,"options":"maybe"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("options maybe: want 400, got %d", rec.Code)
+	}
+	rec := hedgeCall(h, http.MethodPost, "/api/hedge", "secret", `{"enabled":true,"options":"off","actor":{"user":"roberto","role":"admin"}}`)
+	if rec.Code != http.StatusOK || len(c.switches) != 1 || len(c.optionsOff) != 1 || !c.optionsOff[0] || !strings.Contains(rec.Body.String(), "ok; hedge only") {
+		t.Errorf("options off: %d %s, switches %v options %v", rec.Code, rec.Body, c.switches, c.optionsOff)
+	}
+	if rec := hedgeCall(hedgeServer(&fakeHedgeController{}, "secret", false), http.MethodPost, "/api/hedge", "secret", `{"enabled":true,"options":"off"}`); rec.Code != http.StatusConflict {
+		t.Errorf("a bot without hedge only: want 409, got %d", rec.Code)
+	}
+}
