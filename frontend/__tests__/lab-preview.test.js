@@ -130,6 +130,15 @@ describe("Scenario: manager previews a non-core change", () => {
     expect([p.confirmable, p.reasons]).toEqual([without.confirmable, without.reasons]);
   });
 
+  test("Scenario (#1092): a SOL run's stress cannot be validated — one fixed sentence, no figure, and the confirm token does not depend on it", () => {
+    const linear = previewOf({ underlying: "SOL", stress: { ran: false, reason: labStress.reason_linear, base: null, proposed: null } });
+    expect(linear.backtested.stress).toMatchObject({ ran: false, note: labStress.not_run_linear, shocks: [], book_at: null });
+    expect(linear.backtested.stress_ran).toBe(false);
+    const ran = previewOf({ underlying: "SOL", stress: { ran: true } });
+    expect([linear.confirmable, linear.reasons]).toEqual([ran.confirmable, ran.reasons]);
+    expect(Boolean(linear.confirm_token)).toBe(Boolean(ran.confirm_token));
+  });
+
   test("a run without the fragility check says so", () => {
     expect(previewOf({}).fragility).toEqual({
       checked: false,

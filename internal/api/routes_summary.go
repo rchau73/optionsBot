@@ -97,6 +97,9 @@ func (s *Server) balance(w http.ResponseWriter, _ *http.Request) {
 	if s.transfers != nil {
 		in.Transfers = s.transfers.Status()
 	}
+	if s.backfill != nil {
+		in.Backfilled = s.backfill.Points(now.Add(-account.TransferLookback), now)
+	}
 	writeJSON(w, BuildBalance(in, now))
 }
 
