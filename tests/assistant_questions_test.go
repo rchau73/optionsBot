@@ -33,6 +33,7 @@ type goldenQuestion struct {
 	ID                string         `json:"id"`
 	Category          string         `json:"category"`
 	Question          string         `json:"question"`
+	PreviousQuestion  string         `json:"previous_question,omitempty"` // a follow-up-* case's earlier question (#1073): retrieval only, __tests__/assistant-follow-up.test.js
 	ExpectedBehaviour string         `json:"expected_behaviour"`
 	ExpectedSources   []string       `json:"expected_sources"`
 	MustSay           []string       `json:"must_say"`
@@ -261,6 +262,10 @@ func TestAssistantQuestions_SetIsCompleteAndConsistent(t *testing.T) {
 		}
 		if strings.TrimSpace(q.Question) == "" {
 			t.Errorf("%s: no question", q.ID)
+		}
+		// A follow-up case (#1073) is named follow-up-*; only it carries the question asked before it.
+		if q.PreviousQuestion != "" && !strings.HasPrefix(q.ID, "follow-up-") {
+			t.Errorf("%s: previous_question belongs to follow-up-* cases only", q.ID)
 		}
 		if answer := q.ExpectedBehaviour == "answer"; answer != (len(q.ExpectedSources) > 0) {
 			t.Errorf("%s: an answer needs expected sources, a refusal or I-don't-know none (%d)", q.ID, len(q.ExpectedSources))
