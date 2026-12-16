@@ -96,6 +96,11 @@ browser ──1 s polls──▶ Next.js server ──read-only proxy──▶ b
   - Hold the coin: `hold_known`, `spot_start`, `spot_end`, `hold_return_usd_pct` (spot end ÷ start − 1), `hold_return_coin_pct` (0: a held coin stays one coin); `return_usd_pct` (the strategy in USD) and `excess_return_pct` (= `return_usd_pct` − `hold_return_usd_pct`) need both equity and spot.
   - `max_drawdown` `{coin (≤ 0), pct}`; `worst_week` `{known (false until the window holds 7 days), start, end, coin, pct}`.
   - Coverage: `days`, `days_covered`, `missing_days` (UTC dates `YYYY-MM-DD` with no point — listed, never filled in).
+- `GET /api/balance` (#1082; in the proxy allow-list, any signed-in role; the Overview's [balance in coin](menu-and-pages.md#balance-in-coin-1082)) is the account's balance in its settlement currency (`internal/api/balance.go`, pure `BuildBalance`):
+  - `now` = Deribit's equity from the account poll (`source: account`, with `cash` = its balance and `open` = equity − balance), else the history's last balance (`source: history`, `cash`/`open` null); `known: false` with a `reason` when neither exists;
+  - `changes`: `today`, `week`, `month`, `start`, each from the last balance at or before the period's start (`partial` when the history starts later, `from` says when), `change` net of the `transfers` in between, `pct` of the money in the account (the base plus each transfer weighted by the share of the period it was there, Modified Dietz, #1087; null under 1 % of the money put in);
+  - `series` (each UTC day's last balance, then now), `months` (each UTC month net of its transfers; `partial` when it starts late or is not over), `to_collect` (mark × size of the short options held), `now_usd`, `spot`;
+  - `transfers` (deposits, withdrawals and transfers since the first balance, from `private/get_transaction_log` every 10 minutes, `account.TransferLog`) and `transfers_known` (false until the first read: the changes may then include them).
 - `GET /api/income` (#319; in the proxy allow-list, any signed-in role; shown on the [income page](menu-and-pages.md#income-page)) is `/api/summary`'s `income` completed with the P&L history (`data/pnl_history.jsonl` over the months shown; its own route because it reads months of raw points, while the summary is polled every second):
   - each month's `spot_start`, `spot_end` (the coin's first and last recorded spot in the month), `spot_days` (days between them) and `hold_usd` — the account's equity at the month's start (Deribit's margin balance, coin) × (`spot_end` − `spot_start`): what holding the coin alone did in USD; null with `hold_reason` when the month has no spot or no balance recorded.
     In coin, holding alone is 0 by definition.
@@ -171,6 +176,14 @@ Admins only, same-origin JSON `{}`; the Users page's **Unlock** button sends it.
 - `{"unlocked": false}` when it was not locked: nothing changes and no audit line is written.
 - Sessions and the password are untouched; `GET /api/admin/users` shows `locked_until` on a row only while it is locked.
 - The full answer and refusals: `users-and-roles.md` "`POST /api/admin/users/<id>/unlock`".
+
+### `POST /api/assistant` (#191, #1073)
+
+One question to the help assistant, answered on the monitor's own server (`app/api/assistant/route.js`, `lib/assistant/service.js`); with `bot` it reads that bot's journal and page routes.
+Any signed-in role, same-origin JSON `{"question", "bot"?, "seq"?, "previous_question"?}`.
+- `previous_question` (#1073): the person's preceding question in the panel's tab, a string of at most 500 characters; another type or a longer one → 400.
+  It joins a short follow-up's search and triggers only, never the model's prompt, and the review log keeps it on the answer line.
+- The full answer, the follow-up rule and the refusals: `assistant.md` "`POST /api/assistant`" and its Flow.
 
 ### `GET` and `POST /api/bots/<bot>/hedge` (#657)
 

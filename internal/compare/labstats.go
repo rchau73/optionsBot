@@ -60,13 +60,17 @@ type LabUsageFiles struct {
 	DroppedUnreadable int             // dropped/ files whose name is not a run id
 	CorePolicyRefused map[string]bool // run ids whose candidate was refused for the product owner
 	Analysed          map[string]bool // run ids with an analysis written beside their report
+	// LiveFrom is the live day on file of each recorded change that has one
+	// (applied/<id>.live, #1050); an unreadable one is the zero time.
+	LiveFrom map[string]time.Time
 }
 
 // ReadLabUsage reads the lab's files under compareDir. Missing folders are an
 // empty lab; a request file that cannot be read is counted, never skipped
 // silently.
 func ReadLabUsage(compareDir string) (LabUsageFiles, error) {
-	f := LabUsageFiles{Applied: map[string]bool{}, Dropped: map[string]bool{}, CorePolicyRefused: map[string]bool{}, Analysed: map[string]bool{}}
+	f := LabUsageFiles{Applied: map[string]bool{}, Dropped: map[string]bool{}, CorePolicyRefused: map[string]bool{}, Analysed: map[string]bool{},
+		LiveFrom: map[string]time.Time{}}
 	reqs, skipped, err := ReadLabRequests(filepath.Join(compareDir, "requests"))
 	if err != nil {
 		return f, fmt.Errorf("read the request queue: %w", err)
@@ -86,6 +90,9 @@ func ReadLabUsage(compareDir string) (LabUsageFiles, error) {
 			continue
 		}
 		f.Applied[id] = true
+		if day, ok, err := ReadLiveFrom(compareDir, id); ok || err != nil {
+			f.LiveFrom[id] = day
+		}
 		if refusedForProductOwner(filepath.Join(compareDir, "candidates", id, CandidateStatusFile)) {
 			f.CorePolicyRefused[id] = true
 		}
@@ -182,11 +189,18 @@ type LabStats struct {
 	// that changed a number setting, those with every changed number checked
 	// (the metric, target LabTargetFullFragilityPct); runs recorded before the
 	// count are counted apart, in neither.
-	FragilityRuns    int               `json:"fragility_runs"` // done runs with a changed number and a count
-	FullFragility    int               `json:"full_fragility"`
-	FullFragilityPct float64           `json:"full_fragility_pct"` // of FragilityRuns
-	FragilityUnknown int               `json:"fragility_unknown"`  // done before #1017, or no check: no count
-	Targets          []LabTargetResult `json:"targets"`
+	FragilityRuns    int     `json:"fragility_runs"` // done runs with a changed number and a count
+	FullFragility    int     `json:"full_fragility"`
+	FullFragilityPct float64 `json:"full_fragility_pct"` // of FragilityRuns
+	FragilityUnknown int     `json:"fragility_unknown"`  // done before #1017, or no check: no count
+	// The follow-up (#1050), over every recorded change, not only the
+	// window's: recorded, live (a live day on file, read from the journal or
+	// set by hand) and followed (live, and its LabFollowDays window over).
+	ChangesRecorded int               `json:"changes_recorded"`
+	ChangesLive     int               `json:"changes_live"`
+	ChangesFollowed int               `json:"changes_followed"`
+	FollowedPct     float64           `json:"followed_pct_of_recorded"` // the metric of #1050
+	Targets         []LabTargetResult `json:"targets"`
 }
 
 // LabManagerWeek is one manager's requests in one ISO week, under a short hash.
@@ -297,6 +311,17 @@ func ComputeLabStats(f LabUsageFiles, now time.Time, days int) LabStats {
 		perWeek[LabManagerWeek{Week: fmt.Sprintf("%d-W%02d", y, w), Manager: h}]++
 	}
 	s.Managers = len(managers)
+	s.ChangesRecorded = len(f.Applied)
+	for id, day := range f.LiveFrom {
+		if !f.Applied[id] {
+			continue
+		}
+		s.ChangesLive++
+		if !day.IsZero() && !day.AddDate(0, 0, LabFollowDays).After(to) {
+			s.ChangesFollowed++
+		}
+	}
+	s.FollowedPct = pctOf(s.ChangesFollowed, s.ChangesRecorded)
 	for k, n := range perWeek {
 		k.Requests = n
 		s.PerManagerWeek = append(s.PerManagerWeek, k)
@@ -385,6 +410,7 @@ func LabStatsMarkdown(s LabStats) string {
 		s.From.Format("2006-01-02 15:04"), s.To.Format("2006-01-02 15:04"), s.Days)
 	if s.Requests == 0 {
 		b.WriteString(LabNoRequests + ".\n")
+		writeFollowCounts(&b, s)
 		writeUnreadable(&b, s)
 		return b.String()
 	}
@@ -431,8 +457,16 @@ func LabStatsMarkdown(s LabStats) string {
 		}
 		fmt.Fprintf(&b, "- %s %s: %s\n", t.Name, t.Want, state)
 	}
+	writeFollowCounts(&b, s)
 	writeUnreadable(&b, s)
 	return b.String()
+}
+
+// writeFollowCounts is the follow-up's line (#1050): every recorded change,
+// those live and those followed over a whole window.
+func writeFollowCounts(b *strings.Builder, s LabStats) {
+	fmt.Fprintf(b, "\nRecorded changes, all time: %d recorded, %d live, %d followed over a whole %d-day window (%s %% of recorded; target 100 %%, an assumption).\n",
+		s.ChangesRecorded, s.ChangesLive, s.ChangesFollowed, LabFollowDays, num(s.FollowedPct))
 }
 
 func writeUnreadable(b *strings.Builder, s LabStats) {

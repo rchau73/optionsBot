@@ -15,6 +15,7 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   - a change of the SMA trend is journaled once as `trend_changed` (`trend.go`, #118); loop-published snapshots, never calls Deribit) and the journal's in-memory recent events;
   - `loop_age_sec` (wall-clock age of `loop_at`) and `loop_stale` (over 2 eval intervals, not halted; `strategy.LoopLate`, #593) in `/api/status`; the SME collection names a stale loop in its MANIFEST.
   - `connections.<gateway>` in `/api/status` is each gateway's `ConnStats` (drops, reconnects, timeouts today; last drop time and error — `api.WithConnection`, #87; `counting_since`, the window the counts cover, #966).
+    The `*_host_asleep_today` counts and `host_suspends_today` are the part a host suspension caused, `drops_shared_today` the drops shared with the other connection, host awake (#966).
   - `vol_source` in `/api/status` names the reading behind `market.dvol` (#1027, `marketdata.VolSource`): DVOL, or "chain ATM IV 30d" for SOL and XRP; the assistant's passages use it.
   - `key_scope` in `/api/status` is the trading key's scope (`api.WithKeyScope`, #538): `scopes`, `fund_scopes`, `can_move_funds` (null = unknown) and `status` trade_only|can_move_funds|unknown — scope names only, never the key; null when not wired.
   `GET /api/hedge[?preview=true]` (`routes_hedge.go`, #657) is the futures hedge experiment: `Strategy.HedgeState` (mode, the perpetual, net delta, band, benchmark with its `pricing`, `kill_switch`,
@@ -39,7 +40,7 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   `/api/account` serves `internal/account` (cached `private/get_account_summaries` plus `private/get_positions` for each held currency, all kinds
   - — so positions no bot manages, which still use margin, are visible; polled every `BOT_ACCOUNT_POLL_SEC`; margin figures are Deribit's, never recomputed).
   The strategy itself reads only short options.
-  `/api/pnl/history?range=` serves `internal/history` (append-only `data/pnl_history.jsonl`, written by `strategy/pnl.go` each report interval; trading never reads it).
+  `/api/pnl/history?range=` serves `internal/history` (append-only `data/pnl_history.jsonl`, written by `strategy/pnl.go` each report interval; trading never reads it; trimmed on start to 366 days, older days one line each, #1084).
   Each line also carries the margin view the policy used
   - (`im_pct`, `im_limit_pct`, `mm_pct`, `entries_allowed` — false while frozen, MM-blocked, GEX-stale, stop-deferred or margin unknown; `strategy.HistoryMargin` from `RiskView`, `marginState.entriesAllowed`;
   - and, #277, the account's `margin_balance`, `equity` and `unit` from `AccountSummary.MarginUsage` — Deribit's figures, USD under cross collateral, absent while margin is unknown —
@@ -64,6 +65,9 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   - a USDC bot (SOL, XRP: the history's `pnl_unit`) takes a USD or USDC balance as it is, never ÷ the coin's spot (`EquityInPnLUnit`, #1016); `unit` names the amounts' unit (`PerformanceUnit`: `pnl_unit`, else `config.SettlementCurrency`);
     `/api/income` still reads `firstBalance`, the coin-equity path;
   - `missing_days` listed, never filled; `label` live|testnet from `DERIBIT_ENV`.
+  `/api/balance` (`balance.go`, pure `BuildBalance`, #1082) is the account's balance in its settlement currency, now and since each period's start, net of transfers:
+  - now from the account poll (`AccountSource`, its asset for `config.SettlementCurrency`; skipped under cross collateral), else the history's last `equity`/`margin_balance` in that unit;
+  - transfers from `WithTransfers` (`account.TransferLog`: `private/get_transaction_log` deposit, withdrawal and transfer, every 10 minutes, the last 366 days; `transfers_known` false until it reads).
   `/api/income` (`income.go`, pure `IncomeWithHistory`, #319) is the summary's income completed for the income page:
   - each month's `premium_coin`/`buyback_coin`/`fees_coin` (from the journal's closes, `CloseParts`: buy-back = premium − fees − P&L, so `premium − buyback − fees = realised` always;
     USD at each close's spot, `CloseSpot`; these are in `/api/summary`'s months too),

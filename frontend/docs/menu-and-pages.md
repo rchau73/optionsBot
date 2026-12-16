@@ -177,6 +177,8 @@ Any signed-in role
 Top to bottom (`components/Monitor.jsx`): **1.
 Status line** (`components/OverviewStatus.jsx`): a dot and "Both trading · updated 14:02" (or each bot's state, e.g. "BTC trading · ETH new trades paused"); below it one amber line per bot that holds something back, in plain words from its `held_legs` and a freeze (e.g. "ETH sells no new puts: negative gamma regime in a bear trend"; `heldBackLines`).
 **2.
+Your balance, in coin** (`components/BalanceBand.jsx`, below; #1082).
+**3.
 Five tiles** (`components/OverviewTiles.jsx` on `StatTile`, one row from `lg`, 2 columns below):
 - *Coins earned this month* (realised, net of fees).
 - *Open now* (unrealised).
@@ -257,6 +259,18 @@ Under the rows, **why it is not trading** (`components/IdleNote.jsx`, #781), fro
 
 **6.** A "Details (pro) →" link to `/details` (#405: the detail panels are that page now), then the footer.
 Analytics: `overview_unit_toggle` (`unit`) and `overview_layer_toggle` (`layer`)
+
+### Balance in coin (#1082)
+
+The overview's answer to "is my account growing in coins?" (prototype "Overview — account balance in coin" approved on #1082): `components/BalanceBand.jsx` under the status line, one `components/BalanceCard.jsx` per bot (2 columns from `xl`), and the same card, compact, first in the phone overview's figures.
+Each card reads its bot's `/api/balance` every `BALANCE_POLL_MS` (`hooks/useBotBalance.js`, through `pollWhileVisible`); the model is `lib/balance.js` `balanceCard`.
+- The balance now, large, in the settlement currency with fixed decimals (BTC 4, ETH 3, USDC 2; `digitsOf`), then "≈ $… at $… · the dollar value moves with the price"; a SOL or XRP card shows USDC and says it grows in USDC, not in its coin.
+- Four chips: *Today*, *Last 7 days*, *This month*, *Since <first balance>*, each signed in the unit with ▲/▼ and its %; a change that rounds to 0 is plain.
+  A chip names a deposit or withdrawal it left out ("+0.2000 BTC deposited, not counted") and a period the history does not cover ("since 2026-12-02, when the history starts").
+- The line since the first balance (one point per UTC day, the start as a dashed line, month starts marked) and the coins gained per month (the last 6; a loss hangs under the zero line, a month not over is paler and starred).
+- *Cash in the account*, *Open positions at market* and *Still to collect if the options held expire worthless* (the premium left in the short options; "nothing held" without one).
+- *How is this counted?* (`details`, `min-h-11`) explains the three in plain words and lists the transfers.
+States: loading (a skeleton), not answering ("The balance could not be read: …", amber), no balance yet (the bot's reason), stale past `STALE_AFTER_SEC` (an amber line first, "Balance from 25 minutes ago (…)", the figures dimmed), transfers unreadable (an amber line: the changes may include them).
 
 ### Overview dashboard (first block, one section per bot; #394 — superseded by #404 above: the tiles moved to the top row, the strangle cards became rows, the regime chart became the band's price chart)
 

@@ -26,6 +26,8 @@ func WriteMarkdown(w io.Writer, r Report) error {
 		p("Equity at the start: **unknown** (%s) — percentages of equity and the replay are not available.\n\n", r.EquitySrc)
 	}
 
+	writeHedgeOnly(p, r.HedgeOnly) // a week without strangles is read apart (#1061)
+
 	// Missing inputs first: a reader must know what the numbers stand on.
 	p("## Missing inputs\n\n")
 	missing := func(name string, days []string) {
@@ -110,9 +112,12 @@ func WriteMarkdown(w io.Writer, r Report) error {
 
 	g := r.Gap
 	p("## Gap (replay − live)\n\n")
-	if !g.Known {
+	switch {
+	case !g.Known && g.Note != "":
+		p("**Not comparable**: %s. No gap computed.\n\n", g.Note)
+	case !g.Known:
 		p("Not available: the replay did not run.\n\n")
-	} else {
+	default:
 		if g.Partial != "" {
 			p("**%s** (see Recorded-history coverage).\n\n", g.Partial)
 		}

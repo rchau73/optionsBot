@@ -66,6 +66,36 @@ func bellWeekOf(t *testing.T, b *usage.Bell, week string) usage.BellWeek {
 	return usage.BellWeek{}
 }
 
+// #1077: account changes seen in Active sessions are counted by change and
+// added to the week's line; a week without any keeps its line as it was.
+func TestUsageBell_AccountChangesSeen(t *testing.T) {
+	w44 := usageWeek(t, "2026-W44")
+	h := func(n int) time.Time { return w44.From.Add(time.Duration(n) * time.Hour) }
+	lines := append(bellFixture(t),
+		usageLine(t, "account_change_notice_seen", h(40), 3, map[string]any{"change": "role_changed"}),
+		usageLine(t, "account_change_notice_seen", h(41), 3, map[string]any{"change": "password_reset"}),
+		usageLine(t, "account_change_notice_seen", h(42), 4, map[string]any{"change": "role_changed"}),
+	)
+	lg, err := usage.Load(writeUsageEvents(t, lines))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lg.Rejected) > 0 {
+		t.Fatalf("fixture lines rejected: %v", lg.Rejected)
+	}
+	b := usage.Build(lg.Events, w44.From, w44.To).Bell
+	w := bellWeekOf(t, b, "2026-W44")
+	if w.ChangesSeen["role_changed"] != 2 || w.ChangesSeen["password_reset"] != 1 {
+		t.Fatalf("W44 changes seen = %v", w.ChangesSeen)
+	}
+	if got := b.Lines()[3]; !strings.HasSuffix(got, "; account changes seen in Active sessions: password_reset 1, role_changed 2") {
+		t.Fatalf("W44 line = %q", got)
+	}
+	if got := b.Lines()[2]; strings.Contains(got, "account changes") {
+		t.Fatalf("W43 line names account changes it has none of: %q", got)
+	}
+}
+
 // Scenario: the bell was used.
 func TestUsageBell_TheBellWasUsed(t *testing.T) {
 	b := bellReport(t).Bell
