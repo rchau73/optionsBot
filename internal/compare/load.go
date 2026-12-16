@@ -97,12 +97,12 @@ func Load(p Paths, from, to time.Time, equity float64, notes io.Writer) (Inputs,
 // in.StressDir with each config's settings, through stressCmd (e.g. "go run
 // ./cmd/stress"; "none" skips) — the evidence report's runner.
 func RunStress(in *Inputs, stressCmd string) {
-	if in.StressDir == "" {
-		in.StressNote = "no captured book (-stress)"
+	if in.Base != nil && config.IsLinear(in.Base.Underlying) {
+		in.StressNote = StressLinearNote
 		return
 	}
-	if config.IsLinear(in.Base.Underlying) {
-		in.StressNote = StressLinearNote(in.Base.Underlying)
+	if in.StressDir == "" {
+		in.StressNote = "no captured book (-stress)"
 		return
 	}
 	bot := strings.ToLower(in.Base.Underlying)
@@ -118,11 +118,17 @@ func RunStress(in *Inputs, stressCmd string) {
 }
 
 // StressLinearNote is why the standard shocks do not run for a USDC-settled
-// coin (#949): cmd/stress's shock model holds the book and the margin in the
-// coin, so its figures would be wrong in USDC.
-func StressLinearNote(underlying string) string {
-	return fmt.Sprintf("the standard shocks model coin-settled books only, so they cannot run %s's USDC-settled options", strings.ToUpper(underlying))
-}
+// coin (SOL, XRP; #949, #1092), one fixed sentence: cmd/stress prices the
+// book and the margin as inverse options in the coin, and no linear shock
+// model has been checked against a replay of recorded SOL or XRP books, so a
+// figure would be unvalidated — and a BTC or ETH figure is never shown as
+// theirs (#1004). Report.md and the lab say it word for word.
+const StressLinearNote = "the stress test did not run for this run: its price shocks are validated only for options settled in the coin, " +
+	"not yet against recorded books of USDC-settled options, so it shows no figure"
+
+// StressReasonLinear is Stress.Reason for StressLinearNote: a fixed code the
+// monitor turns back into the sentence (lab-stress.json not_run_linear).
+const StressReasonLinear = "linear_not_validated"
 
 // CSVUnderlying is the underlying of the backtest data's first row (its
 // "underlying" column); "" when the file has no row or no such column.

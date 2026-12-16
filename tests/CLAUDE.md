@@ -48,5 +48,6 @@ Notable files:
 - `lab_follow_test.go` (#855): `cmd/labfollow` — one test per ticket scenario (full window, too early, no data, worse than the backtest, bad input exits 1 writing nothing, read-only with no value, amount or name printed), and the `.live` day with `-all`;
   the weekly report's "Lab follow-up" section is in `scripts/agents/test_usage.py`.
   `lab_live_test.go` (#1050): the live day read from the journal — one test per ticket scenario (live, not merged, only some keys, set by hand, reverted), an unreadable journal, `[]` keys, the labstats counts.
+- `lab_linear_stress_test.go` (#1092): a SOL/XRP lab run's stress — the fixed sentence and reason code with no figure, a BTC outcome never kept as SOL's, BTC/ETH unchanged, `cmd/labstats` counting linear runs apart.
 - `lab_pr_test.go` (#862): `cmd/labpr` — one test per ticket scenario with a fake git/gh runner (no network) on `testdata/lab_pr_candidate.json`, the twins kept in step, nothing private in the body, the exit codes.
 - `claude_docs_test.go` (#460): the root `CLAUDE.md` is under 25 KB and indexes every folder file; no prose line over 300 characters (the split's one-off "nothing lost" check against a frozen copy was retired after it merged).

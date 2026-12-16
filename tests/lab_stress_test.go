@@ -140,13 +140,13 @@ func TestLabStress_StatsShareWithEveryShock(t *testing.T) {
 	if s.FullStress != 1 || s.FullStressPct != 25 || s.StressUnknown != 1 {
 		t.Fatalf("full %d (%v %%), unknown %d; want 1 (25 %%), 1", s.FullStress, s.FullStressPct, s.StressUnknown)
 	}
-	if !strings.Contains(md, "| Done runs with all 5 stress shocks run for both configs | 1 of 4 (25 %) |") ||
+	if !strings.Contains(md, "| Done coin-settled runs with all 5 stress shocks run for both configs | 1 of 4 (25 %) |") ||
 		!strings.Contains(js, `"full_stress_pct_of_done":25`) {
 		t.Errorf("markdown or JSON lacks the share:\n%s\n%s", md, js)
 	}
 	met := false
 	for _, tg := range s.Targets {
-		if strings.Contains(tg.Name, "stress") {
+		if strings.HasPrefix(tg.Name, "done runs with every stress") {
 			met = tg.Met != nil && !*tg.Met
 		}
 	}
