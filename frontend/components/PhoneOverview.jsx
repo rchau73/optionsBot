@@ -4,6 +4,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useId, useState } from "react";
 import Badge from "./Badge";
+import BalanceCard from "./BalanceCard";
 import DataAge from "./DataAge";
 import FirstDayPanel from "./FirstDayPanel";
 import HedgeLine from "./HedgeLine";
@@ -17,6 +18,7 @@ import { formatDate, formatUSD, isNumber } from "@/lib/format";
 import { hedgeActionWhat, isHedgeAction } from "@/lib/hedgeWords";
 import { clockHM, coinOf, isFirstDay, monthSoFar, moveSince, rangeBar, stateWords, warningChips, worstCaseLine } from "@/lib/overview";
 import { formatSignedPct, formatSignedUSD } from "@/lib/summary";
+import { openLines } from "@/lib/tiles";
 
 // The overview on a phone (#320, prototype screen 5, < 640 px): one bot at a
 // time with a coin switch, the month's result as the headline and four
@@ -44,6 +46,8 @@ export default function PhoneOverview({ bots, selected, onSelect, now, children 
       <PhoneHeader bots={bots} bot={bot} onSelect={onSelect} />
       <main className="space-y-3">
         <div className="space-y-3 px-3">
+          {/* The balance in coin (#1082) reads its own route, so it shows on the first day and while the summary is down. */}
+          <BalanceCard bot={bot.name} coin={coinOf(bot)} compact now={at} />
           {isFirstDay(bot) ? (
             <FirstDayPanel bot={bot} headingLevel={1} />
           ) : failure ? (
@@ -63,7 +67,7 @@ export default function PhoneOverview({ bots, selected, onSelect, now, children 
                   <PriceChart bot={bot.name} status={bot.status} payoff={bot.payoff} positions={bot.positions} coin={coinOf(bot)} hedge={bot.hedge} stale={bot.stale} />
                 </Card>
                 <HoldsCard summary={s} bot={bot} />
-                <MakingCard summary={s} bot={bot.name} />
+                <MakingCard summary={s} bot={bot.name} open={openLines([bot], at)[0]} />
                 <WorstCard summary={s} bot={bot.name} />
                 <LastActionCard summary={s} bot={bot.name} />
               </div>
@@ -229,7 +233,8 @@ export function RangeBar({ bar }) {
   );
 }
 
-function MakingCard({ summary: s, bot }) {
+/** open: this bot's Open now line (lib/tiles openLines), whose hedge and total show while a perpetual is open (#1046). */
+function MakingCard({ summary: s, bot, open }) {
   const unit = summaryUnit(s);
   const m = s.income?.this_month;
   return (
@@ -243,7 +248,8 @@ function MakingCard({ summary: s, bot }) {
           <dt className="text-xs text-muted">Open now</dt>
           <dd>
             {s.holding?.legs === 0 ? (
-              <span className="text-muted">nothing open</span>
+              // Beside an open (or unread) perpetual the options alone are "no options open" (#1046 review).
+              <span className="text-muted">{open?.hedge ? "no options open" : "nothing open"}</span>
             ) : isNumber(s.income?.unrealised_coin) ? (
               <Signed value={s.income.unrealised_coin}>{formatMoney(s.income.unrealised_coin, unit)}</Signed>
             ) : (
@@ -251,6 +257,18 @@ function MakingCard({ summary: s, bot }) {
             )}
           </dd>
         </div>
+        {open?.hedge ? (
+          <>
+            <div data-testid={`phone-hedge-${bot}`}>
+              <dt className="text-xs text-muted">Hedge, open now</dt>
+              <dd>{open.hedge.unknown ? <span className="text-muted">{open.hedge.text}</span> : <Signed value={open.hedge.value}>{formatMoney(open.hedge.value, unit)}</Signed>}</dd>
+            </div>
+            <div data-testid={`phone-total-${bot}`}>
+              <dt className="text-xs text-muted">Total open</dt>
+              <dd>{isNumber(open.total.value) ? <Signed value={open.total.value}>{formatMoney(open.total.value, unit)}</Signed> : <span className="text-muted">unknown</span>}</dd>
+            </div>
+          </>
+        ) : null}
       </dl>
       <MonthBars income={s.income} />
       <Link href={`/income?bot=${encodeURIComponent(bot)}`} className={LINK}>

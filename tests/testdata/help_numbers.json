@@ -41,6 +41,10 @@
     "backtest.slippage_pct.long": [
       ["0.001 is 0.1 %", "config:Backtest.SlippagePct", "config:Backtest.SlippagePct *100"]
     ],
+    "breakout hedge.long": [
+      ["flips at once 25 % against its entry", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct"],
+      ["after its 2nd new swing in favour", "code:internal/config/fixed.go#FixedBreakoutETHExitSwings"]
+    ],
     "churn pause.long": [
       ["After 3 round trips in 60 minutes", "config:ChurnMaxRoundTrips", "config:ChurnWindowMinutes"]
     ],
@@ -142,7 +146,8 @@
       ["over 5 minutes old", "code:internal/strategy/gexready.go#GEXStaleAfter /time.Minute"]
     ],
     "hedge band.long": [
-      ["at most 12 orders", "code:internal/config/fixed.go#FixedFuturesHedgeMaxPerHour"]
+      ["at most 12 orders", "code:internal/config/fixed.go#FixedFuturesHedgeMaxPerHour"],
+      ["the same 5 % only spares", "code:internal/config/fixed.go#FixedFuturesHedgeBandPct"]
     ],
     "hedge band.short": [
       ["5 % of the margin balance", "code:internal/config/fixed.go#FixedFuturesHedgeBandPct"]
@@ -432,7 +437,8 @@
     ],
     "Notifications": [
       ["Above 9 it shows 9+", "match:frontend/lib/notifications.js#count\\s>\\s(\\d+)\\s\\?", "match:frontend/lib/notifications.js#\\?\\s\"(\\d+)\\+\""],
-      ["kept 90 days", "code:frontend/lib/notifications.js#RETENTION_DAYS"]
+      ["kept 90 days", "code:frontend/lib/notifications.js#RETENTION_DAYS"],
+      ["The bell lists up to 5", "code:frontend/lib/accountChanges.js#MAX_ACCOUNT_CHANGES"]
     ],
     "Overview": [
       ["updated 14:02", "example:a sample status line", "example:a sample status line"],
@@ -448,6 +454,9 @@
       ["25 % against the signal's entry", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct"],
       ["at most 15 % from the entry", "code:internal/config/fixed.go#FixedBreakoutETHStopCapPct"],
       ["at the 2nd new swing in its favour", "code:internal/config/fixed.go#FixedBreakoutETHExitSwings"],
+      ["say \"unknown\", never 0", "example:zero is a definition, not a rule value"],
+      ["or 25 % against its entry at once", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct"],
+      ["its stop or its 2nd new swing in favour", "code:internal/config/fixed.go#FixedBreakoutETHExitSwings"],
       ["its own stop 25 % (ETH: 15 %)", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct", "code:internal/config/fixed.go#FixedBreakoutETHStopCapPct"],
       ["\"Bot sold 11.6k\"", "example:a sample trade marker"],
       ["\"Short · stop 94.7k\"", "example:a sample signal marker"],
@@ -499,6 +508,7 @@
       ["5 wrong passwords in 15 minutes lock your username for 15 minutes", "code:frontend/lib/auth/limits.js#LOCK_FAILURES", "code:frontend/lib/auth/limits.js#LOCK_WINDOW_MS /60000", "code:frontend/lib/auth/limits.js#LOCK_WINDOW_MS /60000"]
     ],
     "The assistant": [
+      ["and why 72 hours?", "config:RepairCooldownHours"],
       ["last 7 and 30 days", "match:frontend/lib/assistant/service.js#PERF_WINDOWS\\s=\\s\\{\\s\"7d\":\\s\"Last\\s(\\d+) | match:frontend/lib/assistant/server.js#readBot\\(target,\\s\"/api/performance\\?range=(\\d+)d\"", "match:frontend/lib/assistant/service.js#\"30d\":\\s\"Last\\s(\\d+) | match:frontend/lib/assistant/server.js#range=7d\"\\),\\sreadBot\\(target,\\s\"/api/performance\\?range=(\\d+)d\""],
       ["a \"1\" on the Ask button", "example:the badge's count of one waiting question"],
       ["from 0 to 10", "example:the low end of the standard 0 to 10 recommendation scale", "example:the high end of the standard 0 to 10 recommendation scale"],

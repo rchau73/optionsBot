@@ -10,7 +10,8 @@
 // dialogs by keyboard, under `keyboard`), and fails only when something is worse than
 // e2e/phone-baseline.json, naming page, viewport and element. Report-only too:
 // the content states (#1018, e2e/contentStates.js: assistant answers and
-// drafts, How it works with a bot, a USDC bot) at 360 and 390 px, under
+// drafts, How it works with a bot, a USDC bot, the price chart with a breakout
+// hedge and its touch readout, #1072) at 360 and 390 px, under
 // `content_states` in docs/responsive-measured.json (the WebKit pass is e2e/webkit.spec.js).
 // UPDATE_PHONE_BASELINE=1 (re)records the baseline, locally only: CI refuses
 // to (recordRefusal, #739) and prints what the baseline could drop.
@@ -313,7 +314,8 @@ test("every page a person reaches and the assistant: measured on demo data, no w
     });
   }
   // The content states (#1018), report-only: measured at 360 and 390 px, or listed with why they did not render.
-  report.content_states = phoneStatesReport("chromium", await measureContentStates(page, { shots: SHOTS }), report.generated_at);
+  // The price chart's touch check (#1072) opens a touch browser of its own; its writes are guarded the same way.
+  report.content_states = phoneStatesReport("chromium", await measureContentStates(page, { shots: SHOTS, guard }), report.generated_at);
   guard.on = false;
   const { unanswered } = guard;
   expect(unanswered, `opening the dialogs and content states sent writes no route of the spec answers (refused, nothing reached a bot):\n${unanswered.join("\n")}`).toEqual([]);

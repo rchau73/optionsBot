@@ -22,6 +22,7 @@ Roles: user, manager, admin.
 | spot | kind | key | video |
 | --- | --- | --- | --- |
 | "as of" line under the tiles, stale warning | term | as of | - |
+| "Your balance, in coin" card, its figures | term | balance in coin | - |
 | tile "Net delta", value | term | delta | video.read_summary |
 | strangle row, days left | term | dte | - |
 | band header, DVOL chip | term | dvol | video.read_summary |
@@ -193,6 +194,7 @@ Roles: user, manager, admin (the Rebalance button and the futures hedge switch a
 | per-asset table, column | term | asset | - |
 | per-asset table, column | term | available | - |
 | per-asset table, column | term | balance | - |
+| futures hedge card, breakout side | term | breakout hedge | - |
 | per-asset table, column | term | equity | - |
 | margin policy, entries frozen | term | freeze | video.freeze |
 | futures hedge switch | term | futures hedge | - |
@@ -220,6 +222,7 @@ Roles: user, manager, admin.
 
 | spot | kind | key | video |
 | --- | --- | --- | --- |
+| card 4, the breakout method | term | breakout hedge | - |
 | card 1, the call | term | call | video.read_summary |
 | card 4, the hedge | term | coin delta | - |
 | card 3, "exit line" | term | delta | - |

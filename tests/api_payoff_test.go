@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"optionsbot/internal/api"
+	"optionsbot/internal/hedge"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/strategy"
 )
@@ -447,6 +448,13 @@ func TestPayoff_OptionsDeltaNearZeroGivesNoShare(t *testing.T) {
 				t.Errorf("hedge %+v", rep.Hedge)
 			}
 		})
+	}
+	// Under breakout there is no hedge band to name (#1046 review): the same threshold, said without it.
+	bo := perpHeld(-500)
+	bo.Method = hedge.MethodBreakout
+	if rep := api.PayoffWithHedge(hedgedView(now, 0.03, 0.01), bo, now); rep.Hedge.Split || strings.Contains(rep.Hedge.NotSplitReason, "band") ||
+		!strings.Contains(rep.Hedge.NotSplitReason, "too small") || rep.Hedge.Method != hedge.MethodBreakout {
+		t.Errorf("breakout not-split reason %q", rep.Hedge.NotSplitReason)
 	}
 	// Just past the band the share is stable.
 	if rep := api.PayoffWithHedge(hedgedView(now, 0.03, 0.0201), perpHeld(-500), now); !rep.Hedge.Split {

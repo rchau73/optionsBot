@@ -336,6 +336,41 @@ func TestBreakoutHedge_ShortSignalSellsHalfTheBalance(t *testing.T) {
 	}
 }
 
+// The switch-off preview (#1046 review): under delta a shed held back by the
+// hedge is warned about; under breakout the shed already acts, so no warning.
+func TestHedgePreview_ShedWarningOnlyUnderDelta(t *testing.T) {
+	shedWarned := func(p strategy.HedgePreview) bool {
+		for _, w := range p.Warnings {
+			if strings.Contains(w, "The GEX shed is active") {
+				return true
+			}
+		}
+		return false
+	}
+	for _, tc := range []struct {
+		name string
+		f    func() *strategyFixture
+		want bool
+	}{
+		{"delta", func() *strategyFixture { f, _ := newHedgeFixture(t, 0.16, -0.16, true); return f }, true},
+		{"breakout", func() *strategyFixture { f, _ := newBreakoutFixture(t); return f }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := tc.f()
+			f.withPutSheddingRegime()
+			f.startRun()
+			eventually(t, 2*time.Second, "the shed seen", func() bool { return f.strat.HedgeState().ShedNow == "puts" })
+			p, err := f.strat.HedgePreview(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := shedWarned(p); got != tc.want || p.ShedNext != "puts" {
+				t.Errorf("shed warning %v (want %v), shed_next %q; warnings %q", got, tc.want, p.ShedNext, p.Warnings)
+			}
+		})
+	}
+}
+
 // Scenario: the method switch while ON keeps the mode on and is saved.
 func TestBreakoutHedge_MethodSwitchKeepsTheModeOn(t *testing.T) {
 	f, _ := newHedgeFixture(t, 0.06, -0.2905, true) // delta method

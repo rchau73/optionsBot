@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"optionsbot/internal/account"
 	"optionsbot/internal/exchange/transport"
@@ -65,4 +66,65 @@ func (s *AccountSource) Positions(ctx context.Context, currency string) ([]accou
 		return nil, fmt.Errorf("decode positions %s: %v", currency, err)
 	}
 	return rows, nil
+}
+
+// Compile-time check: this is the transfer log's source (#1082).
+var _ account.TransferSource = (*AccountSource)(nil)
+
+// transferQueries are the transaction-log kinds that move money in or out
+// of the account; trades, fees, settlements and funding are results.
+var transferQueries = []string{"deposit", "withdrawal", "transfer"}
+
+// transferPages caps the pages read per kind (1000 lines each, Deribit's maximum).
+const transferPages = 4
+
+// transactionLog is the part of a private/get_transaction_log answer we read.
+type transactionLog struct {
+	Logs []struct {
+		ID        int64   `json:"id"`
+		Timestamp int64   `json:"timestamp"`
+		Type      string  `json:"type"`
+		Change    float64 `json:"change"`
+		Amount    float64 `json:"amount"`
+	} `json:"logs"`
+	Continuation *int64 `json:"continuation"`
+}
+
+// Transfers returns currency's deposits, withdrawals and transfers between
+// from and to (private/get_transaction_log, one query per kind). The amount
+// is the balance change, signed; a line without one takes its amount, made
+// negative for a withdrawal.
+func (s *AccountSource) Transfers(ctx context.Context, currency string, from, to time.Time) ([]account.Transfer, error) {
+	var out []account.Transfer
+	for _, q := range transferQueries {
+		params := map[string]any{"currency": currency, "start_timestamp": from.UnixMilli(), "end_timestamp": to.UnixMilli(), "query": q, "count": 1000}
+		for page := 0; page < transferPages; page++ {
+			resp, err := s.gw.Call(ctx, "private/get_transaction_log", params, gateway.PriorityLow)
+			if err != nil {
+				return nil, fmt.Errorf("get_transaction_log %s %s: %w", currency, q, err)
+			}
+			var log transactionLog
+			if err := json.Unmarshal(resp.Result, &log); err != nil {
+				return nil, fmt.Errorf("decode transaction log %s: %w", currency, err)
+			}
+			for _, l := range log.Logs {
+				if l.Type != "" && l.Type != q {
+					continue // a keyword match on another kind of line
+				}
+				amount := l.Change
+				if amount == 0 {
+					amount = l.Amount
+					if q == "withdrawal" && amount > 0 {
+						amount = -amount
+					}
+				}
+				out = append(out, account.Transfer{At: time.UnixMilli(l.Timestamp).UTC(), Amount: amount, Kind: q, ID: l.ID})
+			}
+			if log.Continuation == nil || len(log.Logs) == 0 {
+				break
+			}
+			params["continuation"] = *log.Continuation
+		}
+	}
+	return account.SortTransfers(out), nil
 }

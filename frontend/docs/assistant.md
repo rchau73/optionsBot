@@ -30,6 +30,16 @@ It answers from the published help, the bot's live page data and the user's own 
   - For a question about an idle book or unused margin, the bot's book now, below (#719).
   - For a manager's or an admin's question about a comparison run, the lab's latest comparisons, below (#742).
 
+  **A short follow-up** (#1073, `retrievalQuestion`): the panel sends `previous_question`, the person's immediately preceding question in this tab (never an answer, never an older turn).
+  - A question of at most `FOLLOW_UP_WORDS` (8) words that has no help match of its own (`noAnswer`), or that opens with "and", "why", "what about", "how about" or "same for", is a follow-up.
+  - A follow-up's retrieval runs on the previous question's words plus its own: the help search, `selectJournal` and every trigger (`asksAboutResults`, `asksAboutIdle`, `asksAboutHedge`, `asksAboutWorstCase`, `asksAboutLab`, `asksAboutAccess`), so "and for the whole month?" after "how did I do this week?" reads the performance.
+  - Any other question, and a question over 8 words, runs on its own words: `previous_question` changes nothing.
+  - A tab's first question that opens with "and", "what about", "how about" or "same for" ("and for ETH?") continues nothing: "I don't know", no model call.
+  - The model still gets only the numbered sources and the current question: no earlier answer enters the prompt, so the guard's rule that every number is in a cited passage holds, and the guard, the refusal and "I don't know" are unchanged.
+    The search itself (`search.js`, `helpkb.Search`) is unchanged; only its input is.
+  - The review log keeps `previous_question` on the answer line; no event carries it. A follow-up counts as a question in the hourly limit.
+  - The golden set's `follow-up-*` cases check it (`__tests__/assistant-follow-up.test.js`).
+
   **The sources are the help, the live page data, the journal (7 days + the open positions' whole history)** (#427), **for a results question the performance** (#648) **and for an idle question the book now** (#719).
   The read is `/api/journal?days=7&held=1`, which adds every older event of each instrument the bot holds now, however old.
   `selectJournal` sends the history of the held legs the question names first.
@@ -246,7 +256,7 @@ Analytics: `assistant_open` / `assistant_ask` (`entry`: `menu` \| `why`), `assis
 
 **Refusals:** 401 no session · 503 `{"enabled": false, "error"}` while off
 
-#### `POST /api/assistant` `{"question", "bot"?, "seq"?}`
+#### `POST /api/assistant` `{"question", "bot"?, "seq"?, "previous_question"?}`
 
 **Does:** `{"id", "answer", "citations": [{id, source, title}], "outcome", "ai_generated": true, "notice", "remaining"}`.
 - `outcome` is `answered` | `dont_know` | `refused` | `no_citation` | `rejected`.
@@ -257,7 +267,11 @@ Analytics: `assistant_open` / `assistant_ask` (`entry`: `menu` \| `why`), `assis
 
 With `seq` (a journal sequence number, the panel's Why?), the bot's `GET /api/explain?seq=` facts — the event's plain sentence, rule, detail and recorded market, and its related events — are passages too (`journal:<bot>/<seq>`); an event no longer in the bot's memory leaves the latest journal and the help (WARN log)
 
-**Refusals:** 401 no session · 403 cross-origin · 415 not JSON · 400 no question, over 500 characters, `bot` not a string, `seq` not a positive integer or without `bot` · 404 unknown bot · 413 body over 2 KB · 429 over `QUESTIONS_PER_HOUR` (30) per person, with `Retry-After` and `{"retry_after", "remaining": 0}` (in memory) · 502 the model failed (logged) · 503 no `ANTHROPIC_API_KEY`
+With `previous_question` (#1073: the person's preceding question in this tab, a string of at most 500 characters; null or blank = none), a short follow-up's retrieval and triggers use its words too (Flow, "A short follow-up"); the model never sees it, and the review log keeps it on the answer line
+
+**Refusals:** 401 no session · 403 cross-origin · 415 not JSON
+· 400 no question, over 500 characters, `previous_question` not a string or over 500 characters, `bot` not a string, `seq` not a positive integer or without `bot`
+· 404 unknown bot · 413 body over 2 KB · 429 over `QUESTIONS_PER_HOUR` (30) per person, with `Retry-After` and `{"retry_after", "remaining": 0}` (in memory) · 502 the model failed (logged) · 503 no `ANTHROPIC_API_KEY`
 
 #### `POST /api/assistant/feedback` `{"id", "helped": true|false}`
 

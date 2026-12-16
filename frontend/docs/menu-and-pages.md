@@ -118,7 +118,8 @@ From top to bottom:
     - **Close…** (outlined red, the bot's reason in its tooltip) only where the manual-close rule allows it, otherwise the cell is empty.
   - A missing leg is its own row "not held: <hold>" linking to Missing legs.
   - The table's foot has rows per bot (`bookDelta`, from every leg, not the filtered ones): *All options* (Σ position Δ and long/short/flat in words; "hedge state unavailable" when `/api/hedge` failed);
-    while `hedgeShown`, *Futures hedge · <perpetual> short $…* (`perp_delta_coin`) and *Book* (the two added; its note the `net_delta_coin` inside or outside ±`band_coin`, the sum in its tooltip).
+    while `hedgeShown`, *Futures hedge · <perpetual> short $…* (`perp_delta_coin`) and *Book* (the two added; its note the `net_delta_coin` inside or outside ±`band_coin`, the sum in its tooltip;
+    under `method: "breakout"` the note says "breakout hedge, not held flat" and no band, #1046).
   - The filters (bot, strategy, type, moneyness, group by) are in the panel header.
 
 **Missing legs** (`components/HeldLegs.jsx`) has one row each:
@@ -141,6 +142,9 @@ From top to bottom:
 - The filters are All / Opens / Closes, bot and exit reason.
 **Futures hedge** (#666, `components/HedgeRows.jsx`, `id="hedge"`), under Open positions while one is shown: one row per bot, six figures that stack on a phone, the pause in amber, a link to the switch on Account; a read that failed says "hedge state unavailable".
 The section bar gains its link only then.
+**The hedge's words per method** (#1046): `methodWords` (`lib/futuresHedge.js`, pure, over `/api/hedge`'s `method`, `breakout`, `breakout_target_usd`) words every hedge surface: the Account card (`components/FuturesHedge.jsx`) and its switch dialog, these rows and the Positions card (`HedgeWords`), the overview's hedge line, How it works' picture 4 and the assistant's hedge passage.
+Under breakout they give the side held and why, that the GEX shed still acts, what flips or closes it (per coin from the data: BTC's emergency flip, ETH's stop and swing exit) and `BREAKOUT_RISK`;
+the Account card shows *Breakout side* instead of *Net delta* and no hedge-versus-shed block, How it works no delta picture. The delta method's sentences are unchanged.
 **Working orders** and **Not managed by the bot**: one line each when empty, else their tables, the explanation in the title's tooltip.
 `unmanagedPositions` subtracts each hedge's own size from its perpetual, so only the excess is listed, with its share of the figures; on Account too.
 States: skeleton rows while loading, a stale bot's groups dimmed with the age of its last answer, a bot down says so above the table, an empty section is one line, a loss is red and nothing is hidden.
@@ -177,6 +181,8 @@ Any signed-in role
 Top to bottom (`components/Monitor.jsx`): **1.
 Status line** (`components/OverviewStatus.jsx`): a dot and "Both trading · updated 14:02" (or each bot's state, e.g. "BTC trading · ETH new trades paused"); below it one amber line per bot that holds something back, in plain words from its `held_legs` and a freeze (e.g. "ETH sells no new puts: negative gamma regime in a bear trend"; `heldBackLines`).
 **2.
+Your balance, in coin** (`components/BalanceBand.jsx`, below; #1082).
+**3.
 Five tiles** (`components/OverviewTiles.jsx` on `StatTile`, one row from `lg`, 2 columns below):
 - *Coins earned this month* (realised, net of fees).
 - *Open now* (unrealised).
@@ -257,6 +263,18 @@ Under the rows, **why it is not trading** (`components/IdleNote.jsx`, #781), fro
 
 **6.** A "Details (pro) →" link to `/details` (#405: the detail panels are that page now), then the footer.
 Analytics: `overview_unit_toggle` (`unit`) and `overview_layer_toggle` (`layer`)
+
+### Balance in coin (#1082)
+
+The overview's answer to "is my account growing in coins?" (prototype "Overview — account balance in coin" approved on #1082): `components/BalanceBand.jsx` under the status line, one `components/BalanceCard.jsx` per bot (2 columns from `xl`), and the same card, compact, first in the phone overview's figures.
+Each card reads its bot's `/api/balance` every `BALANCE_POLL_MS` (`hooks/useBotBalance.js`, through `pollWhileVisible`); the model is `lib/balance.js` `balanceCard`.
+- The balance now, large, in the settlement currency with fixed decimals (BTC 4, ETH 3, USDC 2; `digitsOf`), then "≈ $… at $… · the dollar value moves with the price"; a SOL or XRP card shows USDC and says it grows in USDC, not in its coin.
+- Four chips: *Today*, *Last 7 days*, *This month*, *Since <first balance>*, each signed in the unit with ▲/▼ and its %; a change that rounds to 0 is plain.
+  A chip names a deposit or withdrawal it left out ("+0.2000 BTC deposited, not counted") and a period the history does not cover ("since 2026-12-02, when the history starts").
+- The line since the first balance (one point per UTC day, the start as a dashed line, month starts marked) and the coins gained per month (the last 6; a loss hangs under the zero line, a month not over is paler and starred).
+- *Cash in the account*, *Open positions at market* and *Still to collect if the options held expire worthless* (the premium left in the short options; "nothing held" without one).
+- *How is this counted?* (`details`, `min-h-11`) explains the three in plain words and lists the transfers.
+States: loading (a skeleton), not answering ("The balance could not be read: …", amber), no balance yet (the bot's reason), stale past `STALE_AFTER_SEC` (an amber line first, "Balance from 25 minutes ago (…)", the figures dimmed), transfers unreadable (an amber line: the changes may include them).
 
 ### Overview dashboard (first block, one section per bot; #394 — superseded by #404 above: the tiles moved to the top row, the strangle cards became rows, the regime chart became the band's price chart)
 

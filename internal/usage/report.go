@@ -63,6 +63,11 @@ type Report struct {
 	// counter path was given.
 	ExitsLeft *ExitsLeft `json:"why_people_left,omitempty"`
 
+	// RepeatedPains is #1031: the pain codes chosen by PainFloor people or
+	// more over the last PainWeeks weeks (BuildRepeatedPains), built even in a
+	// week without events; usage.sh notifies and, behind a switch, files them.
+	RepeatedPains *RepeatedPains `json:"repeated_pains,omitempty"`
+
 	// Drops is the week's engagement-drop check against the weeks before it
 	// (Drops, #341), written with the report so the monitor's Analytics page
 	// (#445), the E13 post and the drop issue read the same result.

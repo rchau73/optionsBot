@@ -4,7 +4,10 @@ import (
 	"net/http"
 	"time"
 
+	"optionsbot/internal/account"
+	"optionsbot/internal/config"
 	"optionsbot/internal/history"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 )
 
@@ -14,6 +17,7 @@ func (s *Server) routesSummary(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/summary", s.summary)
 	mux.HandleFunc("GET /api/performance", s.performance)
 	mux.HandleFunc("GET /api/income", s.income)
+	mux.HandleFunc("GET /api/balance", s.balance)
 	mux.HandleFunc("GET /api/pnl/history", s.pnlHistory)
 }
 
@@ -68,6 +72,32 @@ func (s *Server) performance(w http.ResponseWriter, r *http.Request) {
 	}
 	v := s.strategy.View()
 	writeJSON(w, BuildPerformance(points, from, to, name, v.Environment, v.Underlying))
+}
+
+// balance serves GET /api/balance (#1082): the account's balance in its
+// settlement currency now, its changes net of transfers, a daily line and the
+// months, from the account poll and the P&L history held in memory.
+func (s *Server) balance(w http.ResponseWriter, _ *http.Request) {
+	now := time.Now().UTC()
+	v := s.strategy.View()
+	unit := config.SettlementCurrency(v.Underlying)
+	in := BalanceInput{Unit: unit, ToCollect: BalanceOfView(v), Spot: v.Market.Spot, USDPer: marketdata.USDPerUnit(unit, v.Market.Spot)}
+	if src, ok := s.history.(PointSource); ok {
+		in.Points = src.Points(now.Add(-account.TransferLookback), now)
+	}
+	if s.account != nil {
+		if st := s.account.Status(); st.Snapshot != nil && !st.Snapshot.CrossCollateral {
+			for i, a := range st.Snapshot.Assets {
+				if a.Currency == unit {
+					in.Asset, in.AssetAt = &st.Snapshot.Assets[i], st.Snapshot.AsOf
+				}
+			}
+		}
+	}
+	if s.transfers != nil {
+		in.Transfers = s.transfers.Status()
+	}
+	writeJSON(w, BuildBalance(in, now))
 }
 
 // income serves GET /api/income.
