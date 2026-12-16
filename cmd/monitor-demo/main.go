@@ -7,6 +7,7 @@
 //	go run ./cmd/monitor-demo -scenario mixed     # a losing month among winning ones (#203)
 //	go run ./cmd/monitor-demo -scenario hedged    # the futures hedge on (#827)
 //	go run ./cmd/monitor-demo -scenario frozen    # new risk frozen, nothing new sold (#975)
+//	go run ./cmd/monitor-demo -scenario comprehension   # a comprehension round's screen, held still (#1048, comprehension.go)
 //	go run ./cmd/monitor-demo -steady             # no random rolls: the trade log stays as seeded (#896)
 //	go run ./cmd/monitor-demo -underlying SOL     # a USDC-settled bot: every amount in USDC (#1018, linear.go)
 //
@@ -61,12 +62,12 @@ import (
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8081", "listen address")
 	underlying := flag.String("underlying", "BTC", "BTC or ETH; SOL or XRP for a USDC-settled bot")
-	scenario := flag.String("scenario", "", "investor-summary scenario: good | mixed | drawdown | hedged | frozen (default: the usual demo)")
+	scenario := flag.String("scenario", "", "investor-summary scenario: good | mixed | drawdown | hedged | frozen | comprehension (default: the usual demo)")
 	steady := flag.Bool("steady", false, "no random rolls: the trade log keeps its seeded rows (the phone check, #896)")
 	tick := flag.Duration("tick", time.Second, "how often the simulation moves")
 	flag.Parse()
 	if !validScenario(*scenario) {
-		fmt.Fprintf(os.Stderr, "unknown -scenario %q: want good, mixed, drawdown, hedged or frozen\n", *scenario)
+		fmt.Fprintf(os.Stderr, "unknown -scenario %q: want good, mixed, drawdown, hedged, frozen or comprehension\n", *scenario)
 		os.Exit(2)
 	}
 	if *tick <= 0 {
@@ -79,7 +80,7 @@ func main() {
 
 	sim := newSimulation(*underlying, *scenario)
 	sim.steady, sim.tick = *steady, *tick
-	hist, err := demoHistory(*underlying, sim.spot)
+	hist, err := demoHistory(*underlying, sim.spot, *scenario)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -119,7 +120,7 @@ type simulation struct {
 	started    time.Time
 	base       float64 // starting spot: the simulated SMAs and swings sit around it
 	trend      string  // last SMA trend, so a change is journaled once
-	scenario   string  // "" | good | mixed | drawdown | hedged | frozen
+	scenario   string  // "" | good | mixed | drawdown | hedged | frozen | comprehension
 	steps      int     // ticks so far: the first always journals an order
 	steady     bool    // no random rolls: the trade log stays as seeded (#896)
 	tick       time.Duration
@@ -141,11 +142,13 @@ const (
 	scenarioDrawdown = "drawdown" // an open loss near its stop, a large worst case
 	scenarioHedged   = "hedged"   // the default book with the futures hedge on
 	scenarioFrozen   = "frozen"   // new risk frozen: nothing new sold, a repair held
+	// scenarioComprehension: the screen of a comprehension round (comprehension.go).
+	scenarioComprehension = "comprehension"
 )
 
 func validScenario(s string) bool {
 	switch s {
-	case "", scenarioGood, scenarioMixed, scenarioDrawdown, scenarioHedged, scenarioFrozen:
+	case "", scenarioGood, scenarioMixed, scenarioDrawdown, scenarioHedged, scenarioFrozen, scenarioComprehension:
 		return true
 	}
 	return false
@@ -230,8 +233,9 @@ func (s *simulation) journalTrendChange() {
 // demoHistory opens a throwaway history file pre-filled with 30 days of a
 // synthetic P&L walk (one point every 10 minutes), so every chart range shows
 // data; in the bot's unit (USDC for SOL and XRP, amountScale).
-func demoHistory(underlying string, spot float64) (*history.Store, error) {
+func demoHistory(underlying string, spot float64, scenario string) (*history.Store, error) {
 	scale := amountScale(underlying, spot)
+	rng := demoRand(scenario)
 	path := filepath.Join(os.TempDir(), "optionsbot-monitor-demo-"+underlying+".jsonl")
 	os.Remove(path) // fresh history on every demo start
 	h, err := history.Open(path, 366*24*time.Hour, time.Now())
@@ -246,10 +250,10 @@ func demoHistory(underlying string, spot float64) (*history.Store, error) {
 		if day >= 12 && day < 19 { // a losing week, so /api/performance shows a drawdown
 			drift = -0.0001
 		}
-		realised += drift + rand.NormFloat64()*0.0002
-		unrealised = 0.6*unrealised + rand.NormFloat64()*0.002
+		realised += drift + rng.NormFloat64()*0.0002
+		unrealised = 0.6*unrealised + rng.NormFloat64()*0.002
 		pointSpot := spot * (0.94 + 0.06*day/30) // the coin rose ~6 % over the month
-		h.RecordPnL(t, realised*scale, unrealised*scale, pointSpot, demoMargin(underlying, scale))
+		h.RecordPnL(t, realised*scale, unrealised*scale, pointSpot, demoMargin(underlying, scale, rng.Float64))
 	}
 	// Reopen so later points continue from this level (it becomes the base).
 	if err := h.Close(); err != nil {
@@ -260,10 +264,10 @@ func demoHistory(underlying string, spot float64) (*history.Store, error) {
 
 // demoMargin is a synthetic margin view: IM around half of a 20 % limit,
 // entries blocked one point in ten, a margin balance of 2 coins (× scale: in
-// USDC for a USDC-settled bot).
-func demoMargin(underlying string, scale float64) *history.Margin {
-	return &history.Margin{Known: true, IMPct: 8 + rand.Float64()*6, IMLimitPct: 20, MMPct: 3,
-		EntriesAllowed: rand.Float64() > 0.1, MarginBalance: 2 * scale, Equity: 2 * scale, Unit: config.SettlementCurrency(underlying)}
+// USDC for a USDC-settled bot). random draws from [0, 1).
+func demoMargin(underlying string, scale float64, random func() float64) *history.Margin {
+	return &history.Margin{Known: true, IMPct: 8 + random()*6, IMLimitPct: 20, MMPct: 3,
+		EntriesAllowed: random() > 0.1, MarginBalance: 2 * scale, Equity: 2 * scale, Unit: config.SettlementCurrency(underlying)}
 }
 
 type simLeg struct {
@@ -315,6 +319,9 @@ func newSimulation(underlying, scenario string) *simulation {
 		s.hedgeSince = time.Now().Add(-time.Hour)
 		s.rebalanceHedge(time.Now())
 	}
+	if scenario == scenarioComprehension {
+		s.setUpComprehension()
+	}
 	return s
 }
 
@@ -326,8 +333,15 @@ func newSimulation(underlying, scenario string) *simulation {
 // earns little this month; so does frozen, whose stop-loss turns its month
 // into a loss (the loss-visibility guard reads it, #975). scale puts the
 // results in the bot's unit (amountScale: USDC for a USDC-settled bot).
+// A comprehension round's closes count back from the start of the UTC day, so
+// a restart between participants shows the same months.
 func demoTrades(spot, scale float64, scenario string, now time.Time) orders.Replay {
-	rp := orders.Replay{FirstAt: now.AddDate(0, -6, 0)}
+	rng := demoRand(scenario)
+	end := now
+	if scenario == scenarioComprehension {
+		end = now.UTC().Truncate(24 * time.Hour)
+	}
+	rp := orders.Replay{FirstAt: end.AddDate(0, -6, 0)}
 	reasons := []string{"roi_target", "roi_target", "delta_drift", "roi_target", "stop_loss", "dte_rollout"}
 	if scenario == scenarioGood {
 		reasons = []string{"roi_target", "roi_target", "delta_drift", "roi_target", "dte_rollout"}
@@ -335,19 +349,19 @@ func demoTrades(spot, scale float64, scenario string, now time.Time) orders.Repl
 	u := now.UTC()
 	losingMonth := time.Date(u.Year(), u.Month()-2, 1, 0, 0, 0, 0, time.UTC).Format("2006-01")
 	thisMonth := u.Format("2006-01")
-	for i, at := 0, rp.FirstAt; at.Before(now.Add(-time.Hour)); i, at = i+1, at.Add(40*time.Hour) {
+	for i, at := 0, rp.FirstAt; at.Before(end.Add(-time.Hour)); i, at = i+1, at.Add(40*time.Hour) {
 		reason := reasons[i%len(reasons)]
 		month := at.UTC().Format("2006-01")
 		if (scenario == scenarioMixed || scenario == scenarioDrawdown || scenario == scenarioFrozen) && month == losingMonth {
 			reason = "stop_loss"
 		}
-		pnl := 0.002 + rand.Float64()*0.002
+		pnl := 0.002 + rng.Float64()*0.002
 		if (scenario == scenarioDrawdown || scenario == scenarioFrozen) && month == thisMonth {
-			pnl = 0.0003 + rand.Float64()*0.0002 // a thin month so far: frozen's stop-loss below makes it a loss, whatever the day
+			pnl = 0.0003 + rng.Float64()*0.0002 // a thin month so far: frozen's stop-loss below makes it a loss, whatever the day
 		}
 		detail := ""
 		if reason == "stop_loss" {
-			pnl, detail = -0.006-rand.Float64()*0.004, "stop-loss: loss 2.05× the premium ≥ 2.00× (demo)"
+			pnl, detail = -0.006-rng.Float64()*0.004, "stop-loss: loss 2.05× the premium ≥ 2.00× (demo)"
 		}
 		typ := []string{"call", "put"}[i%2]
 		rp.Events++
@@ -363,6 +377,9 @@ func demoTrades(spot, scale float64, scenario string, now time.Time) orders.Repl
 			OptionType: "put", Qty: 0.3, Reason: "stop_loss", Detail: "stop-loss: loss 2.05× the premium ≥ 2.00× (demo)",
 			PnL: -0.0084 * scale, PnLUSD: -0.0084 * spot, Spot: spot})
 	}
+	if scenario == scenarioComprehension {
+		rp = comprehensionLastTrade(rp, spot, scale, now)
+	}
 	return rp
 }
 
@@ -374,8 +391,11 @@ const frozenStopAgo = 50 * time.Minute
 // flip under spot, except the frozen scenario, whose freeze comes from the
 // regime turning negative (riskStatus), so its flip sits above spot.
 func (s *simulation) regime() (string, float64) {
-	if s.scenario == scenarioFrozen {
+	switch s.scenario {
+	case scenarioFrozen:
 		return "NEGATIVE/ACCELERATION", s.spot * 1.04
+	case scenarioComprehension:
+		return "NEGATIVE/ACCELERATION", s.spot * comprehensionFlip
 	}
 	return "POSITIVE/PINNING", s.spot * 0.96
 }
@@ -443,6 +463,9 @@ func (s *simulation) run(ctx context.Context) {
 func (s *simulation) step() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.scenario == scenarioComprehension {
+		return // held still: every participant sees the same screen
+	}
 	s.spot *= 1 + rand.NormFloat64()*0.0015
 	s.dvol = math.Max(30, s.dvol+rand.NormFloat64()*0.2)
 	s.journalTrendChange()
@@ -461,7 +484,7 @@ func (s *simulation) step() {
 		for _, l := range s.legs {
 			unrealised += l.entry*l.qty - l.mark*l.qty
 		}
-		s.history.RecordPnL(time.Now(), s.realised, unrealised, s.spot, demoMargin(s.underlying, s.scale))
+		s.history.RecordPnL(time.Now(), s.realised, unrealised, s.spot, demoMargin(s.underlying, s.scale, rand.Float64))
 	}
 	if s.scenario == scenarioHedged {
 		s.rebalanceHedge(time.Now())
@@ -553,6 +576,9 @@ func (s *simulation) View() strategy.View {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sma := s.smaLevels()
+	if s.scenario == scenarioComprehension {
+		sma = s.comprehensionSMA()
+	}
 	regime, flip := s.regime()
 	v := strategy.View{
 		AsOf: now, StrategyID: strategy.DefaultStrategyID, Underlying: s.underlying, Environment: "testnet (demo)",
@@ -583,8 +609,13 @@ func (s *simulation) strangleViews(now time.Time) (out []strategy.StrangleView, 
 		}
 		pos := s.position(l)
 		mon, dist := strategy.Moneyness(l.typ, s.spot, l.strike)
+		var manual strategy.ManualCloseView // no demo leg can be closed by hand, except in a comprehension round
+		if s.scenario == scenarioComprehension {
+			manual = s.comprehensionManualClose(l.typ, now)
+		}
 		st.Legs = append(st.Legs, strategy.LegView{
-			PositionID: pos.ID, Instrument: pos.Instrument, OptionType: l.typ, Side: orders.DirectionSell, Strike: l.strike, Expiry: l.expiry,
+			ManualClose: manual,
+			PositionID:  pos.ID, Instrument: pos.Instrument, OptionType: l.typ, Side: orders.DirectionSell, Strike: l.strike, Expiry: l.expiry,
 			DTE: l.expiry.Sub(now).Hours() / 24, Qty: l.qty, EntryPrice: l.entry, Mark: l.mark,
 			Bid: l.mark * 0.97, Ask: l.mark * 1.03, MarkSource: "live", MarkAsOf: now,
 			PremiumReceived: pos.PremiumReceived, UnrealisedPnL: pos.MtMPnL(), ROIPct: pos.ROIPct() * 100,
@@ -683,9 +714,10 @@ func (s *simulation) SetFuturesHedge(context.Context, bool, orders.Actor) (strat
 // pending simulates one working repair order on the 45-day put, re-sent
 // every five minutes, so the Working orders panel always has a row (the
 // phone-width check, #309, measures that table). The frozen scenario works
-// none: its repair is held. Call with s.mu held.
+// none: its repair is held; nor does the comprehension one, which sells no
+// puts. Call with s.mu held.
 func (s *simulation) pending(now time.Time) []strategy.PendingView {
-	if s.scenario == scenarioFrozen {
+	if s.scenario == scenarioFrozen || s.scenario == scenarioComprehension {
 		return nil
 	}
 	l := s.legs[3] // st-2's put
@@ -707,17 +739,19 @@ func (s *simulation) riskView(now time.Time) strategy.RiskView {
 
 // riskStatus is the margin policy's decision on the simulated daily closes.
 // The frozen scenario's gamma regime turned negative on the last close and
-// is still negative live: 1 of 2 closes, which always freezes new risk. It
+// is still negative live: 1 of 2 closes, which always freezes new risk. The
+// comprehension scenario's has been negative on every close: confirmed. It
 // reads no simulation state, so it needs no lock.
 func (s *simulation) riskStatus(now time.Time) risk.Status {
 	today := now.UTC().Truncate(24 * time.Hour)
 	frozen := s.scenario == scenarioFrozen
+	confirmed := s.scenario == scenarioComprehension
 	var closes []risk.Day
 	for i, pct := range []float64{50, 52, 55, 78} {
-		closes = append(closes, risk.Day{Date: today.AddDate(0, 0, i-4), IVPct: pct, IVKnown: true, RegimeKnown: true, Negative: frozen && i == 3})
+		closes = append(closes, risk.Day{Date: today.AddDate(0, 0, i-4), IVPct: pct, IVKnown: true, RegimeKnown: true, Negative: confirmed || frozen && i == 3})
 	}
 	return risk.Evaluate((&config.Config{}).RiskPolicy(true), closes,
-		risk.Day{Date: today, IVPct: 81, IVKnown: true, RegimeKnown: true, Negative: frozen})
+		risk.Day{Date: today, IVPct: 81, IVKnown: true, RegimeKnown: true, Negative: frozen || confirmed})
 }
 
 // Status implements api.AccountSource with a simulated cross-collateral
