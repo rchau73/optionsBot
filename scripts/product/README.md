@@ -22,7 +22,9 @@ python3 scripts/product/survey_tally.py data/product/interviews/export.csv -json
 
 **Input:** one row per anonymous ID; columns `ID`, `S1`–`S8`, `Q1`–`Q8`, `N1`, `F1`, `F2`, `F1_email`.
 A multi-choice cell (S4, Q8) separates options with `;`.
-Answers match the docs' option wording ignoring case, quotes, dashes and spacing (an answer that starts with an option counts as it).
+Answers match the docs' option wording ignoring case, accents, quotes, dashes and spacing (an answer that starts with an option counts as it).
+The PT-BR drafts (`docs/product/discovery/*.pt-br.md`, #989) count too: each option has its Portuguese wording in `OPTIONS_PT`, at the same position, and an export may be in either language or both mixed; the output stays in English with the same figures.
+`test_survey_tally_pt.py` reads both sets of documents and fails naming the item and option when an English option has no PT-BR counterpart or the script does not recognise it.
 If the form tool names its columns differently, `-map map.json` gives `{"export column": "item ID"}`, e.g. `{"Respondent": "ID", "Do you hold BTC or ETH today?": "S1"}`.
 
 **Quota progress (#774).** A section (and `quota_progress` in `-json`) shows each `screener.md` §5 quota as have / need / status (`open`, `met`, `over cap`; option traders beyond 5 are reported, not counted in the total), the qualified count and share by channel (small-sample note under 15), and a closing line: `cycle-holder quota met: the kill criterion can be read` or `N more cycle holders needed`.

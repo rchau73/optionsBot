@@ -17,6 +17,7 @@ python3 scripts/product/survey_tally.py data/product/interviews/<export>.csv \
 
 It prints qualified vs screened out (by segment), every Q1–Q8 option's count and share, the NPS on N1 (Q1 = never tried skipped), the fake-door outcomes (`survey.md` §5), by segment, and the Q6 delegation share next to the 30 % threshold, with n and a small-sample note under 15.
 Free text (Q4, F2) and the F1 e-mails are never printed, only how many answered.
+An export may hold answers in English or in Brazilian Portuguese (`consent.pt-br.md`, `screener.pt-br.md`, `survey.pt-br.md`, drafts that need legal review before anyone outside the team sees them, #989): both count under the same options, and the tally is in English.
 Its "Quota progress" section shows each `screener.md` §5 quota as have / need (open, met, over cap), the qualified count by channel and, last, whether the cycle-holder quota is met so the §4 verdict can be read (`CHANNEL` and `COMMUNITY` are optional columns: without them the row says "not measurable: no column").
 Use its figures in §3 and §4.
 
