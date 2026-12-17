@@ -8,11 +8,25 @@
 // Switched on with the breakout method (#1051) it says that method's facts
 // instead: the signal and the side held, what would flip, close or open it
 // (market price levels), that the GEX shed still acts, and its risks.
+// With options off, hedge only (#1059, #1118), it says so first: no option
+// held or sold, the method the perpetual alone runs, that the risk is the
+// perpetual's, where the monitor shows it and who can end it. Never said for
+// a bot that sells options.
 import { hedgeOrderSentence, HEDGE_ORDER_CHANGES } from "@/lib/hedgeWords";
 import { PERP_FLAT_USD } from "@/lib/futuresHedge";
 
 // A question about the futures hedge or the perpetual: only these pay for the hedge passage.
-const HEDGE_PATTERNS = [/\bhedg(e|es|ed|ing)\b/i, /\bperp(etual)?s?\b/i, /\bfutures?\b/i];
+// A bot with no options (#1118) may be hedge only: "why does it hold no options?", "how do I go back to options?",
+// "why is my income different?" read the hedge too, so the passage can say whether options are off.
+const HEDGE_PATTERNS = [
+  /\bhedg(e|es|ed|ing)\b/i,
+  /\bperp(etual)?s?\b/i,
+  /\bfutures?\b/i,
+  /\b(no|zero|without)\s+options?\b/i,
+  /\boptions?\s+(are\s+|is\s+)?(switched\s+|turned\s+)?off\b/i,
+  /\bback\s+to\s+(selling\s+)?options\b/i,
+  /\bincome\b.*\b(different|changed|lower|smaller|dropped|less)\b/i,
+];
 
 /** Whether a question asks about the futures hedge or the perpetual (#877). */
 export function asksAboutHedge(question) {
@@ -54,6 +68,7 @@ const balanceCoin = (h) => (h.band_coin > 0 && h.band_pct > 0 ? h.band_coin / (h
 
 /** On, off or unable to trade, and why, in the monitor's words. */
 function stateLine(h, route) {
+  if (h.available && h.enabled && h.options_off) return hedgeOnlyStateLine(h, route);
   const live = h.testnet === false ? ` This is a live account: ${route?.switch_off_reason || "the experiment is testnet-only"}, so it cannot be switched on here.` : " The experiment runs on testnet only.";
   if (!h.available) return `State: unavailable: ${h.unavailable || "this bot cannot run the futures hedge"}. The GEX shed protects the book as usual.${live}`;
   if (!h.enabled) return `State: off: the GEX shed buys the threatened side back as usual, and the perpetual holds nothing for the book.${live}`;
@@ -62,6 +77,35 @@ function stateLine(h, route) {
   if (h.stood_down) return `State: on, but standing down: ${h.stood_down}. The GEX shed protects the book meanwhile.${live}`;
   if (h.not_holding) return `State: on, but not holding the delta: ${h.not_holding}. The GEX shed is back on until the hedge can trade again.${live}`;
   return `State: on: the GEX shed keeps its legs and the perpetual holds the book's coin delta inside its band.${live}`;
+}
+
+/** Hedge only under the delta method (#1118): no option is held, so no shed and no option delta to offset. */
+function hedgeOnlyStateLine(h, route) {
+  const live = h.testnet === false ? ` This is a live account: ${route?.switch_off_reason || "the experiment is testnet-only"}.` : " The experiment runs on testnet only.";
+  const noShed = "no option is held, so the GEX shed has nothing to close";
+  if (h.kill_switch) return `State: on, hedge only, but the kill switch fired: the bot trades nothing until a person restarts it.${live}`;
+  if (h.halted) return `State: on, hedge only, but it cannot trade now: ${h.halt_reason || "the exchange refuses its orders"}. The bot looks again by itself; ${noShed}.${live}`;
+  if (h.not_holding) return `State: on, hedge only, but not holding the delta: ${h.not_holding}; ${noShed}.${live}`;
+  return `State: on, hedge only: the perpetual holds the book's coin delta inside its band, and with no option held that delta is the perpetual's own; ${noShed}.${live}`;
+}
+
+/**
+ * Hedge only (#1059, #1118): options off, as the monitor says it. Said only while options_off is set;
+ * no prediction, no advice, no amount: the method, since when, the risk, where the figures are and who ends it.
+ */
+function hedgeOnlyLine(h) {
+  if (!h.options_off) return "";
+  const since = timeMs(h.options_off_since);
+  const when = since == null ? " (since when is unknown: the bot did not say)" : ` since ${day(since)}`;
+  const method = h.method === BREAKOUT ? "breakout" : "delta";
+  const usdc = h.size_unit ? " Its perpetual is the coin's USDC perpetual: its results, fees and funding are in USDC." : "";
+  return (
+    `Options: off, hedge only${when}: every option leg was bought back at market and the bot sells no option; the perpetual alone runs the ${method} method.` +
+    " Hedge only is a testnet experiment, not the usual strategy: no option premium comes in, and the book's gain or loss is the perpetual's alone, with its fees and funding." +
+    " The monitor shows it on the Account page's Futures hedge card, the hedge line on Overview, Positions and Details (pro)." +
+    " Only an admin can end it: switching the futures hedge off on that card closes the perpetual and sells options again." +
+    usdc
+  );
 }
 
 /** The perpetual's side and size as % of the margin balance. */
@@ -146,12 +190,14 @@ const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : { 1: "st",
 /** The breakout method's state line: on, halted or killed, and that the GEX shed still acts. */
 function breakoutStateLine(h, route) {
   const live = h.testnet === false ? ` This is a live account: ${route?.switch_off_reason || "the experiment is testnet-only"}.` : " The experiment runs on testnet only.";
-  const shed = "the GEX shed still acts on the option legs as with the hedge off";
+  // Hedge only (#1118): no option leg is left for the shed to act on.
+  const shed = h.options_off ? "no option is held, so the GEX shed has nothing to close" : "the GEX shed still acts on the option legs as with the hedge off";
   if (h.kill_switch) return `State: on, breakout method, but the kill switch fired: the bot trades nothing until a person restarts it.${live}`;
   if (h.halted) return `State: on, breakout method, but it cannot trade now: ${h.halt_reason || "the exchange refuses its orders"}. The bot looks again by itself; ${shed}.${live}`;
   if (h.not_holding) return `State: on, breakout method, but it is not holding its side: ${h.not_holding}; ${shed}.${live}`;
   const share = isNum(h.breakout_share_pct) ? `${pct(h.breakout_share_pct)} %` : "a fixed share";
-  return `State: on, breakout method: the perpetual holds ${share} of the margin balance long or short by the daily swing breakouts, or nothing between trades; ${shed}.${live}`;
+  const mode = h.options_off ? "breakout method, hedge only" : "breakout method";
+  return `State: on, ${mode}: the perpetual holds ${share} of the margin balance long or short by the daily swing breakouts, or nothing between trades; ${shed}.${live}`;
 }
 
 /** Killed, halted or not holding: the hedge does not hold the signal's side, whatever the signal says. */
@@ -261,7 +307,7 @@ function breakoutRiskLine(h) {
 function breakoutLines(h, route, journal, nowMs) {
   // An order before the newest switch (on, off or of method) may be the delta method's: not worded as the breakout's (#1051 review).
   const switched = newestHedgeLine(journal, [HEDGE_MODE_CHANGED])?.seq ?? -Infinity;
-  return [breakoutStateLine(h, route), perpLine(h), signalLine(h, nowMs), changeLine(h), signalJournalLine(journal), orderLine(journal, BREAKOUT, switched), breakoutRiskLine(h)].filter(Boolean);
+  return [hedgeOnlyLine(h), breakoutStateLine(h, route), perpLine(h), signalLine(h, nowMs), changeLine(h), signalJournalLine(journal), orderLine(journal, BREAKOUT, switched), breakoutRiskLine(h)].filter(Boolean);
 }
 
 /** The trial's days since the ledger began, not started or needing more days (docs/hedge-trial.md), and its risks. */
@@ -297,6 +343,7 @@ export function hedgePassage(bot, { route = null, journal = [], error = "", nowM
   const head = `Hedge now (read ${shortTime(nowMs)} UTC):`;
   // #1051: switched on with the breakout method, the passage says what that method does; otherwise it is the delta method's.
   if (h.available && h.enabled && h.method === BREAKOUT) return { ...base, text: [head, ...breakoutLines(h, route, journal, nowMs)].join(" ") };
-  const lines = [head, stateLine(h, route), perpLine(h), deltaLine(h), orderLine(journal), trialLine(h, nowMs)];
+  const on = h.available && h.enabled;
+  const lines = [head, ...(on && h.options_off ? [hedgeOnlyLine(h)] : []), stateLine(h, route), perpLine(h), deltaLine(h), orderLine(journal), trialLine(h, nowMs)];
   return { ...base, text: lines.join(" ") };
 }
