@@ -1,7 +1,9 @@
 package tests
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -199,6 +201,89 @@ func TestEvidenceTransfers_WeekRowAndTrend(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("no pack reconciliation section")
+	}
+}
+
+// The bot-side writer (#1096 review): TransferLog.Refresh with WithFile, the
+// path cmd/bot wires, writes the file the evidence reads; a later read merges
+// by id; a failed read leaves the file as it was and keeps the error; without
+// WithFile nothing is written.
+func TestEvidenceTransfers_TransferLogWritesTheFile(t *testing.T) {
+	t.Parallel()
+	t0 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	dep := account.Transfer{At: t0.Add(time.Hour), Amount: 1, Kind: "deposit", ID: 1}
+	wd := account.Transfer{At: t0.Add(30 * time.Hour), Amount: -0.5, Kind: "withdrawal", ID: 2}
+	for _, tc := range []struct {
+		name     string
+		withFile bool
+		reads    []fakeTransfers // one Refresh each, an hour apart
+		want     []int64         // ids in the file, oldest first; nil = no file
+		wantRead int             // the read whose time the header carries (index into reads)
+		wantErr  bool            // Status().Error set after the last read
+	}{
+		{name: "a read writes the file", withFile: true, reads: []fakeTransfers{{list: []account.Transfer{dep}}}, want: []int64{1}},
+		{name: "a second read merges by id", withFile: true,
+			reads: []fakeTransfers{{list: []account.Transfer{dep}}, {list: []account.Transfer{wd, dep}}}, want: []int64{1, 2}, wantRead: 1},
+		{name: "a failed read leaves the file", withFile: true,
+			reads: []fakeTransfers{{list: []account.Transfer{dep}}, {err: os.ErrDeadlineExceeded}}, want: []int64{1}, wantErr: true},
+		{name: "no file without WithFile", reads: []fakeTransfers{{list: []account.Transfer{dep}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "data", "transfers.jsonl")
+			src := &fakeTransfers{}
+			l := account.NewTransferLog(src, "BTC")
+			if tc.withFile {
+				l = l.WithFile(path)
+			}
+			for i, r := range tc.reads {
+				*src = r
+				l.Refresh(context.Background(), t0.Add(time.Duration(48+i)*time.Hour))
+			}
+			if st := l.Status(); (st.Error != "") != tc.wantErr || !st.Known {
+				t.Errorf("status %+v", st)
+			}
+			f, err := account.ReadTransferFile(path)
+			if tc.want == nil {
+				if !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("a file was written: %+v %v", f, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ids []int64
+			for _, tr := range f.Transfers {
+				ids = append(ids, tr.ID)
+			}
+			readAt := t0.Add(time.Duration(48+tc.wantRead) * time.Hour)
+			if f.Currency != "BTC" || !f.ReadAt.Equal(readAt) || !slices.Equal(ids, tc.want) {
+				t.Errorf("file %+v, ids %v, want %v read at %v", f, ids, tc.want, readAt)
+			}
+		})
+	}
+}
+
+// A transfer without an id is not counted twice when the file is rewritten
+// (#1096 review); a different one at another time stays.
+func TestEvidenceTransfers_TransferFileKeepsANoIDTransferOnce(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "transfers.jsonl")
+	t0 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	noID := account.Transfer{At: t0.Add(time.Hour), Amount: 0.2, Kind: "transfer"}
+	other := account.Transfer{At: t0.Add(2 * time.Hour), Amount: 0.2, Kind: "transfer"}
+	for i, list := range [][]account.Transfer{{noID}, {noID}, {noID, other}} {
+		if err := account.WriteTransferFile(path, "BTC", list, t0, t0.Add(time.Duration(3+i)*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := account.ReadTransferFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Transfers) != 2 || !f.Transfers[0].At.Equal(noID.At) || !f.Transfers[1].At.Equal(other.At) {
+		t.Errorf("transfers %+v", f.Transfers)
 	}
 }
 

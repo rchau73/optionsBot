@@ -86,6 +86,30 @@ func ReadTransferFile(path string) (TransferFile, error) {
 	return out, nil
 }
 
+// oldNotInFresh returns the file's transfers that the fresh read does not
+// hold. A transfer without an id (0) is matched on its time and amount, so a
+// rewrite never counts it twice; one with an id is left to SortTransfers.
+func oldNotInFresh(old, fresh []Transfer) []Transfer {
+	type key struct {
+		at     time.Time
+		amount float64
+	}
+	noID := map[key]bool{}
+	for _, t := range fresh {
+		if t.ID == 0 {
+			noID[key{t.At.UTC(), t.Amount}] = true
+		}
+	}
+	out := make([]Transfer, 0, len(old))
+	for _, t := range old {
+		if t.ID == 0 && noID[key{t.At.UTC(), t.Amount}] {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
 // WriteTransferFile writes a successful read of the log over [from, readAt]:
 // list merged with the transfers already in path (de-duplicated by id),
 // atomically. A file of another currency, or one that does not parse, is
@@ -93,7 +117,7 @@ func ReadTransferFile(path string) (TransferFile, error) {
 func WriteTransferFile(path, currency string, list []Transfer, from, readAt time.Time) error {
 	merged := append([]Transfer(nil), list...)
 	if old, err := ReadTransferFile(path); err == nil && old.Currency == currency {
-		merged = append(merged, old.Transfers...)
+		merged = append(merged, oldNotInFresh(old.Transfers, list)...)
 		if !old.From.IsZero() && old.From.Before(from) {
 			from = old.From
 		}
