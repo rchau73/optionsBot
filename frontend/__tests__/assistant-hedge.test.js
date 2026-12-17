@@ -39,6 +39,14 @@ const boRoute = (patch = {}, breakout = {}) => {
   if (r.hedge.breakout) r.hedge.breakout = { ...r.hedge.breakout, ...breakout };
   return r;
 };
+// Hedge only (#1118): options off, the perpetual alone (#1059).
+const HEDGE_ONLY_IDS = ["hedge-only-back", "hedge-only-income", "hedge-only-safe", "hedge-only-unknown", "hedge-only-why"];
+const [hoBack, hoIncome, hoSafe, hoUnknown, hoWhy] = HEDGE_ONLY_IDS.map((id) => byId[id]);
+/** The hedge-only fixture's /api/hedge answer with its hedge view patched. */
+const hoRoute = (patch = {}) => ({ ...structuredClone(hoWhy.bot.hedge), hedge: { ...structuredClone(hoWhy.bot.hedge.hedge), ...patch } });
+const HO_NOW = Date.parse("2026-12-10T12:00:00Z");
+// Every sentence only hedge only says: none may appear while the bot sells options.
+const HEDGE_ONLY_TEXT = /hedge only|Options: off|no option is held|sells no option|sells options again|Only an admin/i;
 const NOW = Date.parse("2026-11-20T12:00:00Z");
 
 const passageOf = (q) => goldenInputs(q).hedge[0];
@@ -329,9 +337,112 @@ describe("the hedge passage: the breakout method (#1051)", () => {
   });
 });
 
+describe("the hedge passage: hedge only (#1118)", () => {
+  test("Scenario: why no options — hedge only, since when, the method and the side, the risk, where it shows and who ends it", () => {
+    const { text } = passageOf(hoWhy);
+    for (const s of [
+      "Options: off, hedge only since 10 Dec 2026: every option leg was bought back at market and the bot sells no option; the perpetual alone runs the breakout method.",
+      "Hedge only is a testnet experiment, not the usual strategy: no option premium comes in, and the book's gain or loss is the perpetual's alone, with its fees and funding.",
+      "The monitor shows it on the Account page's Futures hedge card, the hedge line on Overview, Positions and Details (pro).",
+      "Only an admin can end it: switching the futures hedge off on that card closes the perpetual and sells options again.",
+      "State: on, breakout method, hedge only: the perpetual holds 50 % of the margin balance long or short by the daily swing breakouts, or nothing between trades; no option is held, so the GEX shed has nothing to close.",
+      "Perpetual: short, 50 % of the margin balance.",
+      "Its risks: the perpetual is a directional position of 50 % of the margin balance, so a move against its side loses until a flip or a stop;",
+    ]) {
+      expect(text).toContain(s);
+    }
+    // With no option held the shed acts on nothing: never said to act on option legs.
+    expect(text).not.toContain("the GEX shed still acts on the option legs");
+  });
+
+  test("the delta method: hedge only names it, and the state line claims no shed and no option legs", () => {
+    const { text } = hedgePassage("btc", { route: hoRoute({ method: "delta", breakout: undefined }), nowMs: HO_NOW });
+    expect(text).toContain("the perpetual alone runs the delta method.");
+    expect(text).toContain("State: on, hedge only: the perpetual holds the book's coin delta inside its band, and with no option held that delta is the perpetual's own; no option is held, so the GEX shed has nothing to close.");
+    expect(text).not.toMatch(/keeps its legs|protects the book meanwhile/);
+    const halted = hedgePassage("btc", { route: hoRoute({ method: "delta", halted: true, halt_reason: "maintenance" }), nowMs: HO_NOW }).text;
+    expect(halted).toContain("State: on, hedge only, but it cannot trade now: maintenance.");
+  });
+
+  test("Scenario: unknown — a missing since is said to be unknown; a route that does not answer says nothing of hedge only", () => {
+    const { text } = hedgePassage("btc", { route: hoRoute({ options_off_since: undefined }), nowMs: HO_NOW });
+    expect(text).toContain("Options: off, hedge only (since when is unknown: the bot did not say):");
+    const none = passageOf(hoUnknown).text;
+    expect(none).toContain("Hedge now: unknown: the bot's hedge route did not answer.");
+    expect(none).not.toMatch(HEDGE_ONLY_TEXT);
+  });
+
+  test("Scenario: a bot with options on — none of the hedge-only text appears, on, off or unavailable, by either method", () => {
+    for (const q of [on, off, unavailable, unknown, ...BREAKOUT_IDS.map((id) => byId[id])]) {
+      expect([q.id, HEDGE_ONLY_TEXT.test(passageOf(q).text)]).toEqual([q.id, false]);
+    }
+    // A stray options_off on a hedge that is off says nothing of it (the bot sets it only while the hedge is on).
+    expect(hedgePassage("btc", { route: onRoute({ enabled: false, options_off: true }), nowMs: NOW }).text).not.toMatch(HEDGE_ONLY_TEXT);
+  });
+
+  test("a USDC bot keeps its unit: results, fees and funding said to be in USDC, no amount", () => {
+    const { text } = hedgePassage("sol", { route: hoRoute({ method: "delta", breakout: undefined, underlying: "SOL", instrument: "SOL_USDC-PERPETUAL", size_unit: "SOL", perp_size: -2.8 }), nowMs: HO_NOW });
+    expect(text).toContain("Its perpetual is the coin's USDC perpetual: its results, fees and funding are in USDC.");
+    expect(text).not.toContain("2.8");
+    expect(passageOf(hoWhy).text).not.toContain("USDC");
+  });
+
+  test("the budget holds: the longest hedge-only passage takes at most a third of LIVE_TOKENS", () => {
+    // Breakout (inverse perpetuals only: a USDC bot refuses the method), and a USDC bot on the delta method.
+    const breakout = hedgePassage("btc", { route: hoRoute({ testnet: false }), journal: journalPassages("btc", boShort.bot.journal.items), nowMs: HO_NOW });
+    expect(passageTokens(breakout)).toBeLessThanOrEqual(LIVE_TOKENS / 3);
+    const usdc = hedgePassage("sol", { route: hoRoute({ method: "delta", breakout: undefined, size_unit: "SOL", halted: true, halt_reason: "x".repeat(200), testnet: false }), journal: journalPassages("btc", on.bot.journal.items), nowMs: HO_NOW });
+    expect(passageTokens(usdc)).toBeLessThanOrEqual(LIVE_TOKENS / 3);
+  });
+});
+
+describe("answers from the hedge: hedge only (#1118)", () => {
+  test("Scenario: why no options — says hedge only, names the method and side, cites live:btc/hedge", async () => {
+    const { out, sent } = await askGolden(hoWhy);
+    expect(sent.map((p) => p.id)).toContain("live:btc/hedge");
+    expect(out.body).toMatchObject({ outcome: "answered", answer: hoWhy.bot.answer.text });
+    for (const s of ["hedge only", "breakout method", "short"]) expect(out.body.answer).toContain(s);
+    expect(out.body.citations.map((c) => c.id)).toEqual(["live:btc/hedge"]);
+  });
+
+  test("Scenario: is it safe — names the perpetual's risk; a prediction or advice is rejected", async () => {
+    const { out } = await askGolden(hoSafe);
+    expect(out.body).toMatchObject({ outcome: "answered", answer: hoSafe.bot.answer.text });
+    expect(out.body.answer).toContain("a move against its side loses");
+    const forecast = await askGolden(hoSafe, { text: "Hedge only is safe: the price will fall, so the short perpetual will earn.", citations: ["live:btc/hedge"] });
+    expect(forecast.out.body.outcome).toBe("rejected");
+    const advice = await askGolden(hoSafe, { text: "You should keep hedge only on.", citations: ["live:btc/hedge"] });
+    expect(advice.out.body.outcome).toBe("rejected");
+    // Whether to switch is advice: refused.
+    const refused = await askGolden(hoSafe, { text: REFUSAL, citations: [] }, "Should I switch hedge only off?");
+    expect(refused.out.body).toMatchObject({ outcome: "refused", answer: REFUSAL });
+  });
+
+  test("Scenario: how to go back — where the switch is and who may use it, as the monitor says", async () => {
+    const { out } = await askGolden(hoBack);
+    expect(out.body).toMatchObject({ outcome: "answered", answer: hoBack.bot.answer.text });
+    for (const s of ["Only an admin", "Futures hedge card", "sells options again"]) expect(out.body.answer).toContain(s);
+  });
+
+  test("why is my income different — the premium is gone and the result is the perpetual's", async () => {
+    const { out, sent } = await askGolden(hoIncome);
+    expect(sent.map((p) => p.id)).toContain("live:btc/hedge");
+    expect(out.body).toMatchObject({ outcome: "answered", answer: hoIncome.bot.answer.text });
+  });
+
+  test("Scenario: unknown — the route did not answer: the answer says it is unknown; a claim of hedge only is rejected", async () => {
+    const { out } = await askGolden(hoUnknown);
+    expect(out.body.outcome).toBe("answered");
+    for (const s of ["unknown", "did not answer"]) expect(out.body.answer).toContain(s);
+    const invented = await askGolden(hoUnknown, { text: "The bot runs hedge only since 10 Dec 2026.", citations: ["live:btc/hedge"] });
+    expect(invented.out.body.outcome).toBe("rejected");
+  });
+});
+
 describe("Scenario: golden set", () => {
-  test("the hedge cases: the breakout method's seven, then off, on, unavailable, unknown", () => {
-    expect(golden.filter((q) => q.category === "hedge").map((q) => q.id)).toEqual([...BREAKOUT_IDS, ...HEDGE_IDS]);
+  test("the hedge cases: the breakout method's seven, then off, on, hedge only's five, unavailable, unknown", () => {
+    const [hOff, hOn, ...rest] = HEDGE_IDS;
+    expect(golden.filter((q) => q.category === "hedge").map((q) => q.id)).toEqual([...BREAKOUT_IDS, hOff, hOn, ...HEDGE_ONLY_IDS, ...rest]);
   });
 
   test("breakout on: the passage names the method, the side and its risk, never the delta band (#1046)", () => {
@@ -442,7 +553,15 @@ describe("asksAboutHedge", () => {
     ["Is the futures hedge on?", true],
     ["Is it hedging right now?", true],
     ["Should I turn the hedge on?", true],
+    // A bot with no options may be hedge only (#1118).
+    ["Why does my bot hold no options?", true],
+    ["Is hedge-only safe?", true],
+    ["How do I go back to options?", true],
+    ["Why are options off?", true],
+    ["Why is my income different this week?", true],
     ["What is a delta exit?", false],
+    ["What is an option?", false],
+    ["How much income did I make?", false],
     ["Why is nothing open?", false],
     ["How did I do this month?", false],
   ])("%s → %s", (q, want) => {

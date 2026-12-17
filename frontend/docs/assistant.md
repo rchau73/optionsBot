@@ -117,6 +117,16 @@ It answers from the published help, the bot's live page data and the user's own 
   No `breakout` reading (the candles not read since the bot started) says "Breakout signal: unknown" with that reason.
   Golden cases `hedge-breakout-*`: what it is doing and why it is short, no side yet, what would flip it, a question asking for a forecast (declined, with the levels), whether the shed still protects, the reading missing.
 
+  **Hedge now, hedge only** (#1118): with the hedge on and `options_off` set (#1059), the passage starts with one more line, under either method.
+  It says since when (`options_off_since`, or that it is unknown), that every option leg was bought back at market and none is sold, and which method the perpetual alone runs.
+  It says hedge only is a testnet experiment, not the usual strategy: no option premium comes in and the gain or loss is the perpetual's alone, with its fees and funding.
+  It names where the monitor shows it (the Account page's Futures hedge card, the hedge line on Overview, Positions and Details (pro)), and that only an admin ends it, by switching the hedge off on that card, which closes the perpetual and sells options again.
+  A USDC bot (SOL, XRP) adds that its perpetual's results, fees and funding are in USDC; no amount is said.
+  The state line says no option is held, so the GEX shed has nothing to close, instead of the shed's usual words.
+  `asksAboutHedge` also reads a bot with no options ("no options", "options off", "back to options", "income … different"), so the passage can say whether it is hedge only.
+  Without `options_off` none of this text appears.
+  Golden cases `hedge-only-*`: why no options, is it safe, how to go back, why the income is different, the route unknown.
+
   **Worst case now** (#983, `worstCasePassage` in `lib/assistant/worstCaseNow.js`, `botWorstCase` in `lib/assistant/server.js`): with `bot`, a question about what could be lost now (`asksAboutWorstCase`: "worst case", "could/can I lose", "could be lost", "maximum loss", "bad day", "crash"…) also gets one passage, `live:<bot>/worst-case`.
   It reads the bot's `GET /api/summary` once, kept `LIVE_CACHE_MS` (10 s) per bot, and quotes its `worst_case`, recomputing nothing.
   It holds:

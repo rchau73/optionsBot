@@ -140,7 +140,7 @@ var goldenMinimum = map[string]int{
 	"results":         4,  // a month, the worst week, against holding, a negative week (#648)
 	"idle":            4,  // waiting for GEX, frozen, fully used, status unknown (#719)
 	"lab":             4,  // the last run, the analysis withheld, no run, a failed request (#742)
-	"hedge":           10, // on, off, unavailable, the route unknown (#877); breakout short, flat, flip, forecast, shed, signal unknown (#1051)
+	"hedge":           15, // on, off, unavailable, the route unknown (#877); breakout short, flat, flip, forecast, shed, signal unknown (#1051); hedge only: why, safe, back, income, unknown (#1118)
 	"access":          4,  // a user who cannot close, a manager and an unlinked account, an admin, a vague report (#911)
 	"worst_case":      4,  // held, hedged, nothing held, unavailable (#983)
 	"balance":         6,  // growing, since start, this month, a deposit, transfers unknown, USDC (#1097)

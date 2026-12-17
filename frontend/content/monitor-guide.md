@@ -437,6 +437,13 @@ The hedge's perpetual is the bot's own position, so "Not managed by the bot" doe
 The hedge also shows on Overview, Positions and Details (pro).
 The terms on the card have a plain-words tip each, in the help: coin delta, perpetual, inverse perpetual, hedge band, hedge vs shed, hedge unavailable and kill switch perpetual.
 A hedge band is how far the coin delta may drift from zero before the hedge trades: 5 % of the margin balance.
+**Hedge only (options off)** is a test, not the usual strategy: an admin can run the futures hedge without options, on testnet only.
+Every option the bot held was bought back at market, and it sells none while hedge only is on, so a bot with no options open is not broken.
+The perpetual alone keeps running its method, delta or breakout, and the card says which.
+No option premium comes in: the bot's gain or loss is the perpetual's alone, with its fees and funding, and the risk is the perpetual's.
+The perpetual's side and size are on this card and on the hedge line of Overview, Positions and Details (pro); the overview's idle note says "hedge only".
+Only an admin can end it: switching the futures hedge off on this card closes the perpetual and sells options again.
+The assistant answers what the bot holds instead and why, from the same figures; it never says whether to switch.
 <!-- guide: route:POST /api/bots/[bot]/hedge -->
 
 **Not managed by the bot** lists any other position on the account, for example one bought by hand.

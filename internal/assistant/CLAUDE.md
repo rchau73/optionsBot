@@ -27,7 +27,8 @@ bash scripts/product/assistant_run.sh --env mvp [--accept]   # live golden-set r
       the balance in the route's unit (USDC for SOL/XRP), the changes today, 7 days, this month and since the start in the unit and %, net of transfers (count, dates, "not income"),
       "not known, may include them" when `transfers_known` is false, the months, the whole account incl. a perpetual — past, not a forecast; "unknown: <reason>" with no figure +
       (#877) for a hedge question only (`asksAboutHedge`) the bot's `GET /api/hedge` as `live:<bot>/hedge` (`hedgePassage`, `lib/assistant/hedgeNow.js`, golden `hedge` cases);
-      #1051: with the breakout method on it says that method's facts (signal, side held, the price levels that flip, open or close it, the GEX shed still acting, its risks), never the delta band — `frontend/docs/assistant.md` "Hedge now, breakout method"
+      #1051: with the breakout method on it says that method's facts (signal, side held, the price levels that flip, open or close it, the GEX shed still acting, its risks), never the delta band — `frontend/docs/assistant.md` "Hedge now, breakout method";
+      #1118: with options off (hedge only) it says so first, and "no options", "back to options" and "income different" questions read it too — "Hedge now, hedge only"
     - — a mixed question gets its facts answered and only the advice declined with `Refusal`, `ANTHROPIC_API_KEY` in the monitor's `.env` or 503,
       Q&A logged in `data/monitor/assistant.jsonl`, `POST /api/assistant/flag`, `POST /api/assistant/feedback` (#579: "Helped"/"Didn't help", the asker only, two lines per answer), 30 questions/h per person;
     - #409: a question that reads as a report runs the request check — `lib/assistant/request.js`, the model's structured verdict checked server-side for what/where/evidence/not explained,
