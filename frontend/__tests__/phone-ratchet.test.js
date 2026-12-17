@@ -2,7 +2,7 @@
 // scenario of the story, and the committed baseline's ratchet section.
 import fs from "node:fs";
 import path from "node:path";
-import { BYTES_TOLERANCE, RATCHET_METRICS, UPDATE_COMMAND, compareRatchet, pageScreen, ratchetOf, runRatchet, toleranceOf, tolerancesNote, updateRatchet } from "@/e2e/ratchet";
+import { BYTES_TOLERANCE, REQUESTS_TOLERANCE, RATCHET_METRICS, UPDATE_COMMAND, compareRatchet, pageScreen, ratchetOf, runRatchet, toleranceOf, tolerancesNote, updateRatchet } from "@/e2e/ratchet";
 import { KEYBOARD_REASONS, OVERFLOW_TOLERANCE_PX } from "@/e2e/phone";
 
 // The three reports of one run, for the overview (and, with `extra`, more pages).
@@ -95,10 +95,22 @@ describe("Scenario: a screen gets worse", () => {
     ]);
   });
 
-  test("requests may grow by one per endpoint (the pollers' timing); a poller twice as often fails", () => {
+  test("requests may grow 10 % plus one per endpoint (runner speed, pollers' timing); a poller twice as often fails", () => {
     const base = recorded().ratchet;
-    expect(compareRatchet(base, ratchetOf(reports({ requests: 32 }))).worse).toEqual([]);
+    // 30 × 10 % = 3, plus 2 endpoints: 35 passes, 36 fails.
+    expect(compareRatchet(base, ratchetOf(reports({ requests: 35 }))).worse).toEqual([]);
+    expect(compareRatchet(base, ratchetOf(reports({ requests: 36 }))).worse).toEqual([
+      "overview 360 px: requests per minute, visible (requests_per_min) is 36, baseline 30 (tolerance 5)",
+    ]);
     expect(compareRatchet(base, ratchetOf(reports({ requests: 60 }))).worse).toHaveLength(1);
+  });
+
+  test("the first CI run's request counts (a slower runner, PR #1124) stay within the tolerance", () => {
+    // account 985 → 1039, details 973 → 1009, overview 988 → 1024, each with its run's endpoint allowance.
+    for (const [base, now, endpoints] of [[985, 1039, 19], [973, 1009, 19], [988, 1024, 23]]) {
+      expect(now - base).toBeLessThanOrEqual(toleranceOf("requests_per_min", base, { requests_per_min: endpoints }));
+    }
+    expect(REQUESTS_TOLERANCE).toBeLessThan(0.5);
   });
 
   test("a screen already overflowing keeps the phone check's wobble margin", () => {

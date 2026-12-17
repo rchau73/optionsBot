@@ -35,6 +35,16 @@ export const RATCHET_METRICS = {
  */
 export const BYTES_TOLERANCE = 0.05;
 
+/**
+ * Requests may grow 10 % over the baseline (plus one response per endpoint)
+ * before the check fails. Measured, not assumed: the first CI run of the
+ * ratchet (PR #1124) counted 3.7–5.5 % more requests on account, details and
+ * overview (~1000 a minute each) than the local run the baseline came from,
+ * a runner's speed, not a change; twice that keeps a margin. A poller sent
+ * twice as often still fails.
+ */
+export const REQUESTS_TOLERANCE = 0.1;
+
 /** A chart label's drawn size is font size × the SVG's scale: a tenth of a pixel is rounding, not a change. */
 export const TEXT_TOLERANCE_PX = 0.1;
 
@@ -127,12 +137,12 @@ export function ratchetOf({ measured, a11y, dataUse } = {}) {
  * on one already overflowing the phone check's wobble (OVERFLOW_TOLERANCE_PX:
  * the width of an overflowing table follows the demo's moving prices); a tenth
  * of a pixel for text; for data use, one more response per endpoint (the
- * run's `allowance`) and, for bytes, BYTES_TOLERANCE on top.
+ * run's `allowance`) plus REQUESTS_TOLERANCE or BYTES_TOLERANCE of the baseline.
  */
 export function toleranceOf(metric, base, allowance = {}) {
   if (metric === "overflow_px") return base > 0 ? OVERFLOW_TOLERANCE_PX : 0;
   if (metric === "smallest_text_px") return TEXT_TOLERANCE_PX;
-  if (metric === "requests_per_min") return allowance.requests_per_min ?? 0;
+  if (metric === "requests_per_min") return Math.ceil(base * REQUESTS_TOLERANCE) + (allowance.requests_per_min ?? 0);
   if (metric === "bytes_per_min") return Math.ceil(base * BYTES_TOLERANCE) + (allowance.bytes_per_min ?? 0);
   return 0;
 }
@@ -220,7 +230,7 @@ export function tolerancesNote() {
     small_targets: "0",
     smallest_text_px: `${TEXT_TOLERANCE_PX} px (rounding)`,
     focus_failures: "0",
-    requests_per_min: "one more response per endpoint the page polls (the pollers' timing)",
+    requests_per_min: `${REQUESTS_TOLERANCE * 100} % (the runner's speed, REQUESTS_TOLERANCE in e2e/ratchet.js) plus one more response per endpoint the page polls (the pollers' timing)`,
     bytes_per_min: `${BYTES_TOLERANCE * 100} % (an assumption, BYTES_TOLERANCE in e2e/ratchet.js) plus each endpoint's largest response`,
   };
 }

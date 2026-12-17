@@ -1130,7 +1130,7 @@
       "small_targets": "0",
       "smallest_text_px": "0.1 px (rounding)",
       "focus_failures": "0",
-      "requests_per_min": "one more response per endpoint the page polls (the pollers' timing)",
+      "requests_per_min": "10 % (the runner's speed, REQUESTS_TOLERANCE in e2e/ratchet.js) plus one more response per endpoint the page polls (the pollers' timing)",
       "bytes_per_min": "5 % (an assumption, BYTES_TOLERANCE in e2e/ratchet.js) plus each endpoint's largest response"
     },
     "screens": {
