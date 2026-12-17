@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Signed } from "./InvestorSummary";
-import { formatDateTime, isNumber } from "@/lib/format";
+import { formatDateTime, formatUSD, isNumber } from "@/lib/format";
 import { MAX_WINDOW_DAYS, agoText, sinceLastVisit } from "@/lib/sincevisit";
 import { formatSignedUSD, toneOf } from "@/lib/summary";
 import { fmtCoin } from "@/lib/tiles";
@@ -100,7 +100,7 @@ function BotSince({ bot, view: v, now }) {
       ) : (
         <Changes bot={bot} v={v} />
       )}
-      <WorstLine unit={v.unit} worst={v.worst} />
+      <WorstLine unit={v.unit} worst={v.worst} ago={agoText(v.visitAt, now)} />
     </section>
   );
 }
@@ -179,16 +179,41 @@ function Changes({ bot, v }) {
   );
 }
 
-/** "Worst case (one very bad day): larger — then −0.03000 BTC (≈ −$2,961), now −0.05000 BTC (≈ −$4,935)." */
-function WorstLine({ unit, worst: w }) {
-  if (w.unknown) return <p className="text-muted">Worst case then vs now unknown: {w.unknown}.</p>;
-  if (w.none) return <p>Worst case (one very bad day): about the same, nothing open then or now.</p>;
+/**
+ * The worst case's move since the visit (#1112), e.g. "Worst case (one very bad day): about 0.02000 BTC (≈ $1,974)
+ * higher than at your last visit 3h ago (now −0.05000 BTC, ≈ −$4,935)." A rise and a fall share one look:
+ * the word in bold, no colour. Unknown or stale: says it cannot compare and why, with no change figure.
+ */
+function WorstLine({ unit, worst: w, ago }) {
+  if (w.unknown) {
+    return (
+      <p className="min-w-0 break-words text-muted" data-testid="since-worst">
+        Worst case (one very bad day): cannot compare with your last visit, {w.unknown}.
+      </p>
+    );
+  }
+  if (w.none) return <p data-testid="since-worst">Worst case (one very bad day): about the same, nothing open then or now.</p>;
   // A USDC amount is already dollars (#837): no "≈ $" beside it.
-  const usd = (x) => (x.usd != null && unit !== "USDC" ? ` (≈ ${formatSignedUSD(-x.usd)})` : "");
-  const figure = (x) => (x.none ? "nothing open" : `${fmtCoin(-x.coin, unit)}${usd(x)}`);
+  const dollars = unit !== "USDC";
+  const now = w.now.none ? "nothing open" : `${fmtCoin(-w.now.coin, unit)}${dollars && w.now.usd != null ? `, ≈ ${formatSignedUSD(-w.now.usd)}` : ""}`;
+  const amount = `${fmtCoin(w.change.coin, unit).replace(/^\+/, "")}${dollars && w.change.usd != null ? ` (≈ ${formatUSD(w.change.usd)})` : ""}`;
+  const verdict = (
+    <span className="font-semibold" data-testid="since-worst-verdict">
+      {w.verdict}
+    </span>
+  );
   return (
-    <p data-testid="since-worst">
-      Worst case (one very bad day): <span className="font-semibold">{w.verdict}</span>, then {figure(w.then)}, now {figure(w.now)}.
+    <p className="min-w-0 break-words" data-testid="since-worst">
+      Worst case (one very bad day):{" "}
+      {w.verdict === "about the same" ? (
+        <>{verdict} as at your last visit</>
+      ) : (
+        <>
+          about {amount} {verdict} than at your last visit
+        </>
+      )}{" "}
+      {ago}
+      {w.then.none ? ", when nothing was open" : ""} (now {now}).
     </p>
   );
 }

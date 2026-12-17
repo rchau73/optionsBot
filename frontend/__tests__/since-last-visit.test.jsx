@@ -164,7 +164,7 @@ describe("Scenario: nothing happened", () => {
     storeVisit(5, { worst: null });
     const c = card(renderOverview({ trades: [close(1, 30, "roi_target", 0.004, 400)] }));
     expect(c).toHaveTextContent(`Nothing happened since ${formatDateTime(iso(NOW - 5 * HOUR))}.`);
-    expect(c).toHaveTextContent("Worst case then vs now unknown: not recorded at your last visit.");
+    expect(c).toHaveTextContent("Worst case (one very bad day): cannot compare with your last visit, not recorded at your last visit.");
     expect(c).not.toHaveTextContent(/0\.00000|\$0\b/);
   });
 
@@ -182,7 +182,7 @@ describe("Scenario: nothing happened", () => {
     storeVisit(5);
     const c = card(renderOverview({ bot: makeBot({ summary: null, error: "bot unreachable" }) }));
     expect(c).toHaveTextContent("Closes unknown: bot unreachable.");
-    expect(c).toHaveTextContent("Worst case then vs now unknown: bot unreachable.");
+    expect(c).toHaveTextContent("Worst case (one very bad day): cannot compare with your last visit, bot unreachable.");
   });
 });
 
@@ -297,22 +297,82 @@ describe("the card's other states", () => {
     expect(c).not.toHaveTextContent("Nothing happened");
   });
 
-  test("the worst case then vs now: larger, with both figures in coin and USD", () => {
-    storeVisit(3);
-    expect(within(card(renderOverview())).getByTestId("since-worst")).toHaveTextContent(
-      "Worst case (one very bad day): larger, then −0.03000 BTC (≈ −$2,961), now −0.05000 BTC (≈ −$4,935).",
+});
+
+// #1112 (epic E3): the worst case's move since the last visit, in money, with the current figure.
+describe("the worst case since the last visit (#1112)", () => {
+  const worstLine = (opts) => within(card(renderOverview(opts))).getByTestId("since-worst");
+  const look = (el) => [...el.classList].sort();
+
+  test("Scenario: the worst case grew since the last visit: higher, by how much in money, and the current figure", () => {
+    storeVisit(20);
+    expect(worstLine()).toHaveTextContent(
+      "Worst case (one very bad day): about 0.02000 BTC (≈ $1,974) higher than at your last visit 20h ago (now −0.05000 BTC, ≈ −$4,935).",
     );
+  });
+
+  test("Scenario: it fell: lower, with the same size and weight as for a rise and no colour", () => {
+    storeVisit(20);
+    const rise = within(worstLine()).getByTestId("since-worst-verdict");
+    const riseLook = look(rise);
+    document.body.innerHTML = "";
+    storeVisit(20, { worst: { coin: 0.08, usd: 7896 } });
+    const line = worstLine();
+    expect(line).toHaveTextContent("about 0.03000 BTC (≈ $2,961) lower than at your last visit 20h ago (now −0.05000 BTC, ≈ −$4,935).");
+    const fall = within(line).getByTestId("since-worst-verdict");
+    expect(look(fall)).toEqual(riseLook);
+    expect(riseLook).toEqual(["font-semibold"]);
+    expect(look(line)).toEqual(look(rise.parentElement));
+  });
+
+  test("about the same within 10 %: says so with the current figure", () => {
+    storeVisit(20, { worst: { coin: 0.048, usd: 4738 } });
+    expect(worstLine()).toHaveTextContent("Worst case (one very bad day): about the same as at your last visit 20h ago (now −0.05000 BTC, ≈ −$4,935).");
+  });
+
+  test("nothing open at the last visit: the whole figure is the rise, said so", () => {
+    storeVisit(20, { worst: { none: true } });
+    expect(worstLine()).toHaveTextContent("about 0.05000 BTC (≈ $4,935) higher than at your last visit 20h ago, when nothing was open (now −0.05000 BTC, ≈ −$4,935).");
+  });
+
+  test("Scenario: no earlier figure: cannot compare, why, and no change figure", () => {
+    storeVisit(20, { worst: null });
+    const line = worstLine();
+    expect(line).toHaveTextContent("Worst case (one very bad day): cannot compare with your last visit, not recorded at your last visit.");
+    expect(line).not.toHaveTextContent(/higher|lower|about the same|BTC|\$/);
+  });
+
+  test("Scenario: a stale current figure: cannot compare, why, and no change figure", () => {
+    storeVisit(20);
+    const line = worstLine({ bot: makeBot({ stale: true }) });
+    expect(line).toHaveTextContent("Worst case (one very bad day): cannot compare with your last visit, the bot's figures stopped updating.");
+    expect(line).not.toHaveTextContent(/higher|lower|BTC|\$/);
+  });
+
+  test("a stale figure is not stored as the visit's worst case", () => {
+    expect(visitRecord(makeBot({ stale: true }), NOW).worst).toBeNull();
+  });
+
+  test("the line wraps on a phone: no fixed width, no nowrap", () => {
+    storeVisit(20);
+    const line = worstLine();
+    expect(line).toHaveClass("min-w-0", "break-words");
+    expect(line.outerHTML).not.toMatch(/w-\[\d+px\]|whitespace-nowrap/);
   });
 });
 
 describe("the helpers in lib/sincevisit.js", () => {
-  test("compareWorst: larger, smaller, about the same, nothing open, unknown", () => {
+  test("compareWorst: higher, lower, about the same, nothing open, unknown, with the change", () => {
     const at = (coin) => ({ coin, usd: coin * 100000 });
-    expect(compareWorst(at(0.03), at(0.05)).verdict).toBe("larger");
-    expect(compareWorst(at(0.05), at(0.03)).verdict).toBe("smaller");
+    expect(compareWorst(at(0.03), at(0.05)).verdict).toBe("higher");
+    expect(compareWorst(at(0.03), at(0.05)).change.coin).toBeCloseTo(0.02);
+    expect(compareWorst(at(0.03), at(0.05)).change.usd).toBeCloseTo(2000);
+    expect(compareWorst(at(0.05), at(0.03)).verdict).toBe("lower");
+    expect(compareWorst(at(0.05), at(0.03)).change.coin).toBeCloseTo(0.02);
     expect(compareWorst(at(0.05), at(0.0525)).verdict).toBe("about the same");
-    expect(compareWorst({ none: true }, at(0.01)).verdict).toBe("larger");
-    expect(compareWorst(at(0.01), { none: true }).verdict).toBe("smaller");
+    expect(compareWorst({ none: true }, at(0.01)).verdict).toBe("higher");
+    expect(compareWorst(at(0.01), { none: true }).verdict).toBe("lower");
+    expect(compareWorst({ coin: 0.01, usd: null }, at(0.03)).change.usd).toBeNull();
     expect(compareWorst({ none: true }, { none: true })).toEqual({ none: true });
     expect(compareWorst(null, at(0.01))).toEqual({ unknown: "not recorded at your last visit" });
     expect(compareWorst(at(0.01), { unknown: "not computed yet" })).toEqual({ unknown: "not computed yet" });

@@ -39,6 +39,7 @@ Roles: user, manager, admin.
 | hedge line | term | perpetual | - |
 | strangle row, "x % of the premium kept" | term | premium kept | video.read_summary |
 | tile "Coins earned this month" | term | realized p&l | video.read_summary |
+| "Since you last looked" strip, header and worst-case line | term | since you last looked | video.position_worst_case |
 | strangle row, slot | term | slot | video.read_usdc_bot |
 | band header, trend chip | term | sma trend | - |
 | band header, spot | term | spot | - |
