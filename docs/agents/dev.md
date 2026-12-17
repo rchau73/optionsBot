@@ -17,7 +17,7 @@ Rules in [`checkfail.py`](../../scripts/agents/checkfail.py), tested in `test_ch
   Any `.md` runs the two doc-wide line checks (`TestClaudeDocs`, `TestDocs_`); a `CLAUDE.md` only those; an image or diagram source nothing.
   Docker runs only on `Dockerfile`, `go.*`, `cmd/`, `internal/` or frontend code; the vulnerability scan only on `go.mod`, `go.sum` or `package-lock.json`.
   Go lint (gofmt, vet) runs only on Go files, and the scripts' checks have their own job.
-  A push to `main`, the nightly run (02:30 UTC) and a manual run run every job.
+  A push to `main` and a manual run run every job (the nightly run is off since 2026-12-17).
   `test_checkfail.py` scans `tests/*.go` and the frontend tests for the paths they open and fails when one would not trigger its suite, so a new test that reads a doc cannot be skipped silently.
 - **A frontend card's worktree has its dependencies before the agent starts** (#900: #878's and #887's agents could run no jest in a fresh worktree and stopped).
   `git worktree add` leaves out `frontend/node_modules`.
