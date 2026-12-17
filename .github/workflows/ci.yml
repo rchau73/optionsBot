@@ -244,6 +244,10 @@ jobs:
         env:
           UPDATE_PHONE_BASELINE: "" # never recorded in CI
         run: npm run test:phone
+      # The ratchet (#1116): no screen worse than the baseline's `ratchet`
+      # section; it names the screen, the metric, the baseline and the new value.
+      - name: Phone ratchet
+        run: bash ../scripts/phone_ratchet.sh
       - name: The baseline is unchanged
         if: always()
         run: git diff --exit-code -- e2e/phone-baseline.json
@@ -255,6 +259,7 @@ jobs:
             frontend/test-results/phone/
             frontend/docs/responsive-measured.json
             frontend/e2e/a11y-report.json
+            frontend/e2e/data-use-report.json
           if-no-files-found: ignore
 
   secrets:

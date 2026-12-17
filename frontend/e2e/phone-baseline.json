@@ -1123,5 +1123,227 @@
         "focus_returned": "pass"
       }
     }
+  },
+  "ratchet": {
+    "tolerances": {
+      "overflow_px": "0 on a screen that fits; 16 px on one already overflowing (moving demo prices)",
+      "small_targets": "0",
+      "smallest_text_px": "0.1 px (rounding)",
+      "focus_failures": "0",
+      "requests_per_min": "one more response per endpoint the page polls (the pollers' timing)",
+      "bytes_per_min": "5 % (an assumption, BYTES_TOLERANCE in e2e/ratchet.js) plus each endpoint's largest response"
+    },
+    "screens": {
+      "account 360 px": {
+        "bytes_per_min": 15784788,
+        "focus_failures": 1,
+        "overflow_px": 0,
+        "requests_per_min": 985,
+        "small_targets": 2,
+        "smallest_text_px": 12
+      },
+      "activity 360 px": {
+        "bytes_per_min": 24790,
+        "focus_failures": 1,
+        "overflow_px": 0,
+        "requests_per_min": 5,
+        "small_targets": 0,
+        "smallest_text_px": 12
+      },
+      "analytics 360 px": {
+        "focus_failures": 1,
+        "overflow_px": 0,
+        "small_targets": 1,
+        "smallest_text_px": 10
+      },
+      "analytics-delivery 360 px": {
+        "focus_failures": 1,
+        "overflow_px": 0,
+        "small_targets": 2,
+        "smallest_text_px": 10
+      },
+      "assistant 360 px": {
+        "overflow_px": 0,
+        "small_targets": 0,
+        "smallest_text_px": 8.5
+      },
+      "audit 360 px": {
+        "focus_failures": 1,
+        "overflow_px": 0,
+        "small_targets": 8,
+        "smallest_text_px": 12
+      },
+      "details 360 px": {
+        "bytes_per_min": 15775731,
+        "focus_failures": 1,
+        "overflow_px": 918,
+        "requests_per_min": 973,
+        "small_targets": 23,
+        "smallest_text_px": 11
+      },
+      "dialog assistant (keyboard)": {
+        "focus_failures": 1
+      },
+      "dialog close (keyboard)": {
+        "focus_failures": 3
+      },
+      "dialog rebalance (keyboard)": {
+        "focus_failures": 3
+      },
+      "how-it-works 360 px": {
+        "bytes_per_min": 78786,
+        "focus_failures": 1,
+        "overflow_px": 0,
+        "requests_per_min": 25,
+        "small_targets": 0,
+        "smallest_text_px": 12
+      },
+      "income 360 px": {
+        "bytes_per_min": 9074,
+        "focus_failures": 5,
+        "overflow_px": 0,
+        "requests_per_min": 2,
+        "small_targets": 0,
+        "smallest_text_px": 12
+      },
+      "notifications 360 px": {
+        "focus_failures": 1,
+        "overflow_px": 0,
+        "small_targets": 3,
+        "smallest_text_px": 12
+      },
+      "overview 360 px": {
+        "bytes_per_min": 17012099,
+        "focus_failures": 7,
+        "overflow_px": 0,
+        "requests_per_min": 988,
+        "small_targets": 0,
+        "smallest_text_px": 8.5
+      },
+      "positions 360 px": {
+        "bytes_per_min": 709503,
+        "focus_failures": 1,
+        "overflow_px": 0,
+        "requests_per_min": 25,
+        "small_targets": 0,
+        "smallest_text_px": 5.2
+      },
+      "reset 360 px": {
+        "focus_failures": 0,
+        "overflow_px": 0,
+        "small_targets": 3,
+        "smallest_text_px": 12
+      },
+      "sign-in 360 px": {
+        "focus_failures": 0,
+        "overflow_px": 0,
+        "small_targets": 3,
+        "smallest_text_px": 12
+      },
+      "state assistant-answer 360 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state assistant-answer 390 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state assistant-draft 360 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state assistant-draft 390 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state assistant-my-requests 360 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state assistant-my-requests 390 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state assistant-request-check 360 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state assistant-request-check 390 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state assistant-survey 360 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state assistant-survey 390 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state how-it-works-bot 360 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state how-it-works-bot 390 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state overview-price-chart 360 px": {
+        "overflow_px": 0,
+        "small_targets": 0,
+        "smallest_text_px": 11
+      },
+      "state overview-price-chart 390 px": {
+        "overflow_px": 0,
+        "small_targets": 0,
+        "smallest_text_px": 11
+      },
+      "state usdc-income 360 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state usdc-income 390 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state usdc-overview 360 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state usdc-overview 390 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state usdc-positions 360 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state usdc-positions 390 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state usdc-worst-case 360 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "state usdc-worst-case 390 px": {
+        "overflow_px": 0,
+        "small_targets": 0
+      },
+      "users 360 px": {
+        "focus_failures": 1,
+        "overflow_px": 0,
+        "small_targets": 12,
+        "smallest_text_px": 12
+      },
+      "worst-case 360 px": {
+        "bytes_per_min": 70919,
+        "focus_failures": 1,
+        "overflow_px": 0,
+        "requests_per_min": 13,
+        "small_targets": 0,
+        "smallest_text_px": 12
+      }
+    }
   }
 }
