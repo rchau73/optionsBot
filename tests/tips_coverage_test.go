@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -131,6 +132,23 @@ func tipProblems(owner, text, own string, defined map[string]bool) []string {
 	return out
 }
 
+// tipRange finds a quoted range: "0.01 to 0.49", "1 and 5", "2–8".
+var tipRange = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*(?:to|and|–|-)\s*(\d+(?:\.\d+)?)`)
+
+// tipRangeProblems: a range quoted in a tip must be the catalogue's Min and
+// Max (what Validate enforces); a setting with no such bound quotes none.
+func tipRangeProblems(tu config.Tunable, text string) []string {
+	var out []string
+	for _, m := range tipRange.FindAllStringSubmatch(text, -1) {
+		lo, _ := strconv.ParseFloat(m[1], 64)
+		hi, _ := strconv.ParseFloat(m[2], 64)
+		if tu.Min == nil || tu.Max == nil || lo != *tu.Min || hi != *tu.Max {
+			out = append(out, tu.Key+": tip quotes the range \""+m[0]+"\", which differs from the catalogue's range (regenerate the tip from it)")
+		}
+	}
+	return out
+}
+
 func tipTexts(tp tip) []string {
 	return []string{tp.Meaning, tp.RaiseRisk, tp.RaiseInc, tp.PolicyNote}
 }
@@ -163,6 +181,7 @@ func tipsCoverage(tunables []config.Tunable, tips map[string]tip, g map[string]g
 		}
 		for _, text := range tipTexts(tp) {
 			out = append(out, tipProblems(tu.Key, text, tu.Key, defined)...)
+			out = append(out, tipRangeProblems(tu, text)...)
 		}
 	}
 	for key := range tips {
@@ -304,6 +323,7 @@ func TestTips_CoverageFailuresNameTheCulprit(t *testing.T) {
 		{"expected profit", with(func(p *tip) { p.RaiseInc = "You will earn more." }), g, "promises or implies a return"},
 		{"missing policy note", with(func(p *tip) { p.PolicyNote = "" }), g, "needs the product owner"},
 		{"missing risk text", with(func(p *tip) { p.RaiseRisk = " " }), g, "tip has no raise_risk"},
+		{"range differs from the catalogue", with(func(p *tip) { p.Meaning = "Set between 1 and 9 days." }), g, "quotes the range \"1 and 9\""},
 		{"unknown video", with(func(p *tip) { p.Video = "video.nope" }), g, "video.nope is not in"},
 		{"glossary term without risk_income", map[string]tip{"a_key": good}, map[string]glossaryTip{"x": {Short: "Fine."}}, "has no risk_income"},
 	}

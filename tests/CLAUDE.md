@@ -27,6 +27,7 @@ Notable files:
   (the one-off "nothing lost" check was retired after it merged).
 - `tips_coverage_test.go` (#492): every `config.Tunables()` key has a tip in `docs/product/education/tips.json` and every glossary term has `short` + `risk_income`;
   no sentence over 25 words, no jargon word without a glossary entry, no promised return; a new tunable needs its tip in the same PR.
+  A range quoted in a tip must equal the catalogue's `Min`/`Max` (#1115); `parameter_tips_audit_test.go` keeps the audit table `docs/product/education/parameter-tips.md` equal to the catalogue.
 - `assistant_coverage_test.go` (#936): each page of `frontend/lib/menu.js` (bar and admin pages), each `hedgeTerms` term, each role of `frontend/docs/users-and-roles.md` and each `notificationTerms` term (#950) has a golden question citing its source passage;
   a failure names the item; an item in `coverageAllowList` (alphabetical, a reason each) passes until it gets a question, then must leave the list.
 - `help_numbers_test.go` (#981): every figure in the glossary, tips, captions, empty states, confirm notes and monitor guide has a line in `testdata/help_numbers.json` naming its source
