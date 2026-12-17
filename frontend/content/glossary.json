@@ -931,6 +931,13 @@
     "source": "OptionStrategy.md#2-options-in-five-minutes",
     "labels": ["Side"]
   },
+  "since you last looked": {
+    "short": "What changed for each bot since your last visit in this browser, the worst case's move included.",
+    "long": "Overview, under the bands. It lists the closes since your last visit with their result after fees, the hedge's lines, a warning that began meanwhile, and how the worst case of one very bad day moved: about how much higher or lower, and the figure now. With no earlier figure, or stale figures, it says it cannot compare and why.",
+    "risk_income": "A worst case that grew while you were away means a bad day would now cost more.",
+    "source": "frontend/docs/menu-and-pages.md#what-you-see",
+    "labels": ["Since you last looked"]
+  },
   "skipped": {
     "short": "A chance to open or resize that the bot let pass, with its reason.",
     "long": "When a rule says no, the bot writes down what it did not do and why, for example a premium too small, a freeze, or no fresh GEX reading. These lines show why a slot stayed empty.",

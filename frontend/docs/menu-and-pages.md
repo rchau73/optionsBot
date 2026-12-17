@@ -252,7 +252,8 @@ Under the rows, **why it is not trading** (`components/IdleNote.jsx`, #781), fro
   - the result of the closes since then, net of fees, in coin and USD (a loss with its minus sign and "▼ loss", as large as a gain);
   - each close with its reason in plain words (take profit, time roll, exit line, stop-loss; at most 5 rows, then "and n more" and "All in Activity →");
   - the futures hedge's lines (`hedgeSince`, #679; `useMonitor`'s `hedgeEvents`, from the 500 events the bot keeps): at most 5 rows, those that change the book's protection first with ⚠, a close of the perpetual with its result;
-  - the legs sold, and the worst case (3 σ day) then vs now: larger, smaller or about the same (within 10 %), with both figures.
+  - the legs sold, and the worst case (3 σ day) since the visit (#1112): "about X higher/lower than at your last visit <age> (now Y)", or about the same (within 10 %);
+    the word bold and uncoloured for a rise and a fall alike; no earlier figure or a stale bot → "cannot compare with your last visit, <why>", no change figure (a stale worst case is not stored either).
 - A header warning (HALTED, OFFLINE, STALE, IM over limit) that began since the last visit gets a one-line pointer; the chip stays in the header.
 - States:
   - no stored visit → no card, only "Next time you come back, this shows what changed since this visit.";

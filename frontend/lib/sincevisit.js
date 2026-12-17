@@ -27,6 +27,9 @@ export const SAME_WORST_RATIO = 0.1;
 
 const DAY_MS = 86_400_000;
 
+/** Why the worst case cannot be compared while the bot's figures are stale. */
+export const STALE_WORDS = "the bot's figures stopped updating";
+
 // A close's reason in plain words (the journal's close_reason labels).
 const REASON_WORDS = {
   roi_target: "take profit",
@@ -64,6 +67,8 @@ export function warningsOf(bot) {
 export function worstNow(bot) {
   const failure = bot?.summaryError ?? bot?.error;
   if (failure) return { unknown: failure };
+  // A stale figure is neither compared nor stored (#1112): it would read as a change that is not there.
+  if (bot?.stale) return { unknown: STALE_WORDS };
   const s = bot?.summary;
   if (!s) return { unknown: "the summary is still loading" };
   if (s.holding?.legs === 0) return { none: true };
@@ -98,8 +103,9 @@ export function parseVisit(raw) {
 }
 
 /**
- * The worst case then vs now: { verdict: "larger" | "smaller" | "about the same", then, now },
- * { none } when nothing was held either time, or { unknown: reason }.
+ * The worst case then vs now (#1112): { verdict: "higher" | "lower" | "about the same", then, now, change },
+ * change = { coin, usd }: how much it moved, as positive amounts (usd null when either figure lacks it);
+ * { none } when nothing was held either time, or { unknown: reason } — never a made-up zero change.
  */
 export function compareWorst(then, now) {
   if (now.unknown) return { unknown: now.unknown };
@@ -108,8 +114,10 @@ export function compareWorst(then, now) {
   const b = now.none ? 0 : now.coin;
   if (!isNumber(a)) return { unknown: "not recorded at your last visit" };
   if (then.none && now.none) return { none: true };
-  const verdict = Math.abs(b - a) <= SAME_WORST_RATIO * Math.max(a, b) ? "about the same" : b > a ? "larger" : "smaller";
-  return { verdict, then, now };
+  const verdict = Math.abs(b - a) <= SAME_WORST_RATIO * Math.max(a, b) ? "about the same" : b > a ? "higher" : "lower";
+  const usdOf = (x) => (x.none ? 0 : x.usd);
+  const usd = isNumber(usdOf(then)) && isNumber(usdOf(now)) ? Math.abs(usdOf(now) - usdOf(then)) : null;
+  return { verdict, then, now, change: { coin: Math.abs(b - a), usd } };
 }
 
 /**
@@ -129,9 +137,9 @@ export function hedgeSince(events, from, coin) {
 
 /**
  * One bot's summary since its last visit at `now`:
- *   { coin, unit, from, capped, unknown, loading, closes, shown, more, opens, result, worst, pointers, hedge, nothing }.
+ *   { coin, unit, from, visitAt, capped, unknown, loading, closes, shown, more, opens, result, worst, pointers, hedge, nothing }.
  * coin names the market; unit is the amounts' (USDC for SOL and XRP, #837: closes, results, the hedge's and the worst case).
- * from: the window's start (ms; at most MAX_WINDOW_DAYS back, capped says so); closes newest first;
+ * from: the window's start (ms; at most MAX_WINDOW_DAYS back, capped says so); visitAt: the visit's own time (ms); closes newest first;
  * result { coin, usd } net of fees, null without a close (never a 0); loading: the closes are not all in yet;
  * hedge: hedgeSince's, from hedgeEvents (useMonitor's: the journal lines the bot keeps).
  */
@@ -144,7 +152,7 @@ export function sinceLastVisit({ bot, trades, tradesComplete = true, hedgeEvents
     .filter((w) => !visit.warnings.includes(w))
     .map((w) => ({ chip: w, words: WARNING_WORDS[w] }));
   const hedge = hedgeSince(hedgeEvents, from, coin);
-  const base = { coin, unit: unitOf(bot), from, capped, pointers, hedge, worst: compareWorst(visit.worst, worstNow(bot)) };
+  const base = { coin, unit: unitOf(bot), from, visitAt: visit.at, capped, pointers, hedge, worst: compareWorst(visit.worst, worstNow(bot)) };
   if (!bot.summary && (bot.summaryError ?? bot.error)) return { ...base, unknown: bot.summaryError ?? bot.error };
   if (!Array.isArray(trades) || !tradesComplete) return { ...base, loading: true };
   const after = trades.filter((t) => Date.parse(t.at) > from);

@@ -118,7 +118,9 @@ A past result is no promise of future results.
 **Since you last looked** sits under the bands when you come back.
 It compares your last visit in this browser with now, for each bot: the result of the positions closed since then, after fees, in coin and USD;
 each close with its reason in plain words (take profit, time roll, exit line, stop-loss), up to five, the rest on the Activity page;
-and the worst case of one very bad day then and now, said as larger, smaller or about the same.
+and how the worst case of one very bad day moved: about how much higher than at your last visit, or lower, in money, with how long ago that visit was and the figure now; when the two are close it says about the same.
+A rise and a fall look the same, in bold, so a growing risk is as easy to see as a shrinking one; a SOL or XRP bot says USDC.
+With no figure from your last visit, or while the bot's figures are stale, it says it cannot compare and why, and shows no change.
 A warning in the header that began while you were away (HALTED, OFFLINE, STALE, IM over limit) gets one line pointing at it.
 With a futures hedge, the hedge's lines are listed in the same plain words as the Activity page, up to five; a line that changes the book's protection comes first with ⚠, such as a hedge that cannot trade, so the GEX shed is back on.
 They come from the last 500 journal lines the bot keeps, so an older one may be missing after a long time away.

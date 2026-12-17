@@ -241,7 +241,8 @@ describe("Scenario: Since you last looked, for a SOL bot, is in USDC", () => {
     const card = screen.getByTestId("since-sol");
     expect(card).toHaveTextContent("Closed since then, net of fees: +3.25 USDC");
     expect(within(card).getByTestId("since-hedge")).toHaveTextContent("+1.50 USDC");
-    expect(within(card).getByTestId("since-worst")).toHaveTextContent("then −30.00 USDC, now −70.00 USDC.");
+    // #1112 Scenario: a USDC bot — the change and the current figure in USDC, never the coin.
+    expect(within(card).getByTestId("since-worst")).toHaveTextContent("about 40.00 USDC higher than at your last visit 20h ago (now −70.00 USDC).");
     expect(card).not.toHaveTextContent("≈");
     expect(card).not.toHaveTextContent("$");
     expect(card.textContent).not.toMatch(SOL_AMOUNT);
