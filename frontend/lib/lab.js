@@ -22,6 +22,14 @@ export const L10_ANALYSIS_GATE_OPEN = false;
 /** What `analysis` says while the gate is closed. */
 export const ANALYSIS_WITHHELD = "withheld pending legal review";
 
+/**
+ * What `analysis` says, once the gate is open, for an analysis that quoted a
+ * number the run does not contain (#1117): aianalysis.Refusal, word for word
+ * (tests/aianalysis_refusal_test.go), in the file aianalysis.WithheldFile.
+ */
+export const ANALYSIS_REFUSED = "The analysis quoted a number the run does not contain, so it is withheld";
+const ANALYSIS_WITHHELD_FILE = "analysis_withheld.json";
+
 /** The label every lab result carries. */
 export const LAB_LABEL = "backtested, not a forecast";
 
@@ -244,7 +252,10 @@ export function analysisOf(dir, id, gateOpen = L10_ANALYSIS_GATE_OPEN) {
   try {
     return JSON.parse(fs.readFileSync(path.join(dir, id, "analysis.json"), "utf8"));
   } catch {
-    return null;
+    // An analysis that quoted a figure the run does not contain (#1117,
+    // aianalysis.WithheldFile): the refusal alone — the file's metrics stay
+    // in the runner's log, and the run's own numbers are served beside it.
+    return fs.existsSync(path.join(dir, id, ANALYSIS_WITHHELD_FILE)) ? { withheld: true, text: ANALYSIS_REFUSED } : null;
   }
 }
 

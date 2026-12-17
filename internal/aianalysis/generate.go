@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -211,9 +212,47 @@ type Options struct {
 // ErrRejected is returned when the analysis fails the checks: nothing written.
 var ErrRejected = errors.New("the analysis does not meet the contract (docs/ai-analysis.md); nothing was written")
 
+// Refusal is what the lab shows instead of an analysis that quoted a figure
+// the run does not contain (#1117); frontend/lib/lab.js ANALYSIS_REFUSED is
+// the same sentence (tests/aianalysis_refusal_test.go). The run's own numbers
+// stay shown beside it.
+const Refusal = "The analysis quoted a number the run does not contain, so it is withheld"
+
+// WithheldFile is written beside the report, instead of analysis.md|json,
+// when the analysis quoted a figure the run does not contain: the refusal and
+// the metrics missed, never a number or a sentence of the analysis.
+const WithheldFile = "analysis_withheld.json"
+
+// Withheld is WithheldFile's content.
+type Withheld struct {
+	Reason    string    `json:"reason"`
+	Metrics   []string  `json:"metrics"`
+	CheckedAt time.Time `json:"checked_at"`
+}
+
+// ErrWithheld is the lab runner's reason when the analysis quoted a figure
+// the run does not contain: the refusal alone, no figure.
+var ErrWithheld = errors.New(Refusal)
+
+// MissedMetrics lists, once each and in order, the metrics of vs's figure
+// misses (Violation.Metric): what may be logged about them.
+func MissedMetrics(vs []Violation) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, v := range vs {
+		if v.IsFigureMiss() && !seen[v.Metric] {
+			seen[v.Metric] = true
+			out = append(out, v.Metric)
+		}
+	}
+	return out
+}
+
 // Run reads the report, generates and checks the analysis and writes
 // analysis.md and analysis.json beside the report. A rejected analysis
-// returns its violations and ErrRejected, and writes nothing.
+// returns its violations and ErrRejected, and writes neither; when it quoted
+// a figure the run does not contain, WithheldFile records the refusal and the
+// metrics missed (#1117). One call, never retried with a looser rule.
 func Run(ctx context.Context, o Options) (md, js string, vs []Violation, err error) {
 	report, err := os.ReadFile(o.ReportPath)
 	if err != nil {
@@ -223,11 +262,20 @@ func Run(ctx context.Context, o Options) (md, js string, vs []Violation, err err
 	if err != nil {
 		return "", "", nil, err
 	}
+	dir := filepath.Dir(o.ReportPath)
+	withheld := filepath.Join(dir, WithheldFile)
 	if len(vs) > 0 {
+		if metrics := MissedMetrics(vs); len(metrics) > 0 {
+			if err := writeWithheld(withheld, Withheld{Reason: Refusal, Metrics: metrics, CheckedAt: o.Now.UTC()}); err != nil {
+				return "", "", vs, err
+			}
+		}
 		return "", "", vs, ErrRejected
 	}
+	if err := os.Remove(withheld); err != nil && !os.IsNotExist(err) {
+		return "", "", nil, fmt.Errorf("remove %s: %w", withheld, err)
+	}
 	a.Report = filepath.Base(o.ReportPath)
-	dir := filepath.Dir(o.ReportPath)
 	md, js = filepath.Join(dir, "analysis.md"), filepath.Join(dir, "analysis.json")
 	if err := os.WriteFile(md, []byte(Markdown(a)), 0o644); err != nil {
 		return "", "", nil, fmt.Errorf("write %s: %w", md, err)
@@ -242,23 +290,41 @@ func Run(ctx context.Context, o Options) (md, js string, vs []Violation, err err
 	return md, js, nil, nil
 }
 
+func writeWithheld(path string, w Withheld) error {
+	data, err := json.MarshalIndent(w, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, append(data, '\n'), 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
+}
+
 // ErrNoLabKey is the lab runner's reason when it has no ANTHROPIC_API_KEY.
 var ErrNoLabKey = errors.New("ANTHROPIC_API_KEY is not set on the runner; nothing was sent")
 
 // LabAnalyzer is the lab runner's analysis step (#792): Run on a done run's
 // report — one model call, the same checks, the same files as cmd/analyze.
-// m nil (no key) sends nothing and returns ErrNoLabKey. A rejected answer's
-// error names its first violations.
+// m nil (no key) sends nothing and returns ErrNoLabKey. An answer that quoted
+// a figure the run does not contain returns ErrWithheld and logs the metrics
+// missed, no amount (#1117); another rejected answer's error names its first
+// violations.
 func LabAnalyzer(m AnalysisModel, modelName string, now func() time.Time) compare.AnalyzeFunc {
 	return func(ctx context.Context, reportPath string) error {
 		if m == nil {
 			return ErrNoLabKey
 		}
 		_, _, vs, err := Run(ctx, Options{ReportPath: reportPath, Model: m, ModelName: modelName, Now: now()})
-		if errors.Is(err, ErrRejected) {
-			return fmt.Errorf("the answer failed the checks (%s)", violationsLine(vs))
+		if !errors.Is(err, ErrRejected) {
+			return err
 		}
-		return err
+		if metrics := MissedMetrics(vs); len(metrics) > 0 {
+			slog.Warn("lab analysis withheld: a figure not in the run", "component", "lab",
+				"run_id", filepath.Base(filepath.Dir(reportPath)), "metrics", strings.Join(metrics, ","))
+			return ErrWithheld
+		}
+		return fmt.Errorf("the answer failed the checks (%s)", violationsLine(vs))
 	}
 }
 

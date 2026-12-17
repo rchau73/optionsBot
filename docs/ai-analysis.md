@@ -26,6 +26,9 @@ Four sections, in this order, in plain words:
 
 - The text carries, word for word: *AI-generated analysis of backtested and simulated results; not advice; past and simulated results do not predict future results* (`aianalysis.Label`; line breaks and case are ignored).
 - Every number (percentage, coin amount, count, year) is a value of the input, matched at the number of decimals the text writes (`412.5` may be written `413`). A model copies figures; it does not add, subtract or average (a difference is not "in the input"). A date is accepted only when it appears in the input. Digit runs touching a letter (`SMA9`, `27NOV`) are names, not figures; `10` (the thin-data threshold) is always allowed. Avoid numbered lists: a bare `1.` is a figure.
+- An amount's unit is the run's (#1117, `unit`): a figure written with a money unit (`BTC`, `ETH`, `SOL`, `XRP`, `coin`, `USDC`, `USD`, `$`) must be in a unit the run has figures in — the report's `unit` (its `underlying` in an older report; `coin` too for a coin-settled run) and `USD` when the backtest ran.
+  So a USDC run that quotes a coin amount fails even when the number is one of the run's.
+  Dates of the input, week labels (`2026-W42`), setting names and the proposal's setting values (in `diffs`) are allowed, not figures to match.
 - No advice or return promise: the phrases in `aianalysis.BannedPhrases` ("guarantee", "will earn", "you should", "risk-free", "expected profit", "apply this change", …), matched case-insensitively even when negated.
 - Thin data is admitted: when a tool (`backtest`, `replay`) ran with fewer than `aianalysis.MinTrades` (10) trades in either setting, one sentence names the tool and says "I can't tell from this run" or that the result is uncertain (also "too few", "thin", "not enough", "fragile"). The same for missing days: a sentence with "missing" and such a word.
 - The history is admitted too (#1030, `missing_caveat`):
@@ -45,6 +48,14 @@ violations := aianalysis.Check(reportJSON, analysisText) // empty = meets the co
 ```
 
 A `Violation` is `{kind, text, sentence}`; kinds: `number` (the figure and its sentence), `label`, `banned_phrase`, `missing_caveat`, `bad_input`. The prompt is `internal/aianalysis/prompt.txt` (embedded as `aianalysis.Prompt`); the model is the constant `aianalysis.Model` (`claude-opus-5-5`). Whatever it returns must pass `Check` before anyone could see it, and a failing text is replaced by the comparison's numbers alone.
+
+**A figure the run does not contain** (#1117): a further kind, `unit`, is an amount in a unit the run has no figure in; a `Violation` also carries `metric`.
+A `number` or `unit` violation withholds the analysis with one plain refusal, `aianalysis.Refusal` ("The analysis quoted a number the run does not contain, so it is withheld").
+`aianalysis.Run` writes `analysis_withheld.json` (`WithheldFile`: the refusal, the `metrics` missed and the time) beside the report instead of `analysis.md|json`, and removes it when a later analysis passes.
+`metric` is what the sentence measures (`aianalysis.MetricOf`: worst week, drawdown, return, fees, …, else "figure"); the lab runner logs only those metrics (`lab analysis withheld: a figure not in the run`) and the request's note is the refusal, never the number or the sentence.
+With the L10 gate open, `GET /api/lab/runs/<id>` serves `analysis: {withheld: true, text: <the refusal>}` (`ANALYSIS_REFUSED`, `frontend/lib/lab.js`) beside the run's own numbers.
+The check is pure, takes no clock, and the analysis is never re-asked with a looser rule.
+Its tests are `tests/aianalysis_refusal_test.go`, one per scenario: figures trace, an invented figure withheld, rounding, units differ, the miss logged by metric only.
 
 ## Generator (#426)
 

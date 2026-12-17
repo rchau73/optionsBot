@@ -37,3 +37,21 @@ Run the neighbours of the other changed setting as well.
 ---
 
 _Model `fake:answer.md` on `report.json`, 2026-10-26T09:00:00Z. Checked by `aianalysis.Check`; offline, shown to no user._
+
+## The refusal case (#1117)
+
+Had the answer said "The proposal has a drawdown of 7.3 % in the backtest.", a figure the report does not contain, nothing above would be written.
+The runner writes `analysis_withheld.json` beside the report instead, the refusal and the metric missed only:
+
+```json
+{
+  "reason": "The analysis quoted a number the run does not contain, so it is withheld",
+  "metrics": ["drawdown"],
+  "checked_at": "2026-10-26T09:00:00Z"
+}
+```
+
+Once the L10 gate is open, the lab's `analysis` is then `{"withheld": true, "text": "The analysis quoted a number the run does not contain, so it is withheld"}`, the run's own numbers served beside it as always.
+The runner logs `lab analysis withheld: a figure not in the run` with `metrics=drawdown`, never the number or the sentence, and the request's note is the same refusal.
+There is one model call and no retry with a looser rule.
+`tests/aianalysis_refusal_test.go` checks this case on the same fixture.
