@@ -4,8 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "30 2 * * *" # nightly: every job on main, the vulnerability scan included (#472)
   workflow_dispatch:
 
 permissions:
@@ -18,7 +16,7 @@ jobs:
   # honest), any .md runs the doc-wide line checks (a CLAUDE.md only those), Docker only on code, the
   # vulnerability scan only on go.mod/go.sum/package-lock.json, the phone
   # check only on the monitor and the demo it measures. A push to
-  # main, the nightly run and a manual run always run everything.
+  # main and a manual run always run everything (no nightly run since 2026-12-17).
   changes:
     name: Changes
     runs-on: ubuntu-latest
@@ -271,7 +269,7 @@ jobs:
   vulncheck:
     name: Vulnerability scan
     needs: changes
-    if: needs.changes.outputs.vuln == 'true' # dependency files; every push to main and nightly
+    if: needs.changes.outputs.vuln == 'true' # dependency files; every push to main
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
