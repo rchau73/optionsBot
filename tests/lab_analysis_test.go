@@ -96,8 +96,11 @@ func TestLabAnalysis_FailedAnalysisLeavesRunDone(t *testing.T) {
 	}{
 		{"model error", func(context.Context, string) error { return errors.New("model call: the API answered 529 overloaded") },
 			"analysis not written: model call: the API answered 529 overloaded"},
-		{"failed check", aianalysis.LabAnalyzer(&fakeAnalysisModel{answer: "You should buy now: returns of 99.9 % are guaranteed."}, "fake", labNowFn),
+		{"failed check", aianalysis.LabAnalyzer(&fakeAnalysisModel{answer: "You should buy now: returns are guaranteed."}, "fake", labNowFn),
 			"analysis not written: the answer failed the checks ("},
+		// #1117: a figure the run does not contain → the refusal, no figure.
+		{"invented figure", aianalysis.LabAnalyzer(&fakeAnalysisModel{answer: "You should buy now: returns of 99.9 % are guaranteed."}, "fake", labNowFn),
+			"analysis not written: " + aianalysis.Refusal},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			o, _ := labQueue(t, labReqID)

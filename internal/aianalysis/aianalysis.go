@@ -56,6 +56,7 @@ var uncertainWords = []string{"can't tell", "cannot tell", "can not tell", "unce
 // Violation kinds.
 const (
 	KindNumber   = "number"
+	KindUnit     = "unit"
 	KindLabel    = "label"
 	KindBanned   = "banned_phrase"
 	KindCaveat   = "missing_caveat"
@@ -64,11 +65,20 @@ const (
 
 // Violation is one broken rule. Text is the number, phrase or tool; Sentence
 // is the sentence it was found in (empty for a missing label or caveat).
+// Metric names what a number or unit miss measures ("drawdown", "fees", or
+// "figure" when its sentence names nothing known): the only part of a miss
+// that is logged (#1117), never the number or the sentence.
 type Violation struct {
 	Kind     string `json:"kind"`
 	Text     string `json:"text"`
 	Sentence string `json:"sentence,omitempty"`
+	Metric   string `json:"metric,omitempty"`
 }
+
+// IsFigureMiss reports whether v is a figure the run does not contain: a
+// number that matches none of its figures, or an amount in a unit the run
+// has no figure in (#1117).
+func (v Violation) IsFigureMiss() bool { return v.Kind == KindNumber || v.Kind == KindUnit }
 
 func (v Violation) String() string {
 	if v.Sentence == "" {
@@ -100,7 +110,12 @@ func Check(input []byte, analysis string) []Violation {
 		}
 		for _, n := range numbersIn(s, in.dates) {
 			if !in.has(n) {
-				out = append(out, Violation{Kind: KindNumber, Text: n.raw, Sentence: s})
+				out = append(out, Violation{Kind: KindNumber, Text: n.raw, Sentence: s, Metric: MetricOf(s)})
+			}
+		}
+		for _, a := range amountsIn(s) {
+			if !in.units[a.unit] {
+				out = append(out, Violation{Kind: KindUnit, Text: a.raw, Sentence: s, Metric: MetricOf(s)})
 			}
 		}
 	}
@@ -125,6 +140,7 @@ type historySource struct {
 type input struct {
 	values  []float64
 	dates   map[string]bool
+	units   map[string]bool // the money units the run has figures in (#1117)
 	tools   []tool
 	missing []string
 	history []historySource
@@ -155,6 +171,7 @@ func readInput(raw []byte) (*input, error) {
 	}
 	in := &input{dates: map[string]bool{}}
 	in.walk(doc)
+	in.units = runUnits(doc)
 	for _, src := range []struct{ name, net string }{{"backtest", "net_usd"}, {"replay", "net"}} {
 		sec, _ := doc[src.name].(map[string]any)
 		if sec == nil {
@@ -191,6 +208,78 @@ func readInput(raw []byte) (*input, error) {
 		}
 	}
 	return in, nil
+}
+
+// runUnits is the set of money units the run's figures are in: the report's
+// unit (the replay's and the stress's money: the coin for BTC and ETH, USDC
+// for SOL and XRP; an older report without one: its underlying), "COIN" for
+// a coin-settled run, and USD when the backtest ran (its amounts are USD).
+func runUnits(doc map[string]any) map[string]bool {
+	units := map[string]bool{}
+	unit, _ := doc["unit"].(string)
+	if strings.TrimSpace(unit) == "" {
+		unit, _ = doc["underlying"].(string)
+	}
+	unit = strings.ToUpper(strings.TrimSpace(unit))
+	if unit != "" {
+		units[unit] = true
+		if unit != "USDC" {
+			units["COIN"] = true
+		}
+	}
+	if bt, _ := doc["backtest"].(map[string]any); bt != nil && bt["ran"] == true {
+		units["USD"] = true
+	}
+	return units
+}
+
+// amount is a figure written with a money unit: "0.5 BTC", "120 USDC", "$40".
+type amount struct {
+	raw, unit string
+}
+
+var (
+	unitAfterRe = regexp.MustCompile(`(?i)\d(?:[\d,]*\d)?(?:\.\d+)?\s*(usdc|usd|btc|eth|sol|xrp|coins?)\b`)
+	dollarRe    = regexp.MustCompile(`\$\s*\d(?:[\d,]*\d)?(?:\.\d+)?`)
+)
+
+// amountsIn lists the amounts of s with their unit, upper-cased ("coin" and
+// "coins" → COIN, "$" → USD).
+func amountsIn(s string) []amount {
+	var out []amount
+	for _, m := range unitAfterRe.FindAllStringSubmatchIndex(s, -1) {
+		if m[0] > 0 && isWordByte(s[m[0]-1]) {
+			continue // a name such as p90 btc
+		}
+		u := strings.ToUpper(s[m[2]:m[3]])
+		if strings.HasPrefix(u, "COIN") {
+			u = "COIN"
+		}
+		out = append(out, amount{raw: s[m[0]:m[1]], unit: u})
+	}
+	for _, raw := range dollarRe.FindAllString(s, -1) {
+		out = append(out, amount{raw: raw, unit: "USD"})
+	}
+	return out
+}
+
+// metricWords name what a figure measures, the longer names first so "worst
+// week" wins over "week" and "maintenance margin" over "margin".
+var metricWords = []string{
+	"worst week", "drawdown", "maintenance margin", "initial margin", "lowest equity", "return", "fees", "fee",
+	"equity", "margin", "premium", "trades", "stops", "sheds", "repairs", "net", "balance", "cliff", "week", "day",
+}
+
+// MetricOf is the metric a sentence names (the first of metricWords found),
+// or "figure": what a miss logs instead of its number (#1117).
+func MetricOf(sentence string) string {
+	low := strings.ToLower(sentence)
+	for _, w := range metricWords {
+		if strings.Contains(low, w) {
+			return w
+		}
+	}
+	return "figure"
 }
 
 func trades(v any) int { return int(field(v, "trades")) }

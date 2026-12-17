@@ -7,7 +7,7 @@ import path from "node:path";
 import { GET as list } from "@/app/api/lab/runs/route";
 import * as listModule from "@/app/api/lab/runs/route";
 import * as oneModule from "@/app/api/lab/runs/[id]/route";
-import { ANALYSIS_WITHHELD, L10_ANALYSIS_GATE_OPEN, LAB_LABEL, readRun } from "@/lib/lab";
+import { ANALYSIS_REFUSED, ANALYSIS_WITHHELD, L10_ANALYSIS_GATE_OPEN, LAB_LABEL, readRun } from "@/lib/lab";
 import { signedIn, useTestAuth } from "@/test/auth";
 import labStress from "@/content/lab-stress.json";
 
@@ -423,6 +423,21 @@ describe("Scenario: analysis withheld", () => {
     put(A, { text: "the analysis" }, "analysis.json");
     expect(readRun(dir, A, true).run.analysis).toEqual({ text: "the analysis" });
     expect(readRun(dir, A, false).run.analysis).toBe(ANALYSIS_WITHHELD);
+  });
+
+  test("Scenario: an invented figure — the analysis is withheld, the refusal is shown and the run's numbers remain (#1117)", () => {
+    put(A, report());
+    put(A, { reason: ANALYSIS_REFUSED, metrics: ["drawdown"], checked_at: "2026-12-17T00:00:00Z" }, "analysis_withheld.json");
+    const run = readRun(dir, A, true).run;
+    expect(run.analysis).toEqual({ withheld: true, text: ANALYSIS_REFUSED });
+    expect(JSON.stringify(run.analysis)).not.toMatch(/drawdown|\d/);
+    expect(run.backtest.proposed.return_pct).toBe(1.8);
+    expect(run.backtest.proposed.worst_week_pct).toBe(-0.8);
+    // Gate closed: the legal notice still wins.
+    expect(readRun(dir, A, false).run.analysis).toBe(ANALYSIS_WITHHELD);
+    // No analysis and no refusal: nothing, as before.
+    fs.rmSync(path.join(dir, A, "analysis_withheld.json"));
+    expect(readRun(dir, A, true).run.analysis).toBeNull();
   });
 });
 
