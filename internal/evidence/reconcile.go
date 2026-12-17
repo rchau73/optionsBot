@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"optionsbot/internal/account"
 	"optionsbot/internal/history"
 	"optionsbot/internal/orders"
 )
@@ -30,6 +31,25 @@ var ReconcileCauses = []string{
 	"unrealised P&L of open legs, in the account's balance but not yet booked",
 	"funding or fees the journal did not record",
 	"a position the bot's book missed",
+}
+
+// ReconcileCauseTransfers is the cause a week whose transfers were netted
+// drops (#1096): the deposits and withdrawals are out of the gap.
+const ReconcileCauseTransfers = "a deposit or withdrawal on the exchange"
+
+// Transfer statuses (#1096); "" = a report written before transfers were
+// netted (the track record reads it as not measured).
+const (
+	TransfersNetted   = "netted"
+	TransfersNotKnown = "transfers not known"
+)
+
+// TransferInputs is the bot's transfer file (account.TransfersFile, written
+// by the bot's transfer log): File nil = not read, Err says why.
+type TransferInputs struct {
+	Source string
+	File   *account.TransferFile
+	Err    string
 }
 
 // reconcileCauseUSD is added when the balance is in USD (cross collateral).
@@ -64,24 +84,39 @@ type Reconciliation struct {
 	HedgeFills   int      `json:"hedge_fills,omitempty"`
 	Hedge        *float64 `json:"hedge,omitempty"`
 	HedgePct     float64  `json:"hedge_pct,omitempty"`
-	TolerancePct float64  `json:"tolerance_pct"`
-	Flagged      bool     `json:"flagged"`
-	Causes       []string `json:"causes"`       // possible causes, when flagged
-	MissingDays  []string `json:"missing_days"` // UTC days of the week without a balance point
+	// The week's deposits and withdrawals (#1096), netted out of the gap:
+	// TransfersStatus netted | transfers not known ("" = a report before it);
+	// Transfers in Unit (nil on a live account), TransfersPct of EquityStart.
+	TransfersStatus string   `json:"transfers_status,omitempty"`
+	TransfersNote   string   `json:"transfers_note,omitempty"` // why not known
+	TransferCount   int      `json:"transfer_count"`
+	Transfers       *float64 `json:"transfers,omitempty"`
+	TransfersPct    float64  `json:"transfers_pct"`
+	TolerancePct    float64  `json:"tolerance_pct"`
+	Flagged         bool     `json:"flagged"`
+	Causes          []string `json:"causes"`       // possible causes, when flagged
+	MissingDays     []string `json:"missing_days"` // UTC days of the week without a balance point
 }
 
 // BuildReconciliation is the pure section over the window w: the first and
 // last history point in w carrying a margin balance, and the journal's
 // closes after the first up to the last. Under a USD balance each close is
 // valued at its own spot (the journal's pnl_usd, else the history's spot).
-func BuildReconciliation(points []history.Point, trades []orders.Trade, w Window, account, historySrc, journalSrc string) Reconciliation {
-	return buildReconciliation(points, trades, nil, w, account, historySrc, journalSrc)
+// Transfers are not known here (BuildReconciliationWith nets them).
+func BuildReconciliation(points []history.Point, trades []orders.Trade, w Window, acct, historySrc, journalSrc string) Reconciliation {
+	return buildReconciliation(points, trades, nil, TransferInputs{}, w, acct, historySrc, journalSrc)
+}
+
+// BuildReconciliationWith is BuildReconciliation netting the week's
+// transfers (#1096): gap = change − booked − transfers.
+func BuildReconciliationWith(points []history.Point, trades []orders.Trade, tr TransferInputs, w Window, acct, historySrc, journalSrc string) Reconciliation {
+	return buildReconciliation(points, trades, nil, tr, w, acct, historySrc, journalSrc)
 }
 
 // buildReconciliation also books the futures hedge's perpetual (track, nil
 // without one) as the journal rebuilt it, so it is not left unexplained.
-func buildReconciliation(points []history.Point, trades []orders.Trade, track perpTrack, w Window, account, historySrc, journalSrc string) Reconciliation {
-	r := Reconciliation{Label: ReconcileLabel, Account: accountOf(account), TolerancePct: ReconcileTolerancePct,
+func buildReconciliation(points []history.Point, trades []orders.Trade, track perpTrack, tr TransferInputs, w Window, acct, historySrc, journalSrc string) Reconciliation {
+	r := Reconciliation{Label: ReconcileLabel, Account: accountOf(acct), TolerancePct: ReconcileTolerancePct,
 		Causes: []string{}, MissingDays: []string{},
 		Source: historySrc + " (margin balance on each line) and " + journalSrc + " (closes, net of fees)"}
 	r.AmountsShown = r.Account != AccountLive
@@ -136,13 +171,24 @@ func buildReconciliation(points []history.Point, trades []orders.Trade, track pe
 		r.Source += " and the futures hedge's perpetual rebuilt from the journal"
 	}
 	change := end - start
-	gap := change - booked
+	moved, n, note := weekTransfers(tr, points, a, z)
+	if note == "" {
+		r.TransfersStatus, r.TransferCount, r.TransfersPct = TransfersNetted, n, 100*moved/start
+		r.Source += " and " + tr.Source + " (deposits and withdrawals, netted)"
+	} else {
+		r.TransfersStatus, r.TransfersNote, moved = TransfersNotKnown, note, 0
+	}
+	gap := change - booked - moved
 	r.Known, r.Unit = true, a.Unit
 	r.Start, r.End = &a.T, &z.T
 	r.ChangePct, r.BookedPct, r.GapPct = 100*change/start, 100*booked/start, 100*gap/start
 	if math.Abs(r.GapPct) > ReconcileTolerancePct {
 		r.Flagged = true
-		r.Causes = append(r.Causes, ReconcileCauses...)
+		for _, c := range ReconcileCauses {
+			if c != ReconcileCauseTransfers || r.TransfersStatus != TransfersNetted {
+				r.Causes = append(r.Causes, c)
+			}
+		}
 		if usd {
 			r.Causes = append(r.Causes, reconcileCauseUSD)
 		}
@@ -155,8 +201,50 @@ func buildReconciliation(points []history.Point, trades []orders.Trade, track pe
 		if r.HedgeCounted {
 			r.Hedge = ptr(hedgePart)
 		}
+		if r.TransfersStatus == TransfersNetted {
+			r.Transfers = ptr(moved)
+		}
 	}
 	return r
+}
+
+// weekTransfers is the sum and count of the transfers after a up to z, in
+// the balance's unit; note says why they are not known (then never 0):
+// no file, a file read before z or covering from after a, or a currency
+// the balance's unit cannot take without a price.
+func weekTransfers(tr TransferInputs, points []history.Point, a, z history.Point) (sum float64, n int, note string) {
+	f := tr.File
+	switch {
+	case f == nil && tr.Err != "":
+		return 0, 0, "transfer file not read: " + tr.Err
+	case f == nil:
+		return 0, 0, "no transfer file"
+	case f.ReadAt.Before(z.T):
+		return 0, 0, fmt.Sprintf("the transfer log was last read %s UTC, before the week's last balance point", f.ReadAt.UTC().Format("Jan 02 15:04"))
+	case f.From.After(a.T):
+		return 0, 0, fmt.Sprintf("the transfer log covers from %s UTC only, after the week's first balance point", f.From.UTC().Format("Jan 02 15:04"))
+	}
+	usdBalance := strings.EqualFold(a.Unit, "USD")
+	same := strings.EqualFold(f.Currency, a.Unit) || (usdBalance && strings.EqualFold(f.Currency, history.LinearPnLUnit))
+	if !same && !usdBalance {
+		return 0, 0, fmt.Sprintf("the transfers are in %s, the balance in %s", f.Currency, a.Unit)
+	}
+	for _, t := range f.Transfers {
+		if !t.At.After(a.T) || t.At.After(z.T) {
+			continue
+		}
+		v := t.Amount
+		if !same { // a coin moved into a USD (cross collateral) balance: at its spot
+			spot := spotAt(points, t.At)
+			if spot <= 0 {
+				return 0, 0, "no spot to value a " + f.Currency + " transfer in USD"
+			}
+			v *= spot
+		}
+		sum += v
+		n++
+	}
+	return sum, n, ""
 }
 
 // spotAt is the spot of the last history point at or before t (the first
@@ -182,7 +270,7 @@ func spotAt(points []history.Point, t time.Time) float64 {
 func writeReconciliation(p func(string, ...any), r Reconciliation) {
 	p("## Account reconciliation\n\n")
 	p("Measured on the account, not a forecast: the change of Deribit's margin balance between the first and last P&L history line of the week that carries it, "+
-		"next to the P&L the journal booked between those two lines (closes, net of fees). Gap = balance change − booked P&L. "+
+		"next to the P&L the journal booked between those two lines (closes, net of fees). Gap = balance change − booked P&L − deposits and withdrawals netted. "+
 		"A gap over %.1f %% of the starting balance is flagged. A live Deribit account shows percentages only. Source: %s.\n\n", r.TolerancePct, r.Source)
 	if len(r.MissingDays) == 0 {
 		p("- days without a balance point: none\n")
@@ -206,6 +294,11 @@ func writeReconciliation(p func(string, ...any), r Reconciliation) {
 		if r.Hedge != nil {
 			p("  - of which the futures hedge's perpetual (%d fill(s): realised, fees, funding and its mark change): %s (%+.2f %%)\n", r.HedgeFills, amt(*r.Hedge), r.HedgePct)
 		}
+		if r.Transfers != nil {
+			p("- transfers netted: %d (deposits and withdrawals in the exchange's log): %s (%+.2f %%)\n", r.TransferCount, amt(*r.Transfers), r.TransfersPct)
+		} else {
+			writeTransfersNotKnown(p, r)
+		}
 		p("- **gap %s = %+.2f %% of the starting balance**", amt(*r.Gap), r.GapPct)
 	} else {
 		p("- margin balance change: %+.2f %% · booked P&L, net of fees: %+.2f %%", r.ChangePct, r.BookedPct)
@@ -213,6 +306,11 @@ func writeReconciliation(p func(string, ...any), r Reconciliation) {
 			p(", of which the futures hedge %+.2f %% (%d fill(s))", r.HedgePct, r.HedgeFills)
 		}
 		p("\n")
+		if r.TransfersStatus == TransfersNetted {
+			p("- transfers netted: %d, %+.2f %% of the starting balance\n", r.TransferCount, r.TransfersPct)
+		} else {
+			writeTransfersNotKnown(p, r)
+		}
 		p("- **gap %+.2f %% of the starting balance**", r.GapPct)
 	}
 	if !r.Flagged {
@@ -221,4 +319,12 @@ func writeReconciliation(p func(string, ...any), r Reconciliation) {
 	}
 	p(" — **flagged: over the %.1f %% tolerance**. The account moved by more than the bot booked. Possible causes: %s.\n\n",
 		r.TolerancePct, strings.Join(r.Causes, "; "))
+}
+
+// writeTransfersNotKnown says the gap may still hold money moved in or out.
+func writeTransfersNotKnown(p func(string, ...any), r Reconciliation) {
+	if r.TransfersStatus == "" {
+		return
+	}
+	p("- %s (%s): not netted, the gap may hold a deposit or withdrawal\n", r.TransfersStatus, r.TransfersNote)
 }

@@ -46,6 +46,7 @@ const TransferLookback = 366 * 24 * time.Hour
 type TransferLog struct {
 	src      TransferSource
 	currency string
+	file     string // TransfersFile when set: each successful read is copied there (#1096)
 
 	mu     sync.RWMutex
 	status TransferStatus
@@ -54,6 +55,13 @@ type TransferLog struct {
 // NewTransferLog reads currency's transfers from src.
 func NewTransferLog(src TransferSource, currency string) *TransferLog {
 	return &TransferLog{src: src, currency: currency, status: TransferStatus{Currency: currency, Transfers: []Transfer{}}}
+}
+
+// WithFile copies each successful read to path (WriteTransferFile), for the
+// weekly evidence's reconciliation (#1096). Returns l.
+func (l *TransferLog) WithFile(path string) *TransferLog {
+	l.file = path
+	return l
 }
 
 // Status returns the latest list; on a failed read the previous list stays,
@@ -96,6 +104,11 @@ func (l *TransferLog) Refresh(ctx context.Context, now time.Time) {
 		return
 	}
 	l.status = TransferStatus{Currency: l.currency, Transfers: SortTransfers(list), Known: true, AsOf: now}
+	if l.file != "" {
+		if err := WriteTransferFile(l.file, l.currency, l.status.Transfers, now.Add(-TransferLookback), now); err != nil {
+			slog.Warn("transfer file not written; the weekly reconciliation will say transfers are not known", "path", l.file, "err", err)
+		}
+	}
 }
 
 // SortTransfers orders list by time, oldest first, and drops a repeated ID

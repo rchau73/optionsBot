@@ -41,7 +41,10 @@ go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.l
     - verdict (`GapVerdict.Line`, computed once): `ThinNote` "(N weeks)" under `SampleMinWeeks` comparable weeks, `stable` when one sign and range ≤ `GapStableRangePP` (1 pp, an assumption, docs/agents/evidence.md "Gap over time"), else `drifting`;
     - live (the env or any report's `RVL.Account`) → no coin, the split's shares only; the pack's "Gap over time" rows (`packGapTrend`) and `evidence_week.py` `trend_line` post the line, never recomputing it.
   - the account reconciliation (`reconcile.go`, #566, `Report.Recon`): pure `BuildReconciliation` — the margin balance at the first and last history point in the week carrying one, the journal's closes in between (net of fees; USD balance → each close's `PnLUSD`, else the history's spot);
-    - gap = change − booked, in the unit and % of the starting balance, flagged over `ReconcileTolerancePct` (1) with `ReconcileCauses` (pinned by `tests/evidence_reconcile_test.go`);
+    - gap = change − booked − transfers, in the unit and % of the starting balance, flagged over `ReconcileTolerancePct` (1) with `ReconcileCauses` (pinned by `tests/evidence_reconcile_test.go`);
+    - transfers (#1096, `tests/evidence_transfers_test.go`): `data/transfers.jsonl`, written by the bot's `account.TransferLog` on each read (`WriteTransferFile`, merged by id), read by `LoadTransfers`;
+      netted → `transfers netted: N` and their % (the deposit cause dropped); no file, unreadable, read before the week's last point or another unit → `transfers not known`, the cause kept, never 0;
+      a USD balance values a coin transfer at its spot, USDC is USDC; `WeekRow.ReconGapPct`/`ReconTransfers`, the pack's "Account reconciliation" section; a report before it is `not measured`;
     - under two balance points → "not enough history", no gap; days without one listed; `live` → % only; `evidence_week.py` `recon_cell` posts the % on E2.
   - the attribution section (`attribution.go`, #581, `Report.Attr`): pure `buildAttribution` over the week's closes — premium of the legs closed, buy-back cost by exit reason, fees;
     - the buy-back is fill price × quantity, not `api.CloseParts`' remainder, so a close that does not add up shows;
