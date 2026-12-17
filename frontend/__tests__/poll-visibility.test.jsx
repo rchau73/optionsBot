@@ -395,30 +395,30 @@ describe("the phone run's data use report (e2e/dataUse.js)", () => {
     expect(dataUsePages().find((p) => p.name === "activity").path).toBe("/activity?bot=btc");
     expect(DATA_USE_STATES).toEqual(["visible", "hidden"]);
     expect(DATA_USE_WINDOWS_MS.visible).toBe(60_000);
-    // CI counts the visible state for 10 s only; the hidden check keeps its window.
+    // CI counts the full minute too (#1116): the phone ratchet compares the visible figures with the baseline.
     expect(dataUseWindowsMs(false)).toBe(DATA_USE_WINDOWS_MS);
-    expect(dataUseWindowsMs(true)).toEqual({ visible: 10_000, hidden: 15_000 });
-    expect(DATA_USE_CI_WINDOWS_MS.hidden).toBe(DATA_USE_WINDOWS_MS.hidden);
-    expect(dataUseReport({}, "2026-12-09T00:00:00Z", DATA_USE_CI_WINDOWS_MS).window_sec).toEqual({ visible: 10, hidden: 15 });
+    expect(dataUseWindowsMs(true)).toEqual({ visible: 60_000, hidden: 15_000 });
+    expect(dataUseReport({}, "2026-12-09T00:00:00Z", DATA_USE_CI_WINDOWS_MS).window_sec).toEqual({ visible: 60, hidden: 15 });
   });
 
   test("a response counts as bot data, another /api call or an asset, with its headers and body", () => {
-    expect(dataUseSample("http://127.0.0.1:3290/api/bots/btc/status", { responseHeadersSize: 200, responseBodySize: 1000 })).toEqual({ kind: "bot", bytes: 1200 });
-    expect(dataUseSample("/api/notifications?bot=btc", { responseHeadersSize: 100, responseBodySize: 50 })).toEqual({ kind: "api", bytes: 150 });
-    expect(dataUseSample("/_next/static/chunks/app.js", { responseHeadersSize: 10, responseBodySize: 90 })).toEqual({ kind: "asset", bytes: 100 });
+    expect(dataUseSample("http://127.0.0.1:3290/api/bots/btc/status", { responseHeadersSize: 200, responseBodySize: 1000 })).toEqual({ kind: "bot", bytes: 1200, path: "/api/bots/btc/status" });
+    expect(dataUseSample("/api/notifications?bot=btc", { responseHeadersSize: 100, responseBodySize: 50 })).toEqual({ kind: "api", bytes: 150, path: "/api/notifications" });
+    expect(dataUseSample("/_next/static/chunks/app.js", { responseHeadersSize: 10, responseBodySize: 90 })).toEqual({ kind: "asset", bytes: 100, path: "/_next/static/chunks/app.js" });
     // A failed request or sizes the browser could not tell count as no bytes.
-    expect(dataUseSample("/api/bots/btc/events", null)).toEqual({ kind: "bot", bytes: 0 });
-    expect(dataUseSample("/api/bots/btc/events", { responseHeadersSize: -1, responseBodySize: undefined })).toEqual({ kind: "bot", bytes: 0 });
+    expect(dataUseSample("/api/bots/btc/events", null)).toEqual({ kind: "bot", bytes: 0, path: "/api/bots/btc/events" });
+    expect(dataUseSample("/api/bots/btc/events", { responseHeadersSize: -1, responseBodySize: undefined })).toEqual({ kind: "bot", bytes: 0, path: "/api/bots/btc/events" });
   });
 
   test("a window's samples become per-minute figures", () => {
     const samples = [
-      { kind: "bot", bytes: 1000 },
-      { kind: "bot", bytes: 500 },
-      { kind: "api", bytes: 100 },
+      { kind: "bot", bytes: 1000, path: "/api/bots/btc/summary" },
+      { kind: "bot", bytes: 500, path: "/api/bots/btc/summary" },
+      { kind: "api", bytes: 100, path: "/api/notifications" },
     ];
-    expect(summariseDataUse(samples, 15_000)).toEqual({ requests: 3, bot_requests: 2, api_requests: 1, bytes: 1600, window_sec: 15, requests_per_min: 12, bytes_per_min: 6400 });
-    expect(summariseDataUse([], 60_000)).toEqual({ requests: 0, bot_requests: 0, api_requests: 0, bytes: 0, window_sec: 60, requests_per_min: 0, bytes_per_min: 0 });
+    // Two endpoints: one more poll of each could add at most 1000 + 100 bytes to the window.
+    expect(summariseDataUse(samples, 15_000)).toEqual({ requests: 3, bot_requests: 2, api_requests: 1, bytes: 1600, window_sec: 15, requests_per_min: 12, bytes_per_min: 6400, endpoints: 2, largest_bytes: 1100 });
+    expect(summariseDataUse([], 60_000)).toEqual({ requests: 0, bot_requests: 0, api_requests: 0, bytes: 0, window_sec: 60, requests_per_min: 0, bytes_per_min: 0, endpoints: 0, largest_bytes: 0 });
   });
 
   test("the report ranks the heaviest page first and counts bot requests while hidden", () => {

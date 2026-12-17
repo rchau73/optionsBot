@@ -14,7 +14,9 @@
 // hedge and its touch readout, #1072) at 360 and 390 px, under
 // `content_states` in docs/responsive-measured.json (the WebKit pass is e2e/webkit.spec.js).
 // UPDATE_PHONE_BASELINE=1 (re)records the baseline, locally only: CI refuses
-// to (recordRefusal, #739) and prints what the baseline could drop.
+// to (recordRefusal, #739) and prints what the baseline could drop. The
+// reports this writes feed the phone ratchet (#1116, scripts/phone_ratchet.sh),
+// which owns the baseline's `ratchet` section: a recording keeps it as it is.
 import fs from "node:fs";
 import path from "node:path";
 import { guardApiWrites, measureContentStates, withRoutes } from "./contentStates.js";
@@ -346,6 +348,11 @@ test("every page a person reaches and the assistant: measured on demo data, no w
   expect(refusal, refusal).toBe("");
   if (process.env.UPDATE_PHONE_BASELINE === "1" || !fs.existsSync(BASELINE)) {
     const baseline = baselineOf(report);
+    // The ratchet's section (#1116) is written by scripts/phone_ratchet.sh --update only: kept as it is.
+    if (fs.existsSync(BASELINE)) {
+      const { ratchet } = JSON.parse(fs.readFileSync(BASELINE, "utf8"));
+      if (ratchet) baseline.ratchet = ratchet;
+    }
     fs.writeFileSync(BASELINE, `${JSON.stringify(baseline, null, 2)}\n`);
     test.info().annotations.push({ type: "baseline", description: `recorded ${path.relative(FRONTEND, BASELINE)}: review and commit it` });
     // The known problems, one per line: the follow-up notes of the PR that commits the baseline.
