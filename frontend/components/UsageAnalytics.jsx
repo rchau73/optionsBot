@@ -4,7 +4,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
 import Panel from "./Panel";
-import { Attention, DataBehind, Lapsed, QuestionCards } from "./UsageCards";
+import { Attention, DataBehind, EngagementAlerts, Lapsed, QuestionCards } from "./UsageCards";
 import { fetchUsageReport } from "@/lib/api/admin";
 import { REPORT_ENVS, SMALL_SAMPLE, analyticsHref, isSmallSample, lapsedView, neighbourWeeks } from "@/lib/analytics/usageView";
 
@@ -154,6 +154,7 @@ function Body({ data, error }) {
           shares as anecdotes; the drop check does not judge a base this small.
         </Notice>
       ) : null}
+      <EngagementAlerts report={r} />
       <Attention report={r} />
       {lapsedView(r)?.rising ? <Lapsed report={r} /> : null}
       <QuestionCards report={r} />
