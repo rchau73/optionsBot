@@ -1058,6 +1058,14 @@ It shows a link between the item and the follow, not proof the item caused it.
 A report from before the bell reported listed items says "not measured", never a zero share.
 A report written before this was added says it has no bell figures.
 
+**Alerts** (at the top of Analytics, above the cards): three figures compared with the mean of the 4 full weeks before — weekly active people, first-session activation and the Needs you follow rate.
+A fall of 30 % or more shows DROP with both figures and the weeks; the bar is an assumption the report states.
+Activation is judged a day after its week ends and the Needs you follow rate 7 days after, so they name an earlier week than the report's.
+Under 5 people in those weeks, or in the week for a share, it says **too few people to judge** and raises no alert.
+A figure that fell the week before and is back inside the bar shows RECOVERED.
+While a figure is in DROP, admins also get one item under Needs you in the bell; it clears when the next report recovers.
+A report written before this was added says it has no engagement alerts.
+
 Learn more: "Roles" and "Analytics and your consent" in this guide.
 
 ## Notifications
@@ -1079,6 +1087,10 @@ The bell lists up to 5, newest first, made since your previous sign-in.
 Changes you make yourself, such as changing your own password, are not listed.
 These items stay until you open Active sessions in the account menu, which shows them too.
 You only ever see changes to your own account.
+
+**Engagement fell** (admins only, under Needs you): when the latest weekly usage report has a figure in DROP, the bell shows one item naming it, its two figures and the weeks.
+"Open Analytics" opens that report; the item clears once a later report is back inside the bar.
+Managers and users never see it.
 
 **The number on the bell**: how many items under Needs you you have not read yet.
 Above 9 it shows 9+; with nothing unread there is no number.

@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { useAssistant } from "./AssistantProvider";
+import { ENGAGEMENT_KIND } from "@/lib/engagementAlert";
 import { GROUPS, LISTED_KEY, newlyListed, rememberListed } from "@/lib/notifications";
 import { formatDateTime } from "@/lib/format";
 import { track } from "@/lib/track";
@@ -152,11 +153,19 @@ function NotificationItem({ item, onFollow }) {
 /**
  * What an item leads to: the survey and "needs more" open the assistant
  * panel (the question, My requests), an accepted request its public issue,
- * a bot update the assistant's Why? (the facts of /api/explain). Nothing
- * outside the assistant's provider, except the public issue link.
+ * a bot update the assistant's Why? (the facts of /api/explain), an admin's
+ * engagement alert the Analytics page on its report (#1113). Nothing
+ * outside the assistant's provider, except those two links.
  */
 function FollowAction({ item, onFollow }) {
   const assistant = useAssistant();
+  if (item.kind === ENGAGEMENT_KIND && item.href) {
+    return (
+      <a href={item.href} onClick={() => onFollow(item)} className={LINK}>
+        Open Analytics
+      </a>
+    );
+  }
   if (item.href) {
     return (
       <a href={item.href} target="_blank" rel="noreferrer" onClick={() => onFollow(item)} className={LINK}>

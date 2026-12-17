@@ -239,6 +239,22 @@ Do people open the bell and follow what it lists (#447)? `cmd/usage` answers it 
   An association, not proof: the follow and the item may share a cause, said beside the figure.
   A report with no `needs_you_listed` event in its 4 weeks (events from before #1099) says not measured (`usage.NeedsYouNotMeasured`), so an old window never reads 0 %.
 - **On the monitor:** the admin Analytics page shows these lines inside its Q3 card, as the report wrote them; a report written before #1005 says it has no bell figures.
-- **No alert:** §7's drop rules do not read it.
+- **No alert:** §7's drop rules do not read it; §12's engagement alert reads the Needs you share.
 
 Only people who said yes send events (§5); counts and shares only, never a `user_id` or an item's text.
+
+## 12. Engagement alert (#1113)
+
+Does engagement, or a key flow, fall before people leave? `cmd/usage` writes the "Engagement alerts" block (`internal/usage/engagement.go`, pure `EngagementAt(events, from, now)`) from events already collected — no new event or property.
+- **Metrics:** weekly active people (any accepted event), first-session activation (§8's rule) and the Needs you follow rate (§11's share, its kinds pooled).
+- **Rule:** each metric's newest week complete at `now` against the mean of the 4 full weeks before (`usage.EngagementBaseWeeks`; a share pooled over their people); a fall of 30 % or more (`usage.EngagementFallPct`, relative) is an alert.
+  The bar is an assumption, written in the report (`usage.EngagementRule`) and kept in those constants; revisit it after 12 weeks of data.
+- **Complete week:** activation is judged a day after its week ends (§8's window), the Needs you rate 7 days after (§11's window), so with `now` = the report's end both read the week before the report's.
+- **Small base:** under 5 people (`usage.EngagementMinPeople`) — the base's mean for active people, the base's and the week's people for a share — it says `too few people to judge`, never an alert.
+- **Missing weeks:** a base week with no event is left out of the mean, never a zero.
+- **Recovery:** a metric that was an alert on the week before and is back inside the bar is marked `recovered`.
+- **Events read:** `usage.EngagementEvents`; `tests/usage_engagement_test.go` fails on one missing from §2.
+- **On the monitor:** the admin Analytics page shows an "Alerts" block above the cards; while a metric is in alert, admins get one bell item under Needs you (`engagement_alert`, `frontend/lib/engagementAlert.js`) naming the metric, the two figures and the weeks, linking to the report, cleared when the latest report has none.
+  Managers and users never get it, and `/api/admin/analytics` refuses them.
+  Following it sends no event: `engagement_alert` is not a value of `kind` (§4), so the collector drops it.
+- **Beside §7:** §7's drop check stays (3 base weeks, 10 people, its own metrics); this block is the E13 alert the bell carries.
