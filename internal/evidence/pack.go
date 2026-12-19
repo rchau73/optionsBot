@@ -181,6 +181,7 @@ func BuildPack(in PackInputs) Pack {
 	section("Replay vs live", packReplayVsLive(in, p.AmountsShown, caveat), packUnmodelled(in.Latest))
 	section("Weeks missing", packWeeksMissing(in, caveat),
 		"A week with no report counts in no weekly figure, and nothing is filled in; the week in progress has no report until it ends.")
+	section("Account reconciliation", packReconciliation(in, caveat), PackReconCaveat)
 	section("Settings changes", packSettings(in, caveat), SettingsCaveat)
 	section("Futures hedge trial", packHedge(in, p.AmountsShown, caveat), HedgeTrialLabel)
 	return p
@@ -517,6 +518,43 @@ func packWeeksMissing(in PackInputs, caveat string) packRows {
 	}
 	if len(r.figures) == 0 {
 		r.text("Weeks missing", "none")
+	}
+	return r
+}
+
+// PackReconCaveat is the pack's reconciliation risk line (#1096).
+const PackReconCaveat = "The gap is the account's balance change less the P&L the bot booked and the deposits and withdrawals netted; " +
+	"a week marked \"" + TransfersNotKnown + "\" may still hold money moved in or out, and a week \"" + NotMeasured + "\" was written before transfers were netted."
+
+// packReconciliation is each week's account reconciliation gap as the track
+// record (or the trend) wrote it (#1096): % of the week's starting balance,
+// netted of deposits and withdrawals, with the transfers netted; never an
+// amount, never recomputed.
+func packReconciliation(in PackInputs, caveat string) packRows {
+	rows, _, source := packWeeks(in)
+	r := packRows{source: source, window: NotReported, caveat: caveat}
+	if rows == nil {
+		r.source = in.TrackPath
+		r.text("Reconciliation gap", NotReported)
+		return r
+	}
+	r.window = rows[0].Week + " → " + rows[len(rows)-1].Week
+	for _, w := range rows {
+		if !w.Reported {
+			continue // listed under "Weeks missing"
+		}
+		f := PackFigure{Name: w.Week, Window: w.Week, Unit: packPct, Display: reconCell(w)}
+		if w.ReconGapPct != nil {
+			f.Value = ptr(*w.ReconGapPct)
+			f.Display = packDisplay(*w.ReconGapPct, packPct)
+			if w.ReconTransfers != "" {
+				f.Display += " · " + w.ReconTransfers
+			}
+		}
+		r.add(f)
+	}
+	if len(r.figures) == 0 {
+		r.text("Reconciliation gap", NotReported)
 	}
 	return r
 }
