@@ -393,8 +393,13 @@ func TestBreakoutHedge_MethodSwitchKeepsTheModeOn(t *testing.T) {
 // port (docs/studies/breakout_hedge_sim.py, mode base, 5/5, cap 15, exit 2).
 func TestBreakout_ETHRuleSet(t *testing.T) {
 	eth := strategy.BreakoutParamsFor("ETH")
-	if btc := strategy.BreakoutParamsFor("BTC"); btc != strategy.DefaultBreakoutParams() || btc.JoinStopPct() != 25 || eth.JoinStopPct() != 15 {
-		t.Fatalf("BTC keeps the flip rule set (late join 25 %%), ETH's late join stops at its 15 %% cap; got %+v / %+v", btc, eth)
+	flip := strategy.DefaultBreakoutParams()
+	flip.HighRight, flip.LowRight, flip.TrendRight = 3, 3, 3
+	if btc := strategy.BreakoutParamsFor("BTC"); btc != flip || btc.JoinStopPct() != 25 || eth.JoinStopPct() != 15 {
+		t.Fatalf("BTC keeps the flip rule set with 5:3 swings (late join 25 %%), ETH's late join stops at its 15 %% cap; got %+v / %+v", btc, eth)
+	}
+	if eth.HighLeft != 5 || eth.HighRight != 5 || eth.LowRight != 5 || eth.TrendRight != 5 {
+		t.Fatalf("ETH's swings stay 5 days each side, got %+v", eth)
 	}
 	day := func(i int) time.Time { return breakoutStart.AddDate(0, 0, i) }
 	run := func(after ...float64) strategy.BreakoutState {
@@ -447,5 +452,26 @@ func TestBreakout_ETHRuleSet(t *testing.T) {
 	st = strategy.BreakoutHedgeState(breakoutDays(breakoutStart, append(append([]float64(nil), s1...), 73, 72)), live, eth)
 	if st.Side != 0 || !st.Live || st.Event != strategy.BreakoutStop || math.Abs(st.Signals[len(st.Signals)-1].Price-83.95) > 1e-9 {
 		t.Errorf("today's high past the stop: flat (live) at 83.95, got %+v", st)
+	}
+}
+
+// BTC's swings are 5:3 (2026-12-29): a high is a swing once 3 lower days
+// follow it, where the 5:5 reference still waits for 5 — on 29 Dec BTC's
+// line fell from 81,103.5 (4 Nov) to 25 Dec's 50,706.5.
+func TestBreakout_BTCSwingConfirmedAfterThreeDays(t *testing.T) {
+	closes := []float64{100, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90, 89, 88, 87, 86, 85, 84, 83, 82, 81, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71,
+		70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 60, 59, 58, 57} // a bounce to 60 on day 46, three lower days after
+	days := breakoutDays(breakoutStart, closes)
+	btc := strategy.BreakoutHedgeState(days, orders.DailyClose{}, strategy.BreakoutParamsFor("BTC"))
+	ref := strategy.BreakoutHedgeState(days, orders.DailyClose{}, strategy.DefaultBreakoutParams())
+	if btc.Resistance != 61 {
+		t.Errorf("BTC (5:3): resistance %v, want 61 (day 46's high, 3 lower days after it)", btc.Resistance)
+	}
+	if ref.Resistance == 61 {
+		t.Errorf("5:5 reference: resistance %v already, want it to wait for a 5th day", ref.Resistance)
+	}
+	days = breakoutDays(breakoutStart, append(append([]float64{}, closes...), 56, 55))
+	if ref = strategy.BreakoutHedgeState(days, orders.DailyClose{}, strategy.DefaultBreakoutParams()); ref.Resistance != 61 {
+		t.Errorf("5:5 reference after 5 lower days: resistance %v, want 61", ref.Resistance)
 	}
 }
