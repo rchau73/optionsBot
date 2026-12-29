@@ -29,6 +29,7 @@ make build                    # → ./bot
 ## Environments: stable and mvp
 
 Two local environments run side by side and **share nothing at runtime**.
+They can also run on cloud hosts, deployed by GitHub Actions: [cloud.md](cloud.md).
 Your development checkout runs neither.
 
 | | **stable** (pseudo-production) | **mvp** (staging) |

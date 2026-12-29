@@ -31,7 +31,7 @@ DERIBIT_ENV=live ./bot --config config_btc.yaml   # live — real capital, expli
 go test ./tests/... -run TestStrategy_ -v   # one group
 ```
 
-The research tools' commands (`cmd/stress`, `cmd/compare`, …) are in the folder files below.
+Research tools' commands (`cmd/stress`, `cmd/compare`, …): the folder files below.
 
 All tests live in `tests/` (package `tests`), not next to the source.
 Lists every PR adds to are kept in alphabetical order, a test failing otherwise (#465): `glossary.json` keys, `golden.jsonl` ids, the analytics plan (`plan.js`, `plan.go`, `event-plan.md`), the responsive audit's panels.
@@ -218,7 +218,7 @@ Each rule's history, numbers and mechanics continue in `internal/strategy/CLAUDE
 
 ## Documentation
 
-- `README.md` technical overview · `OptionStrategy.md` business explanation · `docs/architecture.md` · `docs/operations.md` · `docs/README.md` (diagram index).
+- `README.md` technical overview · `OptionStrategy.md` business explanation · `docs/architecture.md` · `docs/operations.md` · `docs/cloud.md` · `docs/README.md` (diagrams).
 - **Legal** (`docs/legal/README.md`, the `legal-counsel` skill, #228): preparatory analysis and PT-BR drafts for a licensed lawyer.
   Not legal advice; nothing goes to an external user before counsel approves it; counsel's names, fees and opinions stay in the gitignored `data/product/legal/`.
 - **Agentic workflow:** `scripts/agents/CLAUDE.md` and `AGENTIC.md`.

@@ -1,0 +1,264 @@
+name: CD
+
+# Cloud deploys (docs/cloud.md). Off until the repository variable CD_ENABLED
+# is "true": until then every job is skipped and nothing leaves the repository.
+#
+#   Staging (mvp)       every commit pushed to main, once CI passed on it
+#   Production (stable) a v* tag, once the tagged commit soaked 3 days in
+#                       staging (scripts/cd/soak_gate.py) and a person approved
+#                       the production environment's deployment
+#   by hand             Actions → CD → Run workflow, "Use workflow from":
+#                       main redeploys staging; a v* tag deploys production (an
+#                       older tag = rollback; an escalation reason skips only the soak)
+#
+# The run's own commit is the one deployed (never an input): GitHub records
+# each job's deployment under it, and the soak gate reads those records.
+# Images are built once per commit and pushed to ghcr.io; production runs the
+# digest staging ran. Each environment's host and credentials are the GitHub
+# Environment's variables and secrets (CD_TARGET gcp | ssh).
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      escalate:
+        description: "production (a v* tag) only: deploy without the 3-day soak; the reason is recorded"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ github.ref_type == 'tag' && 'production' || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    if: vars.CD_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      environment: ${{ steps.plan.outputs.environment }}
+      host_env: ${{ steps.plan.outputs.host_env }}
+      commit: ${{ steps.plan.outputs.commit }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      trigger: ${{ steps.plan.outputs.trigger }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          IN_ESCALATE: ${{ inputs.escalate }}
+        run: |
+          set -euo pipefail
+          commit="$GITHUB_SHA" tag=-
+          if [[ "$REF_TYPE" == tag ]]; then
+            [[ "$REF_NAME" == v* ]] || { echo "::error::production takes a v* tag, not '$REF_NAME'"; exit 1; }
+            environment=production host_env=stable tag="$REF_NAME" version="$REF_NAME" trigger=tag
+            [[ "$EVENT" == workflow_dispatch ]] && trigger=manual
+            [[ -n "$IN_ESCALATE" ]] && trigger=escalation
+          else
+            [[ "$REF_NAME" == main ]] || { echo "::error::staging deploys main, not '$REF_NAME'"; exit 1; }
+            [[ -z "$IN_ESCALATE" ]] || { echo "::error::an escalation is for a production tag"; exit 1; }
+            environment=staging host_env=mvp version="$(git describe --tags --always "$commit")" trigger=main
+            [[ "$EVENT" == workflow_dispatch ]] && trigger=manual
+          fi
+          git merge-base --is-ancestor "$commit" origin/main || { echo "::error::$REF_NAME is not on main"; exit 1; }
+          {
+            echo "environment=$environment"
+            echo "host_env=$host_env"
+            echo "commit=$commit"
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "trigger=$trigger"
+          } | tee -a "$GITHUB_OUTPUT"
+      # Staging takes only a commit CI passed: wait for CI's run on it.
+      - if: steps.plan.outputs.environment == 'staging'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 120); do
+            run="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --commit "$GITHUB_SHA" --event push --limit 1 --json status,conclusion --jq '.[0] // {} | "\(.status // "none") \(.conclusion // "")"')"
+            case "$run" in
+              "completed success") echo "CI passed on ${GITHUB_SHA:0:7}"; exit 0 ;;
+              completed*) echo "::error::CI did not pass on ${GITHUB_SHA:0:7} ($run): nothing deployed"; exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::CI did not finish within an hour"; exit 1
+
+  # One bot image and one monitor image per commit, built only when missing.
+  images:
+    name: Images
+    needs: plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      bot: ${{ steps.digests.outputs.bot }}
+      monitor: ${{ steps.digests.outputs.monitor }}
+    env:
+      COMMIT: ${{ needs.plan.outputs.commit }}
+      PLATFORMS: ${{ vars.CD_PLATFORMS || 'linux/amd64' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+      - id: names
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "bot=ghcr.io/$owner/optionsbot-bot" >> "$GITHUB_OUTPUT"
+          echo "monitor=ghcr.io/$owner/optionsbot-monitor" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v3
+      - id: have
+        env:
+          BOT: ${{ steps.names.outputs.bot }}
+          MONITOR: ${{ steps.names.outputs.monitor }}
+        run: |
+          set -euo pipefail
+          for i in bot monitor; do
+            ref="${i^^}"
+            if docker buildx imagetools inspect "${!ref}:$COMMIT" >/dev/null 2>&1; then echo "$i=yes"; else echo "$i=no"; fi
+          done | tee -a "$GITHUB_OUTPUT"
+      - if: steps.have.outputs.bot == 'no'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: ${{ steps.names.outputs.bot }}:${{ env.COMMIT }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=bot
+          cache-to: type=gha,scope=bot,mode=max
+      - if: steps.have.outputs.monitor == 'no'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: ${{ steps.names.outputs.monitor }}:${{ env.COMMIT }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=monitor
+          cache-to: type=gha,scope=monitor,mode=max
+      - id: digests
+        env:
+          BOT: ${{ steps.names.outputs.bot }}
+          MONITOR: ${{ steps.names.outputs.monitor }}
+        run: |
+          set -euo pipefail
+          for i in bot monitor; do
+            ref="${i^^}"
+            digest="$(docker buildx imagetools inspect "${!ref}:$COMMIT" --format '{{json .Manifest}}' | jq -r .digest)"
+            echo "$i=${!ref}@$digest"
+          done | tee -a "$GITHUB_OUTPUT"
+
+  # Production only: promote.sh's rules (soak, sme:not-fixed, rollback).
+  gate:
+    name: Soak gate
+    needs: plan
+    if: needs.plan.outputs.environment == 'production'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+          ESCALATE: ${{ inputs.escalate }}
+          SOAK_DAYS: ${{ vars.PROMOTE_SOAK_DAYS || '3' }}
+        run: |
+          set -euo pipefail
+          python3 scripts/cd/soak_gate.py "$GITHUB_REPOSITORY" "$COMMIT" --days "$SOAK_DAYS" --escalate "$ESCALATE" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy to ${{ needs.plan.outputs.environment }}
+    needs: [plan, images, gate]
+    if: >-
+      always() && needs.plan.result == 'success' && needs.images.result == 'success' &&
+      (needs.gate.result == 'success' || (needs.plan.outputs.environment == 'staging' && needs.gate.result == 'skipped'))
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ needs.plan.outputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+    env:
+      HOST_ENV: ${{ needs.plan.outputs.host_env }}
+      COMMIT: ${{ needs.plan.outputs.commit }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      TRIGGER: ${{ needs.plan.outputs.trigger }}
+      WHY: ${{ inputs.escalate }}
+      BOT_IMAGE: ${{ needs.images.outputs.bot }}
+      MONITOR_IMAGE: ${{ needs.images.outputs.monitor }}
+      CD_TARGET: ${{ vars.CD_TARGET }}
+      GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+      GCP_ZONE: ${{ vars.GCP_ZONE }}
+      GCP_VM: ${{ vars.GCP_VM }}
+      SSH_HOST: ${{ vars.SSH_HOST }}
+      SSH_PORT: ${{ vars.SSH_PORT }}
+      MONITOR_PORT: ${{ vars.MONITOR_PORT }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+      # A release keeps its name in the registry: the digest staging ran, tagged vX.Y.Z.
+      - if: needs.plan.outputs.environment == 'production'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: needs.plan.outputs.environment == 'production'
+        run: |
+          docker buildx imagetools create -t "${BOT_IMAGE%@*}:$TAG" "$BOT_IMAGE"
+          docker buildx imagetools create -t "${MONITOR_IMAGE%@*}:$TAG" "$MONITOR_IMAGE"
+      - if: vars.CD_TARGET == 'gcp'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - if: vars.CD_TARGET == 'gcp'
+        uses: google-github-actions/setup-gcloud@v2
+      - if: vars.CD_TARGET == 'ssh' && vars.TAILSCALE == 'true'
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - if: vars.CD_TARGET == 'ssh'
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Deploy
+        run: |
+          bash scripts/cd/remote.sh "$HOST_ENV" deploy "$COMMIT" "$VERSION" "$TAG" "$TRIGGER" "${WHY:--}" "$BOT_IMAGE" "$MONITOR_IMAGE"
+          echo "Deployed $VERSION (${COMMIT:0:7}) to $HOST_ENV" >> "$GITHUB_STEP_SUMMARY"

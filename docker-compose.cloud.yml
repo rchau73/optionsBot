@@ -1,0 +1,21 @@
+# Cloud hosts only (docs/cloud.md): run the images the CD workflow built,
+# pinned by digest, instead of building on the host. scripts/cd/host_deploy.sh
+# layers this file over docker-compose.yml and sets BOT_IMAGE and
+# MONITOR_IMAGE. Every service of docker-compose.yml is here
+# (tests/cd_workflow_test.go): one left out would try to build on the host.
+services:
+  bot-btc:
+    build: !reset null
+    image: ${BOT_IMAGE:?set by scripts/cd/host_deploy.sh}
+  bot-eth:
+    build: !reset null
+    image: ${BOT_IMAGE:?set by scripts/cd/host_deploy.sh}
+  bot-sol:
+    build: !reset null
+    image: ${BOT_IMAGE:?set by scripts/cd/host_deploy.sh}
+  bot-xrp:
+    build: !reset null
+    image: ${BOT_IMAGE:?set by scripts/cd/host_deploy.sh}
+  monitor:
+    build: !reset null
+    image: ${MONITOR_IMAGE:?set by scripts/cd/host_deploy.sh}
