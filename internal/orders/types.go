@@ -200,8 +200,9 @@ type RawPosition struct {
 	Rho            float64 `json:"rho"`
 	Kind           string  `json:"kind"`
 	FloatingPnL    float64 `json:"floating_profit_loss"`
-	// Futures only (#657): an inverse future's Size is in USD; Deribit's
-	// realised funding and realised P&L of the position, in coin.
+	// Futures only (#657): Size is in the quote currency (USD for an
+	// inverse future, USDC for a linear one), SizeCurrency in the coin;
+	// Deribit's realised funding and realised P&L of the position, in coin.
 	SizeCurrency    float64 `json:"size_currency"`
 	RealizedFunding float64 `json:"realized_funding"`
 	RealizedPnL     float64 `json:"realized_profit_loss"`
