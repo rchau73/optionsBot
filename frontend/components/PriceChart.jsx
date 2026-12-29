@@ -21,6 +21,7 @@ import {
   ohlcWords,
   visibleRange,
 } from "@/lib/priceChart";
+import { absoluteView, readChartView, relativeView, saveChartView } from "@/lib/chartView";
 import { regimeLevels } from "@/lib/regime";
 import { track } from "@/lib/track";
 
@@ -31,6 +32,8 @@ import { track } from "@/lib/track";
 // flip and its shed band, the sold strikes, the breakout hedge's levels, its
 // position and its signals. Line names sit on the price axis, never over the
 // candles. Every layer toggles from a pill; Expand fills the window.
+// The range, the zoom and the layers are remembered per coin in this browser
+// (lib/chartView.js), so a reload opens the chart as it was left.
 
 const pill =
   "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border px-3 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-testnet";
@@ -50,6 +53,17 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
   const [ready, setReady] = useState(false);
   const shown = useRef({ count: 0, coin: null });
   const expandButton = useRef(null);
+  const saved = useRef(null); // this coin's stored { range, layers, view }, read once in the browser
+  const coinRef = useRef(coin);
+  coinRef.current = coin;
+
+  // The stored view: read after the first render (the server has no storage, so both render the defaults first).
+  useEffect(() => {
+    const v = readChartView(coin);
+    saved.current = v;
+    if (v.range) setRange(v.range);
+    if (v.layers) setOn(v.layers);
+  }, [coin]);
 
   const spot = regimeLevels(status).spot;
   const view = breakoutView(hedge, spot, { stale });
@@ -105,6 +119,19 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
         stops: [],
       };
       c.subscribeCrosshairMove((p) => setHover(p?.time && p.seriesData ? (p.seriesData.get(api.current.candles) ?? null) : null));
+      // Every zoom or pan, a range button and Reset view: remembered once the person stops moving it.
+      let timer = null;
+      c.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+        const count = shown.current.count;
+        if (!count) return; // the library's own first view, before the candles
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const view = relativeView(r, count);
+          if (!view) return;
+          if (saved.current) saved.current.view = view;
+          saveChartView(coinRef.current, { view });
+        }, 400);
+      });
       setReady(true);
     });
     return () => {
@@ -132,7 +159,11 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
       return s;
     });
     const count = model.candles.length;
-    if (count && (shown.current.coin !== coin || shown.current.count === 0 || Math.abs(count - shown.current.count) > 2)) fit(range);
+    if (count && (shown.current.coin !== coin || shown.current.count === 0 || Math.abs(count - shown.current.count) > 2)) {
+      const restored = absoluteView(saved.current?.view, count);
+      if (restored) a.chart.timeScale().setVisibleLogicalRange(restored);
+      else fit(saved.current?.range ?? range);
+    }
     shown.current = { count, coin };
   }, [ready, model, coin]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -157,10 +188,16 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
 
   const toggle = (key) => {
     track("overview_layer_toggle", { layer: key });
-    setOn((o) => ({ ...o, [key]: !o[key] }));
+    setOn((o) => {
+      const next = { ...o, [key]: !o[key] };
+      saveChartView(coin, { layers: next });
+      return next;
+    });
   };
   const pick = (key) => {
     setRange(key);
+    saveChartView(coin, { range: key });
+    if (saved.current) saved.current.range = key;
     fit(key);
   };
   const setOpen = (open) => {
@@ -196,7 +233,7 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
       <div
         className={clsx(
           "relative overflow-hidden rounded-md border border-line bg-panel",
-          expanded ? "fixed inset-0 z-50 rounded-none border-0 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "h-[clamp(22rem,58vh,40rem)]",
+          expanded ? "fixed inset-0 z-50 rounded-none border-0 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "h-[clamp(22rem,calc(100dvh-13rem),60rem)]",
           model.candles.length < 2 && "hidden",
         )}
         data-testid="price-chart-frame"

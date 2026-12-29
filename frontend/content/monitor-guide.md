@@ -84,6 +84,7 @@ Below it, the price chart, as wide as the band: daily candles, green for up days
 Red is kept for losses only.
 It works like a TradingView chart: scroll or pinch to zoom, drag to move through the days (a year back), drag the price scale to stretch it, double-click it to fit.
 The buttons above it pick 1 month to all days, *Reset view* goes back, and *Expand* fills the window (Esc closes it).
+The chart opens as you last left it in this browser: its range, zoom and layers are remembered for each coin.
 The top-left corner reads the candle under the pointer: open, high, low and close.
 SMA9 is the green line and SMA21 the yellow one.
 The other lines are the sold strikes, the swing high and low, and the gamma flip with its shed band; each is named on the price scale on the right.
