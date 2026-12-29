@@ -456,7 +456,7 @@
       ["move of 3 typical daily swings", "code:internal/api/summary.go#WorstCaseSigmas"],
       ["\"GEX 40s ago\"", "example:a sample age"],
       ["sections 3, 8 and 9", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md"],
-      ["5 days each side", "code:internal/config/fixed.go#FixedBreakoutSwingBars"],
+      ["5 days before it, and 3 days after it on BTC (5 on ETH)", "code:internal/config/fixed.go#FixedBreakoutSwingBars", "code:internal/config/fixed.go#FixedBreakoutBTCSwingRightBars", "code:internal/config/fixed.go#FixedBreakoutSwingBars"],
       ["25 % against the signal's entry", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct"],
       ["at most 15 % from the entry", "code:internal/config/fixed.go#FixedBreakoutETHStopCapPct"],
       ["at the 2nd new swing in its favour", "code:internal/config/fixed.go#FixedBreakoutETHExitSwings"],

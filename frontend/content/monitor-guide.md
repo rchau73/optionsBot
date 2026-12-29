@@ -92,7 +92,7 @@ Under the chart, one row for each strangle: its slot, expiry, days left, profit 
 A click opens its payoff chart.
 
 **The breakout hedge on the price chart** shows only while the futures hedge is on with the breakout method, in three layers with their own buttons.
-- *Breakout levels (hedge)* (teal, dashed): the breakout high and low the hedge watches — the newest swing high and low of the daily highs and lows (wicks) not yet broken, 5 days each side. They differ from the grey *Swing walls (options)*: the newest turning points of the daily closes, which the options' trend rule reads, broken or not.
+- *Breakout levels (hedge)* (teal, dashed): the breakout high and low the hedge watches — the newest swing high and low of the daily highs and lows (wicks) not yet broken: 5 days before it, and 3 days after it on BTC (5 on ETH). They differ from the grey *Swing walls (options)*: the newest turning points of the daily closes, which the options' trend rule reads, broken or not.
 - *Hedge position* (orange): the bot's own perpetual — the price it holds it at, the same as on Futures positions, and the price that closes it.
   On BTC that is the *emergency flip*, 25 % against the signal's entry; on ETH the *hedge stop*, the last swing against the trade, at most 15 % from the entry, moved with each new swing in its favour (ETH's hedge also closes at the 2nd new swing in its favour).
   When the bot took its side days after the breakout, it keeps its own stop 25 % (ETH: 15 %) against the price it joined at.

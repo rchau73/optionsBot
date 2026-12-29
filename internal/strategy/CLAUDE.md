@@ -168,7 +168,7 @@ Read both before changing a rule.
     The band, rate and fee have no `cmd/stress` flag: the backtest has no perpetual, funding or re-hedge fills, so the benchmark studies them live.
 - **Futures hedge, breakout method** (`breakout.go` pure `BreakoutHedgeState`, `breakouthedge.go`; the product owner's go, 2026-12-08): `hedge.ModeState.Method` = `breakout` (`POST /api/hedge` `{"enabled": true, "method": "breakout"}`; absent = `delta`).
   - The signal replays `FixedBreakoutHistoryDays` (500) daily candles of the **mainnet** perpetual (`Deps.Candles`, read every 15 min and on a new UTC day), so a restart rebuilds it with no stored state.
-  - Swings: `FixedBreakoutSwingBars` (5) days each side (Pine `ta.pivothigh` ties); a breakout is a daily close past the newest unbroken line, an upside one confirmed by the next close above the breakout day's high.
+  - Swings: `FixedBreakoutSwingBars` (5) days each side (Pine `ta.pivothigh` ties), BTC's confirmed `FixedBreakoutBTCSwingRightBars` (3) days after (5:3, 2026-12-29); a breakout is a daily close past the newest unbroken line, an upside one confirmed by the next close above the breakout day's high.
   - BTC's rules: the first breakout opens the hedge, an opposite one flips it at the close, and a trade `FixedBreakoutEmergencyPct` (25) % against its entry flips at the stop (the open on a gap), today's candle included; no target, no trailing stop.
   - **Per coin** (`BreakoutParamsFor`, #1040): ETH confirms both breakouts and has no emergency stop.
     Its stop is the opposite swing capped `FixedBreakoutETHStopCapPct` (15) % from the entry, trailed to each new swing in favour (today's candle included).

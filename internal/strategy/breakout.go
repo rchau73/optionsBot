@@ -49,8 +49,9 @@ type BreakoutParams struct {
 	StopCapPct float64
 }
 
-// DefaultBreakoutParams are BTC's rule set (config's fixed values): flip on
-// an opposite breakout, the emergency stop.
+// DefaultBreakoutParams are the flip rule set (config's fixed values): flip
+// on an opposite breakout, the emergency stop, swings 5 days each side — the
+// Pine script's. BTC runs it with 3 days to the right (BreakoutParamsFor).
 func DefaultBreakoutParams() BreakoutParams {
 	n := config.FixedBreakoutSwingBars
 	return BreakoutParams{HighLeft: n, HighRight: n, LowLeft: n, LowRight: n, TrendLeft: n, TrendRight: n,
@@ -59,9 +60,15 @@ func DefaultBreakoutParams() BreakoutParams {
 }
 
 // BreakoutParamsFor is the coin's rule set (#1040): ETH exits on the 2nd new
-// swing in favour with a capped, trailed stop; every other coin flips.
+// swing in favour with a capped, trailed stop; every other coin flips. BTC's
+// swings are confirmed FixedBreakoutBTCSwingRightBars (3) days after them,
+// ETH's 5.
 func BreakoutParamsFor(underlying string) BreakoutParams {
 	p := DefaultBreakoutParams()
+	if underlying == "BTC" {
+		r := config.FixedBreakoutBTCSwingRightBars
+		p.HighRight, p.LowRight, p.TrendRight = r, r, r
+	}
 	if underlying == "ETH" {
 		p.ConfirmDown = config.FixedBreakoutETHConfirmDown
 		p.EmergencyPct = 0
