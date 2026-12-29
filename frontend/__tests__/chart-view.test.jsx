@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import PriceChart from "@/components/PriceChart";
-import { absoluteView, chartViewKey, parseChartView, readChartView, relativeView } from "@/lib/chartView";
+import { absoluteView, chartLayersKey, chartRangeKey, chartZoomKey, parseLayers, parseZoom, readZoom, relativeView } from "@/lib/chartView";
 import { drawn, reset } from "@/test/lightweightChartsMock";
 
 // 2026-12-29 (the product owner): a reload opened the price chart at 3 months
@@ -28,19 +28,19 @@ describe("the stored view", () => {
   });
 
   test("a stored value that is no longer valid is dropped", () => {
-    expect(parseChartView("{oops")).toEqual({ range: null, layers: null, view: null });
-    const v = parseChartView(JSON.stringify({ range: "2W", layers: { sma9: false, gone: false }, view: { back: "x" } }));
-    expect(v.range).toBeNull();
-    expect(v.view).toBeNull();
-    expect(v.layers.sma9).toBe(false);
-    expect(v.layers.sma21).toBe(true); // a layer never stored stays on
-    expect("gone" in v.layers).toBe(false);
+    expect(parseLayers("{oops")).toBeNull();
+    expect(parseZoom(JSON.stringify({ back: "x", ahead: 5 }))).toBeNull();
+    const layers = parseLayers(JSON.stringify({ sma9: false, gone: false }));
+    expect(layers.sma9).toBe(false);
+    expect(layers.sma21).toBe(true); // a layer never stored stays on
+    expect("gone" in layers).toBe(false);
   });
 });
 
 describe("the chart opens as it was left", () => {
   test("a stored zoom is restored instead of the default range", async () => {
-    window.localStorage.setItem(chartViewKey("BTC"), JSON.stringify({ range: "1M", view: { back: 20, ahead: 5 } }));
+    window.localStorage.setItem(chartRangeKey("BTC"), "1M");
+    window.localStorage.setItem(chartZoomKey("BTC"), JSON.stringify({ back: 20, ahead: 5 }));
     render(<PriceChart bot="btc" status={status()} coin="BTC" />);
     await waitFor(() => expect(drawn()?.candles.length).toBe(120));
     expect(drawn().range).toEqual({ from: 99, to: 124 });
@@ -53,15 +53,15 @@ describe("the chart opens as it was left", () => {
       render(<PriceChart bot="btc" status={status()} coin="BTC" />);
       await waitFor(() => expect(drawn()?.candles.length).toBe(120));
       fireEvent.click(screen.getByRole("button", { name: "6M" }));
-      expect(readChartView("BTC").range).toBe("6M");
+      expect(window.localStorage.getItem(chartRangeKey("BTC"))).toBe("6M");
       act(() => {
         drawn().onRange({ from: 59.5, to: 124 });
         jest.advanceTimersByTime(500);
       });
-      expect(readChartView("BTC").view).toEqual({ back: 59.5, ahead: 5 });
+      expect(readZoom("BTC")).toEqual({ back: 59.5, ahead: 5 });
       fireEvent.click(screen.getByRole("button", { name: /SMA9/ }));
-      expect(readChartView("BTC").layers.sma9).toBe(false);
-      expect(readChartView("ETH").range).toBeNull(); // per coin
+      expect(parseLayers(window.localStorage.getItem(chartLayersKey("BTC"))).sma9).toBe(false);
+      expect(window.localStorage.getItem(chartRangeKey("ETH"))).toBeNull(); // per coin
     } finally {
       jest.useRealTimers();
     }

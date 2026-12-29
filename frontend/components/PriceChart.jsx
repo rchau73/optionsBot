@@ -21,7 +21,8 @@ import {
   ohlcWords,
   visibleRange,
 } from "@/lib/priceChart";
-import { absoluteView, readChartView, relativeView, saveChartView } from "@/lib/chartView";
+import { RANGE_KEYS, absoluteView, chartLayersKey, chartRangeKey, parseLayers, readZoom, relativeView, saveZoom } from "@/lib/chartView";
+import { useStoredChoice } from "@/hooks/useStoredChoice";
 import { regimeLevels } from "@/lib/regime";
 import { track } from "@/lib/track";
 
@@ -43,8 +44,10 @@ const pill =
  * answers; coin: BTC, ETH…; stale: the bot's answer is old.
  */
 export default function PriceChart({ bot, status, payoff = null, positions = null, coin, hedge = null, stale = false }) {
-  const [on, setOn] = useState(ALL_CHART_LAYERS);
-  const [range, setRange] = useState(DEFAULT_RANGE);
+  // The range button and the layers are remembered per coin in this browser (lib/chartView.js).
+  const [range, setRange] = useStoredChoice(chartRangeKey(coin), DEFAULT_RANGE, RANGE_KEYS);
+  const [layersRaw, setLayersRaw] = useStoredChoice(chartLayersKey(coin), "");
+  const on = useMemo(() => parseLayers(layersRaw) ?? ALL_CHART_LAYERS, [layersRaw]);
   const [expanded, setExpanded] = useState(false);
   const [chart, setChart] = useState(null);
   const [hover, setHover] = useState(null);
@@ -53,16 +56,9 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
   const [ready, setReady] = useState(false);
   const shown = useRef({ count: 0, coin: null });
   const expandButton = useRef(null);
-  const saved = useRef(null); // this coin's stored { range, layers, view }, read once in the browser
   const coinRef = useRef(coin);
-  coinRef.current = coin;
-
-  // The stored view: read after the first render (the server has no storage, so both render the defaults first).
   useEffect(() => {
-    const v = readChartView(coin);
-    saved.current = v;
-    if (v.range) setRange(v.range);
-    if (v.layers) setOn(v.layers);
+    coinRef.current = coin;
   }, [coin]);
 
   const spot = regimeLevels(status).spot;
@@ -127,9 +123,7 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
         clearTimeout(timer);
         timer = setTimeout(() => {
           const view = relativeView(r, count);
-          if (!view) return;
-          if (saved.current) saved.current.view = view;
-          saveChartView(coinRef.current, { view });
+          if (view) saveZoom(coinRef.current, view);
         }, 400);
       });
       setReady(true);
@@ -160,9 +154,9 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
     });
     const count = model.candles.length;
     if (count && (shown.current.coin !== coin || shown.current.count === 0 || Math.abs(count - shown.current.count) > 2)) {
-      const restored = absoluteView(saved.current?.view, count);
+      const restored = absoluteView(readZoom(coin), count);
       if (restored) a.chart.timeScale().setVisibleLogicalRange(restored);
-      else fit(saved.current?.range ?? range);
+      else fit(range);
     }
     shown.current = { count, coin };
   }, [ready, model, coin]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -188,16 +182,10 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
 
   const toggle = (key) => {
     track("overview_layer_toggle", { layer: key });
-    setOn((o) => {
-      const next = { ...o, [key]: !o[key] };
-      saveChartView(coin, { layers: next });
-      return next;
-    });
+    setLayersRaw(JSON.stringify({ ...on, [key]: !on[key] }));
   };
   const pick = (key) => {
     setRange(key);
-    saveChartView(coin, { range: key });
-    if (saved.current) saved.current.range = key;
     fit(key);
   };
   const setOpen = (open) => {
