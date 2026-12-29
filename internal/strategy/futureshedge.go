@@ -234,22 +234,42 @@ func (s *Strategy) readPerp(ctx context.Context) (orders.RawPosition, error) {
 	out := orders.RawPosition{InstrumentName: s.perpName()}
 	for _, r := range rows {
 		if r.InstrumentName == s.perpName() {
+			size, err := PerpPositionSize(r, s.fh.kind.Linear)
+			if err != nil {
+				return orders.RawPosition{}, err
+			}
 			out = r
-			out.Size = signedSize(r)
+			out.Size = size
 		}
 	}
 	s.fh.perp, s.fh.perpAt = out, time.Now()
 	return out, nil
 }
 
-// signedSize is a futures position's size (USD for an inverse perpetual, the
-// coin for a linear one), negative when short (Deribit signs it; the
-// direction makes sure).
-func signedSize(r orders.RawPosition) float64 {
-	if r.Direction == orders.DirectionSell && r.Size > 0 {
-		return -r.Size
+// PerpPositionSize is a perpetual position's size in the hedge's own unit,
+// negative when short (Deribit signs it; the direction makes sure): USD for
+// an inverse perpetual (Deribit's size), the coin for a linear one.
+// Deribit's size is in the quote currency for every future, so a linear
+// perpetual's is its USDC value; the coin is size_currency (2026-12-22 SOL:
+// 4.305 SOL bought read back as "260.35 SOL", the hedge then sold 148.8 SOL
+// and held a −144.5 SOL short it read as −8,740). A linear position without
+// size_currency has no coin size: an error, never a guess.
+func PerpPositionSize(r orders.RawPosition, linear bool) (float64, error) {
+	size := r.Size
+	if linear {
+		if r.SizeCurrency == 0 && r.Size != 0 {
+			return 0, fmt.Errorf("%s: size %v USDC without size_currency: the coin size is unknown", r.InstrumentName, r.Size)
+		}
+		size = r.SizeCurrency
 	}
-	return r.Size
+	size = math.Abs(size)
+	if r.Direction == orders.DirectionSell {
+		return -size, nil
+	}
+	if r.Direction == orders.DirectionBuy || r.Size >= 0 {
+		return size, nil
+	}
+	return -size, nil // no direction: Deribit's sign of size
 }
 
 // perpSpec is the perpetual's contract, read once from Deribit. A contract
