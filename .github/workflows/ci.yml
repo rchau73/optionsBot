@@ -100,6 +100,9 @@ jobs:
       - name: Product scripts (unit economics)
         run: python3 -m unittest discover -s scripts/product -p 'test_*.py'
 
+      - name: CD scripts (soak gate)
+        run: python3 -m unittest discover -s scripts/cd -p 'test_*.py'
+
   # The suite in two groups run in parallel (scripts/go_tests.sh, #429): the
   # core under the race detector, the single-goroutine report and research
   # tests without it (the nightly flaky hunt runs everything with -race).
