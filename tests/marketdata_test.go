@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -188,6 +189,37 @@ func TestMarketData_MidFallsBackToMarkWithoutQuotes(t *testing.T) {
 		inst, _ := m.GetInstrument("BTC-D24-P")
 		return inst.Mid == 0.013
 	})
+}
+
+// Scenario: a one-sided book (no bid, a stale ask far above the mark) reads
+// the mark as the mid, not half the ask: half a stale ask made a held short
+// look lost several times over and fired its stop (2026-10-30 SOL book).
+func TestMarketData_OneSidedBookReadsTheMark(t *testing.T) {
+	gw := newFakeFeedGateway()
+	gw.results["public/get_instruments"] = instrumentsJSON(time.Now(), 24)
+	m := startManager(t, gw)
+
+	gw.push("ticker.BTC-D24-P.100ms", `{"instrument_name":"BTC-D24-P","best_bid_price":0,"best_ask_price":0.16,"mark_price":0.0195}`)
+	eventually(t, time.Second, "one-sided book reads the mark", func() bool {
+		inst, _ := m.GetInstrument("BTC-D24-P")
+		return inst.Mid == 0.0195 && inst.Ask == 0.16 && inst.Bid == 0
+	})
+}
+
+func TestQuoteMid(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ bid, ask, mark, want float64 }{
+		{0.010, 0.012, 0.0111, 0.011}, // both sides: the half-sum
+		{0, 0, 0.02, 0.02},            // empty book: the mark
+		{0, 16, 1.95, 1.95},           // no bid: the mark, not half the ask
+		{1.2, 0, 1.95, 1.95},          // no ask: the mark
+		{0, 16, 0, 8},                 // no mark either: the half-sum stays
+	}
+	for _, c := range cases {
+		if got := marketdata.QuoteMid(c.bid, c.ask, c.mark); math.Abs(got-c.want) > 1e-12 {
+			t.Errorf("QuoteMid(%v, %v, %v) = %v, want %v", c.bid, c.ask, c.mark, got, c.want)
+		}
+	}
 }
 
 func TestMarketData_IgnoresUnknownAndMalformedPushes(t *testing.T) {

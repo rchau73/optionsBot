@@ -373,6 +373,14 @@ func TestMarketReplay_PricingFromTheRecording(t *testing.T) {
 	if got := (recorder.Quote{Mark: 0.02}).LiveMid(); got != 0.02 {
 		t.Errorf("empty book: mid = %v, want the mark", got)
 	}
+	// a one-sided book (2026-10-30 SOL: no bid, a stale ask of 16 on a 1.95 mark)
+	// reads the mark, not half the ask, so no false stop fires on it
+	if got := (recorder.Quote{Ask: 16, Mark: 1.95}).LiveMid(); got != 1.95 {
+		t.Errorf("no bid: mid = %v, want the mark", got)
+	}
+	if got := (recorder.Quote{Bid: 1.2, Mark: 1.95}).LiveMid(); got != 1.95 {
+		t.Errorf("no ask: mid = %v, want the mark", got)
+	}
 	cases := []struct {
 		name string
 		got  replay.Fill

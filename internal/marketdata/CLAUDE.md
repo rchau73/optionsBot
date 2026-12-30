@@ -20,6 +20,7 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   new instruments are added (a known one keeps its entry and quotes), every instrument of a tradable expiry without a ticker is subscribed (so an expiry entering the window is too), and a failed read keeps the chain; `options chain refreshed` logs the counts.
   `Track(ctx, names)` subscribes to the tickers of held instruments outside those expiries (positions loaded at startup); the strategy calls it every cycle.
   `Instrument.HasQuote()` is false until the first ticker: never use such an instrument's zero prices as a mark.
+  `Instrument.Mid` is `QuoteMid`: the half-sum only when bid and ask both quote, else Deribit's mark (the recorder's `Quote.LiveMid` is the same function, so replays read what the bot reads).
   `Instrument.Settlement` (the coin, or USDC) and `ContractSize` (1 BTC/ETH, 10 SOL, 1,000 XRP) come from `public/get_instruments` (#838); `InstrumentFromName` splits `SOL_USDC` into SOL settled in USDC, while `ParseOptionName` keeps the part whole for the research tools.
   `Instrument.OrderStep()` is every order's size grid (#832): the minimum for BTC/ETH, whole contracts for a USDC option (2,700 XRP → 2,000); `SettlementOf(name)` and `USDPerUnit` (1 for USDC, else spot) give an amount's unit and dollar value.
   The linear coin list itself is `config.IsLinear` (config names `min_premium`'s unit with it, `Config.PremiumUnit`).
