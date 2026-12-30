@@ -123,6 +123,7 @@ Since 2026-11 the mvp environment also runs a SOL and an XRP bot, the product ow
 - **What the recorded books say** (replay of 2026-10-28 → 11-26 on mainnet's recorded books, 5,000 USDC each, hedge on): SOL −2,230 USDC (−44.6 %), worst week −40.5 %; XRP −271 USDC (−5.4 %), worst week −4.9 %.
   Almost all of SOL's loss is two stop-losses on 2026-10-30 that bought back on an empty book at a placeholder ask (16 and 12 USDC for legs whose mid was near 1.4).
   These books are thin: a stop that fires on an empty book pays whatever the one quote asks.
+  Since 2026-12-30 a one-sided quote (no bid, or no ask) is read at Deribit's mark, not at half the lone price: those two stops fired only because half a 16 USDC ask looked like a 5× loss, and the same replay now ends +2.2 % with no stop.
   That is why these bots run on test money first.
   The product owner accepted this on testnet (2026-11-26) with today's stop guard (wait while the spread is wide or there is no bid, at most 5 minutes, then at market).
   A cap on what such a stop may pay is studied in #907, and decided there before any live SOL or XRP run.

@@ -480,6 +480,19 @@ func (m *Manager) TakeDVOLRejections() []DVOLRejection {
 	return out
 }
 
+// QuoteMid is the mid the bot reads from a ticker: (bid + ask) / 2 when both
+// sides quote, else Deribit's mark. A one-sided book is no price: half a stale
+// ask read as the mid made a 1.6 USDC SOL put look 5× lost and fired its stop,
+// bought back at that ask (2026-10-30 recorded book, −40 % of the balance in a
+// replay). The mark is always computed (testnet options often have no quotes);
+// without one the old half-sum stays.
+func QuoteMid(bid, ask, mark float64) float64 {
+	if (bid <= 0 || ask <= 0) && mark > 0 {
+		return mark
+	}
+	return (bid + ask) / 2
+}
+
 // tickerData is the subset of a ticker push we use.
 type tickerData struct {
 	InstrumentName  string  `json:"instrument_name"`
@@ -498,10 +511,7 @@ func (m *Manager) handleTicker(channel string, data []byte, now time.Time) {
 		return
 	}
 
-	mid := (t.BestBidPrice + t.BestAskPrice) / 2
-	if t.BestBidPrice == 0 && t.BestAskPrice == 0 {
-		mid = t.MarkPrice // testnet options often have no quotes; mark price is always computed
-	}
+	mid := QuoteMid(t.BestBidPrice, t.BestAskPrice, t.MarkPrice)
 	greeks := t.Greeks
 	greeks.IV = t.MarkIV / 100
 
