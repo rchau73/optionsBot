@@ -1,7 +1,7 @@
 {
   "docs/product/education/captions/video.read_usdc_bot.vtt": {
     "captions": [
-      ["about 30 and 50 days", "match:config_sol.yaml#-\\sdte:\\s+(\\d+)\\s+deltas", "match:config_sol.yaml#dte:\\s+30\\s+deltas:\\s+\\[[\\d.]+\\]\\s+-\\sdte:\\s+(\\d+)"]
+      ["about 15 and 30 days", "match:config_sol.yaml#-\\sdte:\\s+(\\d+)\\s+deltas", "match:config_sol.yaml#dte:\\s+15\\s+deltas:\\s+\\[[\\d.]+\\]\\s+-\\sdte:\\s+(\\d+)"]
     ]
   },
   "docs/product/education/tips.json": {
@@ -495,7 +495,8 @@
     "SOL and XRP bots": [
       ["5,000 USDC each", "match:docs/operations.md#testnet\\saccount\\swith\\s([\\d,]+)\\sUSDC"],
       ["10 SOL or 1,000 XRP", "example:Deribit's contract size", "example:Deribit's contract size"],
-      ["about 30 and about 50 days", "match:config_sol.yaml#-\\sdte:\\s(\\d+) | match:config_xrp.yaml#-\\sdte:\\s(\\d+)", "match:config_sol.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+) | match:config_xrp.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+)"],
+      ["about 15 and about 30 days out on SOL", "match:config_sol.yaml#-\\sdte:\\s(\\d+)", "match:config_sol.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+)"],
+      ["about 30 and about 50 days out on XRP", "match:config_xrp.yaml#-\\sdte:\\s(\\d+)", "match:config_xrp.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+)"],
       ["first 90 days", "code:internal/config/fixed.go#FixedChainIVMinDays"],
       ["needs 90 days", "code:internal/config/fixed.go#FixedChainIVMinDays"],
       ["section 3", "example:a section number of OptionStrategy.md"],

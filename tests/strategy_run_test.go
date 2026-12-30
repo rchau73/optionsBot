@@ -753,7 +753,14 @@ type strategyFixture struct {
 // OTM call and put. Call startRun to launch Strategy.Run.
 func newStrategyFixture(t *testing.T) *strategyFixture {
 	t.Helper()
-	expiry := time.Now().UTC().AddDate(0, 0, 45).Truncate(24 * time.Hour).Add(8 * time.Hour)
+	return newStrategyFixtureAt(t, 45)
+}
+
+// newStrategyFixtureAt is newStrategyFixture with its call and put expiring
+// the given number of days from now.
+func newStrategyFixtureAt(t *testing.T, days int) *strategyFixture {
+	t.Helper()
+	expiry := time.Now().UTC().AddDate(0, 0, days).Truncate(24 * time.Hour).Add(8 * time.Hour)
 	label := strings.ToUpper(expiry.Format("2Jan06"))
 	f := &strategyFixture{
 		cfg: &config.Config{

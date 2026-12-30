@@ -114,7 +114,9 @@ Since 2026-11 the mvp environment also runs a SOL and an XRP bot, the product ow
 - **USDC-settled options.** Deribit lists SOL and XRP options only as linear options settled in USDC (`SOL_USDC-25DEC26-80-C`, `XRP_USDC-25DEC26-2d2-P`, where "d" is the decimal point).
   Every price, premium, fee, margin figure and result of these bots is in USDC, not in the coin; the monitor labels them so.
   An order is whole contracts: 10 SOL or 1,000 XRP each.
-- **Slots 30 and 50 days at 0.16 delta.** Beyond two weeks Deribit lists only month- and quarter-end expiries for these coins, so each slot's ±10-day window (20–40 and 40–60 days) always holds one.
+- **Slots 30 and 50 days at 0.16 delta** (XRP). Beyond two weeks Deribit lists only month- and quarter-end expiries for these coins, so each slot's ±10-day window (20–40 and 40–60 days) always holds one.
+  **SOL trials shorter slots since 2026-12-30: 15 and 30 days, rolled at 5 days** instead of 15, with XRP as the control.
+  On the recorded SOL books (2026-10-29 → 12-30) it made +2.3 % against +0.35 % for 30/50; XRP's books favoured 30/50 (+3.1 % against +0.5 %), hence one coin first.
   Every other setting is BTC's; the premium floor is about 0.1 % of the price, as BTC's 0.001 BTC: 0.07 USDC per SOL, 0.001 USDC per XRP.
 - **The coin's own implied volatility instead of DVOL**, and the lowest margin band until 90 days of it exist (section 9).
 - **Dealer positioning from the coin's own USDC book**, with dollar gamma.
