@@ -953,7 +953,7 @@ Their options are settled in USDC, so every amount they show — premium, fees, 
 A BTC or ETH bot still shows its amounts in its own coin with a USD figure beside them; USDC is already dollars, so a SOL or XRP amount has no USD copy beside it.
 The worst case of a SOL or XRP bot shows its loss in USDC but not yet its share of the account.
 Each order is whole contracts: 10 SOL or 1,000 XRP.
-They sell a strangle about 30 and about 50 days out, and their futures hedge is on from the first start (Positions shows the perpetual).
+They sell a strangle about 15 and about 30 days out on SOL, about 30 and about 50 days out on XRP, and their futures hedge is on from the first start (Positions shows the perpetual).
 For their first 90 days the margin limit stays at the lowest band, because these coins have no volatility index and the bot needs 90 days of their own implied volatility to rank it.
 The assistant reads their prices as the bot has them: an XRP strike of 2.2 and a spot of 2.1834 keep their decimals, and their volatility is called "chain ATM IV 30d", the coin's own 30-day at-the-money implied volatility, never DVOL.
 
