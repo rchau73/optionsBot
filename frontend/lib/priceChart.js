@@ -67,11 +67,22 @@ export const ALL_CHART_LAYERS = Object.fromEntries(CHART_LAYERS.map((l) => [l.ke
 export { CHART_RANGES, DEFAULT_RANGE, RIGHT_OFFSET_BARS };
 
 const dayOf = (iso) => (typeof iso === "string" && iso.length >= 10 && !iso.startsWith("0001-") ? iso.slice(0, 10) : null);
-/** A UTC day (YYYY-MM-DD) as the library's time: seconds at 00:00 UTC. */
+/**
+ * The trading day of an instant (Go's marketdata.TradingDay): Deribit's day
+ * runs from 08:00 UTC (05:00 BRT), named by the date it starts. null when the
+ * time cannot be read.
+ */
+export const TRADING_DAY_START_HOURS = 8;
+export function tradingDayOf(at) {
+  const ms = typeof at === "string" && !at.startsWith("0001-") ? Date.parse(at) : NaN;
+  return Number.isFinite(ms) ? new Date(ms - TRADING_DAY_START_HOURS * 3600 * 1000).toISOString().slice(0, 10) : null;
+}
+
+/** A day's name (YYYY-MM-DD) as the library's time: seconds at 00:00 UTC. */
 export const timeOf = (date) => Math.floor(Date.parse(`${date}T00:00:00Z`) / 1000);
 
 /**
- * The candles, oldest first, one per UTC day: /api/chart's year of completed
+ * The candles, oldest first, one per trading day (from 08:00 UTC): /api/chart's year of completed
  * days (the mainnet perpetual on testnet, the breakout signal's market) win a
  * day both have; /api/status adds the days the chart has not read yet, today's
  * live candle first. A day without a positive close is left out; a
@@ -99,14 +110,15 @@ export function smaSeries(candles, n) {
 }
 
 /**
- * The bot's perpetual trades, one marker per UTC day: the day's buys and
+ * The bot's perpetual trades, one marker per trading day (tradingDayOf, so
+ * a trade at 22:00 BRT sits on that day's candle): the day's buys and
  * sells netted, at their size-weighted price. A day that nets to nothing
  * (a flip) still shows: "Bot flipped".
  */
 export function hedgeTradeDays(trades) {
   const byDay = new Map();
   for (const t of Array.isArray(trades) ? trades : []) {
-    const date = dayOf(t?.at);
+    const date = tradingDayOf(t?.at);
     if (!date || !positive(t.filled_usd) || !positive(t.price) || (t.side !== "buy" && t.side !== "sell")) continue;
     const d = byDay.get(date) ?? { date, net: 0, gross: 0, cost: 0, closed: false };
     d.net += t.side === "buy" ? t.filled_usd : -t.filled_usd;

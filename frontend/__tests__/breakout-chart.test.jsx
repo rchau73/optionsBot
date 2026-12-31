@@ -8,7 +8,10 @@ import { drawn, reset } from "@/test/lightweightChartsMock";
 // side, entry, emergency flip, the distance to the line that would flip it and
 // markers where the signal changed; nothing under the delta method or off.
 
-beforeEach(() => reset());
+beforeEach(() => {
+  reset();
+  window.localStorage.clear(); // the chart remembers its layers and zoom (lib/chartView.js)
+});
 
 /** What the chart drew once the library loaded: its price lines' titles and its markers' words. */
 async function chartDrawn() {

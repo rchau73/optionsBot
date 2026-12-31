@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 )
 
@@ -13,7 +14,7 @@ import (
 // CandleDays the view publishes every cycle (the monitor merges the two).
 const ChartDays = 365
 
-// chartCache holds the chart's candles for one UTC day: the exchange is read
+// chartCache holds the chart's candles for one trading day: the exchange is read
 // at most once a day per bot, on the first request.
 type chartCache struct {
 	mu      sync.Mutex
@@ -24,12 +25,11 @@ type chartCache struct {
 // ChartCandles is the perpetual's last ChartDays completed daily candles,
 // oldest first, from the breakout signal's source (candleSource: the mainnet
 // perpetual on testnet, the market the hedge's lines and signals are drawn
-// from; the product owner, 2026-12-11), read once per UTC day (today's live candle
-// is the view's). A failed read serves the last day's candles when there are
+// from; the product owner, 2026-12-11), read once per trading day (today's live candle
+// is the view's), on the trading day (marketdata.TradingDay). A failed read serves the last day's candles when there are
 // any, else the error.
 func (s *Strategy) ChartCandles(ctx context.Context) ([]Candle, error) {
-	now := time.Now()
-	today := now.UTC().Truncate(24 * time.Hour)
+	today := marketdata.TradingDay(time.Now())
 	s.chart.mu.Lock()
 	defer s.chart.mu.Unlock()
 	if s.chart.candles != nil && s.chart.day.Equal(today) {
@@ -47,8 +47,9 @@ func (s *Strategy) ChartCandles(ctx context.Context) ([]Candle, error) {
 	return s.chart.candles, nil
 }
 
-// ChartCandlesOf is rows' completed days before today as candles, pure: at
-// most ChartDays, oldest first (today's partial day is left out).
+// ChartCandlesOf is rows' completed days before today (a trading day's name)
+// as candles, pure: at most ChartDays, oldest first (today's open candle is
+// left out).
 func ChartCandlesOf(rows []orders.DailyClose, today time.Time) []Candle {
 	done := make([]orders.DailyClose, 0, len(rows))
 	for _, r := range rows {

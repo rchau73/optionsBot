@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"optionsbot/internal/api"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/strategy"
 )
@@ -72,18 +73,19 @@ func TestGammaMonitor_CandleRollUp(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		seed = append(seed, orders.DailyClose{Date: candleDay(d0, i), Open: 100, High: 102, Low: 98, Close: 100 + float64(i%3)})
 	}
-	g.SeedDailyCloses(seed)
+	today := candleDay(d0, 29) // the seed's last day is today's open candle
+	at := marketdata.TradingDayStart(today).Add(time.Hour)
+	g.SeedDailyCloses(at, seed)
 	plain := strategy.NewGammaMonitor(120, 5) // the same history without OHLC
 	var closeOnly []orders.DailyClose
 	for _, c := range seed {
 		closeOnly = append(closeOnly, orders.DailyClose{Date: c.Date, Close: c.Close})
 	}
-	plain.SeedDailyCloses(closeOnly)
+	plain.SeedDailyCloses(at, closeOnly)
 
-	today := candleDay(d0, 29) // the seed's last day is today's partial
 	for _, p := range []float64{101, 104, 97, 99} {
-		g.PushPriceAt(today.Add(time.Hour), p)
-		plain.PushPriceAt(today.Add(time.Hour), p)
+		g.PushPriceAt(at, p)
+		plain.PushPriceAt(at, p)
 	}
 	c := g.Candles()
 	last := c[len(c)-1]
@@ -94,7 +96,7 @@ func TestGammaMonitor_CandleRollUp(t *testing.T) {
 		t.Errorf("one candle per day: got %d, want 30", len(c))
 	}
 
-	next := candleDay(d0, 30)
+	next := marketdata.TradingDayStart(candleDay(d0, 30)) // the next day starts at 08:00 UTC
 	g.PushPriceAt(next.Add(time.Minute), 103)
 	plain.PushPriceAt(next.Add(time.Minute), 103)
 	g.PushPriceAt(next.Add(2*time.Hour), 96)

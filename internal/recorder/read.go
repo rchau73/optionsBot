@@ -34,14 +34,9 @@ type Quote struct {
 	OpenInterest    float64
 }
 
-// LiveMid is the mid the bot reads from a ticker: (bid + ask) / 2, or the
-// mark when both sides are empty (marketdata's handleTicker).
-func (q Quote) LiveMid() float64 {
-	if q.Bid == 0 && q.Ask == 0 {
-		return q.Mark
-	}
-	return (q.Bid + q.Ask) / 2
-}
+// LiveMid is the mid the bot reads from a ticker (marketdata.QuoteMid):
+// (bid + ask) / 2, or the mark when a side is empty.
+func (q Quote) LiveMid() float64 { return marketdata.QuoteMid(q.Bid, q.Ask, q.Mark) }
 
 // Snapshot is the whole recorded book at one time.
 type Snapshot struct {

@@ -45,7 +45,7 @@ A suite runs when a changed file is code it builds or tests, or a doc one of
 its tests opens: test_checkfail.py scans tests/*.go and the frontend tests for
 the paths they open and fails when one would not trigger its suite. Any .md
 runs the two doc-wide line checks (the `docs` suite: DOC_TESTS); a CLAUDE.md
-runs only those, and an image or diagram source nothing. A push to main and the nightly run skip this: CI runs
+runs only those, and an image or diagram source nothing. A push to main and a manual run skip this: CI runs
 every job there.
 
 "Touched" (go-tests, retry): the test's file changed, or a path it opens, or a

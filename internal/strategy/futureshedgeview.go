@@ -248,7 +248,11 @@ func (s *Strategy) HedgePreview(ctx context.Context) (HedgePreview, error) {
 	}
 	for _, r := range rows {
 		if r.InstrumentName == s.perpName() {
-			p.size, p.avg, p.mark, p.floating, p.funding = signedSize(r), r.AveragePrice, r.MarkPrice, r.FloatingPnL, r.RealizedFunding
+			size, err := PerpPositionSize(r, s.fh.kind.Linear)
+			if err != nil {
+				return HedgePreview{}, fmt.Errorf("read the perpetual position: %w", err)
+			}
+			p.size, p.avg, p.mark, p.floating, p.funding = size, r.AveragePrice, r.MarkPrice, r.FloatingPnL, r.RealizedFunding
 		}
 	}
 	out := HedgePreview{

@@ -81,10 +81,10 @@ func (s *Strategy) riskStatus(now time.Time, gammaDec GammaDecision) risk.Status
 	return st
 }
 
-// policyDays merges DVOL and regime daily closes by UTC day (today excluded)
-// and builds the live observation.
+// policyDays merges DVOL and regime daily closes by trading day
+// (marketdata.TradingDay, today excluded) and builds the live observation.
 func (s *Strategy) policyDays(now time.Time, regime string, regimeKnown bool) ([]risk.Day, risk.Day) {
-	today := now.UTC().Truncate(24 * time.Hour)
+	today := marketdata.TradingDay(now)
 	byDay := map[time.Time]*risk.Day{}
 	day := func(t time.Time) *risk.Day {
 		d, ok := byDay[t]

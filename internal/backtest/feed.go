@@ -66,7 +66,7 @@ func (f *HistoricalFeed) NextTick() (*marketdata.Tick, error) {
 	r := f.rows[f.idx]
 	f.idx++
 
-	f.dvol.Record(r.Date, r.DVOLIndex)
+	f.dvol.RecordDay(r.Date, r.DVOLIndex)
 
 	return &marketdata.Tick{
 		Timestamp:       r.Date,

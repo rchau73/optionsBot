@@ -48,6 +48,9 @@ export function createChart(el, options) {
       setVisibleLogicalRange: (r) => {
         state.range = r;
       },
+      subscribeVisibleLogicalRangeChange: (fn) => {
+        state.onRange = fn;
+      },
       fitContent: () => {
         state.fitted += 1;
         state.range = null;
@@ -67,7 +70,7 @@ export function drawn() {
   const [candles, sma9, sma21, ...rest] = c.series;
   // The signals' stop segments: the other line series still drawn.
   const stops = rest.filter((s) => !s.removed).map((s) => ({ options: s.options, points: s.data }));
-  return { candles: candles.data, sma9: sma9.data, sma21: sma21.data, lines: candles.lines, markers: candles.markers, stops, range: c.range, fitted: c.fitted, removed: c.removed, crosshair: c.crosshair };
+  return { candles: candles.data, sma9: sma9.data, sma21: sma21.data, lines: candles.lines, markers: candles.markers, stops, range: c.range, fitted: c.fitted, removed: c.removed, crosshair: c.crosshair, onRange: c.onRange };
 }
 
 export function reset() {

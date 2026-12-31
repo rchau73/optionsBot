@@ -385,3 +385,26 @@ func TestLinearHedge_FuturePositionsFromUSDC(t *testing.T) {
 		t.Errorf("BTC request unchanged: %+v %+v %v", fc.calls[1], btc, err)
 	}
 }
+
+// Deribit sends a future's size in the quote currency: a linear perpetual's
+// coin is size_currency (2026-12-22 SOL: −144.51 SOL read as −8,743 "SOL").
+func TestLinearHedge_PositionSizeIsSizeCurrency(t *testing.T) {
+	sol := orders.RawPosition{InstrumentName: solPerp, Size: -8743.18, SizeCurrency: -144.511, Direction: "sell"}
+	if got, err := strategy.PerpPositionSize(sol, true); err != nil || got != -144.511 {
+		t.Errorf("linear short = %v, %v; want −144.511 SOL", got, err)
+	}
+	long := orders.RawPosition{InstrumentName: solPerp, Size: 260.35, SizeCurrency: 4.305, Direction: "buy"}
+	if got, err := strategy.PerpPositionSize(long, true); err != nil || got != 4.305 {
+		t.Errorf("linear long = %v, %v; want 4.305 SOL", got, err)
+	}
+	if _, err := strategy.PerpPositionSize(orders.RawPosition{InstrumentName: solPerp, Size: 260.35, Direction: "buy"}, true); err == nil {
+		t.Error("a linear row without size_currency must be an error, not a guess")
+	}
+	btc := orders.RawPosition{InstrumentName: "BTC-PERPETUAL", Size: 23050, SizeCurrency: 0.48, Direction: "sell"}
+	if got, err := strategy.PerpPositionSize(btc, false); err != nil || got != -23050 {
+		t.Errorf("inverse = %v, %v; want −23050 USD (size, unchanged)", got, err)
+	}
+	if got, _ := strategy.PerpPositionSize(orders.RawPosition{InstrumentName: solPerp}, true); got != 0 {
+		t.Errorf("flat = %v, want 0", got)
+	}
+}

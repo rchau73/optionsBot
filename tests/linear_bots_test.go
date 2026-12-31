@@ -19,8 +19,8 @@ import (
 // BOT_LINEAR=1) and a SOL entry through Strategy.Run.
 
 // Scenario: a SOL bot opens a strangle on testnet — with the shipped
-// config_sol.yaml (slots 30 and 50), 5,000 USDC on its own account and no
-// hedge mode file yet (a first start), the vacant 50-DTE slot sells a call and
+// config_sol.yaml (slots 15 and 30, the roll at 5), 5,000 USDC on its own account and no
+// hedge mode file yet (a first start), the vacant 30-DTE slot sells a call and
 // a put of whole 10-SOL contracts at USDC prices, and the hedge is on.
 func TestLinearBots_SOLBotOpensAStrangleOnTestnet(t *testing.T) {
 	shipped, err := loadWithDummyCreds(t, filepath.Join("..", "config_sol.yaml"))
@@ -29,8 +29,8 @@ func TestLinearBots_SOLBotOpensAStrangleOnTestnet(t *testing.T) {
 	}
 	// Two slots share 20 % of 5,000 USDC: 500 USDC each; one 10-SOL contract
 	// a leg pair takes 333 USDC of IM (imPerUnit is per 0.1 SOL).
-	f := newLinearFixture(t, "SOL", 200, 220, 180, wholeStrike, 10, 1.10, 1.30, 500/(1.5*100))
-	f.cfg.DTEDeltaMatrix, f.cfg.MinPremiumBTC = shipped.DTEDeltaMatrix, shipped.MinPremiumBTC
+	f := newLinearFixtureAt(t, 31, "SOL", 200, 220, 180, wholeStrike, 10, 1.10, 1.30, 500/(1.5*100))
+	f.cfg.DTEDeltaMatrix, f.cfg.MinPremiumBTC, f.cfg.RolloutDTE = shipped.DTEDeltaMatrix, shipped.MinPremiumBTC, shipped.RolloutDTE
 	f.cfg.MaxLegSizeMultiple = shipped.MaxLegSizeMultiple
 	f.exch.perpSuffix = "_USDC-PERPETUAL"
 	f.futures = &fakeFutures{ex: f.exch, bid: 199.9, ask: 200.1, index: 200, contract: 0.1}
@@ -56,15 +56,23 @@ func TestLinearBots_SOLBotOpensAStrangleOnTestnet(t *testing.T) {
 	}
 }
 
-// The shipped SOL and XRP configs: slots 30 and 50 DTE at 0.16 Δ, each
-// slot's ±10-day window (max_dte_deviation) holding Deribit's month-end
-// expiries, the premium floor in USDC, everything else as BTC's.
+// The shipped SOL and XRP configs: XRP's slots 30 and 50 DTE at 0.16 Δ, SOL's
+// 15 and 30 rolled at 5 (the mvp trial since 2026-12-30, XRP the control),
+// each slot's ±10-day window (max_dte_deviation) holding Deribit's month-end
+// (or, for SOL's 15, weekly) expiries, the premium floor in USDC, everything
+// else as BTC's.
 func TestLinearBots_ShippedConfigs(t *testing.T) {
 	btc, err := loadWithDummyCreds(t, filepath.Join("..", "config_btc.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for coin, floor := range map[string]float64{"SOL": 0.07, "XRP": 0.001} {
+	type want struct {
+		floor     float64
+		near, far int
+		rollout   int
+	}
+	for coin, w := range map[string]want{"SOL": {0.07, 15, 30, 5}, "XRP": {0.001, 30, 50, btc.RolloutDTE}} {
+		floor := w.floor
 		t.Run(coin, func(t *testing.T) {
 			cfg, err := loadWithDummyCreds(t, filepath.Join("..", "config_"+strings.ToLower(coin)+".yaml"))
 			if err != nil {
@@ -74,8 +82,11 @@ func TestLinearBots_ShippedConfigs(t *testing.T) {
 				t.Errorf("underlying %q (linear %v, premium in %s), want %s in USDC", cfg.Underlying, config.IsLinear(cfg.Underlying), cfg.PremiumUnit(), coin)
 			}
 			slots := cfg.Slots()
-			if len(slots) != 2 || slots[0].TargetDTE != 30 || slots[1].TargetDTE != 50 || slots[0].EntryDelta != 0.16 || slots[1].EntryDelta != 0.16 {
-				t.Errorf("slots %+v, want 30 and 50 DTE at 0.16", slots)
+			if len(slots) != 2 || slots[0].TargetDTE != w.near || slots[1].TargetDTE != w.far || slots[0].EntryDelta != 0.16 || slots[1].EntryDelta != 0.16 {
+				t.Errorf("slots %+v, want %d and %d DTE at 0.16", slots, w.near, w.far)
+			}
+			if cfg.RolloutDTE != w.rollout {
+				t.Errorf("rollout_dte %d, want %d", cfg.RolloutDTE, w.rollout)
 			}
 			if cfg.MaxDTEDeviation != 10 {
 				t.Errorf("max_dte_deviation %d: the 20–40 and 40–60 windows assume 10", cfg.MaxDTEDeviation)
@@ -85,13 +96,13 @@ func TestLinearBots_ShippedConfigs(t *testing.T) {
 			}
 			// Every other tuned value is BTC's (the direction source is mvp's sma).
 			same := *cfg
-			same.Underlying, same.DTEDeltaMatrix, same.MinPremiumBTC, same.GEXDirection = btc.Underlying, btc.DTEDeltaMatrix, btc.MinPremiumBTC, btc.GEXDirection
+			same.Underlying, same.DTEDeltaMatrix, same.MinPremiumBTC, same.GEXDirection, same.RolloutDTE = btc.Underlying, btc.DTEDeltaMatrix, btc.MinPremiumBTC, btc.GEXDirection, btc.RolloutDTE
 			if cfg.GEXDirection != "sma" {
 				t.Errorf("gex_direction %q, want sma (as mvp's BTC)", cfg.GEXDirection)
 			}
 			a, b := string(mustJSON(t, btc)), string(mustJSON(t, &same))
 			if a != b {
-				t.Errorf("config_%s.yaml differs from config_btc.yaml beyond underlying, slots, min_premium and direction:\n btc %s\n %s %s",
+				t.Errorf("config_%s.yaml differs from config_btc.yaml beyond underlying, slots, rollout, min_premium and direction:\n btc %s\n %s %s",
 					strings.ToLower(coin), a, strings.ToLower(coin), b)
 			}
 		})

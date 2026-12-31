@@ -188,8 +188,8 @@ func TestCIWorkflow_RequiredCheckAndNightlyRun(t *testing.T) {
 		t.Errorf("ci.yml's doc-check step and checkfail.py DOC_TESTS_RUN must both run %s", docRun)
 	}
 	// A path filter skips jobs on pull requests; main runs every job on each
-	// push and nightly, so no suite runs less often there.
-	for _, ev := range []string{"push", "schedule", "pull_request"} {
+	// push, so no suite runs less often there (the nightly run is off since 2026-12-17).
+	for _, ev := range []string{"push", "pull_request"} {
 		if _, ok := w.On[ev]; !ok {
 			t.Errorf("ci.yml does not run on %s", ev)
 		}

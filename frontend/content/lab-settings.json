@@ -510,8 +510,8 @@
           0.16
         ],
         "dte_delta_matrix[].dte": [
-          30,
-          50
+          15,
+          30
         ],
         "gamma_flip_buffer_sd": 1.5,
         "gex_direction": "sma",
@@ -530,7 +530,7 @@
         "min_premium": 0.07,
         "repair_cooldown_hours": 72,
         "roi_take_profit": 0.5,
-        "rollout_dte": 15,
+        "rollout_dte": 5,
         "stop_loss_multiplier": 2,
         "strategy_id": "",
         "underlying": "SOL"
@@ -547,9 +547,9 @@
           "rule": "must keep delta_drift_threshold (0.1) at most 75 % of it, so at least 0.1333"
         },
         "dte_delta_matrix[].dte": {
-          "value": 15,
+          "value": 5,
           "inclusive": false,
-          "rule": "must be above rollout_dte (15), or a new strangle would be rolled at once"
+          "rule": "must be above rollout_dte (5), or a new strangle would be rolled at once"
         }
       },
       "below": {
@@ -564,9 +564,9 @@
           "rule": "must be below delta_exit_threshold (0.3), or a new leg would be exited at once"
         },
         "rollout_dte": {
-          "value": 30,
+          "value": 15,
           "inclusive": false,
-          "rule": "must be below every slot's days to expiry: the lowest is 30"
+          "rule": "must be below every slot's days to expiry: the lowest is 15"
         }
       }
     },

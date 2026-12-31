@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"optionsbot/internal/config"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/recorder"
 	"optionsbot/internal/replay"
@@ -32,7 +33,7 @@ func liveNegativeBooks(t *testing.T) ([]recorder.Snapshot, replay.Settings) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	from := start.AddDate(0, 0, 3)
+	from := marketdata.TradingDayStart(start.AddDate(0, 0, 3)) // the first traded day starts at 08:00 UTC, as a trading day does
 	var recs []recorder.GEXRecord
 	for h := 0; h < 5*24; h++ {
 		at := start.Add(time.Duration(h)*time.Hour + time.Minute)

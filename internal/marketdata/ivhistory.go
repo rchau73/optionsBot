@@ -25,7 +25,7 @@ import (
 type IVHistory struct {
 	mu        sync.Mutex
 	file      *os.File
-	days      []VolClose // oldest first, one per UTC day (At = UTC midnight)
+	days      []VolClose // oldest first, one per trading day (At = its name, TradingDay)
 	lastWrite time.Time
 	dirty     bool // the current day holds a reading not written yet
 }
@@ -79,10 +79,11 @@ func (h *IVHistory) load(path string) error {
 	return sc.Err()
 }
 
-// put stores v as day's value (last write wins); an older day is ignored.
-// It reports whether day is a new one. Caller holds mu or owns h.
-func (h *IVHistory) put(at time.Time, v float64) (newDay, ok bool) {
-	day := at.UTC().Truncate(24 * time.Hour)
+// put stores v as the value of the trading day named day (last write wins);
+// an older day is ignored. It reports whether day is a new one. Caller holds
+// mu or owns h.
+func (h *IVHistory) put(day time.Time, v float64) (newDay, ok bool) {
+	day = day.UTC().Truncate(24 * time.Hour)
 	n := len(h.days)
 	switch {
 	case n > 0 && h.days[n-1].At.Equal(day):
@@ -95,7 +96,7 @@ func (h *IVHistory) put(at time.Time, v float64) (newDay, ok bool) {
 	return true, true
 }
 
-// Record notes the reading v (percent) at t: a new day is written at once,
+// Record notes the reading v (percent) at t, in t's trading day: a new day is written at once,
 // a change within the day at most every ivHistoryWriteEvery.
 func (h *IVHistory) Record(t time.Time, v float64) {
 	if v <= 0 {
@@ -107,7 +108,7 @@ func (h *IVHistory) Record(t time.Time, v float64) {
 	if n := len(h.days); n > 0 {
 		prev = h.days[n-1]
 	}
-	newDay, ok := h.put(t, v)
+	newDay, ok := h.put(TradingDay(t), v)
 	if !ok || h.file == nil {
 		return
 	}
