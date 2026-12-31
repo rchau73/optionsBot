@@ -296,15 +296,19 @@ func Run(snaps []recorder.Snapshot, set Settings) (Result, error) {
 	e.gamma.SetDirection(cfg.GEXDirection)
 	e.gamma.SetBiasFlipWindow(e.flipWindow(snaps, set.GEX))
 	var seed []orders.DailyClose
+	seedAt := time.Now() // no snapshot: every close is history
+	if len(snaps) > 0 {
+		seedAt = snaps[0].At
+	}
 	for _, c := range set.Closes {
-		if len(snaps) == 0 || c.Date.Before(snaps[0].At.UTC().Truncate(24*time.Hour)) {
+		if c.Date.Before(marketdata.TradingDay(seedAt)) {
 			seed = append(seed, c)
 		}
 	}
-	e.gamma.SeedDailyCloses(seed)
+	e.gamma.SeedDailyCloses(seedAt, seed)
 	for _, d := range set.DVOL {
 		if len(snaps) == 0 || d.Date.Before(snaps[0].At) {
-			e.dvol.Record(d.Date, d.Close)
+			e.dvol.RecordDay(marketdata.VolCandleDay(d.Date, seedAt), d.Close)
 		}
 	}
 
@@ -547,7 +551,7 @@ func (e *engine) riskStatus(at time.Time, dec strategy.GammaDecision) risk.Statu
 	if known {
 		e.regimes.Record(at, dec.Regime)
 	}
-	today := at.UTC().Truncate(24 * time.Hour)
+	today := marketdata.TradingDay(at)
 	byDay := map[time.Time]*risk.Day{}
 	get := func(t time.Time) *risk.Day {
 		if byDay[t] == nil {

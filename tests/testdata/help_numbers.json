@@ -447,6 +447,7 @@
       ["The bell lists up to 5", "code:frontend/lib/accountChanges.js#MAX_ACCOUNT_CHANGES"]
     ],
     "Overview": [
+      ["from 05:00 BRT (08:00 UTC)", "example:08:00 UTC in BRT (UTC−3)", "example:on the hour", "code:internal/marketdata/names.go#SettlementHourUTC /time.Hour", "example:on the hour"],
       ["updated 14:02", "example:a sample status line", "example:a sample status line"],
       ["1 day, 1 week or 1 month", "match:internal/api/routes_summary.go#\"(\\d+)d\":\\s | match:frontend/components/OverviewPnl.jsx#\\[\"(\\d+)d\",", "match:internal/api/routes_summary.go#\"(\\d+)w\":\\s | match:frontend/components/OverviewPnl.jsx#\\[\"(\\d+)w\",", "match:frontend/components/OverviewPnl.jsx#\\[\"(\\d+)m\","],
       ["pick 1 month to all days", "example:the shortest range button, 1M"],

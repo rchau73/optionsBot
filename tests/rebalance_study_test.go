@@ -10,6 +10,7 @@ import (
 
 	"optionsbot/internal/config"
 	"optionsbot/internal/history"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/recorder"
 	"optionsbot/internal/replay"
@@ -93,7 +94,7 @@ func TestReplayRebalance_ConfirmedLimitChangeDownsizes(t *testing.T) {
 	if bot.Downsizes == 0 || len(bot.DownsizeLog) == 0 {
 		t.Fatalf("prorata: no downsize after the limit fell to 20 %%")
 	}
-	confirmed := drop.Truncate(24*time.Hour).AddDate(0, 0, 2)
+	confirmed := marketdata.TradingDayStart(marketdata.TradingDay(drop).AddDate(0, 0, 2)) // the 2nd daily close after the drop, at 08:00 UTC
 	for _, d := range bot.DownsizeLog {
 		if d.At.Before(confirmed) {
 			t.Errorf("%s cut at %s, before the change was confirmed (%s): an unconfirmed lower limit freezes, it does not cut",

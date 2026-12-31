@@ -86,6 +86,8 @@ It works like a TradingView chart: scroll or pinch to zoom, drag to move through
 The buttons above it pick 1 month to all days, *Reset view* goes back, and *Expand* fills the window (Esc closes it).
 The chart opens as you last left it in this browser: its range, zoom and layers are remembered for each coin.
 The top-left corner reads the candle under the pointer: open, high, low and close.
+Each candle is one of Deribit's days: from 05:00 BRT (08:00 UTC), when options expire, to the same hour the next morning, named by the date it starts.
+The bot's daily closes — the SMA trend, the breakout hedge and the margin confirmations — are taken at that hour too, so today's candle keeps moving until that hour tomorrow.
 SMA9 is the green line and SMA21 the yellow one.
 The other lines are the sold strikes, the swing high and low, and the gamma flip with its shed band; each is named on the price scale on the right.
 Each layer can be switched off with its button under the chart.

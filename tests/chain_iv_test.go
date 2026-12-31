@@ -318,16 +318,17 @@ func TestChainIV_HistoryKeepsDailyClosesAcrossRestarts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	day := time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC)
-	h.Record(day.Add(1*time.Hour), 60)                   // a new day: written
-	h.Record(day.Add(1*time.Hour+time.Minute), 61)       // within the hour: held
-	h.Record(day.Add(23*time.Hour), 62)                  // an hour later: written
-	h.Record(day.Add(23*time.Hour+time.Minute), 63)      // held…
-	h.Record(day.Add(24*time.Hour+time.Minute), 70)      // …written as the 17th's close when the 18th starts
-	h.Record(day.Add(-time.Hour), 99)                    // an older day: ignored
-	h.Record(day.Add(24*time.Hour+2*time.Minute), 0)     // no reading: ignored
-	h.Record(day.Add(48*time.Hour+time.Minute), 75)      // the 19th
-	h.Record(day.Add(48*time.Hour+30*time.Minute), 76.5) // held: lost at a restart, the next reading replaces it
+	day := time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC)   // the trading day's name
+	start := marketdata.TradingDayStart(day)               // it starts at 08:00 UTC
+	h.Record(start.Add(1*time.Hour), 60)                   // a new day: written
+	h.Record(start.Add(1*time.Hour+time.Minute), 61)       // within the hour: held
+	h.Record(start.Add(23*time.Hour), 62)                  // an hour later: written
+	h.Record(start.Add(23*time.Hour+time.Minute), 63)      // held…
+	h.Record(start.Add(24*time.Hour+time.Minute), 70)      // …written as the 17th's close when the 18th starts
+	h.Record(start.Add(-time.Hour), 99)                    // an older day: ignored
+	h.Record(start.Add(24*time.Hour+2*time.Minute), 0)     // no reading: ignored
+	h.Record(start.Add(48*time.Hour+time.Minute), 75)      // the 19th
+	h.Record(start.Add(48*time.Hour+30*time.Minute), 76.5) // held: lost at a restart, the next reading replaces it
 	if err := h.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -349,9 +350,9 @@ func TestChainIV_HistoryKeepsDailyClosesAcrossRestarts(t *testing.T) {
 	// The manager seeds its tracker from it: two completed closes before the 19th.
 	tr := marketdata.NewDVOLTracker(252)
 	for _, d := range again.Daily() {
-		tr.Record(d.At, d.Close)
+		tr.RecordDay(d.At, d.Close)
 	}
-	if n := tr.Closes(day.AddDate(0, 0, 2).Add(time.Hour)); n != 2 {
+	if n := tr.Closes(start.AddDate(0, 0, 2).Add(time.Hour)); n != 2 {
 		t.Errorf("tracker closes before the 19th = %d, want 2", n)
 	}
 }
@@ -364,7 +365,7 @@ func TestChainIV_ManagerSeedsFromHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { h.Close() })
-	today := time.Now().UTC().Truncate(24 * time.Hour)
+	today := marketdata.TradingDayStart(marketdata.TradingDay(time.Now()))
 	for i := 10; i >= 1; i-- {
 		h.Record(today.AddDate(0, 0, -i), float64(50+10-i)) // rising: yesterday is the highest
 	}

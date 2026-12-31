@@ -10,17 +10,19 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"optionsbot/internal/marketdata"
 )
 
-// RegimeDay is the gamma regime at the close of one UTC day.
+// RegimeDay is the gamma regime at the close of one trading day (marketdata.TradingDay: from 08:00 UTC).
 type RegimeDay struct {
-	Day    time.Time `json:"day"` // UTC midnight
+	Day    time.Time `json:"day"` // the trading day's name, 00:00 UTC of its date
 	Regime string    `json:"regime"`
 	// Seeded marks a close written by Seed at a brand-new start, not observed.
 	Seeded bool `json:"seeded,omitempty"`
 }
 
-// RegimeStore keeps the gamma regime per UTC day on disk. Deribit has no
+// RegimeStore keeps the gamma regime per trading day on disk. Deribit has no
 // history of the GEX regime, so the margin policy's "confirmed at N daily
 // closes" rule needs it recorded here to survive restarts.
 //
@@ -99,15 +101,15 @@ func (s *RegimeStore) put(d RegimeDay) (changed bool) {
 	return true
 }
 
-// Record notes the regime seen at t. Only a new day or a change is written.
+// Record notes the regime seen at t, in t's trading day. Only a new day or a
+// change is written.
 func (s *RegimeStore) Record(t time.Time, regime string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	d := RegimeDay{Day: t, Regime: regime}
+	d := RegimeDay{Day: marketdata.TradingDay(t), Regime: regime}
 	if !s.put(d) || s.file == nil {
 		return
 	}
-	d.Day = d.Day.UTC().Truncate(24 * time.Hour)
 	data, _ := json.Marshal(d)
 	if _, err := s.file.Write(append(data, '\n')); err != nil {
 		slog.Error("regime history write failed", "err", err)
@@ -115,7 +117,7 @@ func (s *RegimeStore) Record(t time.Time, regime string) {
 }
 
 // Seed gives a brand-new history (no day stored) the regime seen at now as
-// the close of each of the days UTC days before today, marked Seeded, so a
+// the close of each of the days trading days before today, marked Seeded, so a
 // first start takes the market as it is instead of waiting days for closes
 // to confirm it (#147). It reports whether it wrote anything; a history with
 // any day — every restart — is left alone.
@@ -125,7 +127,7 @@ func (s *RegimeStore) Seed(now time.Time, regime string, days int) bool {
 	if len(s.days) > 0 || days < 1 {
 		return false
 	}
-	today := now.UTC().Truncate(24 * time.Hour)
+	today := marketdata.TradingDay(now)
 	for k := days; k >= 1; k-- {
 		d := RegimeDay{Day: today.AddDate(0, 0, -k), Regime: regime, Seeded: true}
 		s.put(d)

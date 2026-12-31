@@ -539,7 +539,7 @@ func (s *Strategy) loadGammaPriceHistory(ctx context.Context) {
 		slog.Warn("gamma history load failed, starting without history", "instrument", instrument, "err", err)
 		return
 	}
-	s.gamma.SeedDailyCloses(rawCloses)
+	s.gamma.SeedDailyCloses(time.Now(), rawCloses)
 	slog.Info("gamma price history seeded", "instrument", instrument, "days", len(rawCloses))
 }
 

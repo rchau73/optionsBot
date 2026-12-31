@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"optionsbot/internal/hedge"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/strategy"
 )
@@ -191,7 +192,7 @@ func newBreakoutFixtureAfter(t *testing.T, after []float64, join func(since time
 	f, ff := newHedgeFixture(t, 0.06, -0.2905, false)
 	f.hedgeAt = filepath.Join(t.TempDir(), "hedge_mode.json")
 	closes := append(append([]float64(nil), s1...), after...)
-	today := time.Now().UTC().Truncate(24 * time.Hour)
+	today := marketdata.TradingDay(time.Now())
 	start := today.AddDate(0, 0, -len(closes))
 	mode := hedge.ModeState{Enabled: true, Method: hedge.MethodBreakout, Since: time.Now(), By: hedge.Actor{User: "tester", Role: "admin"}}
 	if join != nil {

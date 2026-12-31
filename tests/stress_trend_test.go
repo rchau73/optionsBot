@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"optionsbot/internal/config"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/strategy"
 )
@@ -15,9 +16,9 @@ import (
 // run it was not bull at 89.8k while the bot, above the 86,207 swing high,
 // would have been — and the stress re-sold a call into the rally.
 
-// dailySeries turns prices into daily closes ending yesterday (UTC).
+// dailySeries turns prices into daily closes ending yesterday (trading days).
 func dailySeries(prices []float64) []orders.DailyClose {
-	today := time.Now().UTC().Truncate(24 * time.Hour)
+	today := marketdata.TradingDay(time.Now())
 	out := make([]orders.DailyClose, len(prices))
 	for i, p := range prices {
 		out[i] = orders.DailyClose{Date: today.AddDate(0, 0, i-len(prices)), Close: p}
@@ -29,8 +30,9 @@ func dailySeries(prices []float64) []orders.DailyClose {
 // with spot as the live price.
 func botMonitorLevels(closes []orders.DailyClose, spot float64) strategy.SMALevels {
 	g := strategy.NewGammaMonitor(config.FixedGammaTrendLookbackDays, config.FixedSwingPivotN)
-	g.SeedDailyCloses(closes)
-	g.PushPriceAt(closes[len(closes)-1].Date.Add(12*time.Hour), spot) // same day as the last close: no new close
+	at := marketdata.TradingDayStart(closes[len(closes)-1].Date.AddDate(0, 0, 1)).Add(time.Hour) // the day after the last close: every close is history
+	g.SeedDailyCloses(at, closes)
+	g.PushPriceAt(at, spot)
 	return g.SMALevels()
 }
 

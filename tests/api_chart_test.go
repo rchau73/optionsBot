@@ -12,6 +12,7 @@ import (
 
 	"optionsbot/internal/api"
 	"optionsbot/internal/hedge"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/strategy"
 )
@@ -121,7 +122,7 @@ func TestStrategyChartCandles_OneReadPerDay(t *testing.T) {
 	if _, err := f.strat.ChartCandles(context.Background()); err == nil {
 		t.Fatal("no history: want the exchange's error")
 	}
-	yesterday := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
+	yesterday := marketdata.TradingDay(time.Now()).AddDate(0, 0, -1)
 	f.exch.mu.Lock()
 	f.exch.dailyCloses = []orders.DailyClose{{Date: yesterday, Open: 1, High: 2, Low: 1, Close: 2}}
 	f.exch.dailyClosesFor = nil
@@ -143,7 +144,7 @@ func TestStrategyChartCandles_OneReadPerDay(t *testing.T) {
 // the breakout signal's market, not the trading exchange's.
 func TestStrategyChartCandles_FromTheSignalsSource(t *testing.T) {
 	f := newStrategyFixture(t)
-	yesterday := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
+	yesterday := marketdata.TradingDay(time.Now()).AddDate(0, 0, -1)
 	f.candles = fakeCandles{days: []orders.DailyClose{{Date: yesterday, Open: 60000, High: 60697, Low: 59000, Close: 60641.5}}}
 	f.startRun()
 	f.exch.mu.Lock()

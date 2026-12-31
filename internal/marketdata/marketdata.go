@@ -304,7 +304,7 @@ func (m *Manager) seedDVOLHistory(ctx context.Context, now time.Time) error {
 		return err
 	}
 	for _, c := range closes {
-		m.dvol.Record(c.At, c.Close)
+		m.dvol.RecordDay(VolCandleDay(c.At, now), c.Close)
 	}
 	slog.Info("DVOL history seeded", "days", len(closes), "iv_percentile", m.dvol.Percentile())
 	return nil
@@ -326,7 +326,7 @@ func (m *Manager) seedChainIVHistory() {
 	}
 	days := m.ivHistory.Daily()
 	for _, d := range days {
-		m.dvol.Record(d.At, d.Close)
+		m.dvol.RecordDay(d.At, d.Close)
 	}
 	slog.Info("chain IV history seeded", "source", ChainIVSource, "days", len(days), "iv_percentile", m.dvol.Percentile())
 }

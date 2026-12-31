@@ -108,7 +108,7 @@ Each rule's history, numbers and mechanics continue in `internal/strategy/CLAUDE
   New decision points must journal too, and every close passes a `detail` (the rule and its numbers, e.g. `RolloutDecision.Detail`) to `buyToClose`.
 - **Margin policy** (`internal/risk`, pure; applied in `strategy/limits.go`): every figure is Deribit's — account-wide USD totals under cross collateral, else the currency's own (`AccountSummary.MarginUsage`).
   IM limit (% of margin balance) = band of the DVOL IV percentile (`iv_margin_bands`), or the lowest band under a confirmed negative gamma regime.
-  Band/regime changes are confirmed on `iv_band_confirm_days` consecutive UTC daily closes (DVOL closes from `DVOLTracker.Daily`, regime closes from `data/regime_history.jsonl`;
+  Band/regime changes are confirmed on `iv_band_confirm_days` consecutive daily closes (DVOL closes from `DVOLTracker.Daily`, regime closes from `data/regime_history.jsonl`;
   - a **brand-new** bot — empty regime history — seeds the `iv_band_confirm_days` closes before today with the live regime, marked `seeded`, journaled `regime_seeded`
     (`RegimeStore.Seed`, #147: a fresh mvp sat frozen a day), so it starts from the market as it is; restarts are never seeded);
   - until then new risk is frozen (exits, rolls and repairs continue) — but only when confirming the change would lower the effective limit (`limitFor` in `risk.Evaluate`):
@@ -122,7 +122,7 @@ Each rule's history, numbers and mechanics continue in `internal/strategy/CLAUDE
   - a complement that times out short re-arms it after `rebalance_retry_minutes` (journaled `rebalance_retry`)
     — doubled per unfilled pass from the `rebalance_backoff_after` (3)-th pass in a row whose every complement ran to its fill timeout without filling both legs
     (#98: a put-only fill counts as unfilled; the `rebalance_retry` line names the legs that filled), up to `rebalance_retry_max_minutes` (60),
-    reset by a complement filled on both legs or a limit change (`RebalanceRetryWait`, `NextUnfilledPasses`; 2026-10-14 BTC: 12 unfilled top-up orders in 1.5 h)
+    reset by a complement filled on both legs or a limit change (`RebalanceRetryWait`, `NextUnfilledPasses`)
   - — complements the bot cancels itself (freeze, shed, kill switch) don't count, a held or failed top-up re-arms at the base wait, the kill switch never re-arms (#93)
   - — never while a complement or an entry is still working (#97: one new-risk sizer at a time — a due pass waits for a working entry, journaled once as a `rebalance_wait_entry` skip,
     and entries wait for a working complement, `entry_wait_topup`; 2026-10-15 BTC: an entry and a top-up sized together reached IM 25.7 % of 20 % and were bought back);
@@ -214,7 +214,7 @@ Each rule's history, numbers and mechanics continue in `internal/strategy/CLAUDE
 - **DTE has one definition:** `marketdata.DaysToExpiry` — whole days left, rounded down.
   Entry (`NearestExpiry`/`SelectExpiry`) and the exit rules (`Position.DTEAt`) both use it, so an expiry the entry accepts (DTE > `rollout_dte`) is never rolled on the next cycle.
   Never compute DTE another way.
-- **Time:** pure functions take `now`; never call `time.Now()` inside them (the backtest replays the past).
+- **Time:** pure functions take `now`, never `time.Now()` (the backtest replays the past); daily rules and charts cut days at 08:00 UTC (`marketdata.TradingDay`).
 
 ## Documentation
 
