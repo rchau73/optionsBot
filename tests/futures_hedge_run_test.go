@@ -58,10 +58,25 @@ func (ff *fakeFutures) GetFuturePositions(context.Context, string) ([]orders.Raw
 	var out []orders.RawPosition
 	for _, p := range ff.ex.positions {
 		if strings.HasSuffix(p.InstrumentName, "-PERPETUAL") {
-			out = append(out, p)
+			out = append(out, deribitPerpRow(p, ff.index))
 		}
 	}
 	return out, nil
+}
+
+// deribitPerpRow is a perpetual row as private/get_positions sends it: the
+// fake keeps a linear (_USDC-) perpetual's size in the coin, Deribit sends
+// its USDC value as size and the coin as size_currency (2026-12-22 SOL).
+func deribitPerpRow(p orders.RawPosition, index float64) orders.RawPosition {
+	if !strings.Contains(p.InstrumentName, "_USDC-") || p.SizeCurrency != 0 {
+		return p
+	}
+	px := p.MarkPrice
+	if px <= 0 {
+		px = index
+	}
+	p.SizeCurrency, p.Size = p.Size, p.Size*px
+	return p
 }
 
 func (ff *fakeFutures) GetInstrumentSpec(_ context.Context, name string) (orders.InstrumentSpec, error) {

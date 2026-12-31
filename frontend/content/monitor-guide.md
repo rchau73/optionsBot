@@ -84,7 +84,10 @@ Below it, the price chart, as wide as the band: daily candles, green for up days
 Red is kept for losses only.
 It works like a TradingView chart: scroll or pinch to zoom, drag to move through the days (a year back), drag the price scale to stretch it, double-click it to fit.
 The buttons above it pick 1 month to all days, *Reset view* goes back, and *Expand* fills the window (Esc closes it).
+The chart opens as you last left it in this browser: its range, zoom and layers are remembered for each coin.
 The top-left corner reads the candle under the pointer: open, high, low and close.
+Each candle is one of Deribit's days: from 05:00 BRT (08:00 UTC), when options expire, to the same hour the next morning, named by the date it starts.
+The bot's daily closes — the SMA trend, the breakout hedge and the margin confirmations — are taken at that hour too, so today's candle keeps moving until that hour tomorrow.
 SMA9 is the green line and SMA21 the yellow one.
 The other lines are the sold strikes, the swing high and low, and the gamma flip with its shed band; each is named on the price scale on the right.
 Each layer can be switched off with its button under the chart.
@@ -92,7 +95,7 @@ Under the chart, one row for each strangle: its slot, expiry, days left, profit 
 A click opens its payoff chart.
 
 **The breakout hedge on the price chart** shows only while the futures hedge is on with the breakout method, in three layers with their own buttons.
-- *Breakout levels (hedge)* (teal, dashed): the breakout high and low the hedge watches — the newest swing high and low of the daily highs and lows (wicks) not yet broken, 5 days each side. They differ from the grey *Swing walls (options)*: the newest turning points of the daily closes, which the options' trend rule reads, broken or not.
+- *Breakout levels (hedge)* (teal, dashed): the breakout high and low the hedge watches — the newest swing high and low of the daily highs and lows (wicks) not yet broken: 5 days before it, and 3 days after it on BTC (5 on ETH). They differ from the grey *Swing walls (options)*: the newest turning points of the daily closes, which the options' trend rule reads, broken or not.
 - *Hedge position* (orange): the bot's own perpetual — the price it holds it at, the same as on Futures positions, and the price that closes it.
   On BTC that is the *emergency flip*, 25 % against the signal's entry; on ETH the *hedge stop*, the last swing against the trade, at most 15 % from the entry, moved with each new swing in its favour (ETH's hedge also closes at the 2nd new swing in its favour).
   When the bot took its side days after the breakout, it keeps its own stop 25 % (ETH: 15 %) against the price it joined at.
@@ -952,7 +955,7 @@ Their options are settled in USDC, so every amount they show — premium, fees, 
 A BTC or ETH bot still shows its amounts in its own coin with a USD figure beside them; USDC is already dollars, so a SOL or XRP amount has no USD copy beside it.
 The worst case of a SOL or XRP bot shows its loss in USDC but not yet its share of the account.
 Each order is whole contracts: 10 SOL or 1,000 XRP.
-They sell a strangle about 30 and about 50 days out, and their futures hedge is on from the first start (Positions shows the perpetual).
+They sell a strangle about 15 and about 30 days out on SOL, about 30 and about 50 days out on XRP, and their futures hedge is on from the first start (Positions shows the perpetual).
 For their first 90 days the margin limit stays at the lowest band, because these coins have no volatility index and the bot needs 90 days of their own implied volatility to rank it.
 The assistant reads their prices as the bot has them: an XRP strike of 2.2 and a spot of 2.1834 keep their decimals, and their volatility is called "chain ATM IV 30d", the coin's own 30-day at-the-money implied volatility, never DVOL.
 

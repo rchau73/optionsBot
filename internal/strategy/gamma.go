@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"optionsbot/internal/gex"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 )
 
@@ -309,24 +310,43 @@ func (g *GammaMonitor) SetGEXSource(src GEXSource) {
 
 // SeedDailyCloses pre-populates the daily close history on startup so trend and
 // swing decisions are available immediately without waiting for days to accumulate.
-func (g *GammaMonitor) SeedDailyCloses(closes []orders.DailyClose) {
-	g.dailyCloses = make([]orders.DailyClose, len(closes))
-	copy(g.dailyCloses, closes)
-	if len(closes) > 0 {
-		last := closes[len(closes)-1]
-		g.lastTickPrice = last.Close
-		g.lastTickDate = last.Date.Truncate(24 * time.Hour)
-		g.live = candleFrom(last, g.lastTickDate)
+// closes are named by trading day (marketdata.TradingDay, Deribit's daily
+// candles); only the days before now's trading day are history: a candle of
+// today's day is still open, so it seeds the live candle instead (a start
+// before 08:00 UTC once froze Deribit's open candle as a close, 2026-12-30).
+func (g *GammaMonitor) SeedDailyCloses(now time.Time, closes []orders.DailyClose) {
+	today := marketdata.TradingDay(now)
+	g.dailyCloses = make([]orders.DailyClose, 0, len(closes))
+	var live *orders.DailyClose
+	for _, c := range closes {
+		c.Date = c.Date.UTC().Truncate(24 * time.Hour)
+		switch {
+		case c.Date.Before(today):
+			g.dailyCloses = append(g.dailyCloses, c)
+		case c.Date.Equal(today):
+			live = &c
+		}
+	}
+	switch {
+	case live != nil:
+		g.lastTickPrice, g.lastTickDate = live.Close, today
+		g.live = candleFrom(*live, today)
+	case len(g.dailyCloses) > 0:
+		// No candle of today yet: today's live candle opens at the first
+		// price pushed, and no seeded day is committed a second time.
+		g.lastTickPrice, g.lastTickDate = g.dailyCloses[len(g.dailyCloses)-1].Close, today
+		g.live = orders.DailyClose{Date: today}
 	}
 }
 
-// PushPrice records the latest underlying price. On UTC day rollover it commits
+// PushPrice records the latest underlying price. On a new trading day
+// (marketdata.TradingDay, 08:00 UTC) it commits
 // the previous day's last price into dailyCloses, which drives swing and trend logic.
 func (g *GammaMonitor) PushPrice(price float64) { g.PushPriceAt(time.Now(), price) }
 
 // PushPriceAt is PushPrice at now (cmd/stress -replay runs the recorded past).
 func (g *GammaMonitor) PushPriceAt(now time.Time, price float64) {
-	today := now.UTC().Truncate(24 * time.Hour)
+	today := marketdata.TradingDay(now)
 
 	if g.lastTickDate.IsZero() {
 		// First call — initialise without recording a close yet.

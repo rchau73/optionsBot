@@ -28,7 +28,15 @@ import (
 func newLinearFixture(t *testing.T, coin string, spot, callStrike, putStrike float64, strikeName func(float64) string,
 	contractSize, bid, ask, imPerUnit float64) *strategyFixture {
 	t.Helper()
-	f := newStrategyFixture(t)
+	return newLinearFixtureAt(t, 45, coin, spot, callStrike, putStrike, strikeName, contractSize, bid, ask, imPerUnit)
+}
+
+// newLinearFixtureAt is newLinearFixture with the options expiring the given
+// number of days from now.
+func newLinearFixtureAt(t *testing.T, days int, coin string, spot, callStrike, putStrike float64, strikeName func(float64) string,
+	contractSize, bid, ask, imPerUnit float64) *strategyFixture {
+	t.Helper()
+	f := newStrategyFixtureAt(t, days)
 	label := strings.ToUpper(f.expiry.Format("2Jan06"))
 	f.cfg.Underlying = coin
 	f.call = fmt.Sprintf("%s_USDC-%s-%s-C", coin, label, strikeName(callStrike))

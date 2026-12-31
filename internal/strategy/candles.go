@@ -11,11 +11,11 @@ import (
 // monitor's regime chart (#394); today's live candle comes on top.
 const CandleDays = 60
 
-// Candle is one UTC day of the perpetual's price for the monitor's regime
+// Candle is one trading day (marketdata.TradingDay, from 08:00 UTC) of the perpetual's price for the monitor's regime
 // chart: open, high, low and close. Today's candle is the live one — its
 // close is the last price and its high and low follow the pushed prices.
 type Candle struct {
-	Date  string  `json:"date"` // UTC day, YYYY-MM-DD
+	Date  string  `json:"date"` // the trading day's date, YYYY-MM-DD
 	Open  float64 `json:"open"`
 	High  float64 `json:"high"`
 	Low   float64 `json:"low"`
@@ -68,7 +68,7 @@ func committedCandle(live orders.DailyClose, day time.Time, close float64) order
 }
 
 // CandlesOf is the regime chart's candles, pure: the last days completed
-// daily closes plus the live candle, oldest first, one per UTC day (a later
+// daily closes plus the live candle, oldest first, one per trading day (a later
 // entry of a day replaces an earlier one — the live candle replaces a seeded
 // partial of today). A day without an open, high or low is drawn flat at its
 // close; a day without a close is left out.

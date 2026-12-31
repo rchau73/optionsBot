@@ -9,6 +9,7 @@ import (
 
 	"optionsbot/internal/gex"
 	"optionsbot/internal/history"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 )
 
@@ -29,8 +30,9 @@ func TestRegimeStore_SeedOnlyAnEmptyHistory(t *testing.T) {
 		t.Error("a history with days must never be seeded again")
 	}
 	days := s.Daily()
-	if len(days) != 2 || !days[0].Day.Equal(now.Truncate(24*time.Hour).AddDate(0, 0, -2)) ||
-		!days[1].Day.Equal(now.Truncate(24*time.Hour).AddDate(0, 0, -1)) {
+	today := marketdata.TradingDay(now) // 00:17 UTC is still the 17th's trading day
+	if len(days) != 2 || !days[0].Day.Equal(today.AddDate(0, 0, -2)) ||
+		!days[1].Day.Equal(today.AddDate(0, 0, -1)) {
 		t.Fatalf("seeded days = %+v, want the 2 days before today", days)
 	}
 	for _, d := range days {

@@ -65,13 +65,19 @@ const (
 	// The breakout method of the futures hedge (the product owner's go, 2026-12-08), rule constants too:
 	// always one side, flipped on an opposite swing breakout of the daily candles (mainnet perpetual) or at an emergency
 	// stop; studied on TradingView and in Python on Binance 1D 2017–2026 (Calmar 1.02, worst trade −25 %).
-	FixedBreakoutSwingBars      = 5    // a swing high/low beats this many daily highs/lows on each side (also with the trend)
-	FixedBreakoutHedgeSharePct  = 50   // the perpetual's notional: this % of the margin balance, long or short
-	FixedBreakoutEmergencyPct   = 25   // a trade this % against its entry flips at once (10–20 % whipsawed)
-	FixedBreakoutHistoryDays    = 500  // daily candles read to rebuild the signal (pure, so restarts need no state)
-	FixedBreakoutRefreshMinutes = 15   // the candles are read again this often
-	FixedBreakoutConfirmUp      = true // an upside breakout needs the next day to close above the breakout day's high
-	FixedBreakoutConfirmDown    = false
+	FixedBreakoutSwingBars = 5 // a swing high/low beats this many daily highs/lows on each side (also with the trend)
+	// BTC's swings are confirmed by FixedBreakoutBTCSwingRightBars days after
+	// them, the FixedBreakoutSwingBars before (5:3, the user's call 2026-12-29):
+	// Deribit 1D 2020–2026, coin +670 % vs +294 % for 5:5, better every year
+	// 2020–2025, 2026 equal, DD −25 % vs −27 %; ETH's rule set stays 5:5 (5:3
+	// +226 % vs +718 %). In-sample, no funding.
+	FixedBreakoutBTCSwingRightBars = 3
+	FixedBreakoutHedgeSharePct     = 50   // the perpetual's notional: this % of the margin balance, long or short
+	FixedBreakoutEmergencyPct      = 25   // a trade this % against its entry flips at once (10–20 % whipsawed)
+	FixedBreakoutHistoryDays       = 500  // daily candles read to rebuild the signal (pure, so restarts need no state)
+	FixedBreakoutRefreshMinutes    = 15   // the candles are read again this often
+	FixedBreakoutConfirmUp         = true // an upside breakout needs the next day to close above the breakout day's high
+	FixedBreakoutConfirmDown       = false
 	// ETH's rule set (#1040, ETH grid of 200 configurations: CAGR÷DD 1.10 vs 0.50 for the flip): both breakouts
 	// confirmed, a stop at the opposite swing capped at this % from the entry and trailed to each new swing in favour,
 	// an exit at the close of the 2nd new swing in favour, flat between trades; no emergency flip.
