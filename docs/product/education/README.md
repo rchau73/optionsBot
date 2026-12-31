@@ -20,6 +20,8 @@ Index of the education material.
   - The monitor serves it since #588: `GET /api/help/tips` (`frontend/docs/api-routes.md`) and `frontend/lib/tips.js`. No screen uses the route yet; the first one comes after the epic's prototype is approved.
   - The monitor image is built from `frontend/` alone, so it reads a copy, `frontend/content/tips.json`.
     After editing this file run `cp docs/product/education/tips.json frontend/content/tips.json`; `frontend/__tests__/tips-route.test.js` fails on a stale copy.
+- `parameter-tips.md` (#1115): the audit of `config.Tunables()` against the tips, the lab settings and the tip placement (all 22 covered), and the checks on them.
+  - `tests/parameter_tips_audit_test.go` fails, naming the key, when its table lacks a tunable or lists a gone one; a range quoted in a tip must equal the catalogue's (`tests/tips_coverage_test.go`).
 - `videos.json`: the manifest of the how-to videos (#611), one entry per `video.<id>` section of the storyboards, keys in alphabetical order.
   - Each entry has `captions` (path), `duration_sec` (planned, at most 90), `id`, `status` (`storyboard` or `recorded`), `task` (one task), `tips` (the tip keys that link it) and `title`. No file URL while a video is unrecorded.
   - `captions/<id>.vtt`: one caption file per video, built from the storyboard's captions.
