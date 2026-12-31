@@ -8,6 +8,7 @@ Below MIN_N qualified cycle holders nothing but "not enough answers" is returned
 Figures are private: callers print the ranges and counts only, and write them only under data/product/.
 """
 import re
+import unicodedata
 
 MIN_N = 15  # qualified cycle holders with a usable answer (screener.md §5)
 STEPS = ("too_cheap", "bargain", "expensive", "too_expensive")
@@ -23,7 +24,9 @@ def parse_figure(raw):
     text = (raw or "").strip()
     if not text:
         return None
-    if re.sub(r"[\s_-]+", " ", text.lower()) in ("cannot say", "can not say", "cant say", "can't say"):
+    folded = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+    if re.sub(r"[\s_-]+", " ", folded) in ("cannot say", "can not say", "cant say", "can't say",
+                                           "nao sei dizer", "nao sei"):  # the last two: PT-BR (#989)
         return CANNOT_SAY
     return float(text) if FIGURE.fullmatch(text) else "invalid"
 

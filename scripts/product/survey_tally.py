@@ -26,6 +26,8 @@ CSV columns: ID, S1–S8, Q1–Q8, N1, F1, F2 and F1_email (the e-mail left at F
 optional ones for the quota progress: CHANNEL (the label of the link the person came by,
 e.g. community, referral, waiting-list) and COMMUNITY (yes / no: from a crypto-option or
 trading community). Without them those rows say "not measurable: no column".
+Answers may be in English or in Brazilian Portuguese (OPTIONS_PT, the wording of the *.pt-br.md files, #989),
+also mixed in one export; accents do not matter and the output is in English either way.
 A multi-choice answer (S4, Q8) lists its options separated by ";". Answers match
 the option wording of the survey, ignoring case, quotes, dashes and spacing; a
 longer answer that starts with an option counts as it ("yes, add me (leave an
@@ -38,6 +40,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import price_block  # noqa: E402
@@ -75,6 +78,31 @@ OPTIONS = {
     "Q8": ["fees or a share of the yield", "a tool subscription", "a course or group", "signals", "nothing"],
     "F1": ["yes, add me", "no", "not now"],
 }
+# The same options in Brazilian Portuguese (#989), item by item and in the same order as OPTIONS: the wording of
+# docs/product/discovery/*.pt-br.md. A PT-BR answer counts as the English option at the same position, so an
+# export in either language (or both mixed) tallies into the same counts. Draft: counsel reviews the consent
+# and fake-door texts (L13, L9) before anyone outside the team sees them.
+OPTIONS_PT = {
+    "S1": ["BTC", "ETH", "ambos", "nenhum"],
+    "S2": ["antes de 2018", "2018-2021", "2022 ou depois"],
+    "S3": ["mantive", "vendi a maior parte", "comprei mais", "não tinha na época"],
+    "S4": ['"earn" / poupança da corretora', "dual investment", "covered calls ou outras opções vendidas por conta própria",
+           "empréstimo", "staking", "vaults de DeFi", "nenhuma"],
+    "S5": ["nunca", "poucas vezes", "mensalmente", "toda semana ou mais"],
+    "S6": ["sim, e tentei algo", "sim, só pesquisei", "não"],
+    "S7": ["sim", "não"],
+    "S8": ["sim", "não"],
+    "Q1": ['"earn" / poupança da corretora', "dual investment", "opções vendidas por conta própria", "empréstimo",
+           "staking", "vault de DeFi", "outro", "nunca tentei"],
+    "Q2": ["no último mês", "há 1-6 meses", "há 6-24 meses", "há mais tempo"],
+    "Q3": ["não, ainda uso", "sim, parei", "sim, e passei para outra coisa"],
+    "Q5": ["o rendimento que o produto mostrava", "comparei com simplesmente manter", "minha própria planilha",
+           "não verifiquei", "outro"],
+    "Q6": ["sim, e ainda dou", "sim, e retirei", "não"],
+    "Q7": ["sim", "não", "nunca dei acesso a ninguém"],
+    "Q8": ["taxas ou parte do rendimento", "assinatura de uma ferramenta", "um curso ou grupo", "sinais", "nada"],
+    "F1": ["sim, me inclua", "não", "agora não"],
+}
 MULTI = {"S4", "Q8"}
 CHOICE_QUESTIONS = ["Q1", "Q2", "Q3", "Q5", "Q6", "Q7", "Q8"]
 FREE_TEXT = ["Q4", "F2"]
@@ -104,8 +132,9 @@ class TallyError(ValueError):
 # --- input --------------------------------------------------------------------
 
 def norm(text):
-    """Lower-case, straight quotes and hyphens, single spaces."""
-    text = text.strip().lower()
+    """Lower-case, no accents, straight quotes and hyphens, single spaces."""
+    text = unicodedata.normalize("NFKD", text.strip().lower())
+    text = "".join(c for c in text if not unicodedata.combining(c))
     text = re.sub(r"[‘’“”\"']", "", text)
     text = re.sub(r"[‐-―]", "-", text)
     text = re.sub(r"\s*-\s*", "-", text)
@@ -117,14 +146,14 @@ def match_option(item, answer):
     a = norm(answer)
     if not a:
         return None
-    best = None
-    for opt in OPTIONS[item]:
-        n = norm(opt)
-        if a == n:
-            return opt
-        # a longer answer that starts with the option at a word boundary
-        if a.startswith(n) and not a[len(n)].isalnum() and (best is None or len(n) > len(norm(best))):
-            best = opt
+    best, best_len = None, 0
+    for opt, pt in zip(OPTIONS[item], OPTIONS_PT[item]):
+        for n in (norm(opt), norm(pt)):
+            if a == n:
+                return opt
+            # a longer answer that starts with the option at a word boundary
+            if a.startswith(n) and not a[len(n)].isalnum() and len(n) > best_len:
+                best, best_len = opt, len(n)
     return best or UNRECOGNISED
 
 
@@ -288,6 +317,7 @@ def quota_rows(rows, seg):
 
 def yes_no(raw):
     n = norm(raw)
+    n = {"sim": "yes", "nao": "no"}.get(n, n)
     return n if n in ("yes", "no") else None
 
 
