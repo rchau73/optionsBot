@@ -910,7 +910,7 @@ func main() {
 	}
 	read("account.json", &acct)
 
-	start := time.Now().UTC().Truncate(24 * time.Hour)
+	start := marketdata.TradingDayStart(marketdata.TradingDay(time.Now())) // a day starts at 08:00 UTC, as live
 	m := market{now: start, spot: mk.Spot, dvol: mk.Dvol[len(mk.Dvol)-1][1]}
 	s0 := m.spot
 	flip0 := s0 * *flipRatio // MODEL: the flip starts this far from spot
@@ -1135,7 +1135,7 @@ func main() {
 		shockFrozen := !lastShock.IsZero() && m.now.Sub(lastShock) < time.Duration(*shockFreeze*float64(time.Hour))
 		if dayEnd {
 			closes = append(closes, m.spot)
-			dated = append(dated, orders.DailyClose{Date: m.now.Add(-time.Nanosecond).Truncate(24 * time.Hour), Close: m.spot})
+			dated = append(dated, orders.DailyClose{Date: marketdata.TradingDay(m.now.Add(-time.Nanosecond)), Close: m.spot})
 		}
 		dv.Record(m.now, m.dvol)
 		regimes.Record(m.now, regime)
@@ -1176,7 +1176,7 @@ func main() {
 
 		// Margin policy, as live (daily closes, today excluded).
 		ivCloses, ivToday := dv.Daily()
-		today := m.now.Truncate(24 * time.Hour)
+		today := marketdata.TradingDay(m.now)
 		byDay := map[time.Time]*risk.Day{}
 		get := func(t time.Time) *risk.Day {
 			if byDay[t] == nil {

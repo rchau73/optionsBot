@@ -500,7 +500,7 @@ func (m *fakeMarket) DVOLDaily() ([]marketdata.DayIV, marketdata.DayIV) {
 func (m *fakeMarket) setIVHistory(closes []float64, today float64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	day := time.Now().UTC().Truncate(24 * time.Hour)
+	day := marketdata.TradingDay(time.Now())
 	m.dvolCloses = nil
 	for i, pct := range closes {
 		d := day.AddDate(0, 0, i-len(closes))
@@ -1215,7 +1215,7 @@ func TestStrategy_ForbiddenPausesTrading(t *testing.T) {
 // below the flip) and a falling market, in which the GEX gate sheds puts.
 func (f *strategyFixture) withPutSheddingRegime() {
 	// 30 daily closes: up to a peak, then a steady slide to today's 100k.
-	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -30)
+	start := marketdata.TradingDay(time.Now()).AddDate(0, 0, -30)
 	for i := 0; i < 30; i++ {
 		price := 110000.0 + float64(i)*1000
 		if i > 10 {
@@ -1230,7 +1230,7 @@ func (f *strategyFixture) withPutSheddingRegime() {
 // withCallSheddingRegime is the mirror: a steady rise to today's 100k, still
 // under the flip in a negative regime.
 func (f *strategyFixture) withCallSheddingRegime() {
-	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -30)
+	start := marketdata.TradingDay(time.Now()).AddDate(0, 0, -30)
 	for i := 0; i < 30; i++ {
 		price := 90000 - float64(i)*1000
 		if i > 10 {
@@ -1261,7 +1261,7 @@ func TestStrategy_GEXSheddingPutsOpensCallOnly(t *testing.T) {
 // margin policy sees it as confirmed.
 func (f *strategyFixture) withConfirmedRegime(regime string) {
 	store, _ := history.OpenRegimes("")
-	day := time.Now().UTC().Truncate(24 * time.Hour)
+	day := marketdata.TradingDayStart(marketdata.TradingDay(time.Now()))
 	store.Record(day.AddDate(0, 0, -2), regime)
 	store.Record(day.AddDate(0, 0, -1), regime)
 	f.regimes = store

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"optionsbot/internal/api"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/strategy"
 )
@@ -49,7 +50,7 @@ func TestStrategy_ViewShowsSMALevels(t *testing.T) {
 	var v strategy.View
 	eventually(t, 2*time.Second, "levels published", func() bool { v = f.strat.View(); return v.SMA.SMA21 > 0 })
 	l := v.SMA
-	peakDay := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -20).Format(time.DateOnly)
+	peakDay := marketdata.TradingDay(time.Now()).AddDate(0, 0, -20).Format(time.DateOnly)
 	if l.SwingHigh != 120000 || l.SwingHighDate != peakDay {
 		t.Errorf("swing high %v on %q, want 120000 on %s", l.SwingHigh, l.SwingHighDate, peakDay)
 	}

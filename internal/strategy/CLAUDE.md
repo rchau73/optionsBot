@@ -13,6 +13,7 @@ Read both before changing a rule.
 ## Trading rules: details
 
 - **Margin policy** — the IM alerts:
+  - The unfilled-pass backoff (`RebalanceRetryWait`, `NextUnfilledPasses`) answers 2026-10-14 BTC: 12 unfilled top-up orders in 1.5 h.
   - IM more than `rebalance_startup_band_pct` over the limit with no rebalance pass this cycle (a transfer out, a price move) is **alert only** (`imalert.go`, pure `IMOverLimitNext`; the product owner's option B on #166):
     one `im_over_limit` risk line + WARN per episode (IM, limit, `margin_balance` and `ref_margin_balance` = the balance at the last rebalance or confirmed limit change),
     `risk.im_over_limit(_since)` in `/api/status` and a badge beside the monitor's Rebalance button, `im_over_limit_cleared` once IM is at or under the limit;
@@ -167,7 +168,7 @@ Read both before changing a rule.
     `shedNoted` is in memory, so after a restart the persisted ledger says what is already followed (`Ledger.KeptQty` per instrument): a kept leg is never counted twice.
     The band, rate and fee have no `cmd/stress` flag: the backtest has no perpetual, funding or re-hedge fills, so the benchmark studies them live.
 - **Futures hedge, breakout method** (`breakout.go` pure `BreakoutHedgeState`, `breakouthedge.go`; the product owner's go, 2026-12-08): `hedge.ModeState.Method` = `breakout` (`POST /api/hedge` `{"enabled": true, "method": "breakout"}`; absent = `delta`).
-  - The signal replays `FixedBreakoutHistoryDays` (500) daily candles of the **mainnet** perpetual (`Deps.Candles`, read every 15 min and on a new UTC day), so a restart rebuilds it with no stored state.
+  - The signal replays `FixedBreakoutHistoryDays` (500) daily candles of the **mainnet** perpetual (`Deps.Candles`, read every 15 min and on a new trading day, `marketdata.TradingDay`: a candle counts as closed only after 08:00 UTC the next day), so a restart rebuilds it with no stored state.
   - Swings: `FixedBreakoutSwingBars` (5) days each side (Pine `ta.pivothigh` ties), BTC's confirmed `FixedBreakoutBTCSwingRightBars` (3) days after (5:3, 2026-12-29); a breakout is a daily close past the newest unbroken line, an upside one confirmed by the next close above the breakout day's high.
   - BTC's rules: the first breakout opens the hedge, an opposite one flips it at the close, and a trade `FixedBreakoutEmergencyPct` (25) % against its entry flips at the stop (the open on a gap), today's candle included; no target, no trailing stop.
   - **Per coin** (`BreakoutParamsFor`, #1040): ETH confirms both breakouts and has no emergency stop.

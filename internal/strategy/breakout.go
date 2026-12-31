@@ -7,6 +7,7 @@ import (
 
 	"optionsbot/internal/config"
 	"optionsbot/internal/hedge"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 )
 
@@ -456,7 +457,7 @@ func BreakoutHedgeState(days []orders.DailyClose, live orders.DailyClose, p Brea
 
 // BreakoutJoinFor is the bot's trade for the signal st (pure): nil without a
 // side; prev when it is the same signal (side and since day); otherwise a new
-// join at spot, now. The join is late when now's UTC day is after the day
+// join at spot, now. The join is late when now's trading day is after the day
 // following the breakout's close (st.Since is that candle's day, seen at the
 // next day's first cycle): a start or a switch mid-trade. A late join gets
 // its own stop pct % against its price (the signal's emergency is measured
@@ -468,7 +469,7 @@ func BreakoutJoinFor(prev *hedge.BreakoutJoin, st BreakoutState, spot float64, n
 	if prev != nil && prev.Side == st.Side && prev.Since.Equal(st.Since) {
 		return prev
 	}
-	today := now.UTC().Truncate(24 * time.Hour)
+	today := marketdata.TradingDay(now)
 	late := today.After(st.Since.UTC().Truncate(24*time.Hour).AddDate(0, 0, 1))
 	j := &hedge.BreakoutJoin{Side: st.Side, Since: st.Since, Price: spot, At: now, Late: late}
 	if late && pct > 0 {

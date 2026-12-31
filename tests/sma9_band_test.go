@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"optionsbot/internal/config"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/strategy"
 )
@@ -69,7 +70,7 @@ func TestConfig_SMA9BandFixed(t *testing.T) {
 // bearCloses: 30 daily closes up to a 120,000 peak then a slide to 100,000 —
 // SMA9 < SMA21, a bear trend below SMA9 (as withPutSheddingRegime).
 func bearCloses() []orders.DailyClose {
-	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -30)
+	start := marketdata.TradingDay(time.Now()).AddDate(0, 0, -30)
 	var out []orders.DailyClose
 	for i := range 30 {
 		price := 110000.0 + float64(i)*1000
@@ -87,10 +88,10 @@ func bearCloses() []orders.DailyClose {
 // counts the SMA trend changes.
 func trendFlips(bandSD float64, rel []float64) (flips int, trends []string) {
 	g := strategy.NewGammaMonitor(21, 2)
-	g.SeedDailyCloses(bearCloses())
+	now := marketdata.TradingDayStart(marketdata.TradingDay(time.Now())).Add(time.Hour) // the whole run on one trading day
+	g.SeedDailyCloses(now, bearCloses())
 	g.SetFlipBuffer(1.5, func() float64 { return 55 })
 	g.SetSMA9Band(bandSD)
-	now := time.Now().UTC().Truncate(24 * time.Hour).Add(time.Hour) // the whole run on one UTC day
 	g.PushPriceAt(now, 100000)
 	sma9, prev := g.SMALevels().SMA9, g.SMALevels().Trend
 	for i, r := range rel {

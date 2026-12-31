@@ -253,6 +253,9 @@ On Deribit, BTC options are priced in BTC; dollar figures use the BTC price at t
   From 2026-11-26 the testnet BTC DVOL read 75–82 for days against marks near 50, and the bot kept a reading days old.
 - **No knee-jerk reactions:** a change of volatility band or gamma regime must hold for two daily closes before the bot resizes anything.
   Until then it simply stops opening new positions; if the change reverts (a one-day spike), it carries on as before.
+- **A day is Deribit's day:** from 08:00 UTC (05:00 BRT), when options expire and Deribit's daily candles open, to 08:00 UTC the next morning.
+  Every daily close the bot reads — the trend, the futures hedge's breakouts, the volatility band and the gamma regime — is taken then, on a candle Deribit has closed.
+  Until 2026-12-31 the closes were taken at 00:00 UTC on Deribit's candles 8 hours before they closed, and a breakout could be traded and undone the same night.
 - **Distance to liquidation:** if maintenance margin reaches 35 % of the account's margin balance (Deribit liquidates at 100 %), positions are bought back at once, whatever else is going on.
 - **Stop-loss on every leg:** 2× premium by default, executed at market with top priority; while the book is empty (ask more than 20 % above mid, a flash wick) it waits up to 5 minutes for the spread to normalise, re-checking each cycle.
 - **Time exit:** nothing is held into the last ~15 days, when gamma risk is highest.

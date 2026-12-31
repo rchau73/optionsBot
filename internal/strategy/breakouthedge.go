@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"optionsbot/internal/config"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 )
 
@@ -27,7 +28,7 @@ type DailyCandles interface {
 
 // breakoutFeed is the breakout method's loop-owned state.
 type breakoutFeed struct {
-	days     []orders.DailyClose // completed UTC days, oldest first
+	days     []orders.DailyClose // completed trading days, oldest first
 	live     orders.DailyClose   // today's candle: the exchange's at the last read, then the cycle's prices
 	readAt   time.Time
 	failed   bool // the current read failure is logged
@@ -47,10 +48,12 @@ func (s *Strategy) candleSource() DailyCandles {
 }
 
 // refreshBreakout reads the daily candles when due (first use, every
-// FixedBreakoutRefreshMinutes, a new UTC day) and moves today's candle to spot.
+// FixedBreakoutRefreshMinutes, a new trading day) and moves today's candle to
+// spot. Only candles of days before today's trading day are closed: the
+// signal judges a candle once Deribit has closed it, at 08:00 UTC.
 func (s *Strategy) refreshBreakout(ctx context.Context, now time.Time, spot float64) {
 	b := &s.fh.bo
-	today := now.UTC().Truncate(24 * time.Hour)
+	today := marketdata.TradingDay(now) // Deribit's candle of today closes at 08:00 UTC tomorrow
 	if b.readAt.IsZero() || now.Sub(b.readAt) >= config.FixedBreakoutRefreshMinutes*time.Minute || !b.live.Date.Equal(today) {
 		rows, err := s.candleSource().GetDailyCloses(ctx, s.perpName(), config.FixedBreakoutHistoryDays)
 		switch {
@@ -61,27 +64,37 @@ func (s *Strategy) refreshBreakout(ctx context.Context, now time.Time, spot floa
 			}
 		default:
 			b.failed, b.readAt = false, now
-			b.days, b.live = b.days[:0], orders.DailyClose{}
-			for _, r := range rows {
-				d := r.Date.UTC().Truncate(24 * time.Hour)
-				r.Date = d
-				switch {
-				case d.Before(today):
-					if n := len(b.days); n > 0 && b.days[n-1].Date.Equal(d) {
-						b.days[n-1] = r
-					} else {
-						b.days = append(b.days, r)
-					}
-				case d.Equal(today):
-					b.live = r
-				}
-			}
+			b.days, b.live = ClosedCandles(rows, now)
 		}
 	}
 	if !b.live.Date.Equal(today) {
 		b.live = orders.DailyClose{Date: today}
 	}
 	b.live = extendCandle(b.live, spot)
+}
+
+// ClosedCandles splits Deribit's daily candles (oldest first, named by the
+// trading day they start) at now, pure: the candles Deribit has closed —
+// every day before now's trading day, one per day, the last read of a day
+// winning — and today's open candle (zero when there is none). Before 08:00
+// UTC (05:00 BRT) the candle of yesterday's date is still open: it is
+// today's, never a close.
+func ClosedCandles(rows []orders.DailyClose, now time.Time) (days []orders.DailyClose, live orders.DailyClose) {
+	today := marketdata.TradingDay(now)
+	for _, r := range rows {
+		r.Date = r.Date.UTC().Truncate(24 * time.Hour)
+		switch {
+		case r.Date.Before(today):
+			if n := len(days); n > 0 && days[n-1].Date.Equal(r.Date) {
+				days[n-1] = r
+			} else {
+				days = append(days, r)
+			}
+		case r.Date.Equal(today):
+			live = r
+		}
+	}
+	return days, live
 }
 
 // breakoutHedge is the cycle's hedge under the breakout method.
