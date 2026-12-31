@@ -274,7 +274,7 @@ To record the first three (`video.read_summary`, `video.margin_bar`, `video.posi
 
 1. On screen: the overview of a SOL bot; the TESTNET badge and the USDC label are highlighted. Say: "This bot trades SOL options. Deribit lists them in USDC, a coin tied to the US dollar. So its amounts are in USDC, not in SOL."
 2. On screen: the premium, fees and margin figures are highlighted, each with its label. Say: "Each figure says USDC beside it. The premium, the fees, the margin and the worst case are all in USDC. Do not read them as SOL."
-3. On screen: the slot rows are highlighted, one at about 30 DTE and one at about 50. Say: "Its slots are about 30 and 50 days to expiry. A slot holds one strangle. The first slot expires sooner than the second."
+3. On screen: the slot rows are highlighted, one at about 15 DTE and one at about 30. Say: "Its slots are about 15 and 30 days to expiry. A slot holds one strangle. The first slot expires sooner than the second."
 4. On screen: the history length of this bot beside the BTC bot's is highlighted. Say: "These bots are newer. Their history is shorter than the BTC bot's, so one month here says little about a normal month."
 5. On screen: two bots side by side, with their own limits highlighted. Say: "Do not compare these bots with BTC by their results. The coins, the sizes and the history differ. Read each bot against its own limits."
 
@@ -282,7 +282,7 @@ To record the first three (`video.read_summary`, `video.margin_bar`, `video.posi
 
 - [00:00-00:13] This bot trades SOL options. Deribit lists them in USDC, a coin tied to the US dollar. So its amounts are in USDC, not in SOL.
 - [00:13-00:25] Each figure says USDC beside it. The premium, the fees, the margin and the worst case are all in USDC. Do not read them as SOL.
-- [00:25-00:38] Its slots are about 30 and 50 days to expiry. A slot holds one strangle. The first slot expires sooner than the second.
+- [00:25-00:38] Its slots are about 15 and 30 days to expiry. A slot holds one strangle. The first slot expires sooner than the second.
 - [00:38-00:49] These bots are newer. Their history is shorter than the BTC bot's, so one month here says little about a normal month.
 - [00:49-01:00] Do not compare these bots with BTC by their results. The coins, the sizes and the history differ. Read each bot against its own limits.
 

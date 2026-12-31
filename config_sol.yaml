@@ -8,16 +8,19 @@ underlying: SOL
 # internal/config/fixed.go, and setting one of those keys fails at startup.
 
 # ── Entry slots ───────────────────────────────────────────────────────────────
-# Deribit lists only month- and quarter-ends beyond two weeks for SOL, so each
-# slot's ±10-day window (20–40, 40–60) always holds an expiry.
+# Shorter than XRP's 30/50 since 2026-12-30 (mvp trial, XRP the control): the
+# 15-day slot takes the next weekly or the month-end within 5–25 days, the
+# 30-day slot the month-end within 20–45. Replay of the recorded SOL books
+# (10-29 → 12-30): +2.3 % vs +0.35 % for 30/50; model 2022 →: ahead at IV/RV
+# 1.0 and 1.15.
 dte_delta_matrix:
+  - dte: 15
+    deltas: [0.16]
   - dte: 30
     deltas: [0.16]
-  - dte: 50
-    deltas: [0.16]
 
-# ── Rollout & risk rules (as BTC's) ───────────────────────────────────────────
-rollout_dte:            15      # roll entire strangle when DTE ≤ this
+# ── Rollout & risk rules (as BTC's, but the roll at 5 days) ─────────────────────────
+rollout_dte:            5       # roll entire strangle when DTE ≤ this (5 with the 15-day slot)
 delta_drift_threshold:  0.10    # roll a leg when |delta| falls below this (little premium left); at most 75% of every entry delta
 roi_take_profit:        0.50    # roll leg when ROI ≥ 50% of premium received
 stop_loss_multiplier:   2.0     # emergency close when loss ≥ 2× premium received

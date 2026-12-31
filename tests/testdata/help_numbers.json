@@ -1,7 +1,7 @@
 {
   "docs/product/education/captions/video.read_usdc_bot.vtt": {
     "captions": [
-      ["about 30 and 50 days", "match:config_sol.yaml#-\\sdte:\\s+(\\d+)\\s+deltas", "match:config_sol.yaml#dte:\\s+30\\s+deltas:\\s+\\[[\\d.]+\\]\\s+-\\sdte:\\s+(\\d+)"]
+      ["about 15 and 30 days", "match:config_sol.yaml#-\\sdte:\\s+(\\d+)\\s+deltas", "match:config_sol.yaml#dte:\\s+15\\s+deltas:\\s+\\[[\\d.]+\\]\\s+-\\sdte:\\s+(\\d+)"]
     ]
   },
   "docs/product/education/tips.json": {
@@ -451,6 +451,7 @@
       ["The bell lists up to 5", "code:frontend/lib/accountChanges.js#MAX_ACCOUNT_CHANGES"]
     ],
     "Overview": [
+      ["from 05:00 BRT (08:00 UTC)", "example:08:00 UTC in BRT (UTC−3)", "example:on the hour", "code:internal/marketdata/names.go#SettlementHourUTC /time.Hour", "example:on the hour"],
       ["updated 14:02", "example:a sample status line", "example:a sample status line"],
       ["1 day, 1 week or 1 month", "match:internal/api/routes_summary.go#\"(\\d+)d\":\\s | match:frontend/components/OverviewPnl.jsx#\\[\"(\\d+)d\",", "match:internal/api/routes_summary.go#\"(\\d+)w\":\\s | match:frontend/components/OverviewPnl.jsx#\\[\"(\\d+)w\",", "match:frontend/components/OverviewPnl.jsx#\\[\"(\\d+)m\","],
       ["pick 1 month to all days", "example:the shortest range button, 1M"],
@@ -460,7 +461,7 @@
       ["move of 3 typical daily swings", "code:internal/api/summary.go#WorstCaseSigmas"],
       ["\"GEX 40s ago\"", "example:a sample age"],
       ["sections 3, 8 and 9", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md", "example:a section number of OptionStrategy.md"],
-      ["5 days each side", "code:internal/config/fixed.go#FixedBreakoutSwingBars"],
+      ["5 days before it, and 3 days after it on BTC (5 on ETH)", "code:internal/config/fixed.go#FixedBreakoutSwingBars", "code:internal/config/fixed.go#FixedBreakoutBTCSwingRightBars", "code:internal/config/fixed.go#FixedBreakoutSwingBars"],
       ["25 % against the signal's entry", "code:internal/config/fixed.go#FixedBreakoutEmergencyPct"],
       ["at most 15 % from the entry", "code:internal/config/fixed.go#FixedBreakoutETHStopCapPct"],
       ["at the 2nd new swing in its favour", "code:internal/config/fixed.go#FixedBreakoutETHExitSwings"],
@@ -499,7 +500,8 @@
     "SOL and XRP bots": [
       ["5,000 USDC each", "match:docs/operations.md#testnet\\saccount\\swith\\s([\\d,]+)\\sUSDC"],
       ["10 SOL or 1,000 XRP", "example:Deribit's contract size", "example:Deribit's contract size"],
-      ["about 30 and about 50 days", "match:config_sol.yaml#-\\sdte:\\s(\\d+) | match:config_xrp.yaml#-\\sdte:\\s(\\d+)", "match:config_sol.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+) | match:config_xrp.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+)"],
+      ["about 15 and about 30 days out on SOL", "match:config_sol.yaml#-\\sdte:\\s(\\d+)", "match:config_sol.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+)"],
+      ["about 30 and about 50 days out on XRP", "match:config_xrp.yaml#-\\sdte:\\s(\\d+)", "match:config_xrp.yaml#-\\sdte:\\s\\d+\\s+deltas:\\s\\[[\\d.]+\\]\\s+-\\sdte:\\s(\\d+)"],
       ["first 90 days", "code:internal/config/fixed.go#FixedChainIVMinDays"],
       ["needs 90 days", "code:internal/config/fixed.go#FixedChainIVMinDays"],
       ["section 3", "example:a section number of OptionStrategy.md"],

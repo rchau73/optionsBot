@@ -8,7 +8,7 @@ import (
 // DVOLTracker ranks today's DVOL (Deribit's 30-day implied volatility index)
 // against the previous windowDays daily values, as a percentile.
 //
-// It keeps one value per UTC day: the live feed pushes DVOL about once a
+// It keeps one value per trading day (TradingDay, from 08:00 UTC): the live feed pushes DVOL about once a
 // second, and ranking against seconds instead of days would make the
 // percentile meaningless. The latest reading of a day replaces earlier ones.
 //
@@ -34,7 +34,7 @@ const minKnownDays = 20
 
 // DayIV is one day's DVOL and its IV percentile.
 type DayIV struct {
-	Day        time.Time // UTC midnight
+	Day        time.Time // the trading day's name (TradingDay)
 	DVOL       float64
 	Percentile float64
 	Known      bool // enough previous days to rank against
@@ -44,10 +44,16 @@ func NewDVOLTracker(windowDays int) *DVOLTracker {
 	return &DVOLTracker{windowDays: windowDays}
 }
 
-// Record stores value as the DVOL of at's UTC day. Readings older than the
-// current day are ignored.
-func (d *DVOLTracker) Record(at time.Time, value float64) {
-	day := at.UTC().Truncate(24 * time.Hour)
+// Record stores value, read at at, as the DVOL of at's trading day.
+// Readings older than the current day are ignored.
+func (d *DVOLTracker) Record(at time.Time, value float64) { d.RecordDay(TradingDay(at), value) }
+
+// RecordDay stores value as the DVOL of the trading day named day (a daily
+// close from history: Deribit's DVOL candle of a date closes at 00:00 UTC
+// the next, inside that date's trading day). Days older than the current
+// day are ignored.
+func (d *DVOLTracker) RecordDay(day time.Time, value float64) {
+	day = day.UTC().Truncate(24 * time.Hour)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
@@ -116,11 +122,11 @@ func (d *DVOLTracker) Daily() (closes []DayIV, today DayIV) {
 	return closes, day(n - 1)
 }
 
-// Closes counts the completed daily closes held before now's UTC day — the
+// Closes counts the completed daily closes held before now's trading day — the
 // history a chain-IV coin needs FixedChainIVMinDays of before its bands apply
 // (#834). The tracker holds the percentile window and DVOLHistoryExtraDays.
 func (d *DVOLTracker) Closes(now time.Time) int {
-	today := now.UTC().Truncate(24 * time.Hour)
+	today := TradingDay(now)
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	n := 0

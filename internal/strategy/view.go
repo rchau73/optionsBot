@@ -354,13 +354,28 @@ func (s *Strategy) strangleViews(now time.Time, pub *published) []StrangleView {
 			out = append(out, sv)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Slot.DTE != out[j].Slot.DTE {
-			return out[i].Slot.DTE < out[j].Slot.DTE
-		}
-		return out[i].Slot.Delta < out[j].Slot.Delta
-	})
+	SortStrangleViews(out)
 	return out
+}
+
+// SortStrangleViews orders the monitor's strangles by slot (DTE, then delta),
+// then by when each was opened and its id. The book is a map, so two strangles
+// in one slot (a top-up or a regrouped restart) need the last two keys, or they
+// swap places from one poll to the next (2026-12-29, the Details page).
+func SortStrangleViews(out []StrangleView) {
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Slot.DTE != b.Slot.DTE {
+			return a.Slot.DTE < b.Slot.DTE
+		}
+		if a.Slot.Delta != b.Slot.Delta {
+			return a.Slot.Delta < b.Slot.Delta
+		}
+		if !a.OpenedAt.Equal(b.OpenedAt) {
+			return a.OpenedAt.Before(b.OpenedAt)
+		}
+		return a.ID < b.ID
+	})
 }
 
 // legView describes one open leg, priced from the latest ticker when one is

@@ -21,6 +21,8 @@ import {
   ohlcWords,
   visibleRange,
 } from "@/lib/priceChart";
+import { RANGE_KEYS, absoluteView, chartLayersKey, chartRangeKey, parseLayers, readZoom, relativeView, saveZoom } from "@/lib/chartView";
+import { useStoredChoice } from "@/hooks/useStoredChoice";
 import { regimeLevels } from "@/lib/regime";
 import { track } from "@/lib/track";
 
@@ -31,6 +33,8 @@ import { track } from "@/lib/track";
 // flip and its shed band, the sold strikes, the breakout hedge's levels, its
 // position and its signals. Line names sit on the price axis, never over the
 // candles. Every layer toggles from a pill; Expand fills the window.
+// The range, the zoom and the layers are remembered per coin in this browser
+// (lib/chartView.js), so a reload opens the chart as it was left.
 
 const pill =
   "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border px-3 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-testnet";
@@ -40,8 +44,10 @@ const pill =
  * answers; coin: BTC, ETH…; stale: the bot's answer is old.
  */
 export default function PriceChart({ bot, status, payoff = null, positions = null, coin, hedge = null, stale = false }) {
-  const [on, setOn] = useState(ALL_CHART_LAYERS);
-  const [range, setRange] = useState(DEFAULT_RANGE);
+  // The range button and the layers are remembered per coin in this browser (lib/chartView.js).
+  const [range, setRange] = useStoredChoice(chartRangeKey(coin), DEFAULT_RANGE, RANGE_KEYS);
+  const [layersRaw, setLayersRaw] = useStoredChoice(chartLayersKey(coin), "");
+  const on = useMemo(() => parseLayers(layersRaw) ?? ALL_CHART_LAYERS, [layersRaw]);
   const [expanded, setExpanded] = useState(false);
   const [chart, setChart] = useState(null);
   const [hover, setHover] = useState(null);
@@ -50,6 +56,10 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
   const [ready, setReady] = useState(false);
   const shown = useRef({ count: 0, coin: null });
   const expandButton = useRef(null);
+  const coinRef = useRef(coin);
+  useEffect(() => {
+    coinRef.current = coin;
+  }, [coin]);
 
   const spot = regimeLevels(status).spot;
   const view = breakoutView(hedge, spot, { stale });
@@ -105,6 +115,17 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
         stops: [],
       };
       c.subscribeCrosshairMove((p) => setHover(p?.time && p.seriesData ? (p.seriesData.get(api.current.candles) ?? null) : null));
+      // Every zoom or pan, a range button and Reset view: remembered once the person stops moving it.
+      let timer = null;
+      c.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+        const count = shown.current.count;
+        if (!count) return; // the library's own first view, before the candles
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const view = relativeView(r, count);
+          if (view) saveZoom(coinRef.current, view);
+        }, 400);
+      });
       setReady(true);
     });
     return () => {
@@ -132,7 +153,11 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
       return s;
     });
     const count = model.candles.length;
-    if (count && (shown.current.coin !== coin || shown.current.count === 0 || Math.abs(count - shown.current.count) > 2)) fit(range);
+    if (count && (shown.current.coin !== coin || shown.current.count === 0 || Math.abs(count - shown.current.count) > 2)) {
+      const restored = absoluteView(readZoom(coin), count);
+      if (restored) a.chart.timeScale().setVisibleLogicalRange(restored);
+      else fit(range);
+    }
     shown.current = { count, coin };
   }, [ready, model, coin]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -157,7 +182,7 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
 
   const toggle = (key) => {
     track("overview_layer_toggle", { layer: key });
-    setOn((o) => ({ ...o, [key]: !o[key] }));
+    setLayersRaw(JSON.stringify({ ...on, [key]: !on[key] }));
   };
   const pick = (key) => {
     setRange(key);
@@ -196,7 +221,7 @@ export default function PriceChart({ bot, status, payoff = null, positions = nul
       <div
         className={clsx(
           "relative overflow-hidden rounded-md border border-line bg-panel",
-          expanded ? "fixed inset-0 z-50 rounded-none border-0 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "h-[clamp(22rem,58vh,40rem)]",
+          expanded ? "fixed inset-0 z-50 rounded-none border-0 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]" : "h-[clamp(22rem,calc(100dvh-13rem),60rem)]",
           model.candles.length < 2 && "hidden",
         )}
         data-testid="price-chart-frame"

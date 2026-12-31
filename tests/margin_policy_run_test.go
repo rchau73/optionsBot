@@ -179,16 +179,17 @@ func TestMarginPolicy_MMBreachReducesAtOnceAndBlocksNewRisk(t *testing.T) {
 
 func TestRegimeStore_LastValueOfEachDaySurvivesRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "regime.jsonl")
-	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC) // the trading day's name
+	start := marketdata.TradingDayStart(day)            // 08:00 UTC
 	s, err := history.OpenRegimes(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Record(day.Add(1*time.Hour), "POSITIVE/PINNING")
-	s.Record(day.Add(2*time.Hour), "POSITIVE/PINNING") // unchanged: not written
-	s.Record(day.Add(20*time.Hour), "NEGATIVE/ACCELERATION")
-	s.Record(day.AddDate(0, 0, 1).Add(time.Hour), "NEGATIVE/ACCELERATION")
-	s.Record(day.Add(3*time.Hour), "NEUTRAL") // older than the last day: ignored
+	s.Record(start.Add(1*time.Hour), "POSITIVE/PINNING")
+	s.Record(start.Add(2*time.Hour), "POSITIVE/PINNING") // unchanged: not written
+	s.Record(start.Add(20*time.Hour), "NEGATIVE/ACCELERATION")
+	s.Record(start.AddDate(0, 0, 1).Add(time.Hour), "NEGATIVE/ACCELERATION")
+	s.Record(start.Add(3*time.Hour), "NEUTRAL") // older than the last day: ignored
 	_ = s.Close()
 
 	data, _ := os.ReadFile(path)
