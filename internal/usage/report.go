@@ -72,6 +72,11 @@ type Report struct {
 	// (Drops, #341), written with the report so the monitor's Analytics page
 	// (#445), the E13 post and the drop issue read the same result.
 	Drops *Alert `json:"drops,omitempty"`
+
+	// Engagement is the engagement alerts (#1113): weekly active people,
+	// activation and the Needs you follow rate against the 4 full weeks
+	// before; the monitor shows its alerts to admins as one bell item.
+	Engagement *Engagement `json:"engagement,omitempty"`
 }
 
 // Source is the events file and the span its accepted lines cover.
@@ -263,6 +268,7 @@ func Build(events []Event, from, to time.Time) Report {
 	r.ManualClose, r.Rebalance = buildFunnels(week)
 	r.Trust = buildTrust(week)
 	r.Survey = buildSurvey(week)
+	r.Engagement = EngagementAt(past, from, to)
 	return r
 }
 

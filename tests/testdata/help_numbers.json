@@ -419,7 +419,11 @@
       ["Under 10 active people a week", "code:internal/usage/bell.go#BellMinUsers"],
       ["reads \"no events\", never 0", "example:zero is a definition, not a rule value"],
       ["acted on within 7 days, by kind", "match:internal/usage/bell.go#NeedsYouWindow\\s=\\s(\\d+)\\s\\*\\s24"],
-      ["Under 10 people listed", "code:internal/usage/bell.go#BellMinUsers"]
+      ["Under 10 people listed", "code:internal/usage/bell.go#BellMinUsers"],
+      ["the mean of the 4 full weeks before", "code:internal/usage/engagement.go#EngagementBaseWeeks"],
+      ["A fall of 30 % or more", "code:internal/usage/engagement.go#EngagementFallPct"],
+      ["the Needs you follow rate 7 days after", "match:internal/usage/bell.go#NeedsYouWindow\\s=\\s(\\d+)\\s\\*\\s24"],
+      ["Under 5 people in those weeks", "code:internal/usage/engagement.go#EngagementMinPeople"]
     ],
     "How it works": [
       ["**1. One", "example:the number of a step"],

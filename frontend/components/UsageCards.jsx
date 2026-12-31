@@ -20,6 +20,7 @@ import {
   pctText,
   total,
 } from "@/lib/analytics/usageView";
+import { ENGAGEMENT_ABSENT, engagementView } from "@/lib/engagementAlert";
 import { formatDateTime } from "@/lib/format";
 
 // The admin Analytics page's body (#445): "Needs your attention", the eight
@@ -74,6 +75,40 @@ function Card({ q, title, children }) {
   return (
     <Panel title={`${q} · ${title}`}>
       <div className="space-y-3">{children}</div>
+    </Panel>
+  );
+}
+
+const ENGAGEMENT_TONE = { DROP: "bad", OK: "good", RECOVERED: "good", "TOO FEW": "muted" };
+
+/**
+ * "Alerts" (#1113): the report's engagement alerts, above everything else —
+ * each metric tagged in words (DROP, RECOVERED, OK, TOO FEW) with its two
+ * figures and the weeks, then the rule the report judged them on.
+ */
+export function EngagementAlerts({ report }) {
+  const v = engagementView(report);
+  return (
+    <Panel title="Alerts">
+      {!v ? (
+        <p className="text-sm text-muted">{ENGAGEMENT_ABSENT}</p>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-sm">
+            {v.alerts ? `${v.alerts} ${v.alerts === 1 ? "figure" : "figures"} fell past the threshold.` : "No figure fell past the threshold."}
+            {v.recovered ? ` ${v.recovered} recovered since last week.` : ""}
+          </p>
+          <ul className="space-y-1 text-sm">
+            {v.rows.map((r) => (
+              <li key={r.metric} className="flex items-start gap-2">
+                <Badge tone={ENGAGEMENT_TONE[r.tag] ?? "neutral"}>{r.tag}</Badge>
+                <span>{r.text}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted">Rule: {v.rule}</p>
+        </div>
+      )}
     </Panel>
   );
 }

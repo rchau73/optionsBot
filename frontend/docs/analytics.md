@@ -51,6 +51,17 @@ The Q3 card ends with **Notification bell**, read from the report's `bell` block
 - A report written before #1005 has no `bell`: the card says it has no notification bell figures (`BELL_ABSENT`).
 Counts and shares only, as the report wrote them; no new page, so the menu does not change.
 
+### Alerts (#1113)
+
+The page's first block, above "Needs your attention", is **Alerts**: the report's `engagement` block (`usage.Engagement`, event plan §12) by `engagementView` in `lib/engagementAlert.js` (`EngagementAlerts` in `components/UsageCards.jsx`).
+- One line per metric (weekly active people, first-session activation, the Needs you follow rate) with a text badge: DROP, RECOVERED, OK or TOO FEW, then the report's line with both figures and the weeks.
+- Under the lines, the rule in the report's words (30 % under the 4 full weeks before, 5 people or more).
+- A report written before #1113 has no `engagement`: the block says so (`ENGAGEMENT_ABSENT`).
+- While a metric is in alert, admins get one bell item under Needs you (`engagement_alert`, `engagementItem`), read by `lib/notificationsServer.js` from the latest report of this monitor's environment; managers and users never get it.
+  It links to the page on that report ("Open Analytics") and clears when the latest report has no alert.
+  Following it sends no event: its kind is not in the plan's `kind` enum, so `track` drops it.
+No new page, so the menu does not change.
+
 ### Activation in the first day (Q2, Q4, #620)
 
 `components/ActivationCard.jsx` reads the report's `activation` block (`usage.Activation`, event plan §8) and follows "Stopped coming back" in the cards' grid.

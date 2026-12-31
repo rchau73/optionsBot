@@ -1,7 +1,7 @@
 // Command usage writes the weekly monitor usage and cohort report (#295)
 // from the analytics events the monitor collects (data/monitor/events.jsonl,
 // docs/product/analytics/event-plan.md): active users, cohort retention,
-// activation (#620), retention by activation (#818), panels opened, the notification bell (#1005), first answers, help, the manual-close
+// activation (#620), retention by activation (#818), the engagement alerts (#1113), panels opened, the notification bell (#1005), first answers, help, the manual-close
 // and rebalance funnels and trust signals — counts and shares only, never a user or session id.
 // The north star (#801, PRD §7) joins those visits with the days each bot ran,
 // from the clone's data/<bot>/data/regime_history.jsonl (its days only, no amount).
@@ -115,6 +115,12 @@ func run(events, week, out string, rules usage.Rules, flat usage.FlatRules, base
 	}
 	if r.EventsInWeek == 0 {
 		fmt.Println(r.NoEvents)
+	}
+	if g := r.Engagement; g != nil {
+		fmt.Printf("Engagement alerts (#1113): %d alert(s), %d recovered\n", g.Alerts, g.Recovered)
+		for _, l := range g.Lines() {
+			fmt.Println("  " + l)
+		}
 	}
 	if a := r.Activation; a != nil && len(a.Weeks) > 0 {
 		fmt.Println(a.Weeks[len(a.Weeks)-1].Line())

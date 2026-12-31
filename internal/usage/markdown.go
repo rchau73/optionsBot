@@ -54,6 +54,11 @@ func Markdown(w io.Writer, r Report) error {
 		fmt.Fprintf(&b, "## %s (%s)\n\n%s\n\n", title, q, src)
 	}
 
+	if g := r.Engagement; g != nil {
+		section("Engagement alerts", "Q1, Q2, Q5")
+		engagementMarkdown(&b, g)
+	}
+
 	if a := r.Active; a != nil {
 		section("Active users", "Q1, Q2")
 		b.WriteString("| Period | Users | " + strings.Join(roles, " | ") + " | " + strings.Join(append(append([]string{}, environments...), "unknown"), " | ") + " |\n")

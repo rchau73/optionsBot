@@ -30,6 +30,8 @@ export const KINDS = {
   security: { group: "needs_you", label: "Wrong passwords on your account" },
   // Someone else reset the person's password, changed their role or signed them out everywhere (#1077, lib/accountChanges.js).
   account_change: { group: "needs_you", label: "Changes to your account" },
+  // Admins only (#1113, lib/engagementAlert.js): a weekly figure fell past the usage report's threshold.
+  engagement_alert: { group: "needs_you", label: "Engagement fell (admins)" },
   bot_event: { group: "updates", label: "What the bot did to your book" },
   request_status: { group: "updates", label: "The status of your requests" },
   whats_new: { group: "updates", label: "What's new in a release" },

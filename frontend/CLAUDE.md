@@ -21,6 +21,10 @@ Folder notes for `CLAUDE.md`; UI/UX documentation lives in `frontend/README.md` 
   the bell lists them under Needs you and Active sessions shows and acknowledges them (`frontend/docs/sign-in.md` "Changes to your account").
   A new audit action that changes someone else's account goes in `ACCOUNT_CHANGE_ACTIONS`, its words and the `change` property of the event plan.
 
+- **Engagement alerts** (#1113, epic E13): `lib/engagementAlert.js` (pure) reads the usage report's `engagement` block (`internal/usage/engagement.go`, event plan §12);
+  the Analytics page shows it as "Alerts" above the cards, and `lib/notificationsServer.js` adds one `engagement_alert` item under Needs you for admins only, from the latest report of `MONITOR_DEPLOYMENT` (cleared when it has no alert).
+  The threshold lives in Go only; the monitor never recomputes it.
+
 - **The read matrix** (#782): a new `GET` route under `app/api` needs its row in `READ_ROUTES` (`lib/auth/routeRoles.js`: roles, `token`, why), or `__tests__/read-matrix.test.js` fails naming it.
 
 - **The team's cards in the Ask panel** (#446, #498): `NpsCard.jsx` and `AnswersCard.jsx`, one at a time (NPS first, never both in one tab);
