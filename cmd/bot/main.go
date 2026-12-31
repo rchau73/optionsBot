@@ -339,7 +339,9 @@ func runLive(cfg *config.Config, cfgFile string) error {
 		acct.Start(ctx, time.Duration(cfg.AccountPollSec)*time.Second)
 		// Deposits, withdrawals and transfers (#1082), so the balance in coin
 		// never counts money moved in as growth: one read every 10 minutes.
-		transfers := account.NewTransferLog(deribit.NewAccountSource(gw), config.SettlementCurrency(cfg.Underlying))
+		// Each read is also copied to data/transfers.jsonl for the weekly
+		// evidence's reconciliation (#1096): it reads files only.
+		transfers := account.NewTransferLog(deribit.NewAccountSource(gw), config.SettlementCurrency(cfg.Underlying)).WithFile(account.TransfersFile)
 		transfers.Start(ctx, 10*time.Minute)
 		// The balance before the bot's own history (#1085): once at startup,
 		// each earlier UTC day's cash balance from the transaction log, so an

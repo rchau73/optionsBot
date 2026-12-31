@@ -67,7 +67,7 @@ Folder notes for `CLAUDE.md` (the root file's trading rules apply here too).
   - `missing_days` listed, never filled; `label` live|testnet from `DERIBIT_ENV`.
   `/api/balance` (`balance.go`, pure `BuildBalance`, #1082) is the account's balance in its settlement currency, now and since each period's start, net of transfers:
   - now from the account poll (`AccountSource`, its asset for `config.SettlementCurrency`; skipped under cross collateral), else the history's last `equity`/`margin_balance` in that unit;
-  - transfers from `WithTransfers` (`account.TransferLog`: `private/get_transaction_log` deposit, withdrawal and transfer, every 10 minutes, the last 366 days; `transfers_known` false until it reads).
+  - transfers from `WithTransfers` (`account.TransferLog`: `private/get_transaction_log` deposit, withdrawal and transfer, every 10 minutes, the last 366 days; `transfers_known` false until it reads; each read copied to `data/transfers.jsonl` for the weekly reconciliation, #1096).
   - the days before the history's first balance from `WithBalanceBackfill` (#1085, `history.Backfill`, `data/balance_backfill.jsonl`): each UTC day's last transaction-log line's cash balance, read once at startup; `exchange_log_until` names the last.
   `/api/income` (`income.go`, pure `IncomeWithHistory`, #319) is the summary's income completed for the income page:
   - each month's `premium_coin`/`buyback_coin`/`fees_coin` (from the journal's closes, `CloseParts`: buy-back = premium − fees − P&L, so `premium − buyback − fees = realised` always;

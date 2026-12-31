@@ -22,7 +22,7 @@ A bot's first week names the days it covers ("N of 7 days" in the Live section, 
    — with the weeks counted, the weeks still needed, both ratios, the status (`meets`, `fails`, `not enough weeks`, `no spread`) and the ISO weeks missing since the first counted week.
    Ratios, counts and weeks only, labelled "past performance, net of fees" and "a measured window, not a promise of returns"; the calculation is `docs/product/go-no-go.md` §3's.
    Right after, `go run ./cmd/evidence -env <env> -root <clone> -bot <bot> -track-record -trend -pack` refreshes the track record and the trend and writes the **evidence pack** to `data/evidence/pack/<bot>.md|json` (#700, [README](../../README.md#evidence-pack)): internal, kept in the clone, not posted; a failure is listed like any other step.
-3. [`evidence_week.py`](../../scripts/agents/evidence_week.py) builds one comment from the `.json` reports, posted on the E2 epic: a row per env × bot with net P&L (% of equity), the account reconciliation's gap (#566: the margin balance's change minus the booked P&L, % of the starting balance only, `⚠` over the 1 % tolerance, or why not known), excess return vs holding the coin, worst 7 days, replay gap, the worst stress shock,
+3. [`evidence_week.py`](../../scripts/agents/evidence_week.py) builds one comment from the `.json` reports, posted on the E2 epic: a row per env × bot with net P&L (% of equity), the account reconciliation's gap (#566: the margin balance's change − booked P&L − transfers, % of the starting balance only, `⚠` over the 1 % tolerance, or why not known), excess return vs holding the coin, worst 7 days, replay gap, the worst stress shock,
    E1 reliability (#361: mean IM ÷ limit against the 60 % target and whether it was met, the largest cause of idle slot time, startups and how many were restart-made — with their lots on testnet only — or `not measured` and why)
    and the missing days with the market books' share of the week's hours (`(replay partial)` under 90 %, #362),
    then one **gap split** line per env × bot (#802, see "Gap split" below),
@@ -99,6 +99,17 @@ The floors are **assumptions**, chosen from rules already in the repo while the 
 Holding the coin and the scoreboard's ratios depend on days or weeks only; the net return, drawdown, worst 7 days, excess over holding and the replay-vs-live gap also on the tail events; the hedge trial on its days and orders.
 One week's report is always thin: a week is one sample, not a result.
 `tests/evidence_sample_test.go` fails on a pack figure with a number and no sample, and on a weekly headline figure missing from the table, naming it.
+
+## Transfers in the reconciliation
+
+The account reconciliation (#566) compares the margin balance's change with the P&L the journal booked; a deposit or withdrawal moves the balance without being the bot's (#1096).
+The bot's transfer log (`account.TransferLog`, the reader behind `/api/balance`, every 10 minutes) copies each successful read to `data/<bot>/data/transfers.jsonl`: a header line (read time, currency, the earliest time covered) and one dated line per transfer (id, UTC time, signed amount), merged by id.
+The evidence reads that file only, never the exchange.
+- Gap = balance change − booked P&L − the transfers between the week's first and last balance points; the section lists their count and their size as % of the starting balance (an amount only on a testnet account).
+- A week with its transfers netted no longer lists "a deposit or withdrawal" among the causes of a flagged gap.
+- No file, an unreadable one, one last read before the week's last balance point, or a currency the balance cannot take → "transfers not known": the gap stays as before, the cause stays listed, and nothing reads 0.
+- A USDC bot (SOL, XRP) nets in USDC; a coin moved into a USD balance (cross collateral) is valued at the P&L history's spot at its time.
+- The comment's reconciliation cell, the track record and trend's "Reconciliation gap %" column and the pack's "Account reconciliation" section add "transfers netted: N" or "transfers not known"; a report written before #1096 reads `not measured`, never recomputed.
 
 ## Gap split
 

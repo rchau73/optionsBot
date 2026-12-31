@@ -78,19 +78,20 @@ func WriteTrackMarkdown(w io.Writer, t TrackRecord) error {
 
 	p("## Weeks\n\nOne row per ISO week of the span, read from its weekly report; %% of the margin balance at that week's start. ")
 	p("\"%s\": no weekly report for the week (not recomputed). \"%s\": the report predates the field. \"unknown\": the report has no value (e.g. equity unknown).\n\n", NotReported, NotMeasured)
-	p("| Week | Net %s | Net %% | Net USD %% | Hold %% | Excess pp | Max DD %% | RoM live %% | RoM replay %% | Gap %s | Gap %% | Utilisation %% | Stops %% of buy-backs | Stops, delta exits, sheds | Days missing | Settings | Hedge only |\n", u, u)
-	p("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	p("| Week | Net %s | Net %% | Net USD %% | Hold %% | Excess pp | Max DD %% | RoM live %% | RoM replay %% | Gap %s | Gap %% | Utilisation %% | Stops %% of buy-backs | Stops, delta exits, sheds | Reconciliation gap %% | Days missing | Settings | Hedge only |\n", u, u)
+	p("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, r := range t.Weeks {
 		if !r.Reported {
-			p("| %s | %s | | | | | | | | | | | | | | %s | |\n", r.Week, NotReported, settingsCell(r))
+			p("| %s | %s | | | | | | | | | | | | | | | %s | |\n", r.Week, NotReported, settingsCell(r))
 			continue
 		}
-		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %d | %s | %s | %s |\n", r.Week,
+		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %d | %s | %s | %s | %s |\n", r.Week,
 			coinCell(r.Net), cell(r, r.NetPct, ""), cell(r, r.NetUSDPct, "hold"), cell(r, r.HoldPct, "hold"), cell(r, r.ExcessPP, "hold"),
 			cell(r, r.MaxDDPct, ""), cell(r, r.ROMLivePct, "rom_live"), cell(r, r.ROMReplPct, "rom_replay"),
-			coinCellOr(r, r.Gap, "gap"), cell(r, r.GapPct, "gap"), unsignedCell(r, r.UtilPct, "utilisation"), unsignedCell(r, r.StopShare, "stop_share"), r.TailEvents, daysCell(r.MissingDays), settingsCell(r), hedgeOnlyCell(r))
+			coinCellOr(r, r.Gap, "gap"), cell(r, r.GapPct, "gap"), unsignedCell(r, r.UtilPct, "utilisation"), unsignedCell(r, r.StopShare, "stop_share"), r.TailEvents, reconCell(r), daysCell(r.MissingDays), settingsCell(r), hedgeOnlyCell(r))
 	}
 	p("\n")
+	writeReconNote(p)
 	writeSettingsNote(p, t.Settings, t.Counts, len(t.Weeks))
 	writeHedgeWeeksNote(p, t.Counts)
 	writeHedgeOnlyNote(p, t.Counts)
@@ -122,19 +123,20 @@ func WriteTrendMarkdown(w io.Writer, tr Trend) error {
 		p("**Weeks with no report:** %s (listed, never filled in).\n\n", strings.Join(missing, ", "))
 	}
 	p("\"%s\": the report predates the field. \"unknown\": the report has no value (e.g. equity unknown).\n\n", NotMeasured)
-	p("| Week | Net %% | Net USD %% | RoM live %% | RoM replay %% | Gap (replay − live) %% | Hold %% | Excess pp | Max DD %% | Utilisation %% | Stops %% of buy-backs | Stops, delta exits, sheds | Days missing | Settings | Hedge only |\n")
-	p("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+	p("| Week | Net %% | Net USD %% | RoM live %% | RoM replay %% | Gap (replay − live) %% | Hold %% | Excess pp | Max DD %% | Utilisation %% | Stops %% of buy-backs | Stops, delta exits, sheds | Reconciliation gap %% | Days missing | Settings | Hedge only |\n")
+	p("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, r := range tr.Weeks {
 		if !r.Reported {
-			p("| %s | %s | | | | | | | | | | | | %s | |\n", r.Week, NotReported, settingsCell(r))
+			p("| %s | %s | | | | | | | | | | | | | %s | |\n", r.Week, NotReported, settingsCell(r))
 			continue
 		}
-		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %d | %s | %s | %s |\n", r.Week,
+		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %d | %s | %s | %s | %s |\n", r.Week,
 			cell(r, r.NetPct, ""), cell(r, r.NetUSDPct, "hold"), cell(r, r.ROMLivePct, "rom_live"), cell(r, r.ROMReplPct, "rom_replay"),
 			cell(r, r.GapPct, "gap"), cell(r, r.HoldPct, "hold"), cell(r, r.ExcessPP, "hold"), cell(r, r.MaxDDPct, ""),
-			unsignedCell(r, r.UtilPct, "utilisation"), unsignedCell(r, r.StopShare, "stop_share"), r.TailEvents, daysCell(r.MissingDays), settingsCell(r), hedgeOnlyCell(r))
+			unsignedCell(r, r.UtilPct, "utilisation"), unsignedCell(r, r.StopShare, "stop_share"), r.TailEvents, reconCell(r), daysCell(r.MissingDays), settingsCell(r), hedgeOnlyCell(r))
 	}
 	p("\n")
+	writeReconNote(p)
 	writeSettingsNote(p, tr.Settings, tr.Counts, len(tr.Weeks))
 	writeHedgeWeeksNote(p, tr.Counts)
 	writeHedgeOnlyNote(p, tr.Counts)
@@ -151,6 +153,21 @@ func writeROMLine(p func(string, ...any), name string, m perf.MarginReturn) {
 	}
 	p("- %s (%s): **%+.2f %%** of a mean IM used of %.4f (%.1f %% of equity) · %+.2f %% per 30 days over %.1f h\n",
 		name, perf.MarginApprox, m.ReturnPct, m.MeanIM, m.MeanIMPct, m.Return30dPct, m.SpanHours)
+}
+
+// reconCell is the week's reconciliation gap % with its transfers (#1096).
+func reconCell(r WeekRow) string {
+	c := cell(r, r.ReconGapPct, "recon")
+	if r.ReconGapPct != nil && r.ReconTransfers != "" {
+		c += " · " + r.ReconTransfers
+	}
+	return c
+}
+
+// writeReconNote stands under a weeks table (#1096).
+func writeReconNote(p func(string, ...any)) {
+	p("Reconciliation gap: the account's balance change − the journal's booked P&L − the deposits and withdrawals netted, %% of the week's starting balance, as its report wrote it. "+
+		"\"%s\": the report predates netting transfers (never recomputed). \"%s\": the transfer file was not read, so the gap may hold money moved in or out.\n\n", NotMeasured, TransfersNotKnown)
 }
 
 // writeSettingsNote stands under a weeks table (#1026): the settings

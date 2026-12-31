@@ -93,6 +93,17 @@ class ReconCell(unittest.TestCase):
         self.assertEqual(evidence_week.recon_cell(r), "— (not enough history: 1 margin-balance point(s) in the week)")
         self.assertEqual(evidence_week.recon_cell(report()), "— (not measured)")
 
+    def test_transfers_netted_and_not_known(self):
+        """#1096: the netted gap with its transfers, % and counts only."""
+        r = report(reconciliation={"known": True, "gap_pct": 0.1, "gap": 0.002, "flagged": False, "tolerance_pct": 1,
+                                   "transfers_status": "netted", "transfer_count": 1, "transfers": 0.5, "transfers_pct": 25})
+        cell = evidence_week.recon_cell(r)
+        self.assertEqual(cell, "+0.10 % (within tolerance) · transfers netted: 1")
+        self.assertNotIn("0.5", cell.replace("0.10", ""))
+        r = report(reconciliation={"known": True, "gap_pct": 25.0, "flagged": True, "tolerance_pct": 1,
+                                   "transfers_status": "transfers not known", "transfer_count": 0})
+        self.assertEqual(evidence_week.recon_cell(r), "⚠ +25.00 % over 1 % · transfers not known")
+
 
 class GapCell(unittest.TestCase):
     """The replay gap's cell: a week with no gap names why (#1061 review)."""

@@ -94,6 +94,10 @@ type Inputs struct {
 	// The journal's config_loaded lines, for the settings section (#1026).
 	Settings SettingsInputs
 
+	// The bot's transfer file (#1096): deposits and withdrawals the
+	// reconciliation nets; File nil = not known.
+	Transfers TransferInputs
+
 	// The journal's hedge-only switches (#1061): a week with hedge-only time
 	// has no replay vs live gap and is no scoreboard week.
 	HedgeOnly HedgeOnlyInputs
@@ -287,7 +291,7 @@ func Build(in Inputs) Report {
 	r.Live.OptionsPerf = optionsOnly(r.Futures, perf.Summarize(in.Points, in.Equity, w.From, w.Last()))
 	r.Unit = unitField(in.Bot, r.Live.Perf.Unit)
 	r.Bridge = BuildBridge(pts, w.From, w.To, in.History)
-	r.Recon = buildReconciliation(in.Points, in.Trades, track, w, in.Account, in.History, in.Journal)
+	r.Recon = buildReconciliation(in.Points, in.Trades, track, in.Transfers, w, in.Account, in.History, in.Journal)
 	r.Attr = buildAttribution(in, r.Live.Realised)
 	r.Hold = buildHold(in, r.Live.Perf)
 	r.Score = buildScoreboard(in, r.Hold, r.HedgeOnly)

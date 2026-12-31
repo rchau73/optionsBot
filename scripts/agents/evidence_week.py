@@ -215,14 +215,21 @@ def bridge_cell(r):
 
 def recon_cell(r):
     """The account's balance change against the journal's booked P&L (#566):
-    the gap in % of the starting balance, flagged over the tolerance."""
+    the gap in % of the starting balance, flagged over the tolerance, netted of
+    deposits and withdrawals (#1096) with a "transfers netted: N" note."""
     c = r.get("reconciliation")
     if c is None:
         return "— (not measured)"
     if not c.get("known"):
         return f"— ({c.get('note') or 'not enough history'})"
     cell = pct(c["gap_pct"])
-    return f"⚠ {cell} over {c.get('tolerance_pct', 1):g} %" if c.get("flagged") else f"{cell} (within tolerance)"
+    cell = f"⚠ {cell} over {c.get('tolerance_pct', 1):g} %" if c.get("flagged") else f"{cell} (within tolerance)"
+    status = c.get("transfers_status")
+    if status == "netted":
+        cell += f" · transfers netted: {c.get('transfer_count', 0)}"
+    elif status:
+        cell += f" · {status}"
+    return cell
 
 
 def stress_cell(r):

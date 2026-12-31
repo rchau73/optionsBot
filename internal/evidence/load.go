@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"optionsbot/internal/account"
 	"optionsbot/internal/config"
 	"optionsbot/internal/coverage"
 	"optionsbot/internal/deployeffect"
@@ -83,6 +84,7 @@ func Load(env, bot string, p Paths, w Window, equity float64, notes io.Writer) I
 		in.Equity = replay.ReadEquity(acct, AmountUnit(bot, ""))
 		in.EquitySource = acct + " (margin balance when captured)"
 	}
+	in.Transfers = LoadTransfers(p.Transfers, note)
 	in.Settings = LoadSettings(p.Journal, note)
 	in.HedgeOnly = LoadHedgeOnly(p.Journal, note) // weeks without strangles (#1061)
 	loadEarlier(&in, p, bot, note)
@@ -284,4 +286,18 @@ func Write(r Report, md, js string) error {
 		return fmt.Errorf("write %s: %w", js, err)
 	}
 	return nil
+}
+
+// LoadTransfers reads the bot's transfer file (#1096); a missing or
+// unreadable file leaves File nil with the reason: transfers not known.
+func LoadTransfers(path string, note func(string, ...any)) TransferInputs {
+	tr := TransferInputs{Source: path}
+	f, err := account.ReadTransferFile(path)
+	if err != nil {
+		note("transfer file not read: %v", err)
+		tr.Err = err.Error()
+		return tr
+	}
+	tr.File = &f
+	return tr
 }

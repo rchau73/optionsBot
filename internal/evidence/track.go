@@ -1,6 +1,7 @@
 package evidence
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -70,6 +71,12 @@ type WeekRow struct {
 	// (HedgeOnlyWeek.Text, #1061): whole week | part (N h) | no | not recorded;
 	// "" = a report before it (not measured) or no report.
 	HedgeOnly string `json:"hedge_only,omitempty"`
+	// The account reconciliation's gap (#566) as the week's report wrote it,
+	// netted of deposits and withdrawals (#1096), % of the starting balance;
+	// ReconTransfers is "transfers netted: N" or "transfers not known". A
+	// report before #1096 (its gap not netted) is NotMeasured ("recon").
+	ReconGapPct    *float64 `json:"recon_gap_pct"`
+	ReconTransfers string   `json:"recon_transfers,omitempty"`
 }
 
 // Counts are facts over the reported weeks: no forecast.
@@ -327,6 +334,16 @@ func rowFor(monday time.Time, reports map[string]Report) WeekRow {
 		row.NotMeasured = append(row.NotMeasured, "stop_share")
 	} else if r.Attr.StopSharePct != nil {
 		row.StopShare = ptr(*r.Attr.StopSharePct)
+	}
+	switch c := r.Recon; {
+	case c.Label == "" || (c.Known && c.TransfersStatus == ""):
+		row.NotMeasured = append(row.NotMeasured, "recon") // never recomputed
+	case c.Known:
+		row.ReconGapPct = ptr(c.GapPct)
+		row.ReconTransfers = c.TransfersStatus
+		if c.TransfersStatus == TransfersNetted {
+			row.ReconTransfers = fmt.Sprintf("transfers netted: %d", c.TransferCount)
+		}
 	}
 	if r.Missing.HistoryDays != nil {
 		row.MissingDays = r.Missing.HistoryDays
