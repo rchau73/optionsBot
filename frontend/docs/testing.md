@@ -71,7 +71,7 @@ The results go under `content_states` in `docs/responsive-measured.json`: `state
 A state whose content never shows (its element, e.g. the draft card, not on screen within 20 s) is listed in `not_rendered` with the reason and has no figures: it is never counted as measured or clean.
 Every click, fill, press and wait of a state is bounded by `ACTION_TIMEOUT` (20 s, `e2e/contentStates.js`): a control renamed or hidden lands in `not_rendered` instead of holding the run until its timeout.
 Screenshots: `test-results/phone/state-<name>-<width>.png`.
-None of it is compared with `e2e/phone-baseline.json`: the baseline's pass and fail rules are unchanged, and a content state fails no run.
+`npm run test:phone` itself compares none of it with `e2e/phone-baseline.json`, and a content state fails no run there; since #1116 the phone ratchet (below) fails one whose overflow or small controls got worse, or one that no longer renders.
 The write guard covers the states too: any write to `/api` no route answers is refused and fails the run, as for the dialogs.
 `__tests__/phone-states.test.js` covers the summariser, the report, the field measure, the chart measure and its summaries, and the fixtures in Jest.
 
@@ -89,10 +89,11 @@ The ranked findings of a reviewed run go in `docs/product/responsive-a11y-baseli
 
 **Data use (#1029), report-only.** Every poller of the monitor goes through `pollWhileVisible` (`lib/poll.js`): while `document.visibilityState` is hidden it asks for nothing, and on return it reads at once, then resumes its interval.
 `npm run test:phone` also runs `e2e/datause.spec.js`: each menu page at 360 px, every response counted for a minute while visible, then for 15 s while hidden (`DATA_USE_WINDOWS_MS` in `e2e/dataUse.js`).
-In CI (`CI` set) the visible window is 10 s (`DATA_USE_CI_WINDOWS_MS`): CI needs only the hidden check, and the ranking for the baseline doc comes from a run with the full minute.
+CI counts the same full minute since #1116 (`DATA_USE_CI_WINDOWS_MS`, 10 s before): the phone ratchet compares the visible figures with the baseline.
 The page is told it is hidden by a `visibilitychange` event, as a phone's browser in the background does; headless Chromium keeps every tab visible.
 It writes `e2e/data-use-report.json` (git-ignored): per page and state the requests (bot data `/api/bots/…`, other `/api`, assets), bytes and per-minute figures, and `ranked`, heaviest visible page first; the log prints the same ranking as a table.
-It reads no baseline and fails only on a bot data request sent while hidden; the ranking of a reviewed run goes in `docs/product/responsive-a11y-baseline.md` "Data use per page".
+Each window also records its distinct endpoints and the sum of each one's largest response (`endpoints`, `largest_bytes`): the ratchet's allowance for the pollers' timing.
+The spec itself fails only on a bot data request sent while hidden (the visible figures are gated by the ratchet below); the ranking of a reviewed run goes in `docs/product/responsive-a11y-baseline.md` "Data use per page".
 `npm run test:phone -- datause.spec` runs it alone; `__tests__/poll-visibility.test.jsx` covers the loop, the pollers while hidden and the report's helpers in Jest.
 
 ### In CI
@@ -105,6 +106,21 @@ The screenshots (`test-results/phone/`) and `docs/responsive-measured.json` are 
 **CI never records the baseline:** `recordRefusal` (`e2e/phone.js`) fails the run when the baseline is missing or `UPDATE_PHONE_BASELINE=1` is set under `CI`, and the job's last step fails if `e2e/phone-baseline.json` changed.
 Recording stays a local step, committed in a reviewed PR.
 A run better than the baseline passes and prints `Better than e2e/phone-baseline.json (n): the baseline can be tightened…`, one line per entry gone (`baselineSlack`).
+
+### The phone ratchet
+
+**The phone ratchet (#1116, epic E12).** The figures the run reports turn into one number per screen and metric, kept under `ratchet` in `e2e/phone-baseline.json`, and a screen may not get worse.
+Screens: each page at 360 px (`overview 360 px`), each measured content state at 360 and 390 px (`state usdc-income 390 px`) and each dialog walked by keyboard (`dialog close (keyboard)`).
+Metrics: page overflow (`overflow_px`), kinds of tap target under 44 px (`small_targets`), the smallest drawn text, held at 12 px when nothing is smaller (`smallest_text_px`), kinds of control with no visible focus or focus under 3:1, and a dialog's failed focus steps (`focus_failures`), and each menu page's visible requests and bytes per minute (`requests_per_min`, `bytes_per_min`).
+Tolerances live in `e2e/ratchet.js` and are written as words in the baseline's `ratchet.tolerances`.
+None for tap targets and focus failures; none for overflow on a screen that fits, and the check's 16 px wobble on one already overflowing; a tenth of a pixel for text.
+For data use, one more response per endpoint the page polls (the pollers' timing), requests 10 % on top (`REQUESTS_TOLERANCE`: the first CI run counted up to 5.5 % more than the local baseline on the busiest pages) and bytes 5 % on top (`BYTES_TOLERANCE`, an assumption of the story).
+`bash scripts/phone_ratchet.sh` (`frontend/scripts/phone-ratchet.mjs`) reads the last run's `docs/responsive-measured.json`, `e2e/a11y-report.json` and `e2e/data-use-report.json`; CI's phone job runs it after `npm run test:phone`, so only a pull request that needs the phone suite runs it.
+It fails on a worse value, naming the screen, the metric, the baseline and the new value (e.g. `overview 360 px: kinds of tap target under 44 px (small_targets) is 9, baseline 8 (tolerance 0)`), on a screen or metric not in the baseline (a new page fails until its baseline is written) and on a baseline screen the run did not measure.
+A better value passes and prints that the baseline can be updated: `bash scripts/phone_ratchet.sh --update` writes better values, new screens and drops screens no longer measured, locally only (it refuses in CI); a worse value keeps its baseline and is raised only by editing the file in a PR that says why.
+`UPDATE_PHONE_BASELINE=1` leaves the `ratchet` section as it is.
+The WebKit pass is not ratcheted: it does not run in CI.
+`__tests__/phone-ratchet.test.js` covers the rules, one test per scenario of the story, and checks the committed section.
 
 ## The Overview's four answers
 

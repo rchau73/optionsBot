@@ -227,6 +227,16 @@ A hidden page asks for nothing (the metric: 0 requests per minute while hidden).
 The three pages on the every-second poll (`useMonitor`: Overview, Account, Details) read about 15 MB a minute each while visible, about 0.9 GB an hour; every other page reads under 1 MB a minute.
 Changing the visible refresh interval is a later decision from these figures; this change leaves it as it is.
 
+## The phone ratchet (#1116)
+
+Since #1116 the figures above stop being report-only: a pull request that touches the monitor may not make a measured screen worse.
+`bash scripts/phone_ratchet.sh`, run by CI's phone job after `npm run test:phone`, compares the run with the `ratchet` section of `frontend/e2e/phone-baseline.json` (`frontend/docs/testing.md` "The phone ratchet").
+Per screen: page overflow, kinds of tap target under 44 px, the smallest drawn text, focus failures and, for the menu pages, the visible requests and bytes per minute.
+Every finding ranked in this document keeps its current value as the baseline: the ratchet fixes none of them, it stops them growing, while the contrast and focus decisions wait for the E12 prototype.
+A fix lowers its value; `bash scripts/phone_ratchet.sh --update`, run locally and committed with the fix, writes the lower value, so the gain cannot be lost again.
+First recorded 2026-12-17, locally, on the demo data: 41 screens (every page at 360 px, eleven content states at 360 and 390 px, three dialogs by keyboard).
+The figures above moved a little since 2026-12-09 (Overview 988 requests and about 16.6 MB a minute); the ratchet holds the 2026-12-17 run.
+
 ## What passes
 
 Body text (`#e2e8f0`), the muted grey and every accent colour (profit, loss, warn, testnet, call, put, action) on the page and the panels meet AA, as do the badges' green, amber, blue and purple on their tints.

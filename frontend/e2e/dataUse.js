@@ -19,11 +19,12 @@ export const DATA_USE_WINDOWS_MS = { visible: 60_000, hidden: 15_000 };
 export const DATA_USE_STATES = Object.keys(DATA_USE_WINDOWS_MS);
 
 /**
- * CI needs only the hidden check, so it counts the visible state for 10 s
- * (about 50 s less per phone job); the ranking for the baseline doc comes from
- * a run with the full minute.
+ * CI counts the full minute too since #1116: the phone ratchet
+ * (e2e/ratchet.js) compares each page's visible requests and bytes with
+ * e2e/phone-baseline.json, and a 10 s window (about 50 s less per phone job,
+ * #1029) is too short to tell a regression from a poller's timing.
  */
-export const DATA_USE_CI_WINDOWS_MS = { visible: 10_000, hidden: 15_000 };
+export const DATA_USE_CI_WINDOWS_MS = DATA_USE_WINDOWS_MS;
 
 /** The windows of this run: CI's short ones when `ci`, else the full ones. */
 export function dataUseWindowsMs(ci) {
@@ -39,28 +40,34 @@ export function dataUsePages() {
 }
 
 /**
- * What one finished response counts as: { kind, bytes }. kind is "bot" for the
+ * What one finished response counts as: { kind, bytes, path }. kind is "bot" for the
  * bots' data (/api/bots/…, what the pollers read), "api" for any other /api
  * call of the monitor, else "asset" (scripts, styles, images). bytes = the
  * response's headers and body as sent (Playwright's request.sizes()); missing
- * sizes count 0.
+ * sizes count 0. path is the address without its query: one poller's endpoint.
  */
 export function dataUseSample(url, sizes) {
   const pathname = new URL(url, "http://localhost").pathname;
   const kind = pathname.startsWith("/api/bots/") ? "bot" : pathname.startsWith("/api/") ? "api" : "asset";
   const bytes = Math.max(0, Number(sizes?.responseHeadersSize) || 0) + Math.max(0, Number(sizes?.responseBodySize) || 0);
-  return { kind, bytes };
+  return { kind, bytes, path: pathname };
 }
 
 const perMinute = (n, windowMs) => Math.round((n * 60_000) / windowMs);
 
 /**
  * One page in one state: { requests, bot_requests, api_requests, bytes,
- * requests_per_min, bytes_per_min } from the window's samples.
+ * requests_per_min, bytes_per_min, endpoints, largest_bytes } from the
+ * window's samples. endpoints = the distinct paths read, largest_bytes = the
+ * sum of each path's largest response: what one more poll of each endpoint
+ * can add to a window when the pollers' timing shifts, the phone ratchet's
+ * allowance (#1116).
  */
 export function summariseDataUse(samples, windowMs) {
   const requests = samples.length;
   const bytes = samples.reduce((sum, s) => sum + s.bytes, 0);
+  const largest = new Map();
+  for (const s of samples) if (s.path) largest.set(s.path, Math.max(largest.get(s.path) ?? 0, s.bytes));
   return {
     requests,
     bot_requests: samples.filter((s) => s.kind === "bot").length,
@@ -69,6 +76,8 @@ export function summariseDataUse(samples, windowMs) {
     window_sec: windowMs / 1000,
     requests_per_min: perMinute(requests, windowMs),
     bytes_per_min: perMinute(bytes, windowMs),
+    endpoints: largest.size,
+    largest_bytes: [...largest.values()].reduce((sum, b) => sum + b, 0),
   };
 }
 

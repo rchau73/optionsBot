@@ -42,6 +42,14 @@ class Suites(unittest.TestCase):
                   "internal/api/api.go", ".github/workflows/ci.yml"):
             self.assertIn("phone", checkfail.suites_for(f), f)
 
+    def test_the_phone_ratchet_runs_on_a_monitor_change_and_on_its_own_files(self):
+        # #1116: the ratchet is a step of the phone job: its rules (frontend/e2e/ratchet.js), its
+        # baseline and its script run the job; a pull request with no frontend change does not.
+        for f in ("frontend/e2e/ratchet.js", "frontend/scripts/phone-ratchet.mjs", "frontend/e2e/phone-baseline.json",
+                  "scripts/phone_ratchet.sh", "frontend/components/StatTile.jsx"):
+            self.assertIn("phone", checkfail.suites_for(f), f)
+        self.assertNotIn("phone", checkfail.suites(["internal/strategy/entry.go", "scripts/check_cover.sh", "docs/README.md"]))
+
     def test_a_pull_request_outside_the_monitor_skips_the_phone_check(self):
         for f in ("internal/strategy/entry.go", "internal/risk/margin.go", "scripts/agents/tick.sh",
                   "frontend/docs/testing.md", "frontend/README.md", "OptionStrategy.md", "frontend/CLAUDE.md"):

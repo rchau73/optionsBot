@@ -151,7 +151,11 @@ func TestCIWorkflow_PhoneCheckNeverRecordsTheBaseline(t *testing.T) {
 		runs = append(runs, s.Run)
 	}
 	all := strings.Join(runs, "\n")
-	for _, want := range []string{"npx playwright install --with-deps chromium", "npm run test:phone", "git diff --exit-code -- e2e/phone-baseline.json"} {
+	// The ratchet (#1116) runs after the phone check, never with --update (it refuses that in CI too).
+	if strings.Contains(all, "phone_ratchet.sh --update") {
+		t.Error("ci.yml runs the phone ratchet with --update: CI never writes the baseline")
+	}
+	for _, want := range []string{"npx playwright install --with-deps chromium", "npm run test:phone", "bash ../scripts/phone_ratchet.sh", "git diff --exit-code -- e2e/phone-baseline.json"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("phone job does not run %q", want)
 		}
