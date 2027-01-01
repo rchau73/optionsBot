@@ -1,6 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { BalanceCardView } from "@/components/BalanceCard";
-import { balanceCard, balanceLine, changeChip, monthBars, signedAmount, toneOf } from "@/lib/balance";
+import { balanceCard, balanceLine, changeChip, linePeriods, monthBars, periodChange, periodPoints, signedAmount, toneOf } from "@/lib/balance";
 
 // The account balance in coin (#1082): the Overview's card from /api/balance.
 
@@ -105,6 +105,42 @@ describe("balance card model", () => {
     expect(balanceLine([growing.series[0]])).toBeNull();
   });
 
+  test("the line's periods: the whole history, then each month after the first", () => {
+    expect(linePeriods(growing.series).map((p) => [p.key, p.label])).toEqual([
+      ["all", "Since the start"],
+      ["2026-11", "From Nov 2026"],
+      ["2026-12", "From Dec 2026"],
+    ]);
+    expect(linePeriods([growing.series[0]])).toEqual([{ key: "all", label: "Since the start" }]);
+  });
+
+  test("a period starts at the close before its month and counts its change net of transfers", () => {
+    const from = periodPoints(growing.series, "2026-11");
+    expect(from.map((p) => p.t)).toEqual(["2026-10-31T23:00:00Z", "2026-11-30T23:00:00Z", "2026-12-15T17:59:30Z"]);
+    expect(periodPoints(growing.series, "all")).toHaveLength(4);
+    expect(periodPoints(growing.series, "bogus")).toHaveLength(4);
+    expect(periodChange(from, [], "BTC")).toMatchObject({ text: "+0.0197 BTC", pct: "+2.73 %", tone: "up", transfers: null });
+    // A deposit inside the period is taken out of the growth, and the % is left out (not like for like).
+    const withDeposit = from.map((p, i) => (i === 2 ? { ...p, balance: p.balance + 0.05 } : p));
+    const deposit = [{ at: "2026-12-01T12:00:00Z", amount: 0.05, kind: "deposit" }];
+    expect(periodChange(withDeposit, deposit, "BTC")).toMatchObject({ text: "+0.0197 BTC", pct: null, transfers: "+0.0500 BTC" });
+    // One before the period's first reading is not.
+    expect(periodChange(from, [{ at: "2026-10-15T12:00:00Z", amount: 0.05 }], "BTC").pct).toBe("+2.73 %");
+  });
+
+  test("the card's line follows the period; the chips and bars keep the whole history", () => {
+    const all = balanceCard(growing, { coin: "BTC", now: NOW });
+    expect(all.period).toBe("all");
+    expect(all.lineChange).toBeNull();
+    const nov = balanceCard(growing, { coin: "BTC", now: NOW, period: "2026-11" });
+    expect(nov.line.points.split(" ")).toHaveLength(3);
+    expect(nov.lineFromText).toBe("2026-10-31");
+    expect(nov.changes).toEqual(all.changes);
+    expect(nov.months).toEqual(all.months);
+    // A period no longer in the history (another bot's, an old choice) falls back to the whole history.
+    expect(balanceCard(growing, { coin: "BTC", now: NOW, period: "2025-01" }).period).toBe("all");
+  });
+
   test("month bars: a loss hangs under the zero line", () => {
     const bars = monthBars([...growing.months.slice(0, 2), { month: "2026-12", change: -0.02, partial: true }], "BTC");
     expect(bars[2]).toMatchObject({ label: "Dec", tone: "down", y: 60, text: "−0.0200" });
@@ -121,6 +157,18 @@ describe("balance card view", () => {
     expect(within(card).getByText("up to +0.0063 BTC more")).toBeInTheDocument();
     expect(within(card).getByRole("img", { name: /BTC balance since/ })).toBeInTheDocument();
     expect(within(card).getByText("How is this counted?")).toBeInTheDocument();
+  });
+
+  test("the period picker cuts the line and says the period's change", () => {
+    const onPeriod = jest.fn();
+    render(<BalanceCardView card={balanceCard(growing, { coin: "BTC", now: NOW, period: "2026-12" })} onPeriod={onPeriod} />);
+    const picker = screen.getByLabelText("Line from");
+    expect(picker).toHaveValue("2026-12");
+    expect(screen.getByTestId("balance-period-change-BTC")).toHaveTextContent("In this period: ▲ +0.0084 BTC (+1.15 %) · deposits and withdrawals taken out");
+    expect(screen.getByRole("img", { name: /^BTC balance from 2026-11-30: now 0\.7412 BTC, \+0\.0084 BTC in this period\.$/ })).toBeInTheDocument();
+    expect(screen.getByText(/where the period began/)).toBeInTheDocument();
+    fireEvent.change(picker, { target: { value: "2026-11" } });
+    expect(onPeriod).toHaveBeenCalledWith("2026-11");
   });
 
   test("a loss is as large as a gain", () => {

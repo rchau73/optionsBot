@@ -273,6 +273,8 @@ Each card reads its bot's `/api/balance` every `BALANCE_POLL_MS` (`hooks/useBotB
 - Four chips: *Today*, *Last 7 days*, *This month*, *Since <first balance>*, each signed in the unit with ▲/▼ and its %; a change that rounds to 0 is plain.
   A chip names a deposit or withdrawal it left out ("+0.2000 BTC deposited, not counted") and a period the history does not cover ("since 2026-12-02, when the history starts").
 - The line since the first balance (one point per UTC day, the start as a dashed line, month starts marked) and the coins gained per month (the last 6; a loss hangs under the zero line, a month not over is paler and starred).
+- *Line from* (a `select`, `min-h-11`; `linePeriods`, `periodPoints`, `periodChange`): the whole history or from the first of a month; the line then starts at the reading before that month and *In this period* gives its change net of the transfers after that reading (the % only when nothing moved in or out).
+  Only the line is cut: the chips and the month bars keep the whole history; the choice is kept per bot in `localStorage` (`balance-line-period:<bot>`), and one no longer in the history falls back to the whole history.
 - *Cash in the account*, *Open positions at market* and *Still to collect if the options held expire worthless* (the premium left in the short options; "nothing held" without one).
 - *How is this counted?* (`details`, `min-h-11`) explains the three in plain words and lists the transfers.
 States: loading (a skeleton), not answering ("The balance could not be read: …", amber), no balance yet (the bot's reason), stale past `STALE_AFTER_SEC` (an amber line first, "Balance from 25 minutes ago (…)", the figures dimmed), transfers unreadable (an amber line: the changes may include them).
