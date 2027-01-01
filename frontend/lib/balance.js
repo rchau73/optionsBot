@@ -16,6 +16,9 @@ export const BALANCE_POLL_MS = 60_000;
 /** The chart's drawing box (SVG user units). */
 export const CHART = { width: 320, height: 120, top: 8, bottom: 104 };
 
+/** The room (SVG units) the first month's label needs before the next month's mark. */
+const FIRST_LABEL_ROOM = 24;
+
 /** How many months the bars show, newest last. */
 export const MONTH_BARS = 6;
 
@@ -154,7 +157,9 @@ export function balanceLine(series) {
     startY: y(vals[0]),
     end: { x: x(times[last]), y: y(vals[last]) },
     months,
-    firstLabel: first.toLocaleString("en-US", { month: "short", timeZone: "UTC" }),
+    // The first reading's month, left out when the next month's mark is too close to it to print both
+    // (a period starts at the close just before its month).
+    firstLabel: months.length && months[0].x < FIRST_LABEL_ROOM ? null : first.toLocaleString("en-US", { month: "short", timeZone: "UTC" }),
   };
 }
 

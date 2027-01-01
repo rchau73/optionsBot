@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { useBotBalance } from "@/hooks/useBotBalance";
 import { CHART, balanceCard, lineLabel } from "@/lib/balance";
 
@@ -28,8 +28,9 @@ function Chip({ c, compact }) {
 }
 
 function PeriodPicker({ card, onPeriod }) {
+  // useId: the phone and desktop layouts both render the card, so a fixed id would repeat.
+  const id = useId();
   if (!card.periods || card.periods.length < 2) return null;
-  const id = `balance-period-${card.coin}`;
   return (
     <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
       <label htmlFor={id} className="text-muted">
@@ -96,9 +97,11 @@ function Line({ card, onPeriod }) {
             </text>
           </g>
         ))}
-        <text x="4" y="118" fontSize="9" fill="#94a3b8">
-          {l.firstLabel}
-        </text>
+        {l.firstLabel ? (
+          <text x="4" y="118" fontSize="9" fill="#94a3b8">
+            {l.firstLabel}
+          </text>
+        ) : null}
         <polyline points={l.points} fill="none" stroke="#38bdf8" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
         <circle cx={l.end.x} cy={l.end.y} r="3.5" fill="#38bdf8" />
       </svg>

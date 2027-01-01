@@ -135,6 +135,9 @@ describe("balance card model", () => {
     const nov = balanceCard(growing, { coin: "BTC", now: NOW, period: "2026-11" });
     expect(nov.line.points.split(" ")).toHaveLength(3);
     expect(nov.lineFromText).toBe("2026-10-31");
+    // The close of Oct 31 sits right at Nov's mark: only "Nov" is printed there.
+    expect(nov.line.firstLabel).toBeNull();
+    expect(nov.line.months.map((m) => m.label)).toEqual(["Nov", "Dec"]);
     expect(nov.changes).toEqual(all.changes);
     expect(nov.months).toEqual(all.months);
     // A period no longer in the history (another bot's, an old choice) falls back to the whole history.
@@ -169,6 +172,19 @@ describe("balance card view", () => {
     expect(screen.getByText(/where the period began/)).toBeInTheDocument();
     fireEvent.change(picker, { target: { value: "2026-11" } });
     expect(onPeriod).toHaveBeenCalledWith("2026-11");
+  });
+
+  test("two renders of one card (phone and desktop) keep their own label", () => {
+    const card = balanceCard(growing, { coin: "BTC", now: NOW });
+    render(
+      <>
+        <BalanceCardView card={card} />
+        <BalanceCardView card={card} compact />
+      </>,
+    );
+    const pickers = screen.getAllByLabelText("Line from");
+    expect(pickers).toHaveLength(2);
+    expect(pickers[0].id).not.toBe(pickers[1].id);
   });
 
   test("a loss is as large as a gain", () => {
