@@ -1,6 +1,7 @@
 "use client";
 
 import clsx from "clsx";
+import { useState, useSyncExternalStore } from "react";
 import { useBotBalance } from "@/hooks/useBotBalance";
 import { CHART, balanceCard, lineLabel } from "@/lib/balance";
 
@@ -26,13 +27,64 @@ function Chip({ c, compact }) {
   );
 }
 
-function Line({ card }) {
+function PeriodPicker({ card, onPeriod }) {
+  if (!card.periods || card.periods.length < 2) return null;
+  const id = `balance-period-${card.coin}`;
+  return (
+    <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
+      <label htmlFor={id} className="text-muted">
+        Line from
+      </label>
+      <select
+        id={id}
+        value={card.period}
+        onChange={(e) => onPeriod(e.target.value)}
+        className="min-h-11 rounded border border-line bg-surface px-2 text-xs"
+        data-testid={`balance-period-${card.coin}`}
+      >
+        {card.periods.map((p) => (
+          <option key={p.key} value={p.key}>
+            {p.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function PeriodChange({ card }) {
+  const c = card.lineChange;
+  if (!c) return null;
+  return (
+    <p className="mb-1 text-xs tabular-nums" data-testid={`balance-period-change-${card.coin}`}>
+      <span className="text-muted">In this period: </span>
+      <span className={clsx("font-semibold", TONE[c.tone])}>
+        {c.arrow ? <span aria-hidden="true">{c.arrow} </span> : null}
+        {c.text}
+      </span>
+      {c.pct ? <span className="text-muted"> ({c.pct})</span> : null}
+      <span className="text-muted">{c.transfers ? ` · ${c.transfers} moved in or out, not counted` : " · deposits and withdrawals taken out"}</span>
+    </p>
+  );
+}
+
+function Line({ card, onPeriod }) {
   const l = card.line;
-  if (!l) return <p className="text-xs text-muted">The line appears after the second day of history.</p>;
+  if (!l) {
+    return (
+      <div>
+        <PeriodPicker card={card} onPeriod={onPeriod} />
+        <p className="text-xs text-muted">The line appears after the second day of history.</p>
+      </div>
+    );
+  }
+  const since = card.period === "all" ? card.startText : card.lineFromText;
   return (
     <figure className="m-0">
+      <PeriodPicker card={card} onPeriod={onPeriod} />
+      <PeriodChange card={card} />
       <figcaption className="mb-1 text-xs text-muted">
-        Balance since {card.startText}, in {card.unit} · dashed line = where you started
+        Balance since {since}, in {card.unit} · dashed line = {card.period === "all" ? "where you started" : "where the period began"}
       </figcaption>
       <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} className="block h-32 w-full" role="img" aria-label={lineLabel(card)}>
         <line x1="0" x2={CHART.width} y1={l.startY} y2={l.startY} stroke="#64748b" strokeDasharray="4 4" />
@@ -87,14 +139,52 @@ function Months({ card }) {
   );
 }
 
+// The line's period lives in localStorage per bot (as the Income page's unit):
+// useSyncExternalStore keeps the server render (no storage: the whole history)
+// and the browser in step.
+const periodKey = (bot) => `balance-line-period:${bot}`;
+const periodListeners = new Set();
+const subscribePeriod = (fn) => {
+  periodListeners.add(fn);
+  window.addEventListener("storage", fn);
+  return () => {
+    periodListeners.delete(fn);
+    window.removeEventListener("storage", fn);
+  };
+};
+
+/** The line's period, remembered per bot and browser. */
+function usePeriod(bot) {
+  const [local, setLocal] = useState(null); // this visit's choice when storage is blocked
+  const read = () => {
+    try {
+      return window.localStorage.getItem(periodKey(bot));
+    } catch {
+      return null;
+    }
+  };
+  const saved = useSyncExternalStore(subscribePeriod, read, () => null);
+  const choose = (p) => {
+    setLocal(p);
+    try {
+      window.localStorage.setItem(periodKey(bot), p);
+    } catch {
+      /* storage blocked: the choice lasts this visit */
+    }
+    periodListeners.forEach((fn) => fn());
+  };
+  return [local ?? saved ?? "all", choose];
+}
+
 /** One bot's balance card. bot: the bot's name; coin: its coin; compact: the phone layout. */
 export default function BalanceCard({ bot, coin, compact = false, now }) {
   const { data, error, at } = useBotBalance(bot);
-  return <BalanceCardView card={balanceCard(data, { coin, error, now: now ?? at ?? undefined })} compact={compact} />;
+  const [period, setPeriod] = usePeriod(bot);
+  return <BalanceCardView card={balanceCard(data, { coin, error, now: now ?? at ?? undefined, period })} compact={compact} onPeriod={setPeriod} />;
 }
 
 /** The card for a model of lib/balance.js balanceCard (split out for the tests). */
-export function BalanceCardView({ card, compact = false }) {
+export function BalanceCardView({ card, compact = false, onPeriod = () => {} }) {
   const title = `${card.coin} account`;
   if (card.state !== "ok") {
     return (
@@ -142,7 +232,7 @@ export function BalanceCardView({ card, compact = false }) {
       </ul>
       {card.transfersNote ? <p className="text-xs text-warn">{card.transfersNote}</p> : null}
       <div className={clsx("grid gap-3", compact ? "grid-cols-1" : "grid-cols-1 md:grid-cols-[3fr_2fr]")}>
-        <Line card={card} />
+        <Line card={card} onPeriod={onPeriod} />
         <Months card={card} />
       </div>
       <dl className="grid grid-cols-1 gap-2 border-t border-line pt-2 text-sm sm:grid-cols-3">

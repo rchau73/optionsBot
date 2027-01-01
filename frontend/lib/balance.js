@@ -63,12 +63,72 @@ export function changeChip(c, unit) {
   return { key: c.key, label, text: signedAmount(c.change, unit), pct: pctText(c.pct), tone, arrow: ARROW[tone], note: notes.join(" · ") || null };
 }
 
+const validPoints = (series) => (series ?? []).filter((p) => isNumber(p?.balance) && p.t);
+
+const monthKey = (ms) => new Date(ms).toISOString().slice(0, 7);
+const monthStart = (key) => Date.parse(`${key}-01T00:00:00Z`);
+const monthName = (key) => new Date(monthStart(key)).toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+
+/**
+ * The line's periods: the whole history, then "From <month>" for each month
+ * after the first reading's, oldest first (the rules changed often: a later
+ * start reads the progress under the current ones). Only the line is cut;
+ * the chips and the month bars keep the whole history.
+ */
+export function linePeriods(series) {
+  const pts = validPoints(series);
+  const periods = [{ key: "all", label: "Since the start" }];
+  if (pts.length < 2) return periods;
+  const last = Date.parse(pts[pts.length - 1].t);
+  const first = new Date(Date.parse(pts[0].t));
+  for (let m = Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 1); m <= last; ) {
+    const key = monthKey(m);
+    periods.push({ key, label: `From ${monthName(key)}` });
+    const d = new Date(m);
+    m = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+  }
+  return periods;
+}
+
+/**
+ * The readings of a period: from the last reading before its month begins
+ * (the previous day's close, the period's starting balance) to now. "all" or
+ * an unknown key: every reading.
+ */
+export function periodPoints(series, period = "all") {
+  const pts = validPoints(series);
+  if (!period || period === "all" || !/^\d{4}-\d{2}$/.test(period)) return pts;
+  const from = monthStart(period);
+  const i = pts.findIndex((p) => Date.parse(p.t) >= from);
+  if (i < 0) return [];
+  return pts.slice(Math.max(0, i - 1));
+}
+
+/**
+ * The change over a period's line, net of the deposits and withdrawals after
+ * its first reading: { text, pct, tone, transfers }. The % is on the starting
+ * balance, left out when money moved in or out (it would not be like for like).
+ */
+export function periodChange(points, transfers, unit) {
+  if (points.length < 2) return null;
+  const base = points[0].balance;
+  const from = Date.parse(points[0].t);
+  const to = Date.parse(points[points.length - 1].t);
+  const moved = (transfers ?? [])
+    .filter((t) => isNumber(t?.amount) && Date.parse(t.at) > from && Date.parse(t.at) <= to)
+    .reduce((sum, t) => sum + t.amount, 0);
+  const change = points[points.length - 1].balance - base - moved;
+  const tone = toneOf(change, unit);
+  const pct = moved === 0 && base > 0 ? pctText((change / base) * 100) : null;
+  return { text: signedAmount(change, unit), pct, tone, arrow: ARROW[tone], transfers: moved !== 0 ? signedAmount(moved, unit) : null };
+}
+
 /**
  * The balance line: SVG points of each daily reading, the start line's y and
  * the month starts' x. Null with fewer than two readings.
  */
 export function balanceLine(series) {
-  const pts = (series ?? []).filter((p) => isNumber(p?.balance) && p.t);
+  const pts = validPoints(series);
   if (pts.length < 2) return null;
   const times = pts.map((p) => Date.parse(p.t));
   const vals = pts.map((p) => p.balance);
@@ -125,7 +185,7 @@ export function monthBars(months, unit) {
  * SOL…); the balance is in data.unit (USDC for SOL and XRP). now in ms.
  * { state: "loading" | "error" | "unknown" | "ok", … }.
  */
-export function balanceCard(data, { coin, error = null, now = Date.now() } = {}) {
+export function balanceCard(data, { coin, error = null, now = Date.now(), period = "all" } = {}) {
   if (error && !data) return { state: "error", coin, message: `The balance could not be read: ${error}.` };
   if (!data) return { state: "loading", coin };
   const unit = data.unit || coin;
@@ -145,7 +205,7 @@ export function balanceCard(data, { coin, error = null, now = Date.now() } = {})
     stale,
     staleText: stale ? `Balance from ${ageWords(ageSec)} ago (${formatDate(data.now_at)}). It may be out of date.` : null,
     changes,
-    line: balanceLine(data.series),
+    ...lineOfPeriod(data, unit, period),
     startText: data.start ? formatDate(data.start) : null,
     months: monthBars(data.months, unit),
     cash: isNumber(data.cash) ? plainAmount(data.cash, unit) + ` ${unit}` : null,
@@ -164,6 +224,24 @@ export function balanceCard(data, { coin, error = null, now = Date.now() } = {})
 
 /** The screen-reader sentence of the balance line. */
 export function lineLabel(card) {
+  if (card.period && card.period !== "all") {
+    const c = card.lineChange;
+    return `${card.unit} balance from ${card.lineFromText ?? card.period}: now ${card.balance} ${card.unit}${c ? `, ${c.text} in this period` : ""}.`;
+  }
   const since = card.changes.find((c) => c.key === "start");
   return `${card.unit} balance since ${card.startText ?? "the start"}: now ${card.balance} ${card.unit}${since ? `, ${since.text} since then` : ""}.`;
+}
+
+/** The line's part of the card for the period chosen (an unknown one falls back to the whole history). */
+function lineOfPeriod(data, unit, wanted) {
+  const periods = linePeriods(data.series);
+  const period = periods.some((p) => p.key === wanted) ? wanted : "all";
+  const points = periodPoints(data.series, period);
+  return {
+    periods,
+    period,
+    line: balanceLine(points),
+    lineFromText: period === "all" ? null : points.length ? formatDate(points[0].t) : null,
+    lineChange: period === "all" ? null : periodChange(points, data.transfers, unit),
+  };
 }

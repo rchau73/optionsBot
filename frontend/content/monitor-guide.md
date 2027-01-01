@@ -67,6 +67,9 @@ A balance that is higher in coin tomorrow than tonight is a gain, whatever the d
 Deposits and withdrawals are taken out of these changes, and the card names them.
 The percentage counts a deposit only for the time it has been in the account, so new money does not make the growth look bigger.
 The line shows the balance since the start, with a dashed line where you started; the bars show the coins gained each month.
+*Line from* picks where the line starts: the whole history, or from the first of a month, so you can read the progress since the rules settled.
+The line then starts at the close before that month, the dashed line marks that balance, and *In this period* gives the change, deposits and withdrawals taken out; the bars and the changes above keep the whole history.
+The choice is remembered in this browser, per bot.
 On an account that traded before the bot, the days before its own history come from Deribit's transaction log, and *How is this counted?* says until when.
 Those days are the cash in the account after each day's last line, without the open positions at market.
 *Still to collect* is the premium left in the options held: you get it only if they expire worthless, so it is not a forecast.
