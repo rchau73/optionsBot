@@ -549,6 +549,35 @@ func TestMarketReplay_StartsFromABook(t *testing.T) {
 	}
 }
 
+// A leg that moved slots is closed under its new slot: the close cancels the
+// open wherever it was journaled (2026-12 stable BTC: 0.9 of
+// BTC-27NOV26-75000-P, closed live, stayed in the replay's starting book and
+// was "closed" for −0.23 BTC). A leg past its expiry has settled.
+func TestMarketReplay_BookAtNetsALegAcrossSlots(t *testing.T) {
+	t.Parallel()
+	at := func(d int) time.Time { return time.Date(2026, 10, d, 12, 0, 0, 0, time.UTC) }
+	s25, s50 := &orders.SlotRef{DTE: 25, Delta: 0.16}, &orders.SlotRef{DTE: 50, Delta: 0.16}
+	put := "BTC-27NOV26-75000-P"
+	trades := []orders.Trade{
+		{At: at(21), Kind: "open", Slot: s25, Instrument: put, Qty: 1.6, Price: 0.02},
+		{At: at(21), Kind: "open", Slot: s50, Instrument: put, Qty: 1.8, Price: 0.02},
+		{At: at(21), Kind: "close", Slot: s50, Instrument: put, Qty: 0.3},
+		{At: at(22), Kind: "close", Slot: s25, Instrument: put, Qty: 1.8},
+		{At: at(26), Kind: "close", Slot: s25, Instrument: put, Qty: 0.4},
+		{At: at(30), Kind: "close", Slot: s50, Instrument: put, Qty: 0.6},
+		// Still open at the start: 0.5 of a call in slot 50, partly closed under slot 25.
+		{At: at(21), Kind: "open", Slot: s50, Instrument: "BTC-29JAN27-90000-C", Qty: 0.8, Price: 0.01},
+		{At: at(23), Kind: "close", Slot: s25, Instrument: "BTC-29JAN27-90000-C", Qty: 0.3},
+		// Open at its expiry: settled, not held.
+		{At: at(21), Kind: "open", Slot: s25, Instrument: "BTC-30OCT26-70000-P", Qty: 1, Price: 0.01},
+	}
+	book := replay.BookAt(trades, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	if len(book) != 1 || book[0].Instrument != "BTC-29JAN27-90000-C" || math.Abs(book[0].Qty-0.5) > 1e-9 ||
+		book[0].Slot != (config.StrangleSlot{TargetDTE: 50, EntryDelta: 0.16}) {
+		t.Fatalf("book = %+v, want only 0.5 of the January call in slot 50 (the put closed across slots, the October put settled)", book)
+	}
+}
+
 // Start from the journal's book: opens and partial closes before the date.
 func TestMarketReplay_BookAtFromTheJournal(t *testing.T) {
 	t.Parallel()

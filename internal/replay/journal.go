@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"optionsbot/internal/config"
+	"optionsbot/internal/marketdata"
 	"optionsbot/internal/orders"
 	"optionsbot/internal/recorder"
 )
@@ -17,12 +18,25 @@ import (
 
 // BookAt is the journal's open short legs at t (opens and closes before it),
 // one per slot and instrument, at their average premium.
+//
+// The quantity is netted per instrument: a leg moves between slots (a
+// reconcile reassigns it, #1138) and its later closes are journaled under
+// the new slot, so a close under one slot must cancel an open under another
+// (2026-12 stable BTC: 0.9 of BTC-27NOV26-75000-P, closed live on Oct 30,
+// stayed in the 50-day slot and the replay "closed" it for −0.23 BTC on
+// Dec 1). What is left of an instrument is spread over the slots still
+// holding it, in proportion; a leg past its expiry at t has settled and is
+// left out.
 func BookAt(trades []orders.Trade, t time.Time) []StartLeg {
 	type k struct {
 		slot config.StrangleSlot
 		inst string
 	}
-	open := map[k]*StartLeg{}
+	type acc struct {
+		leg StartLeg
+		net float64 // opens − closes in this slot, not clamped
+	}
+	open := map[k]*acc{}
 	var order []k
 	for _, tr := range trades {
 		if !tr.At.Before(t) || tr.Qty <= 0 {
@@ -34,29 +48,51 @@ func BookAt(trades []orders.Trade, t time.Time) []StartLeg {
 			slot = config.StrangleSlot{TargetDTE: ref.DTE, EntryDelta: ref.Delta}
 		}
 		id := k{slot, tr.Instrument}
-		l := open[id]
+		a := open[id]
+		if a == nil {
+			a = &acc{leg: StartLeg{Slot: slot, Instrument: tr.Instrument}}
+			open[id] = a
+			order = append(order, id)
+		}
 		switch tr.Kind {
 		case "open":
-			if l == nil {
-				l = &StartLeg{Slot: slot, Instrument: tr.Instrument}
-				open[id] = l
-				order = append(order, id)
-			}
-			l.Price = (l.Price*l.Qty + tr.Price*tr.Qty) / (l.Qty + tr.Qty)
-			l.Qty += tr.Qty
+			// The average is over what the slot holds: a leg reopened after a full close starts afresh.
+			held := math.Max(0, a.net)
+			a.leg.Price = (a.leg.Price*held + tr.Price*tr.Qty) / (held + tr.Qty)
+			a.net += tr.Qty
 		case "close":
-			if l != nil {
-				l.Qty = math.Max(0, l.Qty-tr.Qty)
-			}
+			a.net -= tr.Qty
+		}
+	}
+	// Per instrument: what is left, and what the slots holding it hold.
+	left, held := map[string]float64{}, map[string]float64{}
+	for _, id := range order {
+		a := open[id]
+		left[id.inst] += a.net
+		if a.net > 0 {
+			held[id.inst] += a.net
 		}
 	}
 	var out []StartLeg
 	for _, id := range order {
-		if l := open[id]; l.Qty > 1e-9 {
-			out = append(out, *l)
+		a := open[id]
+		if a.net <= 0 || left[id.inst] <= 1e-9 || expiredAt(id.inst, t) {
+			continue
+		}
+		l := a.leg
+		l.Qty = a.net * math.Min(1, left[id.inst]/held[id.inst])
+		if l.Qty > 1e-9 {
+			out = append(out, l)
 		}
 	}
 	return out
+}
+
+// expiredAt reports whether the option named inst expired at or before t
+// (a name that does not parse is kept).
+func expiredAt(inst string, t time.Time) bool {
+	_, expiry, _, _, err := marketdata.ParseOptionName(inst)
+	return err == nil && !expiry.After(t)
 }
 
 // Actual is the bot's P&L over [From, To] from its journal, marked with the
