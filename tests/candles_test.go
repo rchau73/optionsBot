@@ -203,7 +203,9 @@ func TestStrategy_ViewPublishesCandles(t *testing.T) {
 	if v := f.strat.View(); v.GEXAsOf != nil {
 		t.Errorf("fixed GEX snapshot has no ComputedAt: gex_as_of = %v, want nil", v.GEXAsOf)
 	}
-	if last := c[len(c)-1]; last.Date != time.Now().UTC().Format(time.DateOnly) && last.Date != time.Now().UTC().AddDate(0, 0, -1).Format(time.DateOnly) {
+	// Days are trading days (08:00 UTC, #1134): between 00:00 and 08:00 UTC "today" is still yesterday's UTC date.
+	today := marketdata.TradingDay(time.Now())
+	if last := c[len(c)-1]; last.Date != today.Format(time.DateOnly) && last.Date != today.AddDate(0, 0, -1).Format(time.DateOnly) {
 		t.Errorf("last candle %+v is not today's", last)
 	}
 }
