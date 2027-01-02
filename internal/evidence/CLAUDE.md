@@ -15,6 +15,7 @@ go run ./cmd/deployeffect -journal ~/dev/go/optionsBot-env/mvp/data/btc/orders.l
 
 - **`internal/evidence`** + `cmd/evidence` — the weekly evidence report (#176):
   - pure `Build(Inputs)` over the journal's trades (`Trade.Fees` = a close's fees), the P&L history (`perf`, `history.Utilisation`), `replay.Run` on the week's recorded books from the journal's book at the week start, the gap to `replay.ActualPnL`,
+    - that book is `replay.BookAt`: netted per instrument, since a leg that moves slots is closed under its new slot, and without legs past their expiry (2026-12 stable BTC: a 0.9 ghost put made the December gap −0.17 BTC instead of +0.09);
     `cmd/stress`'s standard shocks run as a subprocess on `data/stress/<bot>/` (`StressArgs` from the config; its `RESULT` line parsed by `ParseStressResult` — a change of that line's fields needs it too) and hold-the-coin;
   - every section names its source and missing days are listed, never filled;
   - the futures hedge (`futures.go`, #1045, `Report.Futures`): the perpetual rebuilt from the journal's `PerpFills` with `orders.PerpFlows` (the walk `/api/income` uses, never a second one), marked at each history point's spot (`PointsWithHedge`, in memory);
