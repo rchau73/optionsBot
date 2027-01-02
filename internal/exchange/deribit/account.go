@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"optionsbot/internal/account"
@@ -74,7 +75,16 @@ var _ account.TransferSource = (*AccountSource)(nil)
 
 // transferQueries are the transaction-log kinds that move money in or out
 // of the account; trades, fees, settlements and funding are results.
-var transferQueries = []string{"deposit", "withdrawal", "transfer"}
+// "spot" is the exception among trades: buying or selling the coin itself
+// on a spot pair (BTC_USDC) converts money the owner holds in another
+// currency, so it is a move in or out of this currency's balance, never a
+// result (2026-12-18 stable BTC: 0.5 BTC bought with USDC and sent to a new
+// sub-account within a minute; the transfer alone read as 0.5 BTC withdrawn
+// from a balance that never fell, and December's −0.0963 BTC as +0.4037).
+var transferQueries = []string{"deposit", "withdrawal", "transfer", "spot"}
+
+// SpotKind is the Transfer kind of a spot trade (transferQueries).
+const SpotKind = "spot"
 
 // transferPages caps the pages read per kind (1000 lines each, Deribit's maximum).
 const transferPages = 4
@@ -87,14 +97,24 @@ type transactionLog struct {
 		Type      string  `json:"type"`
 		Change    float64 `json:"change"`
 		Amount    float64 `json:"amount"`
+		// Instrument is the pair of a spot trade (BTC_USDC); a derivative's
+		// name has a dash (BTC-PERPETUAL, SOL_USDC-27DEC26-150-C).
+		Instrument string `json:"instrument_name"`
 	} `json:"logs"`
 	Continuation *int64 `json:"continuation"`
 }
 
-// Transfers returns currency's deposits, withdrawals and transfers between
-// from and to (private/get_transaction_log, one query per kind). The amount
-// is the balance change, signed; a line without one takes its amount, made
-// negative for a withdrawal.
+// isSpotPair reports whether name is a spot pair (BTC_USDC), not a
+// derivative (BTC-PERPETUAL, SOL_USDC-PERPETUAL, an option).
+func isSpotPair(name string) bool {
+	return strings.Contains(name, "_") && !strings.Contains(name, "-")
+}
+
+// Transfers returns currency's deposits, withdrawals, transfers and spot
+// trades between from and to (private/get_transaction_log, one query per
+// kind). The amount is the balance change, signed; a line without one takes
+// its amount, made negative for a withdrawal. A spot line counts only when it
+// is a trade on a spot pair, with its change (the fee included).
 func (s *AccountSource) Transfers(ctx context.Context, currency string, from, to time.Time) ([]account.Transfer, error) {
 	var out []account.Transfer
 	for _, q := range transferQueries {
@@ -109,11 +129,16 @@ func (s *AccountSource) Transfers(ctx context.Context, currency string, from, to
 				return nil, fmt.Errorf("decode transaction log %s: %w", currency, err)
 			}
 			for _, l := range log.Logs {
-				if l.Type != "" && l.Type != q {
+				if q == SpotKind {
+					if !strings.Contains(l.Type, "trade") || !isSpotPair(l.Instrument) {
+						continue // a spot line that is not a trade of the pair
+					}
+				} else if l.Type != "" && l.Type != q {
 					continue // a keyword match on another kind of line
 				}
 				amount := l.Change
-				if amount == 0 {
+				// A spot line's amount is the cash side, never this currency's: its change only.
+				if amount == 0 && q != SpotKind {
 					amount = l.Amount
 					if q == "withdrawal" && amount > 0 {
 						amount = -amount

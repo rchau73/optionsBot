@@ -74,6 +74,11 @@ describe("balance card model", () => {
     expect(out.note).toBe("−0.1000 BTC withdrawn, not counted");
   });
 
+  test("a spot trade is named as money converted, not a result", () => {
+    const card = balanceCard({ ...growing, transfers: [{ at: "2026-12-18T12:22:00Z", amount: 0.5, kind: "spot" }] }, { coin: "BTC", now: NOW });
+    expect(card.transfers).toEqual(["2026-12-18: +0.5000 BTC spot trade (bought or sold with another currency)"]);
+  });
+
   test("unknown transfers are said, never assumed none", () => {
     expect(balanceCard({ ...growing, transfers_known: false }, { coin: "BTC", now: NOW }).transfersNote).toMatch(/could not be read/);
   });

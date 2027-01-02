@@ -33,7 +33,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export const BALANCE_MONTHS = 6;
 // The transfers named with their dates, newest last.
 export const BALANCE_TRANSFERS = 5;
-const KINDS = { deposit: "deposit", withdrawal: "withdrawal", transfer: "transfer" };
+const KINDS = { deposit: "deposit", withdrawal: "withdrawal", transfer: "transfer", spot: "spot trade" };
 const pad = (n) => String(n).padStart(2, "0");
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 
@@ -75,10 +75,10 @@ function transfersOf(b, c) {
   return (b.transfers ?? []).filter((t) => (timeMs(t.at) ?? -Infinity) > from);
 }
 
-/** "1 deposit", "2 withdrawals", "1 deposit and 1 withdrawal", "1 transfer". */
+/** "1 deposit", "2 withdrawals", "1 deposit and 1 withdrawal", "1 transfer", "1 spot trade". */
 function transferCount(list) {
-  const n = { deposit: 0, withdrawal: 0, transfer: 0 };
-  for (const t of list) n[t.kind in n ? t.kind : t.amount >= 0 ? "deposit" : "withdrawal"]++;
+  const n = { deposit: 0, withdrawal: 0, transfer: 0, "spot trade": 0 };
+  for (const t of list) n[KINDS[t.kind] ?? (t.amount >= 0 ? "deposit" : "withdrawal")]++;
   return Object.entries(n)
     .filter(([, k]) => k > 0)
     .map(([kind, k]) => `${k} ${kind}${k === 1 ? "" : "s"}`)
