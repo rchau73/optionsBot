@@ -223,6 +223,7 @@ func TestAccountSource_TransfersFromTheTransactionLog(t *testing.T) {
 		{result: `{"logs":[{"id":12,"timestamp":1765100000000,"type":"deposit","change":0.05}],"continuation":null}`},
 		{result: `{"logs":[{"id":13,"timestamp":1765200000000,"type":"withdrawal","change":0,"amount":0.1}],"continuation":null}`},
 		{result: `{"logs":[],"continuation":null}`},
+		{result: `{"logs":[]}`},
 	}}
 	src := deribit.NewAccountSource(fc)
 	from, to := time.UnixMilli(1764000000000), time.UnixMilli(1766000000000)
@@ -233,7 +234,7 @@ func TestAccountSource_TransfersFromTheTransactionLog(t *testing.T) {
 	if len(got) != 3 || got[0].Amount != 0.25 || got[1].Amount != 0.05 || got[2].Amount != -0.1 || got[2].Kind != "withdrawal" {
 		t.Fatalf("transfers = %+v", got)
 	}
-	if len(fc.calls) != 4 || fc.calls[0].method != "private/get_transaction_log" || fc.calls[0].params["query"] != "deposit" || fc.calls[3].params["query"] != "transfer" {
+	if len(fc.calls) != 5 || fc.calls[0].method != "private/get_transaction_log" || fc.calls[0].params["query"] != "deposit" || fc.calls[3].params["query"] != "transfer" || fc.calls[4].params["query"] != "spot" {
 		t.Errorf("calls = %+v", fc.calls)
 	}
 	if fc.calls[1].params["continuation"] != int64(7) {
@@ -243,5 +244,37 @@ func TestAccountSource_TransfersFromTheTransactionLog(t *testing.T) {
 	fc = &fakeCaller{replies: []fakeReply{{err: errors.New("scope")}}}
 	if _, err := deribit.NewAccountSource(fc).Transfers(context.Background(), "BTC", from, to); err == nil {
 		t.Error("a failed read is an error, never an empty list")
+	}
+}
+
+// 2026-12-18 stable BTC: 0.5 BTC bought with USDC on the spot market and sent
+// to a new sub-account within the minute. The transfer alone read as 0.5 BTC
+// withdrawn from a balance that never fell (December −0.0963 BTC shown as
+// +0.4037): the spot buy is money moved in, so the two cancel.
+func TestAccountSource_SpotTradeIsMoneyMovedNotAResult(t *testing.T) {
+	fc := &fakeCaller{replies: []fakeReply{
+		{result: `{"logs":[]}`},
+		{result: `{"logs":[]}`},
+		{result: `{"logs":[{"id":21,"timestamp":1766060536369,"type":"transfer","change":-0.5}]}`},
+		{result: `{"logs":[` +
+			`{"id":20,"timestamp":1766060500000,"type":"trade","instrument_name":"BTC_USDC","change":0.5,"amount":22250},` +
+			`{"id":22,"timestamp":1766060600000,"type":"trade","instrument_name":"BTC-PERPETUAL","change":-0.001,"amount":100},` +
+			`{"id":23,"timestamp":1766060700000,"type":"settlement","instrument_name":"BTC_USDC","change":0.2},` +
+			`{"id":24,"timestamp":1766060800000,"type":"trade","instrument_name":"BTC_USDC","change":0,"amount":500}` +
+			`]}`},
+	}}
+	got, err := deribit.NewAccountSource(fc).Transfers(context.Background(), "BTC", time.UnixMilli(1766000000000), time.UnixMilli(1766100000000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID != 20 || got[0].Amount != 0.5 || got[0].Kind != deribit.SpotKind || got[1].ID != 21 || got[1].Amount != -0.5 {
+		t.Fatalf("only the spot pair's trade counts, with its change (never the cash amount): %+v", got)
+	}
+	var net float64
+	for _, tr := range got {
+		net += tr.Amount
+	}
+	if net != 0 {
+		t.Errorf("bought and sent on: nothing moved in or out net, got %v", net)
 	}
 }

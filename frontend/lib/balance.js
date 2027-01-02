@@ -24,6 +24,9 @@ export const MONTH_BARS = 6;
 
 const LABELS = { today: "Today", week: "Last 7 days", month: "This month" };
 
+/** A transfer's kind in words; a spot trade converts money held in another currency, so it is money moved, not a result. */
+const TRANSFER_WORDS = { spot: "spot trade (bought or sold with another currency)" };
+
 /** A signed amount in its unit: "+0.0084 BTC", "−0.420 ETH", "0.0000 BTC". */
 export function signedAmount(v, unit, digits = digitsOf(unit)) {
   if (!isNumber(v)) return MISSING;
@@ -219,7 +222,7 @@ export function balanceCard(data, { coin, error = null, now = Date.now(), period
     transfersNote: data.transfers_known
       ? null
       : "Deposits and withdrawals could not be read yet, so these changes may include them.",
-    transfers: (data.transfers ?? []).map((t) => `${formatDate(t.at)}: ${signedAmount(t.amount, unit)} ${t.kind}`),
+    transfers: (data.transfers ?? []).map((t) => `${formatDate(t.at)}: ${signedAmount(t.amount, unit)} ${TRANSFER_WORDS[t.kind] ?? t.kind}`),
     exchangeLogNote: data.exchange_log_until
       ? `Up to ${formatDate(data.exchange_log_until)}, before the bot's own history, the balance comes from Deribit's transaction log: the cash after each day's last line, without the open positions at market.`
       : null,
