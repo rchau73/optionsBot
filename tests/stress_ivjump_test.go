@@ -233,3 +233,30 @@ func TestStressIVJump_DefaultsUnchanged(t *testing.T) {
 		t.Errorf("default stop variant %v, want today's", v)
 	}
 }
+
+// Scenario: a hedge-only bot (#1061) holds no options, so its captured account
+// shows no IM to calibrate the margin model from. The stress runs on the model
+// as it is: every figure a number, never the NaN that broke cmd/evidence's
+// JSON for mvp in 2026-W52.
+func TestStress_EmptyBookHasNoNaN(t *testing.T) {
+	bin, dir := buildStress(t), stressBookDir(t)
+	empty := map[string]any{
+		"positions.json": map[string]any{"strangles": []any{}},
+		"account.json": map[string]any{"snapshot": map[string]any{"assets": []any{
+			map[string]any{"currency": "BTC", "margin_balance": 0.5, "initial_margin": 0, "maintenance_margin": 0},
+		}}},
+	}
+	for name, v := range empty {
+		data, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := runStress(t, bin, dir)
+	if strings.Contains(r.out, "NaN") || math.IsNaN(r.worstMM) || math.IsNaN(r.netPct) {
+		t.Fatalf("an empty book's stress has NaN figures:\n%s", r.out)
+	}
+}
