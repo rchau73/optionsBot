@@ -432,6 +432,26 @@ func unrealised(legs []*leg) float64 {
 
 func (b *book) marginBalance() float64 { return b.mb0 - b.u0 + b.realised + unrealised(b.legs()) }
 
+// defaultMMRatio is MM ÷ IM when the captured account holds no margin to
+// measure it from: Deribit's ratio on stable's BTC book (IM 12.2 %, MM 9.7 %
+// of the balance, 2026-12-18).
+const defaultMMRatio = 0.8
+
+// marginCalibration scales the model's IM to the account's and reads its
+// MM ÷ IM. A book with no options (a hedge-only bot, #1061) has no IM to
+// scale from: the model stands as it is, at defaultMMRatio, rather than
+// 0 ÷ 0 — NaN in every margin figure and in cmd/evidence's JSON (2026-W52 mvp).
+func marginCalibration(accountIM, accountMM, modelIM float64) (imScale, mmRatio float64) {
+	imScale, mmRatio = 1, defaultMMRatio
+	if accountIM > 0 && modelIM > 0 {
+		imScale = accountIM / modelIM
+	}
+	if accountIM > 0 {
+		mmRatio = accountMM / accountIM
+	}
+	return imScale, mmRatio
+}
+
 func (b *book) usage(m market) risk.Usage {
 	im := rawIM(b.legs(), m) * b.imScale
 	return risk.Usage{IM: im, MM: im * b.mmRatio, MarginBalance: b.marginBalance(), Unit: underlying}
@@ -934,7 +954,8 @@ func main() {
 	}
 	for _, a := range acct.Snapshot.Assets {
 		if a.Currency == underlying {
-			b.mb0, b.imScale, b.mmRatio = a.MarginBalance, a.IM/rawIM(b.legs(), m), a.MM/a.IM
+			b.mb0 = a.MarginBalance
+			b.imScale, b.mmRatio = marginCalibration(a.IM, a.MM, rawIM(b.legs(), m))
 		}
 	}
 	if *flat {
